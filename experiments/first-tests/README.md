@@ -38,3 +38,16 @@ is cached in `data/`. Both are git-ignored.
 Results so far are recorded in [`docs/feasibility.md`](../../docs/feasibility.md).
 Coordinates of the far-away farms in test 2/3 are from memory and marked `[verify]`;
 replace them with EIA-860 records when we have them.
+
+## Making a shareable PDF of a report
+
+The HTML reports load their satellite chips live from Esri. To get a single file with the images baked in and the map
+links still clickable: embed the chips as data URIs into a print copy (see the snippet used for test 5, kept in the
+git history of `docs/reports/`), then print it with headless Chrome:
+
+```bash
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --disable-gpu --no-pdf-header-footer \
+  --virtual-time-budget=30000 --print-to-pdf=out/test5_report.pdf "file://$PWD/out/test5_report_print.html"
+```
+
+Finished reports live in `docs/reports/` as both `.html` and `.pdf`.
