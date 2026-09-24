@@ -1,0 +1,60 @@
+# Feasibility test results
+
+Recorded from actual runs; scripts in `experiments/first-tests/`. Update as tests are added or rerun.
+
+## Data access (24 Sep 2026, laptop, home wifi)
+
+- Google's bucket `gs://alphaearth_foundations` is publicly listable but the README says **requester pays**; the Source Cooperative mirror `https://data.source.coop/tge-labs/aef/v1/annual/...` serves identical files over plain HTTPS with no login. Tile index `aef_index.parquet` (78 MB, 302,466 rows = every tile × every year 2017–2025; columns `fid, crs, path, year, utm_zone, utm_*, wgs84_*, geom, location`; geometry column is `geom`; `path` is an `s3://us-west-2.opendata.source.coop/...` URL, mapped 1:1 to `https://data.source.coop/...`).
+- COG layout: 8192×8192 px, 64 int8 bands, **1024×1024 px blocks, zstd, band-interleaved**, internal overviews 2/4/8/16/…; overviews are re-normalised means of the child vectors (README), so overview level 8 is a valid 80 m layer.
+- Timings over HTTPS: opening a COG ≈ 1.4 s; reading the **whole tile at 1/8 (1024×1024 cells, 64 MB) ≈ 4–7 s**; reading a **32×32 px window at 10 m ≈ 12–20 s** because band interleaving makes any window touch 64 blocks. Consequence for the design: never range-read 10 m data per point; read whole blocks/tiles in batch (ingest) and serve everything else from pooled layers. On-demand 10 m refinement must fetch whole 1024×1024 blocks (≈ 10 km) at a time.
+- One tile at 80 m = 1M × 64 float32 = 256 MB in RAM; dot product over it is instant.
+
+## Test 1 — click-to-find-similar within a tile (Topaz Solar Farm, 2024, 80 m)
+
+Query cell at Topaz (35.383, −120.064), tile `2024/10N/xdb1i2tq701ktf5om-0000008192-0000008192`. Note the tile is at the eastern edge of zone 10N and 66 % of it is masked (ocean and zone boundary), so the Carrizo Plain is the only big land area in it.
+
+| threshold | components | cells |
+|---|---|---|
+| 0.95 | 72 | 572 |
+| 0.90 | 11 | 1,770 |
+| 0.85 | 11 | 1,961 |
+| 0.80 | 12 | 2,054 |
+| 0.75 | 59 | 2,280 |
+| 0.70 | 254 | 3,190 |
+
+At 0.85 every one of the 11 components is a block of Topaz or California Valley Solar Ranch (sims 0.958–0.988, 5–267 ha each); nothing else in the tile passes until 0.75, where the count explodes. **Pass**: solar farms form a tight cluster (> 0.8) separated from the rest of the landscape by a clear gap. To see false-positive classes we need a tile with more land (rerun with `--lat 34.20 --lon -119.18` for Oxnard greenhouses, or the zone 11N tile east of Topaz).
+
+## Test 2 — does a single click transfer 200–700 km? (2024, 80 m, threshold 0.85)
+
+Same Topaz vector scored against the tiles containing six large solar farms in other UTM zones (coordinates `[verify]`, 1.5 km search radius).
+
+| target | single-click best sim | rank at 0.85 | 6-seed prototype best sim | rank at 0.85 (components in tile) |
+|---|---|---|---|---|
+| Solar Star, Rosamond CA | 0.819 | – | 0.874 | 15 / 116 |
+| Edwards & Sanborn, Mojave CA | 0.769 | – | 0.803 | – / 49 |
+| Desert Sunlight, Desert Center CA | 0.732 | – | 0.888 | 3 / 93 |
+| Copper Mountain, Boulder City NV | 0.854 | 1 / 3 | 0.950 | 1 / 134 |
+| Mesquite Solar, Arlington AZ | 0.797 | – | 0.934 | 1 / 313 |
+| Agua Caliente, Dateland AZ | 0.759 | – | 0.896 | 3 / 112 |
+
+- **A single click does not transfer**: at 0.85 only one of six distant farms is found; the raw similarity to a farm in a different desert is 0.73–0.85. This is the cross-region effect from the literature, now measured on our data.
+- **A handful of seeds mostly fixes recall**: with the normalised mean of Topaz plus the five other farms (leave-one-out), four of six land in the top 3 of their tile at 0.89–0.95. But the number of components above 0.85 per tile rises from 0–23 to 49–313, so precision needs negatives, i.e. the logistic-regression probe with nationwide positives and random/hard negatives, not a prototype. That is the design already in `docs/CONTEXT.md` §5.5; test 2 is the evidence for it.
+- Solar Star and Edwards & Sanborn low values are probably coordinate errors (see test 3); check on the map `out/test2_far_transfer_2024_t0.85.html` and replace with EIA-860 coordinates.
+
+## Test 3 — annual drift at 10 m, 2017–2025 (32×32 px windows, mean vector)
+
+| point | year-over-year cosine range | cosine 2025 vs 2017 | note |
+|---|---|---|---|
+| Topaz Solar Farm (stable since 2014) | 0.91–0.98 | 0.87 | stable site still drifts ~0.1 over 8 years |
+| "Edwards & Sanborn" guess (35.03, −118.03) | 0.89–0.98 | 0.91 | sim to Topaz ≈ 0.5–0.6 in every year ⇒ the point is not on the farm; **coordinate wrong, test inconclusive** |
+| Carrizo Plain grassland | 0.82–0.95 | 0.78 | weather alone moves a grassland cell by up to 0.18 in one year (2021, 2025 dry) |
+| Irrigated field near Wasco | 0.82–0.99 | 0.80 | one step of 0.18 in 2023 (crop change / wet year) |
+
+**Takeaway**: the noise floor for "no construction" is a year-over-year cosine of about 0.8–0.95, so a change query on raw vector distance alone will flag drought years and crop rotations. Change must be defined on concept scores (high in year B, low in year A), and validated against EIA commissioning dates; the raw-distance signal is a filter, not the answer. Rerun with a farm whose EIA operating year is 2021–2023 and correct coordinates.
+
+## Still to run (from `docs/CONTEXT.md` §11)
+
+- Probe trained on OSM solar polygons in CA, tested in TX (precision@100) — the decisive test after the result of test 2.
+- Data centre vs warehouse vs container terminal separation.
+- Clone and run `yagays/alphaearth-embeddings` on a small region.
+- Oxnard greenhouses (test 1 with different coordinates) and a land-rich tile to list false-positive classes.
