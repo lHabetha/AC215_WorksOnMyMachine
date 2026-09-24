@@ -13,6 +13,8 @@ uv run test3_timeseries.py                # year-by-year vector drift at a few p
 uv run report.py                          # -> out/report.html: explanations, exact numbers, satellite chips, Google Maps links
 uv run python -u test4_seed_search.py     # 8 confirmed solar seeds, 117 tiles (S. CA / NV / AZ), top-20 distinct hits, ~9 min
 uv run report4.py                         # -> out/test4_report.html: write-up, seed + hit chips, Google/Apple Maps links, plots
+uv run python -u test5_seed_objects.py    # test 4 redone at object level: seed farms excluded as objects, top-30 objects, leave-one-out recall, ~10 min
+uv run report5.py                         # -> out/test5_report.html (reads out/test5_reading.html for the hand-written reading section)
 ```
 
 ## How to check a result

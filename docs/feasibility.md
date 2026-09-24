@@ -61,8 +61,8 @@ Same Topaz vector scored against the tiles containing six large solar farms in o
 Full write-up with chips, links and plots: `experiments/first-tests/out/test4_report.html` (run `uv run report4.py`).
 
 Setup: 8 utility-scale solar farms, one 80 m cell each, confirmed on imagery (Topaz, CVSR, Antelope Valley, a small array near Edwards AFB,
-Desert Sunlight, Copper Mountain NV, Mesquite AZ, Agua Caliente AZ). Search box lon −121.5..−110.5, lat 32..37.5: 117 tiles, 76.8 million
-unmasked 80 m cells (≈ 490,000 km²), read in 9 minutes over HTTPS. Cells within 1 km of a seed excluded; hits made distinct by greedy
+Desert Sunlight, Copper Mountain NV, Mesquite AZ, Agua Caliente AZ). Search box lon −121.5..−110.5, lat 32..37.5: 117 tiles, 93.4 million
+unmasked 80 m cells (≈ 598,000 km²), read in 9 minutes over HTTPS. Cells within 1 km of a seed excluded; hits made distinct by greedy
 1 km non-maximum suppression; no threshold, top 20 kept.
 
 | method | top-20 outcome (every chip checked by eye) |
@@ -74,9 +74,30 @@ unmasked 80 m cells (≈ 490,000 km²), read in 9 minutes over HTTPS. Cells with
 Seed-to-seed cosines: Topaz–CVSR 0.97; coastal CA vs desert farms 0.68–0.81; desert farms among themselves 0.88–0.95. The mean vector is
 desert-leaning (6 of 8 seeds) and no hit lies in the Carrizo Plain or Central Valley.
 
-Takeaways: averaging a handful of confirmed seeds finds unseeded solar farms hundreds of km away at the top of a 77-million-cell ranking;
+Takeaways: averaging a handful of confirmed seeds finds unseeded solar farms hundreds of km away at the top of a 93-million-cell ranking;
 the one false positive scores inside the true-hit range, so negatives (a trained probe) are needed rather than a score cut; the exclusion
 should be the whole seed object rather than a 1 km disc; next is seeding from OSM polygons and measuring precision against OSM instead of by eye.
+
+## Test 5 — object-level 8-seed search, seed farms excluded, top 30, leave-one-out (2024, 80 m)
+
+Full write-up: `docs/reports/2026-09-24-test5-seed-objects.html` (source `experiments/first-tests/test5_seed_objects.py`, `report5.py`).
+
+Same 8 seeds and 117-tile box as test 4. Score = cosine to the normalised mean seed vector. Seed farms excluded as objects (cells ≥ 0.85 to the
+seed's own vector, 500 m gap bridging, 1 km pad). Hits ranked as objects (cells within 0.05 of the best cell, same bridging, 1 km pad), no threshold.
+93.3 million cells outside the seed farms; run time 10 min.
+
+- Seed objects: 734–1,304 ha for the big farms (known 800–1,900 ha); Topaz and CVSR merged into one object; the 50 ha Edwards array grew to 2,277 ha of
+  desert because its 80 m seed cell is half scrub. Bad seed at this resolution.
+- Top 30: **12 solar farms, 18 false positives**; ranks 1–11 hold 10 solar; ranks 12–30 hold 2. No hit on a seed farm (nearest 5.9 km, a different farm).
+  False positives are freeway/highway corridors in desert (8), roads through farmland (4), an airport apron, a small airfield, a racetrack, a suburb edge,
+  an urban block, a parking lot. Max/mean score and area do not separate them from true hits below ~0.92.
+- Leave-one-out: desert farms found at ranks 6–35 by the other seven; coastal-Californian farms at ranks 185–227; the Edwards array at 1,842.
+- 0.0009 % of cells (≈ 850 cells) score above object #30: the candidate band is tiny; the problem is precision inside it, not recall of the band.
+- Versus test 4: 7 distinct unseeded farms + 7 seed re-hits + 1 FP in the top 20 → 12 distinct unseeded farms in the top 30 and the FP band exposed.
+
+Takeaways: object ranking + full seed exclusion is the right output format; the mean-vector query has a hard ceiling around rank 10–12 in this region
+because bright flat hard surfaces score like desert solar; the false positives are consistent and learnable → next test is a logistic-regression probe
+with these as hard negatives, then OSM-seeded, OSM-evaluated runs across regions.
 
 ## Still to run (from `docs/CONTEXT.md` §11)
 
