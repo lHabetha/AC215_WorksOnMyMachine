@@ -10,7 +10,19 @@ uv run test1_topaz_similar.py             # click-to-find-similar inside one til
 uv run test1_topaz_similar.py --lat 34.20 --lon -119.18 --name oxnard   # another concept, another tile
 uv run test2_far_transfer.py              # same click scored on tiles 200-700 km away + multi-seed prototype
 uv run test3_timeseries.py                # year-by-year vector drift at a few points (slow, ~10 min)
+uv run report.py                          # -> out/report.html: explanations, exact numbers, satellite chips, Google Maps links
 ```
+
+## How to check a result
+
+Every number the tests produce is tied to a coordinate, and every coordinate can be opened in independent imagery:
+
+1. `out/report.html` explains each test in plain words, lists every result with its lat/lon, shows a 3 km Esri
+   satellite chip with a ring at the exact point, and links the point in Google Maps (satellite) and Google Earth.
+2. The interactive maps (`out/test1_*.html`, `out/test2_*.html`) draw the similarity heatmap (red ≥ 0.9, orange ≥ 0.85,
+   yellow ≥ 0.8, pale ≥ 0.75) over satellite imagery; toggle layers top-right, click any circle for coordinates and a
+   Google Maps link, click anywhere on the map to read lat/lon.
+3. The JSON next to each map holds the raw numbers (component centres, similarities, sizes, tile URLs).
 
 Outputs go to `out/` (HTML maps on a satellite basemap plus JSON), the 78 MB tile index
 is cached in `data/`. Both are git-ignored.

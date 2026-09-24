@@ -36,8 +36,10 @@ qtile = aef.find_tile(idx, 35.383, -120.064, 2024)
 qvec, _ = aef.read_window(qtile, 35.383, -120.064, args.half)
 q = qvec.mean(0); q /= np.linalg.norm(q)
 
+import json
+records = []
 for pt in POINTS:
-    print(f"\n{pt['name']}  ({pt['lat']}, {pt['lon']})")
+    print(f"\n{pt['name']}  ({pt['lat']}, {pt['lon']})  {aef.gmaps_link(pt['lat'], pt['lon'])}")
     print("  year  cos(prev)  cos(2017)  sim(Topaz24)  pixels  read_s")
     prev = first = None
     for y in YEARS:
@@ -53,5 +55,10 @@ for pt in POINTS:
         if first is None: first = v
         cp = "   -  " if prev is None else f"{float(v @ prev):.3f} "
         print(f"  {y}  {cp:>9}  {float(v @ first):9.3f}  {float(v @ q):12.3f}  {len(emb):6d}  {secs:6.2f}")
+        records.append(dict(pt, year=y, cos_prev=None if prev is None else float(v @ prev), cos_2017=float(v @ first),
+                            sim_topaz24=float(v @ q), pixels=len(emb), read_s=secs, tile=tile.url))
         prev = v
+aef.OUT.mkdir(exist_ok=True)
+json.dump(dict(test="test3", half=args.half, window_m=2 * args.half * 10, points=POINTS, records=records),
+          open(aef.OUT / "test3_timeseries.json", "w"), indent=1)
 print(f"\n{aef.ATTRIBUTION}")

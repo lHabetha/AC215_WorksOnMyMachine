@@ -51,15 +51,25 @@ for i, d in enumerate(comps[:25]):
 
 aef.OUT.mkdir(exist_ok=True)
 m = aef.satellite_map((args.lat, args.lon))
-folium.Marker([args.lat, args.lon], popup="query", icon=folium.Icon(color="blue")).add_to(m)
+stem = f"test1_{args.name}_{args.year}_t{args.thresh}"
+aef.add_heatmap(m, sims, layer, aef.OUT / f"{stem}_heat.png", "similarity heatmap")
+folium.Marker([args.lat, args.lon], popup=aef.popup_html("QUERY " + args.name, args.lat, args.lon),
+              icon=folium.Icon(color="blue")).add_to(m)
 for i, d in enumerate(comps[:200]):
     lat, lon = layer.latlon(d["r"], d["c"])
     folium.CircleMarker([lat, lon], radius=4 + np.log1p(d["cells"]), color="red", fill=True,
-                        popup=f"#{i+1} sim {d['maxsim']:.3f}, {d['cells']} cells ({d['cells']*ha:.0f} ha)").add_to(m)
+                        popup=aef.popup_html(f"component #{i+1}", lat, lon,
+                                             f"max sim {d['maxsim']:.3f}, mean {d['meansim']:.3f}, "
+                                             f"{d['cells']} cells = {d['cells']*ha:.0f} ha")).add_to(m)
 folium.LayerControl().add_to(m)
-out = aef.OUT / f"test1_{args.name}_{args.year}_t{args.thresh}.html"
+aef.add_legend(m)
+out = aef.OUT / f"{stem}.html"
 m.save(out)
-json.dump(dict(query=(args.lat, args.lon), tile=tile.url, thresh=args.thresh, cell_m=layer.pixel_m,
-               components=[dict(d, latlon=layer.latlon(d["r"], d["c"])) for d in comps[:200]]),
+json.dump(dict(test="test1", name=args.name, query=dict(lat=args.lat, lon=args.lon), tile=tile.url, year=args.year,
+               thresh=args.thresh, cell_m=layer.pixel_m, masked_frac=float(layer.mask.mean()), read_s=layer.seconds,
+               sweep={str(t): dict(components=len(aef.components(sims, t)), cells=int((sims >= t).sum()))
+                      for t in (0.95, 0.9, 0.85, 0.8, 0.75, 0.7)},
+               components=[dict(d, lat=layer.latlon(d["r"], d["c"])[0], lon=layer.latlon(d["r"], d["c"])[1],
+                                ha=d["cells"] * ha) for d in comps[:200]]),
           open(out.with_suffix(".json"), "w"), indent=1)
 print(f"\nmap: {out}\n{aef.ATTRIBUTION}")

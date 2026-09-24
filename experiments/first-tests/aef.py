@@ -178,3 +178,84 @@ def satellite_map(center: tuple[float, float], zoom: int = 9):
         attr="Esri World Imagery", name="satellite").add_to(m)
     folium.TileLayer("OpenStreetMap", name="osm").add_to(m)
     return m
+
+
+# ----------------------------------------------------------------------------
+# Verification helpers: links, chips, heatmaps. Everything a human needs to
+# check a result against Google Maps / Google Earth.
+# ----------------------------------------------------------------------------
+
+def gmaps_link(lat: float, lon: float, alt_m: int = 3000) -> str:
+    """Google Maps, satellite layer, pin on the point."""
+    return f"https://www.google.com/maps/place/{lat:.5f},{lon:.5f}/@{lat:.5f},{lon:.5f},{alt_m}m/data=!3m1!1e3"
+
+
+def gearth_link(lat: float, lon: float, alt_m: int = 3000) -> str:
+    return f"https://earth.google.com/web/@{lat:.5f},{lon:.5f},0a,{alt_m}d,35y,0h,0t,0r"
+
+
+def esri_chip_url(lat: float, lon: float, half_km: float = 1.5, size: int = 400) -> str:
+    """Static satellite image (Esri World Imagery, no key needed) centred on the point."""
+    dlat = half_km / 111.0
+    dlon = half_km / (111.0 * np.cos(np.radians(lat)))
+    bbox = f"{lon-dlon},{lat-dlat},{lon+dlon},{lat+dlat}"
+    return ("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export"
+            f"?bbox={bbox}&bboxSR=4326&imageSR=4326&size={size},{size}&format=png&f=image")
+
+
+def popup_html(title: str, lat: float, lon: float, extra: str = "") -> str:
+    return (f"<b>{title}</b><br>{extra}<br>lat, lon = <code>{lat:.5f}, {lon:.5f}</code><br>"
+            f"<a href='{gmaps_link(lat, lon)}' target='_blank'>Google Maps (satellite)</a> · "
+            f"<a href='{gearth_link(lat, lon)}' target='_blank'>Google Earth</a>")
+
+
+def heatmap_overlay(sims: np.ndarray, layer: "Layer", path: Path, tiers=((0.9, (220, 0, 0)), (0.85, (255, 120, 0)),
+                                                                        (0.8, (255, 220, 0)), (0.75, (255, 255, 160)))):
+    """Reproject a similarity grid to WGS84 and write a transparent PNG with discrete colour tiers.
+    Returns (png_path, folium bounds [[south, west], [north, east]]).
+    Cells below the lowest tier and masked cells are transparent."""
+    from PIL import Image
+    from rasterio.warp import calculate_default_transform, reproject, Resampling as R
+    from rasterio.crs import CRS
+    src_crs = CRS.from_string(layer.crs)
+    dst_crs = CRS.from_epsg(4326)
+    dst_tf, W, H = calculate_default_transform(src_crs, dst_crs, layer.W, layer.H, *_bounds(layer))
+    out = np.full((H, W), -1, np.float32)
+    reproject(sims.astype(np.float32), out, src_transform=layer.transform, src_crs=src_crs,
+              dst_transform=dst_tf, dst_crs=dst_crs, src_nodata=-1, dst_nodata=-1, resampling=R.nearest)
+    rgba = np.zeros((H, W, 4), np.uint8)
+    for th, col in sorted(tiers, key=lambda t: t[0]):
+        sel = out >= th
+        rgba[sel, :3] = col
+        rgba[sel, 3] = 190
+    Image.fromarray(rgba, "RGBA").save(path)
+    west, north = dst_tf * (0, 0)
+    east, south = dst_tf * (W, H)
+    return path, [[south, west], [north, east]]
+
+
+def _bounds(layer: "Layer"):
+    return rasterio.transform.array_bounds(layer.H, layer.W, layer.transform)
+
+
+def add_heatmap(m, sims: np.ndarray, layer: "Layer", path: Path, name: str):
+    import folium
+    png, bounds = heatmap_overlay(sims, layer, path)
+    folium.raster_layers.ImageOverlay(str(png), bounds=bounds, opacity=0.75, name=name, interactive=False).add_to(m)
+    return png, bounds
+
+
+def add_legend(m):
+    import folium
+    html = """<div style="position:fixed;bottom:30px;left:30px;z-index:9999;background:white;padding:8px 10px;
+    border:1px solid #888;font:13px sans-serif">
+    <b>cosine similarity to query</b><br>
+    <span style="background:rgb(220,0,0);padding:0 8px">&nbsp;</span> ≥ 0.90<br>
+    <span style="background:rgb(255,120,0);padding:0 8px">&nbsp;</span> 0.85 – 0.90<br>
+    <span style="background:rgb(255,220,0);padding:0 8px">&nbsp;</span> 0.80 – 0.85<br>
+    <span style="background:rgb(255,255,160);padding:0 8px">&nbsp;</span> 0.75 – 0.80<br>
+    red circles = ranked components (click for coordinates + Google Maps link)<br>
+    click anywhere on the map to read lat/lon
+    </div>"""
+    m.get_root().html.add_child(folium.Element(html))
+    folium.LatLngPopup().add_to(m)

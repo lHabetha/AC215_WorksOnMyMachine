@@ -2,6 +2,10 @@
 
 Recorded from actual runs; scripts in `experiments/first-tests/`. Update as tests are added or rerun.
 
+**How to check any claim here:** run `uv run report.py` in `experiments/first-tests/` and open `out/report.html`. It explains
+each test, lists every result with its coordinate, shows a 3 km satellite chip of each location and links it in Google Maps
+(satellite) and Google Earth. The interactive maps in `out/` overlay the similarity heatmap on satellite imagery.
+
 ## Data access (24 Sep 2026, laptop, home wifi)
 
 - Google's bucket `gs://alphaearth_foundations` is publicly listable but the README says **requester pays**; the Source Cooperative mirror `https://data.source.coop/tge-labs/aef/v1/annual/...` serves identical files over plain HTTPS with no login. Tile index `aef_index.parquet` (78 MB, 302,466 rows = every tile × every year 2017–2025; columns `fid, crs, path, year, utm_zone, utm_*, wgs84_*, geom, location`; geometry column is `geom`; `path` is an `s3://us-west-2.opendata.source.coop/...` URL, mapped 1:1 to `https://data.source.coop/...`).
@@ -39,14 +43,14 @@ Same Topaz vector scored against the tiles containing six large solar farms in o
 
 - **A single click does not transfer**: at 0.85 only one of six distant farms is found; the raw similarity to a farm in a different desert is 0.73–0.85. This is the cross-region effect from the literature, now measured on our data.
 - **A handful of seeds mostly fixes recall**: with the normalised mean of Topaz plus the five other farms (leave-one-out), four of six land in the top 3 of their tile at 0.89–0.95. But the number of components above 0.85 per tile rises from 0–23 to 49–313, so precision needs negatives, i.e. the logistic-regression probe with nationwide positives and random/hard negatives, not a prototype. That is the design already in `docs/CONTEXT.md` §5.5; test 2 is the evidence for it.
-- Solar Star and Edwards & Sanborn low values are probably coordinate errors (see test 3); check on the map `out/test2_far_transfer_2024_t0.85.html` and replace with EIA-860 coordinates.
+- Checked against Esri imagery chips (24 Sep): the "Solar Star" coordinate (34.8253, −118.3956) sits on a bare field between several Antelope Valley solar farms, and the "Edwards & Sanborn" coordinate (35.03, −118.03) is desert scrub about 1 km east of a small array; the real Edwards & Sanborn site is elsewhere. Both are coordinate errors on our side. The prototype's best cells (34.8343, −118.3959 and 35.0234, −118.0221) are on panels. Even so, genuine panels in Antelope Valley reach only 0.82 from the single Topaz vector, which confirms the transfer problem. Replace all targets with EIA-860 coordinates.
 
 ## Test 3 — annual drift at 10 m, 2017–2025 (32×32 px windows, mean vector)
 
 | point | year-over-year cosine range | cosine 2025 vs 2017 | note |
 |---|---|---|---|
 | Topaz Solar Farm (stable since 2014) | 0.91–0.98 | 0.87 | stable site still drifts ~0.1 over 8 years |
-| "Edwards & Sanborn" guess (35.03, −118.03) | 0.89–0.98 | 0.91 | sim to Topaz ≈ 0.5–0.6 in every year ⇒ the point is not on the farm; **coordinate wrong, test inconclusive** |
+| "Edwards & Sanborn" guess (35.03, −118.03) | 0.89–0.98 | 0.91 | sim to Topaz ≈ 0.5–0.6 in every year; the chip shows desert scrub, not panels ⇒ **coordinate wrong, construction test inconclusive** |
 | Carrizo Plain grassland | 0.82–0.95 | 0.78 | weather alone moves a grassland cell by up to 0.18 in one year (2021, 2025 dry) |
 | Irrigated field near Wasco | 0.82–0.99 | 0.80 | one step of 0.18 in 2023 (crop change / wet year) |
 

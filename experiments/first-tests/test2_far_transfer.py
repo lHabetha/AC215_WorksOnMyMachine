@@ -56,7 +56,9 @@ for t in TARGETS:
 
 aef.OUT.mkdir(exist_ok=True)
 m = aef.satellite_map((34.5, -116.5), zoom=6)
-folium.Marker([QUERY["lat"], QUERY["lon"]], popup="query: " + QUERY["name"], icon=folium.Icon(color="blue")).add_to(m)
+folium.Marker([QUERY["lat"], QUERY["lon"]], popup=aef.popup_html("QUERY " + QUERY["name"], QUERY["lat"], QUERY["lon"]),
+              icon=folium.Icon(color="blue")).add_to(m)
+stem = f"test2_far_transfer_{args.year}_t{args.thresh}"
 results = []
 layers: dict[str, aef.Layer] = {}
 seeds: dict[str, np.ndarray] = {}
@@ -69,6 +71,8 @@ for url, (tile, targets) in by_tile.items():
     comps = aef.components(sims, args.thresh)
     from scipy import ndimage
     lab, _ = ndimage.label(sims >= args.thresh, structure=np.ones((3, 3)))
+    aef.add_heatmap(m, sims, layer, aef.OUT / f"{stem}_heat_click_{tile.utm_zone}_{url.rsplit('/',1)[1][:8]}.png",
+                    f"single-click heatmap {tile.utm_zone} {url.rsplit('/',1)[1][:8]}")
     print(f"\n{tile.utm_zone} {url.rsplit('/',1)[1]}  read {layer.seconds:.1f} s, "
           f"{layer.mask.mean()*100:.0f}% masked, components at 0.9/0.85/0.8 = "
           f"{counts[0.9]}/{counts[0.85]}/{counts[0.8]}")
@@ -85,14 +89,18 @@ for url, (tile, targets) in by_tile.items():
         cells = next((d["cells"] for d in comps if d["id"] == comp_id), 0) if comp_id else 0
         print(f"  {t['name']:<45s} best sim {best:.3f}  rank {rank if rank else '-':>4}/{len(comps)}"
               f"  {cells*layer.pixel_m**2/1e4:6.0f} ha")
-        results.append(dict(t, tile=url, best_sim=best, rank=rank, n_components=len(comps), counts=counts))
-        folium.Marker([t["lat"], t["lon"]], popup=f"{t['name']}: sim {best:.3f}, rank {rank}",
+        blat, blon = layer.latlon(rr, cc)
+        results.append(dict(t, tile=url, best_sim=best, best_lat=blat, best_lon=blon, rank=rank,
+                            n_components=len(comps), counts={str(k): v for k, v in counts.items()}))
+        folium.Marker([t["lat"], t["lon"]], popup=aef.popup_html("TARGET " + t["name"], t["lat"], t["lon"],
+                      f"single click: best sim {best:.3f} within {args.radius_km} km, rank {rank}"),
                       icon=folium.Icon(color="green")).add_to(m)
     ha = layer.pixel_m ** 2 / 1e4
     for i, d in enumerate(comps[:100]):
         lat, lon = layer.latlon(d["r"], d["c"])
         folium.CircleMarker([lat, lon], radius=3 + np.log1p(d["cells"]), color="red", fill=True,
-                            popup=f"{tile.utm_zone} #{i+1} sim {d['maxsim']:.3f}, {d['cells']*ha:.0f} ha").add_to(m)
+                            popup=aef.popup_html(f"single-click {tile.utm_zone} #{i+1}", lat, lon,
+                                                 f"max sim {d['maxsim']:.3f}, {d['cells']*ha:.0f} ha")).add_to(m)
 
 print(f"\n=== pass 2: leave-one-out prototype (Topaz + {len(seeds)-1} other seeds) ===")
 for url, (tile, targets) in by_tile.items():
@@ -118,17 +126,26 @@ for url, (tile, targets) in by_tile.items():
         print(f"  {t['name']:<45s} best sim {best:.3f}  rank {rank if rank else '-':>4}/{len(comps)}"
               f"  {cells*layer.pixel_m**2/1e4:6.0f} ha   tile components 0.9/0.85/0.8 = "
               f"{counts[0.9]}/{counts[0.85]}/{counts[0.8]}")
+        blat, blon = layer.latlon(rr, cc)
         for rec in results:
             if rec["name"] == t["name"]:
-                rec.update(proto_best_sim=best, proto_rank=rank, proto_n_components=len(comps), proto_counts=counts)
+                rec.update(proto_best_sim=best, proto_best_lat=blat, proto_best_lon=blon, proto_rank=rank,
+                           proto_n_components=len(comps), proto_counts={str(k): v for k, v in counts.items()},
+                           proto_top=[dict(d, lat=layer.latlon(d["r"], d["c"])[0], lon=layer.latlon(d["r"], d["c"])[1],
+                                           ha=d["cells"] * layer.pixel_m ** 2 / 1e4) for d in comps[:30]])
+        aef.add_heatmap(m, sims, layer, aef.OUT / f"{stem}_heat_proto_{tile.utm_zone}_{t['name'][:12].replace(' ', '_')}.png",
+                        f"prototype heatmap (held out: {t['name'][:25]})")
         ha = layer.pixel_m ** 2 / 1e4
         for i, d in enumerate(comps[:50]):
             lat, lon = layer.latlon(d["r"], d["c"])
             folium.CircleMarker([lat, lon], radius=3 + np.log1p(d["cells"]), color="orange", fill=True,
-                                popup=f"proto {tile.utm_zone} #{i+1} sim {d['maxsim']:.3f}, {d['cells']*ha:.0f} ha").add_to(m)
+                                popup=aef.popup_html(f"prototype {tile.utm_zone} #{i+1} (held out {t['name'][:20]})", lat, lon,
+                                                     f"max sim {d['maxsim']:.3f}, {d['cells']*ha:.0f} ha")).add_to(m)
 
-folium.LayerControl().add_to(m)
-out = aef.OUT / f"test2_far_transfer_{args.year}_t{args.thresh}.html"
+folium.LayerControl(collapsed=False).add_to(m)
+aef.add_legend(m)
+out = aef.OUT / f"{stem}.html"
 m.save(out)
-json.dump(results, open(out.with_suffix(".json"), "w"), indent=1)
+json.dump(dict(test="test2", query=QUERY, year=args.year, thresh=args.thresh, radius_km=args.radius_km, targets=results),
+          open(out.with_suffix(".json"), "w"), indent=1)
 print(f"\nmap: {out}\n{aef.ATTRIBUTION}")
