@@ -52,6 +52,8 @@ ax.set_title(f"Distribution of scores over all {d['n_cells']/1e6:.1f} million la
 fig.tight_layout(); fig.savefig(OUT / "test4_hist.png", dpi=150); plt.close(fig)
 
 # ---------------- html ----------------
+import base64
+def b64(name): return base64.b64encode((OUT / name).read_bytes()).decode()
 seeds = d["seeds"]
 km2 = d["n_cells"] * 0.0064
 P = [f"""<!doctype html><html><head><meta charset="utf-8"><title>Test 4: 8-seed solar search</title>
@@ -102,8 +104,8 @@ a rough size of the object found.</p>
 "solar-like" as the seeds themselves are to each other.</p>
 
 <h2>Plots</h2>
-<img class="plot" src="test4_curve.png"><br><br>
-<img class="plot" src="test4_hist.png">
+<img class="plot" src="data:image/png;base64,{b64('test4_curve.png')}"><br><br>
+<img class="plot" src="data:image/png;base64,{b64('test4_hist.png')}">
 """]
 
 for m in ["avg_seed", "avg_sims", "max_sim"]:
@@ -120,6 +122,11 @@ for m in ["avg_seed", "avg_sims", "max_sim"]:
                  f"blob {h['blob_ha']:.0f} ha · nearest seed {h['nearest_seed_km']:.1f} km") for i, h in enumerate(res)) + "</div>")
 
 P.append("""<h2>Reading the results (written after checking every chip by eye, 24 Sep 2026)</h2>
+<p class="note"><b>Two things to keep in mind before the numbers.</b> First, the seed set is shifted towards desert solar farms: 6 of the 8 seeds are in the
+Mojave and Sonoran deserts and only 2 in coastal California, so the averaged vector describes a desert farm more than a solar farm in general.
+Second, the "at least 1 km from a seed" rule did not separate hits from the seed farms themselves, because those farms are several km across:
+of the 20 hits from method A, <b>only 13 are truly new places</b> (12 unseeded solar farms and 1 false positive); the other 7 are outer parts of
+the seeds' own complexes. Both are fine for a first test, and both are easy to fix (seed from OSM across regions; exclude the whole seed object).</p>
 <p><b>A (avg-seed) and B (avg-sims) are the same ranking</b>, as predicted; scores differ by a constant factor (B = A × 0.905, the length of the
 unnormalised mean vector). So "average the seeds" and "average the per-seed similarities" are one method, not two.</p>
 <p><b>A: 19 of the top 20 are solar farms, 1 is a false positive.</b> Hit #15 (score 0.933, 4 ha, near Surprise AZ) is a freeway shoulder with a
