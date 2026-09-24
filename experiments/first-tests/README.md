@@ -11,6 +11,8 @@ uv run test1_topaz_similar.py --lat 34.20 --lon -119.18 --name oxnard   # anothe
 uv run test2_far_transfer.py              # same click scored on tiles 200-700 km away + multi-seed prototype
 uv run test3_timeseries.py                # year-by-year vector drift at a few points (slow, ~10 min)
 uv run report.py                          # -> out/report.html: explanations, exact numbers, satellite chips, Google Maps links
+uv run python -u test4_seed_search.py     # 8 confirmed solar seeds, 117 tiles (S. CA / NV / AZ), top-20 distinct hits, ~9 min
+uv run report4.py                         # -> out/test4_report.html: write-up, seed + hit chips, Google/Apple Maps links, plots
 ```
 
 ## How to check a result

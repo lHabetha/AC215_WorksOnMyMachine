@@ -56,6 +56,28 @@ Same Topaz vector scored against the tiles containing six large solar farms in o
 
 **Takeaway**: the noise floor for "no construction" is a year-over-year cosine of about 0.8–0.95, so a change query on raw vector distance alone will flag drought years and crop rotations. Change must be defined on concept scores (high in year B, low in year A), and validated against EIA commissioning dates; the raw-distance signal is a filter, not the answer. Rerun with a farm whose EIA operating year is 2021–2023 and correct coordinates.
 
+## Test 4 — 8-seed solar search over 117 tiles, no threshold (2024, 80 m)
+
+Full write-up with chips, links and plots: `experiments/first-tests/out/test4_report.html` (run `uv run report4.py`).
+
+Setup: 8 utility-scale solar farms, one 80 m cell each, confirmed on imagery (Topaz, CVSR, Antelope Valley, a small array near Edwards AFB,
+Desert Sunlight, Copper Mountain NV, Mesquite AZ, Agua Caliente AZ). Search box lon −121.5..−110.5, lat 32..37.5: 117 tiles, 76.8 million
+unmasked 80 m cells (≈ 490,000 km²), read in 9 minutes over HTTPS. Cells within 1 km of a seed excluded; hits made distinct by greedy
+1 km non-maximum suppression; no threshold, top 20 kept.
+
+| method | top-20 outcome (every chip checked by eye) |
+|---|---|
+| A: cosine to mean of 8 seed vectors | 19 solar, 1 false positive (freeway shoulder + power line, score 0.933). Of the 19: 7 on the seeds' own complexes (1–4 km away), 12 unseeded farms (Primm NV ×3, Moapa NV ×4, Blythe CA, Gila Bend AZ, Antelope Valley ×2, Buckeye AZ). Scores 0.928–0.959. |
+| B: mean of 8 per-seed cosines | identical ranking to A (mathematically the same; verified: same top-200 in the same order). |
+| C: max of 8 per-seed cosines | all 20 on the seed farms themselves (1.0–3.1 km from a seed); curve stays > 0.94 to rank 200. Not useful for discovery. |
+
+Seed-to-seed cosines: Topaz–CVSR 0.97; coastal CA vs desert farms 0.68–0.81; desert farms among themselves 0.88–0.95. The mean vector is
+desert-leaning (6 of 8 seeds) and no hit lies in the Carrizo Plain or Central Valley.
+
+Takeaways: averaging a handful of confirmed seeds finds unseeded solar farms hundreds of km away at the top of a 77-million-cell ranking;
+the one false positive scores inside the true-hit range, so negatives (a trained probe) are needed rather than a score cut; the exclusion
+should be the whole seed object rather than a 1 km disc; next is seeding from OSM polygons and measuring precision against OSM instead of by eye.
+
 ## Still to run (from `docs/CONTEXT.md` §11)
 
 - Probe trained on OSM solar polygons in CA, tested in TX (precision@100) — the decisive test after the result of test 2.
