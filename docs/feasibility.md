@@ -99,6 +99,22 @@ Takeaways: object ranking + full seed exclusion is the right output format; the 
 because bright flat hard surfaces score like desert solar; the false positives are consistent and learnable → next test is a logistic-regression probe
 with these as hard negatives, then OSM-seeded, OSM-evaluated runs across regions.
 
+## Test 6 — airports from 50 OpenStreetMap seeds, searched over the contiguous US (2024, 80 m)
+
+Full write-up: `docs/reports/2026-09-24-test6-osm-airports.html` (source `experiments/first-osm-tests/`).
+
+- OSM: 16,009 `aeroway=aerodrome` features in the CONUS box via Overpass (5°×5° chunks, `out center tags`; the server was overloaded and needed
+  retries/splitting for an hour; asking for `bb` always times out). Outlines for 226 shortlisted airports via the main OSM API (`/way/{id}/full.json`, 0.5 s each).
+  50 seeds picked automatically on a 7×7 grid (largest IATA airport per bin + mid-size ICAO-only in every second bin, US outline only, ≥ 0.5 km²).
+- Three seed strategies (centroid cell / outline mean / outline core) all give median leave-one-out rank 3–4 within the seed's tile; the centroid cell was used.
+  Airports are much less cohesive than desert solar farms: seed-to-seed cosine 0.37–0.40 (vs 0.88–0.95), 0.62 on average to the mean vector.
+- Run: 1,532 tiles, 1.34 billion cells, 70 min with 3 parallel readers, checkpointed; 3,000 objects kept; matched to all OSM aerodromes within 3 km.
+- **Top 30 by eye: 19 airports, 2 borderline, 9 false positives** (factory lots, warehouse lots, highway corridors, suburban commercial strips, farmland roads).
+  OSM match rate 70 % @30, 56 % @100, 45 % @300, 36 % @1,000, 28 % @3,000. Recall of the 1,865 non-seed IATA airports: 2 % @100, 11 % @1,000, 21 % @3,000.
+- **All top-300 objects lie east of −100° longitude** although the seeds cover the whole country: the mean vector encodes the humid-temperate, mown-grass
+  surroundings more than the airport. Per-region prototypes or a probe with same-region negatives is needed; a single mean vector per concept does not scale
+  to a country for concepts whose cells are mostly context.
+
 ## Still to run (from `docs/CONTEXT.md` §11)
 
 - Probe trained on OSM solar polygons in CA, tested in TX (precision@100) — the decisive test after the result of test 2.
