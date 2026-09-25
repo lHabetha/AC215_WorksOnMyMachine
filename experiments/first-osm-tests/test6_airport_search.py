@@ -73,6 +73,8 @@ def read_with_retry(row, tries=3):
 
 
 # ---------------- main loop with bounded prefetch ----------------
+# READERS threads download tiles ahead of the main thread (at most READERS+1 in flight, ~256 MB each in RAM);
+# all scoring and object ranking happens in the main thread, in tile order, so the checkpoint is deterministic.
 t_start = time.time()
 ex = ThreadPoolExecutor(READERS)
 queue = deque(); it = iter(todo)
@@ -115,6 +117,10 @@ ex.shutdown()
 save_ckpt()
 
 # ---------------- merge, match to OSM, metrics ----------------
+# Global ranking by max score with a 1 km dedupe (tiles overlap at UTM-zone edges). Each object is matched to its
+# nearest OSM aerodrome (all 16k, incl. heliports and closed fields) by great-circle distance on a KD-tree of unit
+# vectors; <= MATCH_KM counts as a match. Precision@K = matched share of the top K; recall@K = share of the
+# non-seed IATA / ICAO-only airports that have a top-K object within MATCH_KM. No visual check enters these numbers.
 objs = sorted(state["objects"], key=lambda d: -d["max"])
 kept = []
 for o in objs:

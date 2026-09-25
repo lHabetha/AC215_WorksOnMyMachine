@@ -1,5 +1,13 @@
-"""OpenStreetMap access for the feasibility tests: Overpass with caching, retries and mirrors,
-plus an Overture Maps (OSM-derived GeoParquet) fallback.
+"""OpenStreetMap access for the feasibility tests.
+
+Routes, in the order we ended up relying on them (24 Sep 2026):
+  1. Overpass (`overpass()`, `fetch_all_aerodromes()`): bulk centroids + tags in 5x5 degree chunks; chunks that
+     time out are split in four. Worked, but the public servers were overloaded and it took ~1 h with retries.
+  2. Main OSM API v0.6 (`osm_api_full()`, `fetch_geometry()`): one call per selected element, ~0.5 s, never failed.
+     Used for the outlines of the shortlisted airports.
+  3. `fetch_airside()` (Overpass, runways/taxiways/aprons) and `overture_aerodromes()` (Overture GeoParquet via
+     DuckDB) are implemented but were not used in test 6.
+All responses are cached under data/osm/ so reruns are free.
 
 Rules learned 24 Sep 2026: `out center tags;` for ways/relations answers in ~1 s per 1x2 degree box;
 asking for `bb` (bounding boxes) times out on every public server. So: centroids + tags in bulk,

@@ -38,7 +38,10 @@ in_us = g.within(us_poly)
 cand = g[(g.osm_type != "node") & ~g.closed & (g.military.isna()) & ~bad_type & ~bad_name & in_us].copy()
 print(f"{len(cand)} polygon candidates after filters ({int((~in_us).sum())} aerodromes in the box lie outside the US outline)")
 
-# ---------------- 2. stratified pick ----------------
+# ---------------- 2. stratified pick (rule-based, no hand selection) ----------------
+# 7x7 lon/lat bins over the CONUS box. Per bin: up to 4 IATA(+ICAO) candidates and, in every second bin, up to 4
+# ICAO-only candidates go on a shortlist; outlines are fetched for the shortlist; the largest IATA airport and the
+# median-size ICAO-only airport (area >= MIN_KM2) of each bin become seeds; the list is capped at TARGET.
 s, w, n, e = osm.CONUS
 cand["bx"] = ((cand.lon - w) / (e - w) * NBINS).clip(0, NBINS - 1).astype(int)
 cand["by"] = ((cand.lat - s) / (n - s) * NBINS).clip(0, NBINS - 1).astype(int)
@@ -113,6 +116,10 @@ for sd in seeds:
 print("seed vectors built; cells inside outline per seed:", [sd["cells_inside"] for sd in seeds])
 
 # ---------------- 4. compare strategies: cohesion + leave-one-out within-tile rank ----------------
+# For each seed i and strategy: query = normalised sum of the OTHER seeds' vectors; score the seed's own tile;
+# exclude other seeds' outlines in that tile; rank objects greedily; the rank of the first object that overlaps
+# seed i's outline is its LOO rank (41 = not in the tile's top 40). Chosen strategy = lowest median LOO rank,
+# tie-break more top-5 hits, then higher cohesion. This rule was fixed before the numbers were seen.
 comparison = {}
 for st in STRATS:
     V = np.stack([sd["vec"][st] for sd in seeds]).astype(np.float32)
