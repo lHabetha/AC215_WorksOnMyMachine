@@ -220,3 +220,9 @@ __marimo__/
 # experiments: downloaded data and generated outputs
 experiments/**/data/
 experiments/**/out/
+
+# Course materials (not ours to redistribute) and the superseded draft PDF
+CourseMaterials/
+/Earthgrep-MS1-Proposal.pdf
+# Private note justifying the MS1 rewrite (not for the repo)
+MS1/change-notes.md

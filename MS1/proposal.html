@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Earthgrep MS1 Proposal</title>
+<!--
+  Earthgrep · MS1 Statement of Work (editable source)
+
+  Build:   ./build.sh      (from any directory)
+  It prints this file with headless Google Chrome to Earthgrep-MS1-Proposal.pdf
+  (US Letter, 3 pages) and reports the page count with pdfinfo.
+
+  Editing notes
+  - All styling is in the <style> block below; the body uses classes only.
+  - Green "measured" pills:      <span class="m">measured</span>
+  - Grey box with blue bar:      <div class="box">…</div>
+  - Grey box with green bar:     <div class="box goal">…</div>
+  - Muted small print:           <p class="note">…</p>
+  - Numbers use &nbsp; between value and unit (10&nbsp;m) so they never wrap.
+  - The page breaks follow from content length (no forced breaks). After an edit,
+    re-run build.sh and check the page count it prints.
+-->
+<style>
+@page { size: Letter; margin: 38px 48px 34px; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+:root {
+  --ink: #1b1f24; --muted: #5b6470; --blue: #1f5fa8; --green: #0f7a5c;
+  --orange: #b4531b; --grey-bg: #f3f5f7; --rule: #d5dae0; --pill-bg: #e1f2ec;
+}
+body {
+  margin: 0; color: var(--ink); background: #fff;
+  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-size: 8.55pt; line-height: 1.292;
+}
+p { margin: 0 0 4.3px; orphans: 1; widows: 1; }
+b { font-weight: bold; }
+code { font-family: Menlo, monospace; font-size: 1em; }
+
+/* ---------- header ---------- */
+h1 { font-size: 17pt; line-height: 1.25; margin: 0; letter-spacing: -0.2px; }
+h1 .team { font-size: 10.5pt; font-weight: normal; color: var(--muted); letter-spacing: 0; }
+.authors { font-size: 8.6pt; line-height: 1.325; margin: 3px 0 2px; }
+.meta { font-size: 8pt; line-height: 1.3; color: var(--muted); margin: 0; }
+
+/* ---------- section headings: "1 · BACKGROUND AND MOTIVATION" ---------- */
+h2 {
+  font-size: 10.2pt; line-height: 1.2; color: var(--blue); text-transform: uppercase;
+  margin: 7px 0 2.5px; padding-bottom: 4px; border-bottom: 1px solid var(--blue);
+  break-after: avoid;
+}
+h3 { font-size: 9pt; line-height: 1.3; margin: 0 0 0.5px; }
+
+/* ---------- green "measured" pill ---------- */
+.m {
+  font-size: 7.2pt; font-weight: bold; color: var(--green); background: var(--pill-bg);
+  padding: 1px 4px; border-radius: 3px;
+}
+
+/* ---------- boxes ---------- */
+.box {
+  background: var(--grey-bg); border-left: 3px solid var(--blue);
+  padding: 4.4px 7px 3.6px; margin: 0 0 4.3px; break-inside: avoid;
+}
+.box.goal { border-left-color: var(--green); }
+.box p:last-child { margin-bottom: 0; }
+.goal p { margin-bottom: 2.2px; }
+.goal ol { margin: 0; padding-left: 15px; }
+.goal li { margin-bottom: 1px; }
+
+/* ---------- tables ---------- */
+table { border-collapse: collapse; width: 100%; table-layout: fixed; font-size: 7.9pt; line-height: 1.28; margin: 3px 0 4px; }
+th, td { text-align: left; vertical-align: top; padding: 2px 4px; border-bottom: 1px solid var(--rule); }
+th { background: var(--grey-bg); }
+.r { text-align: right; }
+tr.plan td { background: var(--pill-bg); }
+
+/* ---------- small print ---------- */
+.note { font-size: 7.7pt; line-height: 1.3; color: var(--muted); }
+figcaption { font-size: 7.6pt; line-height: 1.28; color: var(--muted); }
+
+/* ---------- two-column layouts ---------- */
+.cols2 { display: grid; grid-template-columns: 1fr 1fr; column-gap: 10px; margin: 9px 0 3.5px; }
+.cols2 table { margin: 0 0 3px; }
+.cols2 th, .cols2 td { padding: 1.75px 4px; }
+.mock { display: grid; grid-template-columns: 43% 1fr; column-gap: 10px; }
+ul { margin: 0; padding-left: 15px; }
+li { margin-bottom: 1px; }
+.cols2 li { margin-bottom: 1.2px; }
+
+/* ---------- figures ---------- */
+figure { margin: 0; break-inside: avoid; }
+figure svg { display: block; width: 100%; height: auto; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; }
+.mock figcaption { margin-top: 3px; }
+.flow figcaption { margin: 2px 0 2px; }
+
+/* ---------- references ---------- */
+ol.refs { font-size: 7pt; line-height: 1.18; margin: 0; padding-left: 14px; column-count: 3; column-gap: 14px; }
+ol.refs li { margin-bottom: 2px; break-inside: avoid; }
+.attribution { margin: 0; }
+</style>
+</head>
+<body>
+
+<!-- ================= HEADER ================= -->
+<h1>Earthgrep: a semantically queryable Earth <span class="team">· team “Works on my Machine”</span></h1>
+<p class="authors"><b>Linus Habetha</b> (linus.habetha@icloud.com) · <b>Anthony Sciola</b> (EMAIL) · <b>Luca Grossmann</b> (EMAIL) · <b>NAME</b> (@nicbohm, EMAIL) · <b>NAME</b> (@alvinekelund, EMAIL)</p>
+<p class="meta">AC215 Fall 2026 · MS1 Statement of Work · github.com/lHabetha/WorksOnMyMachine · <span class="m">measured</span> = from our own feasibility runs (24 Sep 2026)</p>
+
+<!-- ================= 1 · BACKGROUND ================= -->
+<section id="background">
+<h2>1 · Background and motivation</h2>
+<p>In July 2025 Google DeepMind released <b>AlphaEarth Foundations</b> (AEF) and, with it, the Satellite Embedding dataset [1,2]: for every 10&nbsp;m × 10&nbsp;m patch of land on Earth and every year since 2017, a 64-number unit vector computed from Sentinel-2 optical, Sentinel-1 radar, Landsat, elevation and climate over the whole year and a wide spatial neighbourhood. Physically similar places point in nearly the same direction, so a <b>dot product is a similarity score between any two places on the planet</b>. In principle this turns the Earth's surface into something you can search like text: <i>grep</i>, but over the ground.</p>
+<p>What exists today is a representation, not an instrument. Using it means writing Earth Engine scripts per region and per question; Google's own vector-search tutorial covers one US state at 1&nbsp;km [3], an open-source demo covers one Japanese region [4], and the closest real product, Earth Genome's Earth Index [5], is closed and built on different embeddings. Nobody serves a country-scale index you can query in words, and nobody has published how well these embeddings actually <i>retrieve</i> specific things in specific regions.</p>
+<p><b>Stakeholders:</b> analysts in energy, infrastructure, insurance, ESG and investigative journalism who need “where is every X, how much, and what is new since year Y” (e.g. illegal mines and airstrips found with Earth Index [5], palm-oil mills found from 50 labels on AEF [6]); developers and AI agents that need a “find all X” primitive; researchers asking how far planetary embeddings go as a retrieval substrate. Influences: the AEF paper [1], Element 84's evaluation [7], Descartes Labs' GeoVisual Search [8], and LLM agents with tools [9,10].</p>
+<div class="box">
+<p><b>Problem statement.</b> Given a natural-language question or a handful of example places, find every other place in the contiguous US that is the same kind of thing, in seconds and with a measured precision, using public planetary embeddings, and find out how good this can get and which real applications it unlocks.</p>
+</div>
+</section>
+
+<!-- ================= 2 · DATA ================= -->
+<section id="data">
+<h2>2 · Data</h2>
+<table class="datasets">
+<colgroup><col style="width:91.8pt"><col style="width:162pt"><col></colgroup>
+<tr><th>Dataset</th><th>Source / access</th><th>Description · key attributes · role</th></tr>
+<tr><td><b>AlphaEarth Satellite Embedding V1</b> (core)</td>
+    <td>Google/DeepMind, CC-BY 4.0. Earth Engine; COGs in <code>gs://alphaearth_foundations</code>; HTTPS mirror on Source Cooperative [11] (used in our tests).</td>
+    <td>Raster, annual 2017–2025, 10&nbsp;m, 64 int8 bands (unit vectors). 8192² px tiles per UTM zone with overviews that are re-normalised means, so every coarser layer (20–320&nbsp;m) is read directly. Global ≈ 465&nbsp;TB. <b>What we search.</b></td></tr>
+<tr><td><b>OpenStreetMap</b></td>
+    <td>Overpass (seed queries), OSM API (outlines), Geofabrik US extract ≈ 10&nbsp;GB (bulk). ODbL.</td>
+    <td>Tagged points/polygons: <code>power=plant + plant:source=solar</code>, <code>aeroway=aerodrome</code>, <code>landuse=quarry</code>, <code>industrial=port</code>, … <b>Seed places, training positives and evaluation ground truth.</b></td></tr>
+<tr><td><b>EIA-860 / 860M</b></td>
+    <td>US Energy Information Administration, free.</td>
+    <td>Every US generator with lat/lon, technology, capacity, operating year. <b>Exact ground truth for solar/wind and for “built since year Y”.</b></td></tr>
+<tr><td><b>Sentinel-2 L2A</b></td>
+    <td>AWS Open Data / Planetary Computer.</td>
+    <td>True-colour image chips of hits: <b>shown to users and to the LLM verifier</b>; not used for modelling.</td></tr>
+</table>
+
+<div class="cols2">
+<div>
+<h3>AEF size for the US, one year, int8 (64 B per cell)</h3>
+<table class="sizes">
+<colgroup><col style="width:34.5pt"><col style="width:66.8pt"><col style="width:42.8pt"><col style="width:48.8pt"><col></colgroup>
+<tr><th class="r">cell</th><th class="r">cells CONUS</th><th class="r">CONUS</th><th class="r">all US</th><th class="r">CONUS ×9 yrs</th></tr>
+<tr><td class="r">10&nbsp;m</td><td class="r">86 B</td><td class="r">5.5 TB</td><td class="r">≈ 6.9 TB</td><td class="r">≈ 50 TB</td></tr>
+<tr><td class="r">20&nbsp;m</td><td class="r">21.5 B</td><td class="r">1.4 TB</td><td class="r">≈ 1.8 TB</td><td class="r">≈ 12 TB</td></tr>
+<tr><td class="r">40&nbsp;m</td><td class="r">5.4 B</td><td class="r">344 GB</td><td class="r">≈ 433 GB</td><td class="r">≈ 3.1 TB</td></tr>
+<tr><td class="r">80&nbsp;m</td><td class="r"><b>1.34 B</b></td><td class="r"><b>86 GB</b></td><td class="r">≈ 108 GB</td><td class="r">≈ 770 GB</td></tr>
+<tr><td class="r">160&nbsp;m</td><td class="r">336 M</td><td class="r">21.5 GB</td><td class="r">≈ 27 GB</td><td class="r">≈ 190 GB</td></tr>
+<tr><td class="r">320&nbsp;m</td><td class="r">84 M</td><td class="r">5.4 GB</td><td class="r">≈ 6.8 GB</td><td class="r">≈ 48 GB</td></tr>
+</table>
+<p class="note">CONUS = 1,532 tiles, <span class="m">measured</span> 1,343,483,498 unmasked 80&nbsp;m cells (≈ 8.6 M km² incl. coastal/inland water); other rows scale ×4 per halving. “All US” adds Alaska and Hawaii: 1,937 tiles (×1.26). float32 in RAM is 4× these numbers. Source COGs are zstd-compressed: <span class="m">measured</span> ≈ 2.75 GB per tile → ≈ 4.2 TB/yr for CONUS.</p>
+</div>
+<div>
+<h3>Query speed and why OSM matters</h3>
+<ul>
+<li><span class="m">measured</span> Today every query streams the 80&nbsp;m overview of all 1,532 CONUS tiles over HTTPS: 4–7&nbsp;s per tile (≈ 2.5&nbsp;s with 3 parallel readers) → <b>≈ 64&nbsp;min and ~100&nbsp;GB per CONUS query</b>. The dot product itself is &lt; 0.2&nbsp;s per tile.</li>
+<li><span class="m">measured</span> A small 10&nbsp;m window costs 12–31&nbsp;s (touches 64 blocks) → never read 10&nbsp;m per point.</li>
+<li>Fix: ingest once into pooled layers → 320&nbsp;m in RAM <b>≈ 0.3&nbsp;s</b>, 160&nbsp;m ≈ 1&nbsp;s, 80&nbsp;m ≈ 4&nbsp;s in RAM or 15–60&nbsp;s from disk (<span class="m">measured</span> scan rate ≈ 320 M cells/s), then refine only the hits at finer resolution.</li>
+<li><b>OSM supplies the seeds</b>: a query needs example places, and OSM has them for most nameable things. <span class="m">measured</span> Overpass gave 16,009 US aerodromes but took ≈ 1&nbsp;h (overloaded) → Overpass only for small seed queries, bulk from the extract.</li>
+</ul>
+</div>
+</div>
+
+<p><b>Data quality concerns.</b> (1) <i>OSM is incomplete</i>: an unmapped real site counts as our false positive → cross-check with EIA and a hand/LLM-checked sample. (2) <i>Seed quality</i>: wrong coordinates poisoned two early tests → seeds from OSM outlines/EIA, checked by an LLM. (3) <i>Annual drift</i> <span class="m">measured</span>: a grassland moves up to 0.18 cosine in one dry year → change on concept scores, not raw distance. (4) <i>Resolution</i>: 80&nbsp;m blurs sites under ~5&nbsp;ha → coarse-to-fine. (5) <i>Heterogeneous sources</i> (UTM rasters, OSM vectors, EIA tables) joined on one cell grid (DuckDB), versioned with DVC.</p>
+</section>
+
+<!-- ================= 3 · SCOPE AND OBJECTIVES ================= -->
+<section id="scope">
+<h2>3 · Scope, objectives and what we already know</h2>
+<p><b>Core idea 1: a semantically queryable Earth.</b> Every place becomes a vector, every question becomes a vector, and the answer is a ranked map. Examples: <i>“show me every place in the US that looks like Topaz Solar Farm”</i>, <i>“abandoned airfields in the Mojave”</i>, <i>“greenhouse clusters that appeared since 2020”</i>, <i>“open-pit mines within 2 km of a river”</i>, <i>“places that look like this vineyard but in Oregon”</i>.</p>
+<p><b>Core idea 2: from a few seed places, find new places.</b> Average a handful of known examples into a prototype, score every cell, return ranked, de-duplicated <i>objects</i> (polygon, area, score) that are not the seeds. <span class="m">measured</span> This already works:</p>
+<table class="tests">
+<colgroup><col style="width:75.5pt"><col style="width:154.5pt"><col></colgroup>
+<tr><th>test (2024 layer, 80&nbsp;m)</th><th>setup</th><th>result</th></tr>
+<tr><td>Solar, 8 seeds</td><td>117 tiles, 93 M cells, 598,000 km² of CA/NV/AZ, 10 min</td><td>ranks 1–11: <b>10 unseeded solar farms</b>, hundreds of km away; top 30: 12 solar, 18 FP (desert highways, aprons, lots)</td></tr>
+<tr><td>Airports, 50 OSM seeds</td><td>whole CONUS, 1,532 tiles, 1.34 B cells, 64 min</td><td>top 30: <b>19 airports</b> + 2 borderline; OSM-verified precision 70% @30, 56% @100; but all top-300 hits east of −100° lon</td></tr>
+<tr><td>One click vs. prototype</td><td>Topaz vector vs. 6 distant farms</td><td>single click finds 1/6 at 0.85; a 6-seed prototype puts 4/6 in the top 3 of their tile</td></tr>
+</table>
+<p>Lessons: seeds must be several and diverse; one mean vector does not transfer across climates; false positives score inside the true-hit range → <b>probes with hard negatives</b> (logistic regression on the 64 numbers), <b>per-region prototypes</b>, <b>verification</b>.</p>
+
+<div class="box goal">
+<p><b>Goal A: make it agentic.</b> An LLM agent sits between the user and the vector index and runs the whole loop with tools (ReAct-style [9], exposed via API and MCP):</p>
+<ol>
+<li><b>Translate</b> the query into OSM tags + region + years (“solar farms in Texas since 2020” → <code>power=plant, plant:source=solar</code>, TX, 2020–2025).</li>
+<li><b>Fetch seed places</b> from OSM (or EIA, or known named examples when no tag exists).</li>
+<li><b>Control the seeds with an LLM</b>: look at image chips, drop wrong/mis-tagged seeds, balance them across regions.</li>
+<li><b>Search</b>: dot product / probe over the pooled layer (the LLM never touches the 1.3 B vectors).</li>
+<li><b>Adapt the search</b>: tune grid size (320→80→10&nbsp;m), geographic area, seeds, per-region prototypes, and re-run.</li>
+<li><b>Double-check results</b>: a vision LLM verifies top-k chips (keep/drop + reason); rejects become hard negatives. We measure precision@k with and without each step.</li>
+</ol>
+</div>
+
+<p><b>Goal B: find a real application (entrepreneurial track).</b> We do not yet fully know what will become possible if this works really well; that is part of the point. Depending on how good the base search gets, we will talk to potential users and pick one or two concrete applications to build out, e.g. renewable-energy site intelligence (new solar/wind vs EIA), insurance exposure, deforestation/supply-chain compliance, illegal mining or airstrip detection for NGOs and journalists, or site prospecting (“find land like our best sites”). Market signal: Google sells <i>Custom Satellite Embeddings</i> to enterprises [12]; CARTO added AEF for insurance [13].</p>
+<p><b>Success looks like:</b> a question or 5 clicks → a verified, ranked list across CONUS in <b>&lt; 10&nbsp;s</b>; precision@100 ≥ 0.8 on held-out regions for ≥ 5 concepts vs OSM/EIA; a measured gain from the agent over the plain prototype and over a raw Sentinel-2 k-NN baseline; one application validated with outside users.</p>
+<p><b>In scope:</b> contiguous US, 2017–2025, similarity search, probes, objects, change (“new since Y”), agent, API + MCP, map UI. <b>Out:</b> training a foundation model, sub-annual data, sub-pixel objects (cars, single panels), commercial imagery.</p>
+<p><b>Minimum components (we meet all four).</b> <i>Large, heterogeneous data:</i> 86&nbsp;GB–5.5&nbsp;TB/yr of embeddings + OSM + EIA. <i>Scalability:</i> a 1.3 B-cell search must drop from 64&nbsp;min to seconds for many users. <i>Complex models:</i> tool-using LLM agent, vision verifier, per-region probes. <i>Expensive inference:</i> each query scans up to 10⁹ vectors and ~200 vision-LLM calls.</p>
+<p><b>Learning emphasis.</b> Vector search and ANN indexing (BLAS vs FAISS [14]), linear probes and hard negatives, geospatial data engineering (COGs, DuckDB, DVC), tool-using LLM agents and measuring their contribution, the MLOps stack. Models we understand: Google provides the representation; we build and measure the instrument.</p>
+</section>
+
+<!-- ================= 4 · DESIGN AND MOCK ================= -->
+<section id="design">
+<h2>4 · Preliminary design and application mock</h2>
+<div class="mock">
+<figure>
+<!-- Wireframe (viewBox units; 1 unit ≈ 0.49 pt when printed) -->
+<svg viewBox="0 0 470 250" role="img" aria-label="Wireframe of the Earthgrep app">
+  <!-- window + top bar -->
+  <rect x="1" y="1" width="468" height="248" rx="6" fill="#fff" stroke="#9aa4ae"/>
+  <path d="M1 26.9 V7 a6 6 0 0 1 6 -6 H463 a6 6 0 0 1 6 6 V26.9 Z" fill="#f3f5f7" stroke="#9aa4ae"/>
+  <text x="12" y="17.7" font-size="11" font-weight="bold">Earthgrep</text>
+  <rect x="80" y="6" width="300" height="16" rx="3" fill="#fff" stroke="#9aa4ae"/>
+  <text x="86" y="17.9" font-size="9.5" fill="#5b6470">solar farms in Texas built since 2020</text>
+  <rect x="385.5" y="6" width="74" height="16" rx="3" fill="#1f5fa8"/>
+  <text x="422.5" y="17.9" font-size="9.5" fill="#fff" text-anchor="middle">Search</text>
+
+  <!-- left panel: agent plan, seeds, parameters -->
+  <rect x="8" y="34" width="112" height="208" rx="4" fill="#f3f5f7" stroke="#d5dae0"/>
+  <text x="14" y="47.6" font-size="9.5" font-weight="bold">Agent plan</text>
+  <text x="14" y="60.8" font-size="8.5" fill="#5b6470">tags: power=plant,</text>
+  <text x="14" y="71.9" font-size="8.5" fill="#5b6470">plant:source=solar</text>
+  <text x="14" y="84.9" font-size="8.5" fill="#5b6470">region: Texas · 2020–25</text>
+  <text x="14" y="101.6" font-size="9.5" font-weight="bold">Seeds (12)</text>
+  <text x="14" y="114.8" font-size="8.5">✓ Roadrunner</text>
+  <text x="14" y="125.9" font-size="8.5">✓ Permian Energy Ctr</text>
+  <text x="14" y="136.8" font-size="8.5" fill="#b4531b">✗ mis-tagged roof</text>
+  <text x="14" y="147.7" font-size="8.5" fill="#5b6470">+ add by click</text>
+  <text x="14" y="165.5" font-size="9.5" font-weight="bold">Parameters</text>
+  <text x="14" y="178.7" font-size="8.5" fill="#5b6470">grid 320 · 80 · 10 m</text>
+  <rect x="14" y="183.7" width="96" height="4" rx="2" fill="#d5dae0"/>
+  <rect x="14" y="183.7" width="50" height="4" rx="2" fill="#1f5fa8"/>
+  <text x="14" y="200.7" font-size="8.5" fill="#5b6470">area: Texas ▾</text>
+  <text x="14" y="214.7" font-size="8.5" fill="#5b6470">verifier: on</text>
+
+  <!-- centre: map with dashed region, hits (circles) and seeds (triangles) -->
+  <rect x="126" y="34" width="228" height="208" fill="#eaf0e6" stroke="#d5dae0"/>
+  <polygon points="150,70 298,61 335,120 309,200 199,224 159,170" fill="none" stroke="#9aa4ae" stroke-dasharray="4 3"/>
+  <g fill="#b4531b">
+    <circle cx="189.7" cy="109.9" r="5"/>
+    <circle cx="229.7" cy="149.8" r="3.9"/>
+    <circle cx="269.7" cy="94.9" r="6"/>
+    <circle cx="214.7" cy="184.8" r="3.4"/>
+    <circle cx="289.6" cy="169.8" r="4.5"/>
+    <circle cx="174.8" cy="139.8" r="2.9"/>
+  </g>
+  <g fill="#1f5fa8">
+    <polygon points="249.6,119.8 254.6,110.8 259.6,119.8"/>
+    <polygon points="199.7,79.9 204.7,70.9 209.7,79.9"/>
+  </g>
+  <text x="134" y="235.6" font-size="8" fill="#5b6470">heatmap + hit objects (● hit, ▲ seed)</text>
+
+  <!-- right panel: results -->
+  <rect x="359.5" y="34" width="102" height="208" rx="4" fill="#f3f5f7" stroke="#d5dae0"/>
+  <text x="365.5" y="47.6" font-size="9.5" font-weight="bold">Results 1–200</text>
+  <rect x="365.5" y="54" width="26" height="22" fill="#c9c2a8"/>
+  <text x="395.4" y="63" font-size="8.2">#1 · 0.95</text>
+  <text x="395.4" y="72.9" font-size="8.2" fill="#0f7a5c">✓ 210 ha</text>
+  <rect x="365.5" y="82" width="26" height="22" fill="#b9b39c"/>
+  <text x="395.4" y="90.9" font-size="8.2">#2 · 0.94</text>
+  <text x="395.4" y="100.8" font-size="8.2" fill="#0f7a5c">✓ 95 ha</text>
+  <rect x="365.5" y="110" width="26" height="22" fill="#9fb0bf"/>
+  <text x="395.4" y="118.8" font-size="8.2">#3 · 0.93</text>
+  <text x="395.4" y="128.9" font-size="8.2" fill="#b4531b">✗ reservoir</text>
+  <rect x="365.5" y="138" width="26" height="22" fill="#c4bca2"/>
+  <text x="395.4" y="146.9" font-size="8.2">#4 · 0.93</text>
+  <text x="395.4" y="156.8" font-size="8.2" fill="#0f7a5c">✓ 48 ha</text>
+  <text x="365.5" y="179.7" font-size="8.5" fill="#5b6470">count by county</text>
+  <text x="365.5" y="192.8" font-size="8.5" fill="#5b6470">vs EIA: 41/47</text>
+  <rect x="365.5" y="215.7" width="90" height="18" rx="3" fill="#fff" stroke="#9aa4ae"/>
+  <text x="410.5" y="227.6" font-size="8.5" text-anchor="middle">Export GeoJSON</text>
+</svg>
+<figcaption>Wireframe: query → agent plan + editable seeds (left), heatmap (centre), verified results (right).</figcaption>
+</figure>
+<div>
+<p><b>Architecture.</b> One container each: <i>ingest</i> (COG overviews → pooled int8 layers, DVC on GCS), <i>labels</i> (OSM/EIA → cells), <i>probes</i> (Vertex AI, W&amp;B), <i>index</i> (VM, 320&nbsp;m in RAM), <i>agent</i> (planner, seed check, verifier; Gemini or Claude), <i>api</i> (FastAPI, Cloud Run → GKE), <i>mcp</i>, <i>frontend</i> (MapLibre). GitHub Actions CI/CD.</p>
+<p><b>Other views:</b> “more like these” by clicking places; the same tools from Claude or any MCP client.</p>
+<p><b>Fun factor.</b> A search engine for the planet: every test surfaced places we did not know existed.</p>
+</div>
+</div>
+
+<figure class="flow">
+<!-- Agentic query loop (viewBox units; 1 unit = 0.54 pt when printed) -->
+<svg viewBox="0 0 1000 131" role="img" aria-label="Agentic query loop">
+  <!-- boxes: grey = data / IO, blue = LLM step, green = vector search -->
+  <g><rect x="4" y="30" width="118" height="54" rx="6" fill="#f3f5f7" stroke="#b9c1ca"/>
+     <text x="63" y="51.7" font-size="12.5" font-weight="bold" text-anchor="middle">User query</text>
+     <text x="63" y="70.1" font-size="11" fill="#5b6470" text-anchor="middle">text or clicks</text></g>
+  <g><rect x="146" y="30" width="126" height="54" rx="6" fill="#e4ecf6" stroke="#1f5fa8"/>
+     <text x="209" y="51.7" font-size="12.5" font-weight="bold" text-anchor="middle">LLM planner</text>
+     <text x="209" y="70.1" font-size="11" fill="#5b6470" text-anchor="middle">→ OSM tags, region</text></g>
+  <g><rect x="296" y="30" width="118" height="54" rx="6" fill="#f3f5f7" stroke="#b9c1ca"/>
+     <text x="355" y="51.7" font-size="12.5" font-weight="bold" text-anchor="middle">OSM / EIA</text>
+     <text x="355" y="70.1" font-size="11" fill="#5b6470" text-anchor="middle">seed places</text></g>
+  <g><rect x="438" y="30" width="126" height="54" rx="6" fill="#e4ecf6" stroke="#1f5fa8"/>
+     <text x="501" y="51.7" font-size="12.5" font-weight="bold" text-anchor="middle">LLM seed check</text>
+     <text x="501" y="70.1" font-size="11" fill="#5b6470" text-anchor="middle">drop / balance seeds</text></g>
+  <g><rect x="588" y="30" width="136" height="54" rx="6" fill="#e1f2ec" stroke="#0f7a5c"/>
+     <text x="656" y="51.7" font-size="12.5" font-weight="bold" text-anchor="middle">Vector search</text>
+     <text x="656" y="70.1" font-size="11" fill="#5b6470" text-anchor="middle">dot product / probe</text></g>
+  <g><rect x="748" y="30" width="118" height="54" rx="6" fill="#e4ecf6" stroke="#1f5fa8"/>
+     <text x="807" y="51.7" font-size="12.5" font-weight="bold" text-anchor="middle">LLM verifier</text>
+     <text x="807" y="70.1" font-size="11" fill="#5b6470" text-anchor="middle">chips: keep / drop</text></g>
+  <g><rect x="890" y="30" width="106" height="54" rx="6" fill="#f3f5f7" stroke="#b9c1ca"/>
+     <text x="943" y="51.7" font-size="12.5" font-weight="bold" text-anchor="middle">Results</text>
+     <text x="943" y="70.1" font-size="11" fill="#5b6470" text-anchor="middle">map · API · MCP</text></g>
+  <!-- arrows between boxes -->
+  <g stroke="#5b6470" stroke-width="1.6">
+    <line x1="122" y1="57" x2="134" y2="57"/><line x1="272" y1="57" x2="284" y2="57"/>
+    <line x1="414" y1="57" x2="426" y2="57"/><line x1="564" y1="57" x2="576" y2="57"/>
+    <line x1="724" y1="57" x2="736" y2="57"/><line x1="866" y1="57" x2="878" y2="57"/>
+  </g>
+  <g fill="#5b6470">
+    <polygon points="133,50.6 145.8,57 133,63.4"/><polygon points="283,50.6 295.8,57 283,63.4"/>
+    <polygon points="425,50.6 437.8,57 425,63.4"/><polygon points="575,50.6 587.8,57 575,63.4"/>
+    <polygon points="735,50.6 747.8,57 735,63.4"/><polygon points="877,50.6 889.8,57 877,63.4"/>
+  </g>
+  <!-- adapt loop: verifier back to vector search -->
+  <path d="M807 84 C807 110 662 110 656 96" fill="none" stroke="#b4531b" stroke-width="1.6" stroke-dasharray="4 3"/>
+  <polygon points="650,96.4 656,84.4 662,96.4" fill="#5b6470"/>
+  <text x="731" y="122.9" font-size="10.5" fill="#b4531b" text-anchor="middle">adapt: grid 320→80→10 m, area, seeds, hard negatives</text>
+  <!-- label above the vector-search box -->
+  <text x="656" y="20" font-size="10.5" fill="#0f7a5c" text-anchor="middle">pooled layers: 320 m in RAM, 80 m on disk, 10 m on demand</text>
+</svg>
+<figcaption>Agentic query loop: LLMs plan, check seeds and verify but never touch the vector layers. Batch side: ingest → pooled layers (DVC), OSM/EIA → labels, probe training (Vertex AI).</figcaption>
+</figure>
+</section>
+
+<!-- ================= 5 · COST ================= -->
+<section id="cost">
+<h2>5 · Expected cost by index resolution (contiguous US, one year, GCP us-central1)</h2>
+<table class="cost">
+<colgroup><col style="width:37.5pt"><col style="width:38.2pt"><col style="width:42.8pt"><col style="width:70.5pt"><col style="width:102.6pt"><col style="width:151.8pt"><col></colgroup>
+<tr><th>index</th><th class="r">cells</th><th class="r">int8 size</th><th class="r">full scan*</th><th>one-time build (read once)</th><th>serving setup</th><th class="r">hosting / month</th></tr>
+<tr><td><b>320&nbsp;m</b></td><td class="r">84 M</td><td class="r">5.4 GB</td><td class="r">0.3 s</td><td>~15 min · ≈ $0–1</td><td>RAM: e2-standard-4 (16 GB) · Cloud Run</td><td class="r">~$100 · $0–20</td></tr>
+<tr><td><b>160&nbsp;m</b></td><td class="r">336 M</td><td class="r">21.5 GB</td><td class="r">1 s</td><td>~25 min · ≈ $1</td><td>RAM: e2-standard-8 (32 GB)</td><td class="r">~$200 (~$100 part-time)</td></tr>
+<tr><td><b>80&nbsp;m</b></td><td class="r">1.34 B</td><td class="r">86 GB</td><td class="r">4 s · 15–60 s disk</td><td><span class="m">measured</span> 64 min on laptop · $0</td><td>RAM: n2-highmem-16 (128 GB) · SSD mmap</td><td class="r">~$610 · ~$210</td></tr>
+<tr><td><b>40&nbsp;m</b></td><td class="r">5.4 B</td><td class="r">344 GB</td><td class="r">17 s</td><td>&lt; 1 h in-region VM · ≈ $1–5</td><td>RAM: 384 GB VM · ANN (IVF-PQ) on 128 GB</td><td class="r">~$1,840 · ~$610</td></tr>
+<tr><td><b>20&nbsp;m</b></td><td class="r">21.5 B</td><td class="r">1.4 TB</td><td class="r">70 s</td><td>~1–2 h in-region VM · ≈ $2–12</td><td>RAM impractical · ANN on 384 GB VM</td><td class="r">~$1,840</td></tr>
+<tr class="plan"><td><b>plan</b></td><td colspan="3">coarse-to-fine: 320&nbsp;m RAM → 80&nbsp;m disk → 20/10&nbsp;m blocks</td><td>320 + 80&nbsp;m · ≈ $0–30</td><td>one e2 VM + GCS (DVC) + Cloud Run</td><td class="r"><b>~$60–160</b></td></tr>
+</table>
+<p class="note">*Dot product over all CONUS cells, int8 in RAM, <span class="m">measured</span> ≈ 320 M cells/s on a laptop (VMs ~2× slower). GCS storage is cheap ($0.10–28/month per year-layer); serving RAM is the cost driver. Source reads are free (mirror; Google bucket “provider pays”) and overviews are pre-pooled, so builds cost only VM time. 10&nbsp;m is never hosted, only read in 1024² blocks. <b>LLM per agentic query</b> (~20k tokens in / 2k out, Sonnet-class): ≈ $0.02–0.06, plus vision verification (budget &lt; $0.50). <b>Semester: ≈ $300–700</b>, within free-trial and course credits. GCP us-central1 on-demand list prices, Sep 2026, approx.</p>
+</section>
+
+<!-- ================= 6 · LIMITATIONS AND RISKS ================= -->
+<section id="risks">
+<h2>6 · Limitations and risks</h2>
+<ul>
+<li><b>Transfer across regions</b> <span class="m">measured</span>: a mean vector leans towards the seeds' climate (airports found only in the East) → per-region prototypes, same-region negatives, agent balancing seeds.</li>
+<li><b>Precision in the top band</b>: highways, lots and aprons score like true hits → hard negatives + verifier; some concepts (data centre vs warehouse) may not separate at all.</li>
+<li><b>Ground truth and physics</b>: OSM gaps make precision look worse; annual cadence, sites ≥ ~0.5&nbsp;ha, no model weights. <b>Engineering</b>: ingest at scale, Overpass limits, LLM cost/latency, scope creep.</li>
+<li><b>Ethics</b>: site-scale land use only (no people, vehicles, homes), public data, CC-BY and ODbL attribution.</li>
+</ul>
+</section>
+
+<!-- ================= 7 · MILESTONES ================= -->
+<section id="milestones">
+<h2>7 · Milestones</h2>
+<table class="milestones">
+<colgroup><col style="width:59.4pt"><col style="width:304.9pt"><col></colgroup>
+<tr><th>When</th><th>Project</th><th>Application</th></tr>
+<tr><td>MS2 · 20 Oct</td><td>Ingest CONUS 320/80&nbsp;m (second-scale queries), DVC, containers, OSM-trained baseline probe vs Sentinel-2 baseline</td><td>Concept set, first user interviews, <code>docker compose</code> skeleton</td></tr>
+<tr><td>MS3 · 12 Nov</td><td>Index VM, per-region prototypes, objects + change queries, Vertex AI training pipeline with W&amp;B</td><td>FastAPI on Cloud Run; agent v1 (planner + OSM seeds)</td></tr>
+<tr><td>MS4 · 1 Dec</td><td>LLM seed control + verifier with measured gain; adaptive grid/area; per-state evaluation</td><td>Frontend end-to-end, MCP server, chosen application prototype</td></tr>
+<tr><td>MS5 · 11 Dec</td><td>Validation gate, retrain-on-new-layer job</td><td>GKE deployment, CI/CD, demo, video, blog</td></tr>
+</table>
+</section>
+
+<!-- ================= REFERENCES ================= -->
+<section id="references">
+<h2>References</h2>
+<ol class="refs">
+<li>Brown, C. F. et al., 2025. AlphaEarth Foundations: an embedding field model for accurate and efficient global mapping from sparse label data. arXiv:2507.22291.</li>
+<li>Google Earth Engine. Satellite Embedding V1 catalog and GCS README.</li>
+<li>Google Earth, 2026. Embedding vector search with BigQuery and AEF (Medium).</li>
+<li>yagays/alphaearth-embeddings: FAISS similarity search with a web UI (GitHub).</li>
+<li>Earth Genome, 2025. Earth Index: the entire planet is now searchable (earthgenome.org).</li>
+<li>Google Earth, 2025. Seeding the search: AEF embeddings for agricultural commodities (Medium).</li>
+<li>Element 84, 2025. Exploring AlphaEarth embeddings (element84.com).</li>
+<li>Keisler, R. et al., 2019. Visual search over billions of aerial and satellite images. CVIU.</li>
+<li>Yao, S. et al., 2023. ReAct: synergizing reasoning and acting in language models. ICLR; arXiv:2210.03629.</li>
+<li>Singh, S. et al., 2024. GeoLLM-Engine. CVPR-W, arXiv:2404.15500; Akinboyewa, T. et al., 2025. GIS Copilot. arXiv:2411.03205.</li>
+<li>Source Cooperative / Taylor Geospatial Engine. AEF mirror, source.coop/tge-labs/aef.</li>
+<li>Google Maps Platform, 2026. Introducing Custom Satellite Embeddings powered by AlphaEarth Foundations.</li>
+<li>CARTO, 2025. Google AlphaEarth Foundations in CARTO (carto.com/blog).</li>
+<li>Douze, M. et al., 2024. The Faiss library. arXiv:2401.08281.</li>
+</ol>
+<p class="note attribution">The AlphaEarth Foundations Satellite Embedding dataset is produced by Google and Google DeepMind (CC-BY 4.0). Map data © OpenStreetMap contributors (ODbL).</p>
+</section>
+
+</body>
+</html>
