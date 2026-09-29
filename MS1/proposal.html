@@ -8,11 +8,11 @@
 
   Build:   ./build.sh      (from any directory)
   It prints this file with headless Google Chrome to Earthgrep-MS1-Proposal.pdf
-  (US Letter, 3 pages) and reports the page count with pdfinfo.
+  (US Letter, 3 pages max) and reports the page count with pdfinfo.
 
   Editing notes
   - All styling is in the <style> block below; the body uses classes only.
-  - Green "measured" pills:      <span class="m">measured</span>
+  - Green "measured" pill (legend in the header, evidence table):  <span class="m">measured</span>
   - Grey box with blue bar:      <div class="box">…</div>
   - Grey box with green bar:     <div class="box goal">…</div>
   - Muted small print:           <p class="note">…</p>
@@ -23,7 +23,7 @@
     re-run build.sh and check the page count it prints.
 -->
 <style>
-@page { size: Letter; margin: 38px 48px 34px; }
+@page { size: Letter; margin: 40px 52px 38px; }
 html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 :root {
   --ink: #1b1f24; --muted: #5b6470; --blue: #1f5fa8; --green: #0f7a5c;
@@ -33,11 +33,11 @@ html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 body {
   margin: 0; color: var(--ink); background: #fff;
   font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
-  font-size: 8.55pt; line-height: 1.32;
+  font-size: 9pt; line-height: 1.4;
 }
-p { margin: 0 0 5px; orphans: 1; widows: 1; }
+p { margin: 0 0 7px; orphans: 2; widows: 2; }
 b { font-weight: bold; }
-code { font-family: Menlo, monospace; font-size: 1em; }
+code { font-family: Menlo, monospace; font-size: 0.95em; }
 
 /* ---------- header ---------- */
 h1 { font-size: 17pt; line-height: 1.25; margin: 0; letter-spacing: -0.2px; }
@@ -53,10 +53,9 @@ h1 .team { font-size: 10.5pt; font-weight: normal; color: var(--muted); letter-s
 /* ---------- section headings: "1 · BACKGROUND AND MOTIVATION" ---------- */
 h2 {
   font-size: 10.2pt; line-height: 1.2; color: var(--blue); text-transform: uppercase;
-  margin: 10px 0 4px; padding-bottom: 4px; border-bottom: 1px solid var(--blue);
+  margin: 15px 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--blue);
   break-after: avoid;
 }
-h3 { font-size: 9pt; line-height: 1.3; margin: 0 0 1px; }
 
 /* ---------- green "measured" pill ---------- */
 .m {
@@ -67,44 +66,39 @@ h3 { font-size: 9pt; line-height: 1.3; margin: 0 0 1px; }
 /* ---------- boxes ---------- */
 .box {
   background: var(--grey-bg); border-left: 3px solid var(--blue);
-  padding: 5px 7px 4.5px; margin: 2px 0 6px; break-inside: avoid;
+  padding: 6px 8px; margin: 4px 0 8px; break-inside: avoid;
 }
 .box.goal { border-left-color: var(--green); }
 .box p:last-child { margin-bottom: 0; }
-.goal p { margin-bottom: 2.5px; }
-.goal ul { margin: 0; padding-left: 15px; }
-.goal li { margin-bottom: 1.5px; }
+.goal p { margin-bottom: 3px; }
+.goal ul { margin: 0; }
 
 /* ---------- tables ---------- */
-table { border-collapse: collapse; width: 100%; table-layout: fixed; font-size: 7.9pt; line-height: 1.3; margin: 3px 0 6px; }
-th, td { text-align: left; vertical-align: top; padding: 2.2px 4px; border-bottom: 1px solid var(--rule); }
+table { border-collapse: collapse; width: 100%; table-layout: fixed; font-size: 8.2pt; line-height: 1.35; margin: 4px 0 8px; }
+th, td { text-align: left; vertical-align: top; padding: 3px 5px; border-bottom: 1px solid var(--rule); }
 th { background: var(--grey-bg); }
-.r { text-align: right; }
-tr.plan td { background: var(--pill-bg); }
 
 /* ---------- small print ---------- */
-.note { font-size: 7.7pt; line-height: 1.32; color: var(--muted); }
-figcaption { font-size: 7.6pt; line-height: 1.28; color: var(--muted); }
+.note { font-size: 7.8pt; line-height: 1.35; color: var(--muted); }
+figcaption { font-size: 7.8pt; line-height: 1.3; color: var(--muted); }
 
-/* ---------- two-column layouts ---------- */
-.cols2 { display: grid; grid-template-columns: 1fr 1fr; column-gap: 12px; margin: 8px 0 4px; }
-.cols2 table { margin: 0 0 3px; }
-.cols2 th, .cols2 td { padding: 1.75px 4px; }
-.mock { display: grid; grid-template-columns: 43% 1fr; column-gap: 12px; margin-bottom: 6px; }
-ul { margin: 0 0 5px; padding-left: 15px; }
-li { margin-bottom: 2px; }
-.cols2 li { margin-bottom: 2px; }
+/* ---------- lists and layout ---------- */
+ul { margin: 0 0 7px; padding-left: 15px; }
+li { margin-bottom: 2.5px; }
+.evidence { break-inside: avoid; }
+.mock { display: grid; grid-template-columns: 40% 1fr; column-gap: 14px; margin: 4px 0 8px; }
 
 /* ---------- figures ---------- */
 figure { margin: 0; break-inside: avoid; }
 figure svg { display: block; width: 100%; height: auto; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; }
 .mock figcaption { margin-top: 3px; }
-.flow figcaption { margin: 2px 0 2px; }
+.flow { width: 88%; margin: 0 auto; }
+.flow figcaption { margin: 2px 0 0; }
 
 /* ---------- references ---------- */
-ol.refs { font-size: 7pt; line-height: 1.18; margin: 0; padding-left: 14px; column-count: 3; column-gap: 14px; }
+ol.refs { font-size: 7pt; line-height: 1.2; margin: 0; padding-left: 14px; column-count: 3; column-gap: 14px; }
 ol.refs li { margin-bottom: 2px; break-inside: avoid; }
-.attribution { margin: 3px 0 0; }
+.attribution { margin: 4px 0 0; }
 </style>
 </head>
 <body>
@@ -117,9 +111,9 @@ ol.refs li { margin-bottom: 2px; break-inside: avoid; }
 <!-- ================= 1 · BACKGROUND ================= -->
 <section id="background">
 <h2>1 · Background and motivation</h2>
-<p>In July 2025 Google DeepMind released AlphaEarth Foundations (AEF) and, with it, the Satellite Embedding dataset [1,2]. For every 10&nbsp;m × 10&nbsp;m patch of land and every year since 2017 it gives a 64-number unit vector, computed from Sentinel-2, Sentinel-1, Landsat, elevation and climate data over the whole year and a wide neighbourhood. Physically similar places get similar vectors, so a dot product scores how alike any two places on the planet are. In principle this lets us search the ground for a kind of site the way we search text for a word.</p>
-<p>Search over satellite embeddings is already public. Earth Genome's Earth Index has been open to everyone since 28 April 2026: a free planet-wide tier on its own Sentinel-2 embeddings, where users label a few examples and get similar places back [3]. Since May 2026, LGND has offered natural-language search over satellite image chips inside CARTO, based on Clay embeddings [4]. Google's tutorial and an open-source demo each cover one region [5,6]. These tools return a ranked list, but none of them tells the user how precise the results are for a given kind of site in a given region, and we have not found any published country-scale precision or recall of embedding search checked against official registries. Our own tests show why this matters. A prototype built from 50 airports spread over the whole US reached 70% OSM-matched precision in its top 30, yet every one of its top 300 hits lay east of −100° longitude. Zhang et al. [7] show that AEF embeddings strongly encode geographic location, which likely explains this.</p>
-<p><b>Primary user.</b> <span class="todo soft">An analyst at an NGO, a research group or a newsroom data desk who must build a US-wide inventory of one kind of site and has to defend how accurate that inventory is.</span> Site types with an official registry are where we measure accuracy: solar farms against USPVDB and EIA-860, and, as candidates we have not used yet, airports against FAA records and mines against MSHA records. The payoff is applying the calibrated search to site types that have no registry, such as large greenhouses or sand and gravel pits. Similar searches have already been used to find illegal mines and airstrips with Earth Index [3] and palm-oil mills from 50 labels on AEF [10]. Researchers asking how far public embeddings go for retrieval are a second audience. Readings that shaped the idea: the AEF paper [1], Element 84's evaluation [8], Descartes Labs' GeoVisual Search [9] and work on LLM agents that use tools [11,12].</p>
+<p>In July 2025 Google DeepMind released AlphaEarth Foundations (AEF) and its Satellite Embedding dataset [1,2]. For every 10&nbsp;m patch of land and every year since 2017 it gives a 64-number unit vector that summarises a year of satellite, elevation and climate data. Similar places get similar vectors, so a dot product lets us search the ground for a kind of site, the way we search text for a word.</p>
+<p>Others already offer this. Earth Index has been free and open to everyone since 28 April 2026 [3], and LGND has offered text search inside CARTO since May 2026 [4]. Neither says how precise the results are for a given kind of site in a given region, and we found no published country-scale precision or recall checked against official registries. This matters. A prototype we built from 50 airports spread over the US reached 70% OSM-matched precision in its top 30, but all of its top 300 hits lay east of −100° longitude, likely because AEF embeddings strongly encode geographic location [5].</p>
+<p><b>Primary user.</b> <span class="todo soft">An analyst at an NGO, a research group or a newsroom data desk who must build a US-wide inventory of one kind of site and has to defend how accurate that inventory is.</span> We measure accuracy where a registry exists, starting with solar farms (USPVDB, EIA-860); airports (FAA) and mines (MSHA) are candidates. The payoff is in site types with no registry, like large greenhouses or sand and gravel pits. Researchers who study public embeddings are a second audience. Readings that shaped the idea were the AEF paper [1], Element 84's evaluation [6] and Descartes Labs' GeoVisual Search [7].</p>
 <div class="box">
 <p><b>Problem statement.</b> Given a few example places or a short text query, find other sites of the same kind across the contiguous US within seconds, and report how precise the search is for that kind of site in that region, measured against official registries.</p>
 </div>
@@ -129,76 +123,69 @@ ol.refs li { margin-bottom: 2px; break-inside: avoid; }
 <section id="data">
 <h2>2 · Data</h2>
 <table class="datasets">
-<colgroup><col style="width:91.8pt"><col style="width:162pt"><col></colgroup>
-<tr><th>Dataset</th><th>Source / access</th><th>Description, key attributes and role</th></tr>
-<tr><td><b>AlphaEarth Satellite Embedding V1</b> (core)</td>
-    <td>Google/DeepMind, CC-BY 4.0. Earth Engine; COGs in <code>gs://alphaearth_foundations</code> (requester pays); HTTPS mirror on Source Cooperative [13], used in our tests.</td>
-    <td>Raster, annual 2017–2025, 10&nbsp;m, 64 int8 bands (unit vectors). 8192² px tiles per UTM zone. Overviews are re-normalised means (README), so 20–320&nbsp;m layers are read directly. Global ≈ 465&nbsp;TB. What we search.</td></tr>
+<colgroup><col style="width:92pt"><col style="width:150pt"><col></colgroup>
+<tr><th>Dataset</th><th>Source</th><th>Description, key attributes and role</th></tr>
+<tr><td><b>AlphaEarth Satellite Embedding V1</b></td>
+    <td>Google/DeepMind, CC-BY 4.0. Earth Engine, GCS, and an HTTPS mirror on Source Cooperative [8].</td>
+    <td>Raster, annual 2017–2025, 10&nbsp;m, 64 int8 bands. Overviews are re-normalised means [2], so 20–320&nbsp;m layers can be read directly. This is what we search.</td></tr>
 <tr><td><b>OpenStreetMap</b></td>
-    <td>Overpass (seed queries), OSM API (outlines), Geofabrik US extract (bulk). ODbL.</td>
-    <td>Tagged points and polygons, e.g. <code>plant:source=solar</code>, <code>aeroway=aerodrome</code>, <code>landuse=quarry</code>. Seed places and training labels; a secondary check in evaluation.</td></tr>
-<tr><td><b>Registries</b> (ground truth)</td>
-    <td>USGS USPVDB v4.0, Apr 2026, doi:10.5066/P9IA3TUS [14]. EIA-860/860M (free). FAA and MSHA records (candidates, not used yet).</td>
-    <td>USPVDB: polygons of all US ground-mounted PV of 1&nbsp;MW and more, with first operating year. EIA-860: generators of 1&nbsp;MW and more, plant-level coordinates, capacity, operating year. Evaluation truth, kept separate from the OSM seeds.</td></tr>
+    <td>Overpass, OSM API, Geofabrik US extract. ODbL.</td>
+    <td>Tagged sites, e.g. <code>plant:source=solar</code>. Seeds, training labels and a secondary check.</td></tr>
+<tr><td><b>Registries</b></td>
+    <td>USGS USPVDB v4.0 [9], EIA-860. FAA and MSHA as candidates.</td>
+    <td>Solar farm polygons (USPVDB) and generator points (EIA), both 1&nbsp;MW and up. Ground truth, kept apart from the seeds.</td></tr>
 <tr><td><b>Sentinel-2 L2A</b></td>
-    <td>AWS Open Data / Planetary Computer.</td>
-    <td>True-colour image chips of hits, shown to users and to the vision verifier if we keep it. Not used for modelling.</td></tr>
+    <td>AWS Open Data.</td>
+    <td>Image chips of hits, for users and for the verifier if we keep it.</td></tr>
 </table>
-
-<div class="cols2">
-<div>
-<h3>AEF size for the US, one year, int8 (64 B per cell)</h3>
-<table class="sizes">
-<colgroup><col style="width:34.5pt"><col style="width:66.8pt"><col style="width:42.8pt"><col style="width:48.8pt"><col></colgroup>
-<tr><th class="r">cell</th><th class="r">cells CONUS</th><th class="r">CONUS</th><th class="r">all US</th><th class="r">CONUS ×9 yrs</th></tr>
-<tr><td class="r">10&nbsp;m</td><td class="r">86 B</td><td class="r">5.5 TB</td><td class="r">≈ 6.9 TB</td><td class="r">≈ 50 TB</td></tr>
-<tr><td class="r">20&nbsp;m</td><td class="r">21.5 B</td><td class="r">1.4 TB</td><td class="r">≈ 1.7 TB</td><td class="r">≈ 12 TB</td></tr>
-<tr><td class="r">80&nbsp;m</td><td class="r">1.34 B</td><td class="r">86 GB</td><td class="r">≈ 108 GB</td><td class="r">≈ 770 GB</td></tr>
-<tr><td class="r">320&nbsp;m</td><td class="r">84 M</td><td class="r">5.4 GB</td><td class="r">≈ 6.8 GB</td><td class="r">≈ 48 GB</td></tr>
-</table>
-<p class="note">CONUS = 1,532 tiles with <span class="m">measured</span> 1,343,483,498 unmasked 80&nbsp;m cells. These are all cells in tiles touching CONUS, so they include parts of Canada and Mexico. Other rows scale ×4 per halving of the cell size. “All US” adds Alaska and Hawaii (×1.26). float32 in RAM is 4× these numbers.</p>
-</div>
-<div>
-<h3>Query speed and seeds</h3>
+<p>One year of AEF for CONUS is about 86&nbsp;GB at 80&nbsp;m and 5.5&nbsp;TB at 10&nbsp;m (int8). Streaming the 80&nbsp;m layer for one CONUS query takes 64–70&nbsp;min on a laptop today, and even a small 10&nbsp;m window takes 12–20&nbsp;s.</p>
+<p><b>Data quality.</b></p>
 <ul>
-<li><span class="m">measured</span> Today a CONUS query streams the 80&nbsp;m overview of all 1,532 tiles over HTTPS (4–7&nbsp;s per tile, about 2.5&nbsp;s with 3 parallel readers): 64–70&nbsp;min on a laptop. The dot product takes under 0.2&nbsp;s per tile. A small 10&nbsp;m window takes 12–20&nbsp;s because it touches 64 blocks, so 10&nbsp;m data cannot be read point by point.</li>
-<li>Plan: ingest once into pooled layers, keep 320&nbsp;m in RAM (est. 0.3–2&nbsp;s per CONUS scan) and 80&nbsp;m on disk, and refine only the top hits at 10&nbsp;m.</li>
-<li>Seeds come from OSM. Overpass returned 16,009 aerodromes in the CONUS bounding box but took about an hour (overloaded server), so bulk data comes from the extract.</li>
+<li>OSM is incomplete, so an unmapped real site would look like a false positive. We evaluate against registries.</li>
+<li>EIA has plant-level points only. For solar we prefer the USPVDB polygons.</li>
+<li>Bad seed coordinates spoiled two early tests. Seeds now come from OSM outlines or registry coordinates.</li>
+<li>Vectors drift between years (up to 0.18 cosine for one grassland cell in a dry year), so we compare years through concept scores.</li>
+<li>All sources are joined on one cell grid in DuckDB and versioned with DVC.</li>
 </ul>
-</div>
-</div>
-
-<p><b>Data quality concerns.</b> (1) OSM is incomplete, so an unmapped real site would count as a false positive. We evaluate against registries and use OSM only for seeds, training labels and a secondary check. (2) Registries have gaps of their own: EIA gives plant-level points only, so we match by distance and prefer USPVDB polygons for solar. (3) Seed quality: wrong coordinates spoiled two early tests, so seeds come from OSM outlines or registry coordinates. (4) Annual drift: <span class="m">measured</span> one grassland cell moved by up to 0.18 cosine in a dry year, so any comparison across years has to use concept scores rather than raw vectors. (5) Resolution: small sites blur at 80&nbsp;m and are refined at 10&nbsp;m. (6) Heterogeneous sources (UTM rasters, OSM vectors, registry tables) are joined on one cell grid in DuckDB and versioned with DVC.</p>
 </section>
 
 <!-- ================= 3 · SCOPE AND OBJECTIVES ================= -->
 <section id="scope">
 <h2>3 · Scope and objectives</h2>
-<p><b>Early evidence.</b> <span class="m">measured</span> Averaging a few seed places into a prototype vector and ranking every cell by cosine finds unseeded sites, but not reliably across regions:</p>
+<div class="evidence">
+<p><b>Early evidence.</b> <span class="m">measured</span> We averaged a few seed places into one prototype vector and ranked every cell by cosine (2024 layer, 80&nbsp;m).</p>
 <table class="tests">
-<colgroup><col style="width:75.5pt"><col style="width:154.5pt"><col></colgroup>
-<tr><th>test (2024 layer, 80&nbsp;m)</th><th>setup</th><th>result</th></tr>
-<tr><td>Solar, 8 seeds</td><td>117 tiles, 93 M cells, 598,000 km² of CA/NV/AZ, 10 min</td><td>ranks 1–11 hold 10 unseeded solar farms, 6–91 km from the nearest seed; precision@30 is 12/30 by eye (false positives: desert highways, aprons, lots)</td></tr>
-<tr><td>Airports, 50 OSM seeds</td><td>whole CONUS, 1,532 tiles, 1.34 B cells, 64–70 min</td><td>top 30 by eye: 19 airports + 2 borderline. OSM-matched precision (object within 3 km of any mapped aerodrome, incl. small strips) 70% @30, 56% @100. All top-300 hits east of −100° lon</td></tr>
-<tr><td>One click vs. prototype</td><td>Topaz vector vs. 6 distant farms</td><td>a single click finds 1/6 at 0.85; a 6-seed prototype puts 4/6 in the top 3 of their tile</td></tr>
+<colgroup><col style="width:92pt"><col style="width:150pt"><col></colgroup>
+<tr><th>Test</th><th>Setup</th><th>Result</th></tr>
+<tr><td>Solar, 8 seeds</td><td>117 tiles of CA/NV/AZ, 598,000&nbsp;km²; 10&nbsp;min</td><td>10 unseeded farms in ranks 1–11, 6–91&nbsp;km from the nearest seed. 12 of the top 30 right by eye; misses include desert highways, aprons and lots.</td></tr>
+<tr><td>Airports, 50 OSM seeds</td><td>All of CONUS, 1,532 tiles; 64–70&nbsp;min</td><td>OSM-matched precision 70% at 30 and 56% at 100 (mapped aerodrome within 3&nbsp;km, small strips included). All top-300 hits east of −100°.</td></tr>
 </table>
-<p>What we learned: seeds must be several and diverse, one mean vector does not transfer across climates, and false positives score inside the range of true hits. These are problems in the embedding space, so the first fix we test is a trained probe with hard negatives.</p>
+</div>
+<p>One mean vector does not carry over between climates, and false positives score inside the range of true hits. Both are problems in the embedding space, so we try a trained probe first.</p>
 
 <div class="box goal">
 <p><b>Goal A: a calibrated search, simplest design first.</b></p>
 <ul>
-<li>Baseline: the prototype (mean of the seed vectors) used in the tests above.</li>
-<li>Main model: a linear probe (logistic regression on the 64 numbers) trained with hard negatives from the same region, such as highways and aprons near the positives.</li>
-<li>LLM steps are ablations. (a) A planner turns text into concept, region and years; we keep it for the interface because it is low risk. (b) An LLM seed check and (c) a vision verifier on image chips stay only if they raise precision@k on held-out regions over the probe baseline.</li>
-<li>An optional agent mode can re-seed, change grid or area and re-run in a ReAct-style loop [11]. It is not part of the core.</li>
+<li>Baseline: the prototype from the tests above.</li>
+<li>Main model: a linear probe (logistic regression on the 64 numbers) with hard negatives from the same region, such as highways and aprons.</li>
+<li>LLM steps are ablations. A planner turns text into concept, region and years and stays for the interface. An LLM seed check and a vision verifier stay only if they meet the target below.</li>
+<li>An optional ReAct-style agent mode [10] re-seeds and re-runs. It is outside the core.</li>
 </ul>
 </div>
 
-<p><b>Goal B: entrepreneurial track.</b> After MS3 we will interview a few such analysts about whether a per-concept precision estimate is what they need and which unregistered site types matter to them. Google's Custom Satellite Embeddings [15] and AEF in CARTO [16] suggest there is a market for such tools.</p>
-<p><b>Success.</b> (1) We report precision@k and recall for 3–5 named concepts (solar farms, airports and mines are the first candidates) on spatially buffered held-out regions, against registries (USPVDB/EIA for solar; FAA and MSHA as candidates). (2) The probe beats the single-prototype baseline on every concept; for reference, the prototype reached 0.56 OSM-matched precision@100 for airports. (3) A query on the in-RAM coarse layer returns in seconds; the verifier, if kept, runs afterwards. For the user, this means a candidate list that comes with a measured precision and recall for that site type and region.</p>
-<p><b>In scope:</b> develop and evaluate on three states (<span class="todo soft">CA, TX, AZ, tentative</span>), then run all of CONUS once as the scaling test; similarity search, probes, object output (polygon, area, score), API and map UI. <b>Stretch:</b> MCP server, change queries (“new since year Y”). <b>Out:</b> training a foundation model, sub-annual data, sub-pixel objects (cars, single panels), commercial imagery.</p>
-<p><b>Minimum components.</b> We claim two. Large, heterogeneous data: 86&nbsp;GB (80&nbsp;m) to 5.5&nbsp;TB (10&nbsp;m) of embeddings per year for CONUS, plus OSM vectors and registry tables in other formats. Scalability: a CONUS scan that takes over an hour today has to return in seconds for many users. We train the probes (and the verifier, if kept); we use Google's AEF embeddings as they are and call Gemini on Vertex AI for the planner and ablations.</p>
-<p><b>Learning emphasis.</b> Vector search and ANN indexing (BLAS vs FAISS [17]), linear probes and hard negatives, spatially buffered evaluation, geospatial data engineering (COGs, DuckDB, DVC), measuring what each LLM step adds, and the MLOps stack.</p>
+<p><b>Goal B, entrepreneurial track.</b> After MS3 we will ask a few analysts whether a per-concept precision estimate is what they need. Google's Custom Satellite Embeddings [11] hints at a market.</p>
+
+<p><b>Success.</b> We report precision@k and recall for 3–5 concepts on buffered held-out states, against registries, so the analyst gets a measured precision with every result list. Example targets, not results:</p>
+<ul>
+<li>Solar farms: precision@100 ≥ 0.7 against USPVDB on a held-out state. The baseline to beat is the prototype; our 8-seed prototype got 12 of the top 30 right by eye in the desert Southwest.</li>
+<li>Every concept: the probe beats the prototype on precision@100 on held-out states. For reference, the prototype reached 0.56 OSM-matched precision@100 for airports.</li>
+<li>Speed: a coarse (320&nbsp;m) query over CONUS returns in under 5&nbsp;s. The verifier, if kept, runs after.</li>
+<li>Each LLM step is kept only if it adds at least +0.05 precision@100 over the probe on held-out states.</li>
+</ul>
+
+<p><b>In scope.</b> Three states for development and evaluation (<span class="todo soft">CA, TX, AZ, tentative</span>), then one full CONUS run to test scaling. We build search, probes, object output, an API and a map UI. Stretch: MCP server, change queries. Out: training a foundation model, sub-annual data, sub-pixel objects, commercial imagery.</p>
+<p><b>Minimum components.</b> We claim two: large, heterogeneous data (the embeddings plus OSM and registry tables) and scalability, since a CONUS scan takes over an hour today and must return in seconds for many users. We train the probes (and the verifier, if kept). AEF and Gemini on Vertex AI we use as they are.</p>
+<p><b>Learning emphasis.</b> Vector search (BLAS vs FAISS [12]), linear probes with hard negatives, spatially buffered evaluation, geospatial data engineering and the MLOps stack.</p>
 </section>
 
 <!-- ================= 4 · DESIGN AND MOCK ================= -->
@@ -206,7 +193,7 @@ ol.refs li { margin-bottom: 2px; break-inside: avoid; }
 <h2>4 · Preliminary design and application mock</h2>
 <div class="mock">
 <figure>
-<!-- Wireframe (viewBox units; 1 unit ≈ 0.49 pt when printed) -->
+<!-- Wireframe (viewBox units) -->
 <svg viewBox="0 0 470 250" role="img" aria-label="Wireframe of the Earthgrep app">
   <!-- window + top bar -->
   <rect x="1" y="1" width="468" height="248" rx="6" fill="#fff" stroke="#9aa4ae"/>
@@ -273,17 +260,17 @@ ol.refs li { margin-bottom: 2px; break-inside: avoid; }
   <rect x="365.5" y="215.7" width="90" height="18" rx="3" fill="#fff" stroke="#9aa4ae"/>
   <text x="410.5" y="227.6" font-size="8.5" text-anchor="middle">Export GeoJSON</text>
 </svg>
-<figcaption>Wireframe: text query, query plan and editable seeds (left), heatmap (centre), ranked results with the estimated precision for this concept and region (right).</figcaption>
+<figcaption>Wireframe: query plan and seeds, heatmap, and ranked results with the estimated precision for this concept and region.</figcaption>
 </figure>
 <div>
-<p><b>Architecture.</b> One container each: <i>ingest</i> (COG overviews to pooled int8 layers, DVC on GCS), <i>labels</i> (OSM and registries to cells), <i>probes</i> (training on Vertex AI, tracked in W&amp;B), <i>index</i> (VM, 320&nbsp;m in RAM), <i>llm</i> (planner and the ablation steps, Gemini on Vertex AI), <i>api</i> (FastAPI on Cloud Run, later GKE) and <i>frontend</i> (MapLibre). CI/CD with GitHub Actions.</p>
-<p><b>Other views.</b> “More like these” by clicking places on the map, and a per-concept page with precision and recall on the held-out states.</p>
-<p><b>Fun factor.</b> It is a search engine for the ground, and every test so far turned up places we did not know existed.</p>
+<p><b>Architecture.</b> Separate containers for ingest, labels, probe training (Vertex AI, W&amp;B), the index VM (320&nbsp;m in RAM), LLM calls (Gemini), the API (FastAPI on Cloud Run, later GKE) and a MapLibre frontend. DVC on GCS versions the data, and GitHub Actions runs CI/CD.</p>
+<p><b>Other views.</b> Clicking places on the map finds more like them, and each concept has a page with its held-out precision and recall.</p>
+<p><b>Fun factor.</b> It is a search engine for the ground, and every test so far has turned up places we did not know existed.</p>
 </div>
 </div>
 
 <figure class="flow">
-<!-- Query path (viewBox units; 1 unit = 0.54 pt when printed). Dashed blue boxes = LLM ablations. -->
+<!-- Query path (viewBox units). Dashed blue boxes = LLM ablations. -->
 <svg viewBox="0 0 1000 131" role="img" aria-label="Query path">
   <!-- boxes: grey = data / IO, blue = LLM step, green = vector search -->
   <g><rect x="4" y="30" width="118" height="54" rx="6" fill="#f3f5f7" stroke="#b9c1ca"/>
@@ -325,32 +312,25 @@ ol.refs li { margin-bottom: 2px; break-inside: avoid; }
   <!-- label above the vector-search box -->
   <text x="656" y="20" font-size="10.5" fill="#0f7a5c" text-anchor="middle">pooled layers: 320 m in RAM, 80 m on disk, 10 m on demand</text>
 </svg>
-<figcaption>Query path. Dashed boxes are ablations that stay only with a measured gain over the probe. LLMs never touch the vector layers. Batch side: ingest to pooled layers (DVC), OSM and registries to labels, probe training (Vertex AI).</figcaption>
+<figcaption>Query path. Dashed boxes are ablations that stay only if they beat the probe. LLMs never touch the vector layers.</figcaption>
 </figure>
 </section>
 
 <!-- ================= 5 · COST ================= -->
 <section id="cost">
-<h2>5 · Expected cost (contiguous US, one year, GCP us-central1)</h2>
-<table class="cost">
-<colgroup><col style="width:37.5pt"><col style="width:38.2pt"><col style="width:42.8pt"><col style="width:78pt"><col style="width:112pt"><col style="width:138pt"><col></colgroup>
-<tr><th>index</th><th class="r">cells</th><th class="r">int8 size</th><th class="r">full scan*</th><th>one-time build (read once)</th><th>serving setup</th><th class="r">hosting / month</th></tr>
-<tr><td><b>320&nbsp;m</b></td><td class="r">84 M</td><td class="r">5.4 GB</td><td class="r">est. 0.3–2 s</td><td>est. ~15 min · ≈ $0–1</td><td>RAM: e2-standard-4 (16 GB) · Cloud Run</td><td class="r">~$100 · $0–20</td></tr>
-<tr><td><b>80&nbsp;m</b></td><td class="r">1.34 B</td><td class="r">86 GB</td><td class="r">est. 4–30 s RAM · minutes disk</td><td><span class="m">measured</span> 64–70 min on a laptop · $0</td><td>RAM: n2-highmem-16 (128 GB) · SSD mmap</td><td class="r">~$610 · ~$210</td></tr>
-<tr class="plan"><td><b>plan</b></td><td colspan="3">coarse to fine: 320&nbsp;m in RAM, 80&nbsp;m on disk, 20/10&nbsp;m blocks on demand</td><td>320 + 80&nbsp;m · ≈ $0–30</td><td>one e2 VM + GCS (DVC) + Cloud Run</td><td class="r"><b>~$60–160</b></td></tr>
-</table>
-<p class="note">*Dot product over all CONUS cells, int8 in RAM. These are estimates, not yet measured on a VM. GCS storage is cheap ($0.10–28/month per year-layer); serving RAM is the main cost. Source reads are free from the HTTPS mirror; the Google bucket is requester pays, and reads from a VM in the same region avoid egress. Overviews are pre-pooled, so builds cost only VM time. 10&nbsp;m data is never hosted, only read in 1024² blocks. LLM (Gemini on Vertex AI, course credits): a rough estimate of $0.02–0.06 per query, plus the verifier if kept. Semester total ≈ $300–700, within free-trial and course credits. Prices are approximate GCP us-central1 on-demand list prices, Sep 2026.</p>
+<h2>5 · Expected cost</h2>
+<p>We search coarse to fine: 320&nbsp;m in RAM, 80&nbsp;m on disk, 10&nbsp;m on demand. One e2 VM with GCS and Cloud Run costs roughly $60–160 a month, or ≈&nbsp;$300–700 for the semester, inside our credits. Reads from the HTTPS mirror are free (the Google bucket is requester pays). Gemini adds an estimated $0.02–0.06 per query. All of these are list-price estimates, not yet measured on a VM.</p>
 </section>
 
 <!-- ================= 6 · LIMITATIONS AND RISKS ================= -->
 <section id="risks">
 <h2>6 · Limitations and risks</h2>
 <ul>
-<li><b>Transfer across regions.</b> A mean vector leans toward the seeds' climate (airports found only in the East), probably because AEF encodes location [7]. We use probes with same-region negatives and evaluate on held-out states.</li>
-<li><b>Precision in the top band.</b> Highways, lots and aprons score like true hits. Some concepts (data centre vs. warehouse) may not separate at all.</li>
-<li><b>Evaluation validity.</b> Seeds come from OSM and truth from registries. Verifier rejects never enter a test set, LLM-checked labels are not used to evaluate the LLM verifier, and held-out states get a buffer at the border.</li>
-<li><b>Data and engineering.</b> Registries cover only some site types; AEF is annual and lags 3–15 months; the encoder weights are not released, so we train heads only. Ingest at scale, Overpass limits, LLM cost and latency, and scope are the main engineering risks.</li>
-<li><b>Ethics.</b> Analysts, NGOs and the public benefit from site inventories with a stated accuracy. Site operators could be harmed if wrongly flagged (for example a quarry reported as illegal mining), and the tool could make sensitive infrastructure easier to locate. We show the measured precision next to every result, require human review before any claim about a specific site, keep to site-scale land use (no people, vehicles or homes), and attribute AEF (CC-BY) and OSM (ODbL). ODbL share-alike applies to labels derived from OSM.</li>
+<li><b>Transfer across regions.</b> A mean vector leans toward its seeds' climate, probably because AEF encodes location [5]. We answer with same-region negatives and held-out states.</li>
+<li><b>Precision at the top.</b> Highways and lots score like true hits. Some pairs, like data centres and warehouses, may not separate.</li>
+<li><b>Evaluation validity.</b> Seeds come from OSM and truth from registries. Verifier rejects never enter a test set, the LLM verifier is never scored on LLM-checked labels, and held-out states get a border buffer.</li>
+<li><b>Data and engineering.</b> Registries cover only some site types. AEF is annual (one layer per year) and the encoder weights are not released, so we train heads only. Ingest at scale and scope creep are the main engineering risks.</li>
+<li><b>Ethics.</b> Inventories with a stated accuracy help analysts and NGOs. A wrongly flagged operator could be harmed, and sensitive infrastructure could become easier to find. We show the measured precision beside every result, require human review before any claim about a specific site, leave out people, vehicles and homes, and attribute AEF (CC-BY) and OSM (ODbL, whose share-alike covers our OSM-derived labels).</li>
 </ul>
 </section>
 
@@ -358,13 +338,14 @@ ol.refs li { margin-bottom: 2px; break-inside: avoid; }
 <section id="milestones">
 <h2>7 · Milestones</h2>
 <table class="milestones">
-<colgroup><col style="width:59.4pt"><col style="width:304.9pt"><col></colgroup>
+<colgroup><col style="width:62pt"><col style="width:270pt"><col></colgroup>
 <tr><th>When</th><th>Project</th><th>Application</th></tr>
-<tr><td>MS2 · 20 Oct</td><td>Ingest 3 states and a CONUS coarse layer, DVC, registry and OSM labels; probe baseline vs. prototype</td><td>Containers, <code>docker compose</code> skeleton, concept list</td></tr>
-<tr><td>MS3 · 12 Nov</td><td>Probe training pipeline on Vertex AI with W&amp;B; held-out evaluation</td><td>API on Cloud Run, index VM</td></tr>
-<tr><td>MS4 · 1 Dec</td><td>LLM ablations with measured gain; CONUS run</td><td>Frontend with planner; analyst interviews</td></tr>
-<tr><td>MS5 · 11 Dec</td><td>Stretch: MCP server, change queries</td><td>GKE, CI/CD, demo, video, blog</td></tr>
+<tr><td>MS2, 20 Oct</td><td>Ingest 3 states and a CONUS coarse layer with DVC; registry and OSM labels; probe vs. prototype</td><td>Containers, <code>docker compose</code> skeleton, concept list</td></tr>
+<tr><td>MS3, 12 Nov</td><td>Probe training on Vertex AI with W&amp;B; held-out evaluation</td><td>API on Cloud Run, index VM</td></tr>
+<tr><td>MS4, 1 Dec</td><td>LLM ablations; CONUS run</td><td>Frontend with planner; analyst interviews</td></tr>
+<tr><td>MS5, 11 Dec</td><td>Final held-out evaluation report per concept; model and data versions frozen</td><td>GKE, CI/CD, demo, video, blog</td></tr>
 </table>
+<p class="note">Stretch, if time allows: MCP server and change queries.</p>
 </section>
 
 <!-- ================= REFERENCES ================= -->
@@ -375,18 +356,13 @@ ol.refs li { margin-bottom: 2px; break-inside: avoid; }
 <li>Google Earth Engine. Satellite Embedding V1 catalog and GCS README.</li>
 <li>Earth Genome, 2026. Mapping the planet with Earth Index is now open to everyone (earthgenome.org/blog).</li>
 <li>CARTO, 2026. Satellite imagery you can query with LGND in CARTO (carto.com/blog).</li>
-<li>Google Earth, 2026. Embedding vector search with BigQuery and AEF (Medium).</li>
-<li>yagays/alphaearth-embeddings: FAISS similarity search with a web UI (GitHub).</li>
 <li>Zhang et al., 2026. Recoverable geographic location information in Earth-observation embeddings. arXiv:2609.29151.</li>
 <li>Element 84, 2025. Exploring AlphaEarth embeddings (element84.com).</li>
 <li>Keisler, R. et al., 2019. Visual search over billions of aerial and satellite images. CVIU.</li>
-<li>Google Earth, 2025. Seeding the search: AEF embeddings for agricultural commodities (Medium).</li>
-<li>Yao, S. et al., 2023. ReAct: synergizing reasoning and acting in language models. ICLR; arXiv:2210.03629.</li>
-<li>Singh, S. et al., 2024. GeoLLM-Engine. CVPR-W, arXiv:2404.15500; Akinboyewa, T. et al., 2025. GIS Copilot. arXiv:2411.03205.</li>
 <li>Source Cooperative / Taylor Geospatial Engine. AEF mirror, source.coop/tge-labs/aef.</li>
 <li>U.S. Geological Survey, 2026. United States Large-Scale Solar Photovoltaic Database (USPVDB), v4.0, April 2026. doi:10.5066/P9IA3TUS.</li>
+<li>Yao, S. et al., 2023. ReAct: synergizing reasoning and acting in language models. ICLR; arXiv:2210.03629.</li>
 <li>Google Maps Platform, 2026. Introducing Custom Satellite Embeddings powered by AlphaEarth Foundations.</li>
-<li>CARTO, 2025. Google AlphaEarth Foundations in CARTO (carto.com/blog).</li>
 <li>Douze, M. et al., 2024. The Faiss library. arXiv:2401.08281.</li>
 </ol>
 <p class="note attribution">The AlphaEarth Foundations Satellite Embedding dataset is produced by Google and Google DeepMind (CC-BY 4.0). Map data © OpenStreetMap contributors (ODbL).</p>
