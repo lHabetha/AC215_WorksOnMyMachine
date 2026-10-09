@@ -29,6 +29,7 @@ Longer descriptions live in [`docs/project-description.md`](docs/project-descrip
 |---|---|
 | Linus Habetha | [@lHabetha](https://github.com/lHabetha) |
 | Luca Grossmann | [@LucaGrossmann](https://github.com/LucaGrossmann) |
+| Anthony Sciola | [@asciola](https://github.com/asciola) |
 | _teammates: add yourselves_ | |
 
 ## Resources
