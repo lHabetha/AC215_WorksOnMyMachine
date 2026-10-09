@@ -14,8 +14,8 @@ from earthgrep.runlog import get_logger, run
 log = get_logger("ingest")
 
 
-def parse_args(argv=None) -> argparse.Namespace:
-    s = Settings.from_env()
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    s = Settings()
     p = argparse.ArgumentParser(prog="earthgrep_ingest")
     p.add_argument("--year", type=int, required=True)
     p.add_argument("--levels", type=int, nargs="+", default=s.tiers.levels, help="cell sizes in metres")
@@ -23,7 +23,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     return p.parse_args(argv)
 
 
-def main(argv=None) -> None:
+def main(argv: list[str] | None = None) -> None:
     args = parse_args(argv)
     with run():
         log.info("start", extra=vars(args))

@@ -8,6 +8,7 @@ dependencies = [
     "numpy>=2.0",
     "pyarrow>=17.0",
     "pydantic>=2.8",
+    "pydantic-settings>=2.8",
     "pyproj>=3.6",
     "rasterio>=1.4",
     "requests>=2.32",

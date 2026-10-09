@@ -12,8 +12,8 @@ from earthgrep.runlog import get_logger, run
 log = get_logger("index")
 
 
-def parse_args(argv=None) -> argparse.Namespace:
-    s = Settings.from_env()
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    s = Settings()
     p = argparse.ArgumentParser(prog="earthgrep_index")
     sub = p.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("build", help="build the ANN index for one year and level")
@@ -22,7 +22,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     return p.parse_args(argv)
 
 
-def main(argv=None) -> None:
+def main(argv: list[str] | None = None) -> None:
     args = parse_args(argv)
     with run():
         log.info("start", extra=vars(args))

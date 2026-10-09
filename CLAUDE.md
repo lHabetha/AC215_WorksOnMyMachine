@@ -14,6 +14,7 @@ MS1 is submitted (`MS1/Earthgrep-MS1-Submitted.pdf` is the scope reference; it d
 
 - `src/common/` — the `earthgrep` library every component imports (never copy helpers into a component): `aef` (COG access, `read_level` for any 10·2^k m level via overviews, de-/quantise), `levels` (`SearchTiers`), `grid` (provisional cell ids), `objects`, `runlog` (JSON logs with `run_id`), `config` (`Settings.from_env()`), `schemas` (pydantic API models), `links`.
 - `src/<component>/` — `ingest`, `labels`, `index`, `search`, `api`, `agents`, `mcp`, `probes`, `eval` (Python, package `earthgrep_<component>`), plus `frontend` (static MapLibre + nginx, no build step). Services expose `app.py` (FastAPI, `/health`); jobs expose `__main__.py` (argparse). Dockerfiles build from the repo root.
+- Conventions enforced by ruff (incl. `ANN`: every function in `src/` is annotated; tests exempt) and ty (`make typecheck`). Config comes from `earthgrep.config.Settings` (pydantic-settings, `EARTHGREP_*` env / `.env`); in tests build it with `Settings(_env_file=None)`. Validate LLM replies against `earthgrep.schemas` models (e.g. `QueryPlan`). Mark tests that touch the internet `@pytest.mark.network`.
 - Search is multi-tier (coarse l320 optional → ANN l80/l40 → fine l20/l10); tier levels and the ANN library are [open] (D3), so always read them from `Settings.tiers`, never hard-code.
 - `docs/CONTEXT.md` — shared spec (above). `docs/feasibility.md` — results of tests 1–6. `docs/speed-plan.md` — why country-wide runs take ~1 h (HTTPS COG download, not compute) and the plan to pool once to disk/RAM. `docs/reports/` — finished test reports as `.html` + `.pdf`.
 - `experiments/first-tests/` — tests 1–5 (solar, single tiles → 117 tiles). `aef.py` is the shared AEF helper module (tile lookup in `aef_index.parquet`, s3→HTTPS mapping, overview/window reads, de-quantisation, connected components, folium/Esri-chip/maps-link helpers).
@@ -26,9 +27,11 @@ The `src/` workspace runs on Python 3.14:
 
 ```bash
 make sync                                    # uv sync --all-packages (workspace)
-make lint && make test                       # ruff + pytest, same as CI
+make check                                   # ruff lint + format check, ty, uv lock --check (as in CI)
+make test                                    # pytest with coverage floor (70 %); network tests skipped
+make test-network                            # tests marked @pytest.mark.network (real Source Cooperative reads)
 uv run pytest src/search                     # one component
-make up                                      # compose stack on data/sample: :3000 map, :9000 API
+make up / make smoke                         # compose stack on data/sample (:3000 map, :9000 API) / CI smoke test
 docker build -f src/api/Dockerfile .         # images build from the repo root
 ```
 

@@ -44,7 +44,7 @@ class SearchTiers:
     fine_m: int = 20
     coarse_m: int | None = 320
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         levels = [lv for lv in (self.coarse_m, self.ann_m, self.fine_m) if lv is not None]
         for lv in levels:
             factor(lv)

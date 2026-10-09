@@ -241,7 +241,7 @@ User: "solar farms in Texas built since 2020".
 - Monorepo: one uv workspace (root `pyproject.toml`, one `uv.lock`); `src/<component>/` each with `Dockerfile`, `pyproject.toml`, `README.md`, `earthgrep_<component>/`, `tests/`; shared code only in `src/common/` (`earthgrep`). Python 3.14 (D9; frozen experiments stay on 3.12). `docker-compose.yml` at root brings the services up on `data/sample/`. `make sync | lint | test | up`.
 - Data: DVC with GCS remote; every container documents which data version it uses (course requirement).
 - Experiments: Weights & Biases for probe training runs (MS3 requires ≥ 1 logged, reproducible run on Vertex AI); Vertex AI Pipelines for preprocess → train → evaluate.
-- CI: GitHub Actions on every push/PR: ruff, pytest with coverage report, docker build per container; integration tests against the API on PR; deploy on merge to `main` (MS5).
+- CI: GitHub Actions on every push/PR (`.github/workflows/ci.yml`): `uv lock --check`, ruff, ty, pytest with a coverage floor (70 %), gitleaks over the full history, cached docker build per container, compose smoke test (`scripts/smoke.sh`); deploy on merge to `main` (MS5). Local pre-commit hooks mirror the fast checks (D10).
 - Branches: `main` protected; `milestoneN` branches tagged at each submission; feature branches via PR.
 - GCP: one shared project for the team **[open: which account/project; course credits are tied to g.harvard.edu accounts]**; region `us-central1` **[open]**; Cloud Logging for all services (MS3 monitoring requirement).
 - Secrets via GCP Secret Manager / GitHub secrets; never in the repo.

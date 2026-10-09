@@ -14,6 +14,7 @@ HTTPS (no login, range reads only).
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 import rasterio
@@ -23,6 +24,9 @@ from rasterio.enums import Resampling
 from rasterio.windows import Window
 
 from earthgrep.levels import factor
+
+if TYPE_CHECKING:  # geopandas is slow to import; annotations are lazy (PEP 649), so this costs nothing
+    import geopandas as gpd
 
 INDEX_URL = "https://data.source.coop/tge-labs/aef/v1/annual/aef_index.parquet"
 MASKED = -128
@@ -37,7 +41,7 @@ GDAL_ENV = dict(
 )
 
 
-def load_index(cache_dir: Path):
+def load_index(cache_dir: Path) -> gpd.GeoDataFrame:
     """Tile index (302k rows: every tile x every year), a GeoParquet downloaded once (~78 MB) into cache_dir."""
     import geopandas as gpd
 
@@ -67,7 +71,7 @@ class Tile:
     wgs84_bounds: tuple[float, float, float, float]
 
 
-def find_tile(idx, lat: float, lon: float, year: int) -> Tile:
+def find_tile(idx: gpd.GeoDataFrame, lat: float, lon: float, year: int) -> Tile:
     from shapely.geometry import Point
 
     hit = idx[(idx.year == year) & idx.intersects(Point(lon, lat))]
@@ -147,7 +151,8 @@ def read_window(url: str, lat: float, lon: float, half: int = 16) -> RawLayer:
     with rasterio.Env(**GDAL_ENV), rasterio.open(url) as src:
         x, y = Transformer.from_crs("EPSG:4326", src.crs, always_xy=True).transform(lon, lat)
         r, c = src.index(x, y)
-        win = Window(c - half, r - half, 2 * half, 2 * half)
+        # ty 0.0.85 does not see rasterio's Window(col_off, row_off, width, height) constructor.
+        win = Window(c - half, r - half, 2 * half, 2 * half)  # ty: ignore[too-many-positional-arguments]
         arr = src.read(window=win)
         tf = src.window_transform(win)
         crs = src.crs.to_string()

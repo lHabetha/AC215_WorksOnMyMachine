@@ -107,10 +107,15 @@ Each `src/<component>/` has `pyproject.toml`, `Dockerfile`, `README.md`, `earthg
 
 ### Getting started
 
+Needs uv ≥ 0.12 and Docker.
+
 ```bash
-make sync      # uv sync --all-packages
-make test      # all tests, offline
+make sync      # uv sync --all-packages (Python 3.14 workspace)
+make hooks     # once per clone: pre-commit hooks (ruff, ty, lock check, large files, private keys)
+make check     # lint + types + lock, as in CI
+make test      # unit tests with coverage floor; `make test-network` for tests that read real data
 make up        # docker compose up --build, then open http://localhost:3000
+make smoke     # compose up, check health end to end, compose down (as in CI)
 ```
 
 ## How we work

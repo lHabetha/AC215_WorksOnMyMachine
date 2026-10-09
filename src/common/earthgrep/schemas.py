@@ -1,7 +1,7 @@
 """Request/response models shared by api, search, index and mcp. The api's OpenAPI spec (generated from these)
 is the contract of record (docs/CONTEXT.md 5.10). Draft: fields will grow, keep changes backwards compatible."""
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 BBox = tuple[float, float, float, float]  # WGS84 west, south, east, north
 
@@ -58,3 +58,22 @@ class Health(BaseModel):
     status: str
     component: str
     deps: dict[str, str] = {}
+
+
+class YearRange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    start: int = Field(alias="from", ge=2017, le=2025)
+    end: int = Field(alias="to", ge=2017, le=2025)
+
+
+class QueryPlan(BaseModel):
+    """Planner output (docs/CONTEXT.md 5.8). The agents service validates every LLM reply against this model and
+    rejects anything else, so malformed or extra fields never reach search. Draft: fields may change in MS3."""
+
+    model_config = ConfigDict(extra="forbid")
+    concept_name: str = Field(min_length=1)
+    osm_tags: list[str] = []
+    region: str | BBox  # admin name ("Texas") or WGS84 bbox
+    years: YearRange | None = None
+    filters: list[str] = []
+    seeds: list[Seed] = []

@@ -3,6 +3,7 @@ experiments/first-tests/aef.py; same rules as test 5/6). Distances are in metres
 
 from collections.abc import Iterator
 from dataclasses import dataclass
+from typing import TypedDict
 
 import numpy as np
 from scipy import ndimage
@@ -19,13 +20,31 @@ class ObjectRules:
 DEFAULT_RULES = ObjectRules()
 
 
+class Component(TypedDict):
+    id: int
+    cells: int
+    max: float
+    mean: float
+    r: float  # centroid row/col in grid coordinates
+    c: float
+
+
+class GridObject(TypedDict):
+    max: float
+    r: int  # peak cell
+    c: int
+    rows: np.ndarray  # all cells of the object
+    cols: np.ndarray
+    area_ha: float
+
+
 def disc(radius_cells: float) -> np.ndarray:
     r = int(np.ceil(radius_cells))
     y, x = np.ogrid[-r : r + 1, -r : r + 1]
     return (x * x + y * y) <= radius_cells**2
 
 
-def components(scores: np.ndarray, thresh: float, min_cells: int = 1) -> list[dict]:
+def components(scores: np.ndarray, thresh: float, min_cells: int = 1) -> list[Component]:
     """Threshold -> 8-connected components -> ranked by max score (so one big site is one hit)."""
     lab, n = ndimage.label(scores >= thresh, structure=np.ones((3, 3)))
     if n == 0:
@@ -37,7 +56,7 @@ def components(scores: np.ndarray, thresh: float, min_cells: int = 1) -> list[di
     means = ndimage.mean(scores, lab, ids)
     cents = ndimage.center_of_mass(ones, lab, ids)
     comps = [
-        dict(id=int(i), cells=int(s), max=float(mx), mean=float(me), r=float(cr), c=float(cc))
+        Component(id=int(i), cells=int(s), max=float(mx), mean=float(me), r=float(cr), c=float(cc))
         for i, s, mx, me, (cr, cc) in zip(ids, sizes, maxs, means, cents, strict=True)
         if s >= min_cells
     ]
@@ -45,7 +64,9 @@ def components(scores: np.ndarray, thresh: float, min_cells: int = 1) -> list[di
     return comps
 
 
-def grow_object(mask: np.ndarray, r: int, c: int, close_cells: float, box_cells: int):
+def grow_object(
+    mask: np.ndarray, r: int, c: int, close_cells: float, box_cells: int
+) -> tuple[np.ndarray, tuple[int, int]]:
     """Connected object containing (r, c) in a boolean grid after bridging gaps of close_cells.
     Returns (cells: bool window of undilated mask cells, (r0, c0) window offset)."""
     H, W = mask.shape
@@ -59,7 +80,7 @@ def grow_object(mask: np.ndarray, r: int, c: int, close_cells: float, box_cells:
     return win & (lab == lab[r - r0, c - c0]), (r0, c0)
 
 
-def _paint_padded(target: np.ndarray, cells: np.ndarray, off: tuple[int, int], value: float, pad_cells: int):
+def _paint_padded(target: np.ndarray, cells: np.ndarray, off: tuple[int, int], value: float, pad_cells: int) -> None:
     r0, c0 = off
     h, w = cells.shape
     H, W = target.shape
@@ -71,7 +92,7 @@ def _paint_padded(target: np.ndarray, cells: np.ndarray, off: tuple[int, int], v
     target[R0:R1, C0:C1][big] = value
 
 
-def iter_objects(grid: np.ndarray, n: int, cell_m: float, rules: ObjectRules = DEFAULT_RULES) -> Iterator[dict]:
+def iter_objects(grid: np.ndarray, n: int, cell_m: float, rules: ObjectRules = DEFAULT_RULES) -> Iterator[GridObject]:
     """Greedy object ranking on a (H, W) float grid (-inf = unavailable). Yields dicts with rows/cols arrays.
     Mutates grid (removes each object plus its pad)."""
     close_c = rules.close_m / cell_m
@@ -86,5 +107,5 @@ def iter_objects(grid: np.ndarray, n: int, cell_m: float, rules: ObjectRules = D
         r, c = divmod(k, W)
         cells, off = grow_object(grid >= v - rules.level_drop, r, c, close_c, box_c)
         rr, cc = np.nonzero(cells)
-        yield dict(max=v, r=r, c=c, rows=rr + off[0], cols=cc + off[1], area_ha=len(rr) * cell_m**2 / 1e4)
+        yield GridObject(max=v, r=r, c=c, rows=rr + off[0], cols=cc + off[1], area_ha=len(rr) * cell_m**2 / 1e4)
         _paint_padded(grid, cells, off, -np.inf, pad_c)

@@ -12,7 +12,7 @@ from earthgrep.config import Settings
 from earthgrep.runlog import get_logger
 from earthgrep.schemas import Health, KnnRequest, KnnResponse
 
-settings = Settings.from_env()
+settings = Settings()
 log = get_logger("index")
 app = FastAPI(title="earthgrep-index", version="0.1.0")
 

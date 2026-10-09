@@ -11,13 +11,13 @@ from earthgrep.runlog import get_logger, run
 log = get_logger("mcp")
 
 
-def parse_args(argv=None) -> argparse.Namespace:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(prog="earthgrep_mcp")
     p.add_argument("--api-url", default="http://localhost:9000")
     return p.parse_args(argv)
 
 
-def main(argv=None) -> None:
+def main(argv: list[str] | None = None) -> None:
     args = parse_args(argv)
     with run():
         log.info("start", extra=vars(args))

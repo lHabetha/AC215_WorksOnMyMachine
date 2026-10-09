@@ -2,10 +2,18 @@
 FROM ghcr.io/astral-sh/uv:0.12.24-python3.14-trixie-slim
 WORKDIR /app
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
-# Workspace lock + all member manifests, then only this package and its deps.
+
+# 1) Third-party dependencies only, from the lock file. This layer is reused until uv.lock changes.
+RUN --mount=type=cache,target=/root/.cache/uv \
+    --mount=type=bind,source=uv.lock,target=uv.lock \
+    --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
+    uv sync --frozen --no-dev --no-install-workspace --package earthgrep-search
+
+# 2) Our code: this package and earthgrep-common.
 COPY pyproject.toml uv.lock ./
 COPY src/ src/
-RUN uv sync --frozen --no-dev --package earthgrep-search
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --package earthgrep-search
+
 ENV PATH="/app/.venv/bin:$PATH" EARTHGREP_DATA_DIR=/data
 EXPOSE 9200
 CMD ["uvicorn", "earthgrep_search.app:app", "--host", "0.0.0.0", "--port", "9200"]

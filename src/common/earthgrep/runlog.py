@@ -13,6 +13,7 @@ import json
 import logging
 import sys
 import uuid
+from collections.abc import Generator
 from datetime import UTC, datetime
 
 _run_id: contextvars.ContextVar[str | None] = contextvars.ContextVar("run_id", default=None)
@@ -28,10 +29,10 @@ def current_run_id() -> str | None:
 
 
 @contextlib.contextmanager
-def run(run_id: str | None = None):
+def run(run_id: str | None = None) -> Generator[str]:
     token = _run_id.set(run_id or new_run_id())
     try:
-        yield _run_id.get()
+        yield _run_id.get() or ""
     finally:
         _run_id.reset(token)
 

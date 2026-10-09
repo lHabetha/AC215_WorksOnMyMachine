@@ -10,32 +10,50 @@ x-service: &service
   volumes:
     - ${EARTHGREP_HOST_DATA:-./data/sample}:/data
 
+# Python images have no curl; the health probe uses the standard library. $$PORT is set per service.
+x-health: &health
+  test: ["CMD", "sh", "-c", "python -c \"import urllib.request as u; u.urlopen('http://localhost:'+'$$PORT'+'/health', timeout=2)\""]
+  interval: 5s
+  timeout: 3s
+  retries: 12
+
 services:
   index:
     <<: *service
     build: { context: ., dockerfile: src/index/Dockerfile }
+    environment: { PORT: 9100 }
+    healthcheck: *health
     ports: ["9100:9100"]
 
   search:
     <<: *service
     build: { context: ., dockerfile: src/search/Dockerfile }
     environment:
+      PORT: 9200
       EARTHGREP_INDEX_URL: http://index:9100
-    depends_on: [index]
+    healthcheck: *health
+    depends_on: { index: { condition: service_healthy } }
     ports: ["9200:9200"]
 
   api:
     <<: *service
     build: { context: ., dockerfile: src/api/Dockerfile }
     environment:
+      PORT: 9000
       EARTHGREP_SEARCH_URL: http://search:9200
       EARTHGREP_INDEX_URL: http://index:9100
-    depends_on: [search]
+    healthcheck: *health
+    depends_on: { search: { condition: service_healthy } }
     ports: ["9000:9000"]
 
   frontend:
     build: { context: ., dockerfile: src/frontend/Dockerfile }
-    depends_on: [api]
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:3000/"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    depends_on: { api: { condition: service_healthy } }
     ports: ["3000:3000"]
 
   # Batch jobs: not started by `up`; run with `docker compose run --rm <name> ...`.

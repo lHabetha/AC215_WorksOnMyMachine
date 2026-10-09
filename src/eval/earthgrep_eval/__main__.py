@@ -12,7 +12,7 @@ from earthgrep.runlog import get_logger, run
 log = get_logger("eval")
 
 
-def parse_args(argv=None) -> argparse.Namespace:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(prog="earthgrep_eval")
     p.add_argument("--concept", required=True)
     p.add_argument("--state", required=True, help="held-out US state, e.g. TX")
@@ -20,7 +20,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     return p.parse_args(argv)
 
 
-def main(argv=None) -> None:
+def main(argv: list[str] | None = None) -> None:
     args = parse_args(argv)
     with run():
         log.info("start", extra=vars(args))

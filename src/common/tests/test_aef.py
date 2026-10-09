@@ -33,5 +33,5 @@ def test_unit_vectors_normalises_and_zeroes_masked():
 def test_s3_to_https():
     p = "s3://us-west-2.opendata.source.coop/tge-labs/aef/v1/annual/2024/10N/x.tiff"
     assert s3_to_https(p) == "https://data.source.coop/tge-labs/aef/v1/annual/2024/10N/x.tiff"
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="unexpected tile path"):
         s3_to_https("gs://alphaearth_foundations/x.tiff")

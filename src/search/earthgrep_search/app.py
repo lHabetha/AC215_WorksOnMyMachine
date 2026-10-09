@@ -8,16 +8,13 @@ Phases (levels from Settings.tiers, all [open] in docs/decisions.md D3):
 MS2 target: phases 2+3 for a mean-of-seeds query vector over the stored layers, end to end on one command.
 """
 
-import os
-
 from fastapi import FastAPI, HTTPException
 
 from earthgrep.config import Settings
 from earthgrep.runlog import get_logger
 from earthgrep.schemas import Health, SearchRequest, SearchResponse
 
-settings = Settings.from_env()
-INDEX_URL = os.environ.get("EARTHGREP_INDEX_URL", "http://localhost:9100")
+settings = Settings()
 log = get_logger("search")
 app = FastAPI(title="earthgrep-search", version="0.1.0")
 

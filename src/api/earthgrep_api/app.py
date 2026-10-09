@@ -1,18 +1,15 @@
 """Public API. The frontend and the MCP server talk only to this service; it calls search (and later agents).
 Draft endpoint list: docs/CONTEXT.md 5.10. OpenAPI at /docs and /openapi.json."""
 
-import os
-
 import httpx
 from fastapi import FastAPI, HTTPException
 
+from earthgrep.config import Settings
 from earthgrep.runlog import get_logger, run
 from earthgrep.schemas import Health, SearchRequest, SearchResponse
 
-DEPS = {
-    "search": os.environ.get("EARTHGREP_SEARCH_URL", "http://localhost:9200"),
-    "index": os.environ.get("EARTHGREP_INDEX_URL", "http://localhost:9100"),
-}
+settings = Settings()
+DEPS = {"search": settings.search_url, "index": settings.index_url}
 log = get_logger("api")
 app = FastAPI(title="Earthgrep API", version="0.1.0")
 
@@ -34,7 +31,12 @@ def search(req: SearchRequest) -> SearchResponse:
     with run() as run_id:
         log.info("search", extra={"seeds": len(req.seeds), "year": req.year})
         try:
-            r = httpx.post(f"{DEPS['search']}/search", json=req.model_dump(), timeout=120, headers={"x-run-id": run_id})
+            r = httpx.post(
+                f"{DEPS['search']}/search",
+                json=req.model_dump(),
+                timeout=settings.request_timeout_s,
+                headers={"x-run-id": run_id},
+            )
         except httpx.HTTPError as e:
             raise HTTPException(503, f"search service unreachable: {e}") from e
         if r.status_code != 200:

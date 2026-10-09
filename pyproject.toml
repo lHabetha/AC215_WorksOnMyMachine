@@ -19,6 +19,8 @@ dev = [
     "pytest-cov>=5.0",
     "ruff>=0.6",
     "httpx>=0.27",  # FastAPI TestClient
+    "ty>=0.0.85",
+    "pre-commit>=4.0",
 ]
 
 [tool.ruff]
@@ -27,12 +29,33 @@ target-version = "py314"
 extend-exclude = ["experiments"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP"]
+# ANN: every function in src/ is annotated; tests are exempt (fixtures and test functions need no annotations).
+select = ["E", "F", "I", "B", "UP", "RUF", "SIM", "PT", "ANN"]
+ignore = ["ANN401"]  # Any is sometimes the honest type (e.g. JSON passthrough)
+
+[tool.ruff.lint.per-file-ignores]
+"src/*/tests/*" = ["ANN"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["earthgrep", "earthgrep_*"]
 
+[tool.ty.src]
+include = ["src"]  # experiments/ are frozen 3.12 projects, not type-checked
+
 [tool.pytest.ini_options]
 # importlib mode: every component has a tests/ dir with no __init__.py; avoids module-name clashes.
-addopts = "--import-mode=importlib"
+# Tests marked `network` (real reads from Source Cooperative, Overpass, ...) are skipped unless asked for:
+#   uv run pytest -m network      (or: make test-network)
+addopts = ["--import-mode=importlib", "-m", "not network"]
 testpaths = ["src"]
+markers = ["network: needs internet access to public data sources; skipped by default"]
+
+[tool.coverage.run]
+source = ["src"]
+omit = ["*/tests/*"]
+
+[tool.coverage.report]
+# Course targets: >= 50 % at MS4, >= 70 % at MS5. Keep the floor at the MS5 target; raise it, never lower it.
+fail_under = 70
+skip_covered = true
+show_missing = true

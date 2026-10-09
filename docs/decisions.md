@@ -89,3 +89,15 @@ Plain HTML + JS with MapLibre GL from a CDN, served by nginx. nginx passes `/api
 - Why: 3.12 only gets security fixes (since April 2025) and python.org no longer ships installers for it. 3.14 gets bug fixes until about October 2027. Every dependency we use or plan to use has 3.14 wheels (checked on PyPI 9 Oct 2026: numpy, scipy, rasterio, pyproj, shapely, pyarrow, pydantic-core, faiss-cpu, duckdb).
 - Not 3.15: released days earlier. duckdb has no 3.15 wheels yet and faiss-cpu is untested there. Revisit after MS4 at the earliest.
 - `experiments/` stays on 3.12, so the feasibility reports reproduce exactly as they ran.
+
+## D10. Tooling: make, pydantic, ruff, ty, pre-commit, CI [decision, 9 Oct 2026]
+
+- **make, not just:** make is preinstalled on every Mac, Linux box and CI runner and the targets are one-liners; revisit if recipes need arguments or logic.
+- **pydantic** at boundaries: API models and the planner output (`earthgrep.schemas`, `QueryPlan` with `extra="forbid"`), and settings (`pydantic-settings`, `EARTHGREP_*`). Not for arrays or small internal value types (dataclasses).
+- **ruff** rules `E F I B UP RUF SIM PT ANN`; `ANN` means every function in `src/` is annotated (tests exempt).
+- **ty** as the type checker (Astral, same toolchain as uv/ruff). It is pre-1.0 (0.0.85); one false positive is suppressed in `earthgrep.aef.read_window`. If it becomes a burden, switch to mypy.
+- **pre-commit** (`make hooks`; prek also reads the file): ruff, ty and `uv lock --check` via `uv run` (same versions as the lock), large-file guard (2 MB; data goes to DVC), merge-conflict, TOML/YAML and private-key checks. No tests in hooks.
+- **gitleaks** runs in CI over the full history, not as a hook (its hook builds Go on every laptop).
+- **CI** (`.github/workflows/ci.yml`): checks (lock, ruff, ty), tests with coverage floor 70 % (course target for MS5; raise, never lower), gitleaks, per-component docker builds with GitHub Actions layer cache, compose smoke test. Branch protection on `main` should require these checks (GitHub repo setting).
+- **Docker**: dependencies install in their own layer from `uv.lock` only, so code changes rebuild in seconds.
+- **Tests that need the internet** are marked `@pytest.mark.network` and deselected by default (`make test-network`).
