@@ -2,7 +2,7 @@
 name = "earthgrep-agents"
 version = "0.1.0"
 description = "All LLM roles: planner, seed check, verifier. Never touches the vector layers."
-requires-python = ">=3.12,<3.13"
+requires-python = ">=3.14,<3.15"
 dependencies = [
     "earthgrep-common",
     "fastapi>=0.115",

@@ -1,5 +1,5 @@
 # Build from the repo root: docker build -f src/probes/Dockerfile .
-FROM ghcr.io/astral-sh/uv:0.8.15-python3.12-bookworm-slim
+FROM ghcr.io/astral-sh/uv:0.12.24-python3.14-trixie-slim
 WORKDIR /app
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 # Workspace lock + all member manifests, then only this package and its deps.

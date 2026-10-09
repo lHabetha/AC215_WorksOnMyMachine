@@ -2,7 +2,7 @@
 name = "earthgrep-search"
 version = "0.1.0"
 description = "Run the search phases: coarse pass, ANN candidates from index, refine at the fine level, grow objects."
-requires-python = ">=3.12,<3.13"
+requires-python = ">=3.14,<3.15"
 dependencies = [
     "earthgrep-common",
     "fastapi>=0.115",

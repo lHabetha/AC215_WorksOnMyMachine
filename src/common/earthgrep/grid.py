@@ -11,8 +11,6 @@ PROVISIONAL [open] (docs/decisions.md D6, docs/CONTEXT.md 5.2). Assumptions made
   Row and col are < 2**24 even at 10 m (northing < 1e7 m, easting < 1e6 m).
 """
 
-from __future__ import annotations
-
 import math
 from dataclasses import dataclass
 

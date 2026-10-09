@@ -22,7 +22,7 @@ MS1 is submitted (`MS1/Earthgrep-MS1-Submitted.pdf` is the scope reference; it d
 
 ## Commands
 
-Each experiment directory is its own uv project (Python 3.12):
+The `src/` workspace runs on Python 3.14:
 
 ```bash
 make sync                                    # uv sync --all-packages (workspace)
@@ -32,7 +32,7 @@ make up                                      # compose stack on data/sample: :30
 docker build -f src/api/Dockerfile .         # images build from the repo root
 ```
 
-Experiments are separate uv projects, outside the workspace:
+Experiments are separate uv projects on Python 3.12, outside the 3.14 workspace (`docs/decisions.md` D9):
 
 ```bash
 cd experiments/first-tests && uv sync

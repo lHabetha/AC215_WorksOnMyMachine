@@ -238,7 +238,7 @@ User: "solar farms in Texas built since 2020".
 
 ## 9. Engineering conventions **[decision]**
 
-- Monorepo: one uv workspace (root `pyproject.toml`, one `uv.lock`); `src/<component>/` each with `Dockerfile`, `pyproject.toml`, `README.md`, `earthgrep_<component>/`, `tests/`; shared code only in `src/common/` (`earthgrep`). Python 3.12. `docker-compose.yml` at root brings the services up on `data/sample/`. `make sync | lint | test | up`.
+- Monorepo: one uv workspace (root `pyproject.toml`, one `uv.lock`); `src/<component>/` each with `Dockerfile`, `pyproject.toml`, `README.md`, `earthgrep_<component>/`, `tests/`; shared code only in `src/common/` (`earthgrep`). Python 3.14 (D9; frozen experiments stay on 3.12). `docker-compose.yml` at root brings the services up on `data/sample/`. `make sync | lint | test | up`.
 - Data: DVC with GCS remote; every container documents which data version it uses (course requirement).
 - Experiments: Weights & Biases for probe training runs (MS3 requires ≥ 1 logged, reproducible run on Vertex AI); Vertex AI Pipelines for preprocess → train → evaluate.
 - CI: GitHub Actions on every push/PR: ruff, pytest with coverage report, docker build per container; integration tests against the API on PR; deploy on merge to `main` (MS5).

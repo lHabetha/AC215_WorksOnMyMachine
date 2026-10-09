@@ -1,8 +1,6 @@
 """Grow and rank objects from a score grid (moved from experiments/first-osm-tests/objects.py and
 experiments/first-tests/aef.py; same rules as test 5/6). Distances are in metres so the rules work at any level."""
 
-from __future__ import annotations
-
 from collections.abc import Iterator
 from dataclasses import dataclass
 

@@ -7,8 +7,6 @@ Usage:
 Each record is one JSON line on stderr: {"ts", "level", "component", "run_id", "msg", ...extra}.
 """
 
-from __future__ import annotations
-
 import contextlib
 import contextvars
 import json
@@ -53,14 +51,6 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(out, default=str)
 
 
-class _ComponentAdapter(logging.LoggerAdapter):
-    """Adds component and keeps per-call extra (LoggerAdapter's merge_extra needs Python 3.13)."""
-
-    def process(self, msg, kwargs):
-        kwargs["extra"] = {**self.extra, **kwargs.get("extra", {})}
-        return msg, kwargs
-
-
 def get_logger(component: str, level: int = logging.INFO) -> logging.LoggerAdapter:
     log = logging.getLogger(f"earthgrep.{component}")
     if not log.handlers:
@@ -69,4 +59,4 @@ def get_logger(component: str, level: int = logging.INFO) -> logging.LoggerAdapt
         log.addHandler(h)
         log.setLevel(level)
         log.propagate = False
-    return _ComponentAdapter(log, {"component": component})
+    return logging.LoggerAdapter(log, {"component": component}, merge_extra=True)

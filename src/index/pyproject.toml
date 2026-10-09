@@ -2,7 +2,7 @@
 name = "earthgrep-index"
 version = "0.1.0"
 description = "ANN index over the ANN-tier layer (build job) and kNN service; also the optional coarse pass."
-requires-python = ">=3.12,<3.13"
+requires-python = ">=3.14,<3.15"
 dependencies = [
     "earthgrep-common",
     "fastapi>=0.115",

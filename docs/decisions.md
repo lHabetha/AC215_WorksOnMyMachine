@@ -82,3 +82,10 @@ Plain HTML + JS with MapLibre GL from a CDN, served by nginx. nginx passes `/api
 - MCP in core scope;
 - target precision@k ≥ 0.8 with k = min(100, true sites in the region);
 - found-site count within 20 % of the registry count.
+
+## D9. Python 3.14 for the workspace [decision, 9 Oct 2026]
+
+- All `src/` components require Python 3.14 (`requires-python = ">=3.14,<3.15"`, root `.python-version`). Docker images use `ghcr.io/astral-sh/uv:0.12.24-python3.14-trixie-slim`; CI pins uv 0.12.24.
+- Why: 3.12 only gets security fixes (since April 2025) and python.org no longer ships installers for it. 3.14 gets bug fixes until about October 2027. Every dependency we use or plan to use has 3.14 wheels (checked on PyPI 9 Oct 2026: numpy, scipy, rasterio, pyproj, shapely, pyarrow, pydantic-core, faiss-cpu, duckdb).
+- Not 3.15: released days earlier. duckdb has no 3.15 wheels yet and faiss-cpu is untested there. Revisit after MS4 at the earliest.
+- `experiments/` stays on 3.12, so the feasibility reports reproduce exactly as they ran.

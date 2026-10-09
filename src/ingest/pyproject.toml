@@ -2,7 +2,7 @@
 name = "earthgrep-ingest"
 version = "0.1.0"
 description = "Read AEF COG overviews and write the per-level layers (l320, l80/l40, l20) per tile and year."
-requires-python = ">=3.12,<3.13"
+requires-python = ">=3.14,<3.15"
 dependencies = [
     "earthgrep-common",
 ]

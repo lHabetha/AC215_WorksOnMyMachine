@@ -10,8 +10,6 @@ Which levels the search tiers use is [open] (docs/decisions.md D3): fine 10 or 2
 optional 320 m coarse pass. Code must take levels from SearchTiers / config, never hard-code them.
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 
 NATIVE_M = 10

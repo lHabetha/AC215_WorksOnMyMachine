@@ -2,7 +2,7 @@
 name = "earthgrep-mcp"
 version = "0.1.0"
 description = "MCP server exposing the API as tools to Claude or any MCP client."
-requires-python = ">=3.12,<3.13"
+requires-python = ">=3.14,<3.15"
 dependencies = [
     "earthgrep-common",
 ]

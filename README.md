@@ -59,7 +59,7 @@ Required attribution wherever the data or derived layers are shown: *"The AlphaE
 
 ### Tooling
 
-Python 3.12, [uv](https://docs.astral.sh/uv/), rasterio/GDAL, numpy/scipy, geopandas, DuckDB, FastAPI, MapLibre GL, DVC, Docker.
+Python 3.14 (experiments: 3.12), [uv](https://docs.astral.sh/uv/), rasterio/GDAL, numpy/scipy, geopandas, DuckDB, FastAPI, MapLibre GL, DVC, Docker.
 
 ### Prior work we build on (and must beat)
 

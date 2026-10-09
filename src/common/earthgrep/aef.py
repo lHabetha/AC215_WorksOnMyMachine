@@ -11,8 +11,6 @@ Google's bucket is requester-pays; we read the identical files from the Source C
 HTTPS (no login, range reads only).
 """
 
-from __future__ import annotations
-
 import time
 from dataclasses import dataclass
 from pathlib import Path

@@ -1,8 +1,6 @@
 """Request/response models shared by api, search, index and mcp. The api's OpenAPI spec (generated from these)
 is the contract of record (docs/CONTEXT.md 5.10). Draft: fields will grow, keep changes backwards compatible."""
 
-from __future__ import annotations
-
 from pydantic import BaseModel, Field
 
 BBox = tuple[float, float, float, float]  # WGS84 west, south, east, north

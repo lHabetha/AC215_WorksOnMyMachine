@@ -1,8 +1,6 @@
 """Links that let a human check any result by eye (every reported number gets a coordinate, a chip and a map link).
 Moved from experiments/first-tests/aef.py."""
 
-from __future__ import annotations
-
 import math
 
 

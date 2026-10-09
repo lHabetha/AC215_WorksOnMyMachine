@@ -2,7 +2,7 @@
 name = "earthgrep-api"
 version = "0.1.0"
 description = "Public FastAPI: the only thing the frontend and MCP server talk to. OpenAPI spec is the contract."
-requires-python = ">=3.12,<3.13"
+requires-python = ">=3.14,<3.15"
 dependencies = [
     "earthgrep-common",
     "fastapi>=0.115",
