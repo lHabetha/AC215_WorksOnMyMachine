@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Earthgrep</title>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <strong>Earthgrep</strong>
+    <span id="status" class="muted">checking API…</span>
+  </header>
+  <main>
+    <div id="map"></div>
+    <aside>
+      <p class="muted">Click the map to add seed places, then search for similar sites.</p>
+      <label>Year <select id="year"></select></label>
+      <div class="row">
+        <button id="search" disabled>Search</button>
+        <button id="clear" class="secondary">Clear seeds</button>
+      </div>
+      <ol id="seeds"></ol>
+      <h3>Results</h3>
+      <p id="message" class="muted">No search yet.</p>
+      <ol id="results"></ol>
+    </aside>
+  </main>
+  <footer class="muted">
+    The AlphaEarth Foundations Satellite Embedding dataset is produced by Google and Google DeepMind (CC-BY 4.0).
+    Imagery: Esri World Imagery. Map data (c) OpenStreetMap contributors (ODbL).
+  </footer>
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

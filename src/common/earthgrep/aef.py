@@ -1,0 +1,156 @@
+"""Access to the AlphaEarth Satellite Embedding COGs (moved here from experiments/first-tests/aef.py).
+
+Data specs come from the dataset README
+(gs://alphaearth_foundations/satellite_embedding/v1/annual/README.md, mirrored at
+https://developers.google.com/earth-engine/guides/aef_on_gcs_readme):
+  - 8192x8192 px tiles, 64 int8 channels A00..A63, -128 = masked (all channels).
+  - de-quantise: ((v / 127.5) ** 2) * sign(v); de-quantised vectors have unit length.
+  - internal overviews (4096, 2048, ... 1x1) are the MEAN of the child vectors, re-normalised to unit length,
+    so reading overview k gives a valid 10 * 2**k m embedding layer (see earthgrep.levels).
+Google's bucket is requester-pays; we read the identical files from the Source Cooperative mirror over plain
+HTTPS (no login, range reads only).
+"""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+import rasterio
+import requests
+from pyproj import Transformer
+from rasterio.enums import Resampling
+from rasterio.windows import Window
+
+from earthgrep.levels import factor
+
+INDEX_URL = "https://data.source.coop/tge-labs/aef/v1/annual/aef_index.parquet"
+MASKED = -128
+DIM = 64
+
+# GDAL settings for cheap HTTPS range reads of COGs.
+GDAL_ENV = dict(
+    GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR",
+    CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".tif,.tiff",
+    GDAL_HTTP_MULTIRANGE="YES",
+    GDAL_HTTP_MERGE_CONSECUTIVE_RANGES="YES",
+)
+
+
+def load_index(cache_dir: Path):
+    """Tile index (302k rows: every tile x every year), a GeoParquet downloaded once (~78 MB) into cache_dir."""
+    import geopandas as gpd
+
+    path = Path(cache_dir) / "aef_index.parquet"
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        r = requests.get(INDEX_URL, timeout=300)
+        r.raise_for_status()
+        path.write_bytes(r.content)
+    return gpd.read_parquet(path)
+
+
+def s3_to_https(path: str) -> str:
+    """Index stores s3://us-west-2.opendata.source.coop/tge-labs/aef/...; mirror it over HTTPS."""
+    prefix = "s3://us-west-2.opendata.source.coop/"
+    if not path.startswith(prefix):
+        raise ValueError(f"unexpected tile path: {path}")
+    return "https://data.source.coop/" + path[len(prefix) :]
+
+
+@dataclass
+class Tile:
+    url: str
+    crs: str
+    utm_zone: str
+    year: int
+    wgs84_bounds: tuple[float, float, float, float]
+
+
+def find_tile(idx, lat: float, lon: float, year: int) -> Tile:
+    from shapely.geometry import Point
+
+    hit = idx[(idx.year == year) & idx.intersects(Point(lon, lat))]
+    if len(hit) == 0:
+        raise ValueError(f"no {year} tile covers ({lat}, {lon})")
+    if len(hit) > 1:  # UTM zones overlap at their edges; take the one whose centre is closest
+        cx = (hit.wgs84_west + hit.wgs84_east) / 2
+        hit = hit.iloc[[int(np.argmin(np.abs(cx.values - lon)))]]
+    r = hit.iloc[0]
+    return Tile(
+        s3_to_https(r.path), r.crs, r.utm_zone, int(r.year), (r.wgs84_west, r.wgs84_south, r.wgs84_east, r.wgs84_north)
+    )
+
+
+def dequantise(arr: np.ndarray) -> np.ndarray:
+    """int8 -> float32 per the dataset README. Masked values (-128) must be handled by the caller."""
+    a = arr.astype(np.float32)
+    return (a / 127.5) ** 2 * np.sign(a)
+
+
+def quantise(x: np.ndarray) -> np.ndarray:
+    """float -> int8, the inverse of dequantise. OURS, not from the README: used to store layers we derive
+    (e.g. re-pooled cells) in the same encoding as the source. -128 is never produced (reserved for masked)."""
+    q = np.sign(x) * np.sqrt(np.abs(x)) * 127.5
+    return np.clip(np.rint(q), -127, 127).astype(np.int8)
+
+
+@dataclass
+class RawLayer:
+    """One tile at one level, as stored: int8 (64, H, W), -128 = masked."""
+
+    data: np.ndarray
+    transform: rasterio.Affine
+    crs: str
+    level_m: int
+    seconds: float
+
+    @property
+    def mask(self) -> np.ndarray:
+        return (self.data == MASKED).any(0)
+
+    def unit_vectors(self) -> np.ndarray:
+        """(H*W, 64) float32 unit vectors; masked rows are 0."""
+        return unit_vectors(self.data)
+
+
+def unit_vectors(data: np.ndarray) -> np.ndarray:
+    mask = (data == MASKED).any(0).ravel()
+    emb = dequantise(data).reshape(DIM, -1).T
+    emb[mask] = 0
+    n = np.linalg.norm(emb, axis=1, keepdims=True)
+    return emb / np.where(n > 0, n, 1)
+
+
+def read_level(url: str, level_m: int) -> RawLayer:
+    """Read a whole tile at a level via its internal overview (l80 -> 1024x1024 cells).
+
+    out_shape matching an overview size makes GDAL read that overview; nearest avoids any further resampling.
+    """
+    f = factor(level_m)
+    t0 = time.time()
+    with rasterio.Env(**GDAL_ENV), rasterio.open(url) as src:
+        H, W = src.height // f, src.width // f
+        arr = src.read(out_shape=(src.count, H, W), resampling=Resampling.nearest)
+        tf = src.transform * src.transform.scale(src.width / W, src.height / H)
+        crs = src.crs.to_string()
+    return RawLayer(arr, tf, crs, level_m, time.time() - t0)
+
+
+def read_window(url: str, lat: float, lon: float, half: int = 16) -> RawLayer:
+    """Range-read a (2*half)^2 window at native 10 m around a point.
+
+    Measured 24 Sep 2026: blocks are 1024x1024 px, zstd, band-interleaved, so one small window still costs
+    64 block reads (~15 s over HTTPS). Native reads only pay off for many pixels at once, never per point.
+    """
+    t0 = time.time()
+    with rasterio.Env(**GDAL_ENV), rasterio.open(url) as src:
+        x, y = Transformer.from_crs("EPSG:4326", src.crs, always_xy=True).transform(lon, lat)
+        r, c = src.index(x, y)
+        win = Window(c - half, r - half, 2 * half, 2 * half)
+        arr = src.read(window=win)
+        tf = src.window_transform(win)
+        crs = src.crs.to_string()
+    return RawLayer(arr, tf, crs, 10, time.time() - t0)

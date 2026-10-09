@@ -1,0 +1,50 @@
+# Local bring-up on the offline sample (course requirement: one command, sample data).
+#   docker compose up --build        -> map http://localhost:3000, API docs http://localhost:9000/docs
+#   docker compose run --rm ingest --year 2024 --bbox -120.5 35 -119.5 36   (batch jobs, profile "jobs")
+# Data: ./data/sample is mounted at /data by default; set EARTHGREP_HOST_DATA=./data to use full local layers.
+
+x-service: &service
+  env_file:
+    - path: .env
+      required: false
+  volumes:
+    - ${EARTHGREP_HOST_DATA:-./data/sample}:/data
+
+services:
+  index:
+    <<: *service
+    build: { context: ., dockerfile: src/index/Dockerfile }
+    ports: ["9100:9100"]
+
+  search:
+    <<: *service
+    build: { context: ., dockerfile: src/search/Dockerfile }
+    environment:
+      EARTHGREP_INDEX_URL: http://index:9100
+    depends_on: [index]
+    ports: ["9200:9200"]
+
+  api:
+    <<: *service
+    build: { context: ., dockerfile: src/api/Dockerfile }
+    environment:
+      EARTHGREP_SEARCH_URL: http://search:9200
+      EARTHGREP_INDEX_URL: http://index:9100
+    depends_on: [search]
+    ports: ["9000:9000"]
+
+  frontend:
+    build: { context: ., dockerfile: src/frontend/Dockerfile }
+    depends_on: [api]
+    ports: ["3000:3000"]
+
+  # Batch jobs: not started by `up`; run with `docker compose run --rm <name> ...`.
+  ingest:
+    <<: *service
+    build: { context: ., dockerfile: src/ingest/Dockerfile }
+    profiles: [jobs]
+
+  labels:
+    <<: *service
+    build: { context: ., dockerfile: src/labels/Dockerfile }
+    profiles: [jobs]

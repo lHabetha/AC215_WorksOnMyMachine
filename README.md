@@ -2,7 +2,7 @@
 
 Harvard AC215 / APCOMP 215, Advanced Practical Data Science (MLOps & LLMOps), Fall 2026.
 
-> Status: project idea agreed in principle, feasibility tests in progress, MS1 proposal due **Tue 29 Sep 2026, 21:00 ET**.
+> Status: MS1 submitted ([`MS1/Earthgrep-MS1-Submitted.pdf`](MS1/Earthgrep-MS1-Submitted.pdf)); feasibility tests 1–6 done ([`docs/feasibility.md`](docs/feasibility.md)); component skeletons in `src/`, working towards MS2 (20 Oct).
 > Everything in this repo is a starting point and open for adjustment.
 
 ## What we are building
@@ -77,17 +77,41 @@ Python 3.12, [uv](https://docs.astral.sh/uv/), rasterio/GDAL, numpy/scipy, geopa
 | MS4 Design & development | 1 Dec 2026 | `milestone4` |
 | MS5 Deployment & final delivery | 11 Dec 2026 | `main` |
 
-## Repository layout (target)
+## Repository layout
 
 ```
-docs/                 context, decisions, feasibility results, proposal material
-experiments/          throw-away notebooks and scripts for feasibility tests
-src/<component>/      one directory per container: ingest, labels, probes, index, objects, planner, verifier, api, mcp, tiles, frontend
-data/sample/          small offline sample for docker compose bring-up (DVC-tracked)
-docker-compose.yml
+pyproject.toml, uv.lock   uv workspace root: one lock file, shared ruff/pytest config
+Makefile                  make sync | lint | fmt | test | up | down | build
+docker-compose.yml        local stack on data/sample: map :3000, API :9000
+.env.example              EARTHGREP_* settings (copy to .env, never commit values)
+src/
+  common/                 `earthgrep` library: AEF access, levels, cell ids, objects, run logging, config, schemas
+  ingest/       MS2       COG overviews -> per-level layers (l320, l80/l40, l20)
+  labels/       MS2       OSM seeds (Geofabrik + osmium) and registry truth tables
+  index/        MS2/MS3   ANN index build + kNN service (brute force first)
+  search/       MS2       search phases: coarse -> ANN -> fine -> objects
+  api/          MS2/MS3   public FastAPI (the only thing frontend and MCP talk to)
+  frontend/     MS2       static MapLibre page behind nginx
+  agents/       MS3       LLM planner, seed check, verifier
+  mcp/          MS3       MCP server over the API
+  probes/       MS3       concept probes (W&B, Vertex AI)
+  eval/         MS3       precision/recall vs registries, ANN recall, LLM ablations
+data/                     git-ignored local data (layout in data/README.md); data/sample/ via DVC
+infra/                    GCP scripts and manifests (from MS2 on)
+docs/                     CONTEXT.md (shared spec), decisions.md, feasibility.md, speed-plan.md, reports/
+experiments/              frozen feasibility tests 1–6 (separate uv projects)
+MS1/                      proposal source, built PDF, submitted PDF, change notes
 ```
 
-Only `docs/` exists on `main` so far; `experiments/` starts on the `first-tests` branch.
+Each `src/<component>/` has `pyproject.toml`, `Dockerfile`, `README.md`, `earthgrep_<component>/` and `tests/`. Why it looks like this: [`docs/decisions.md`](docs/decisions.md) D1–D8.
+
+### Getting started
+
+```bash
+make sync      # uv sync --all-packages
+make test      # all tests, offline
+make up        # docker compose up --build, then open http://localhost:3000
+```
 
 ## How we work
 

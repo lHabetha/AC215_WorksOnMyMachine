@@ -1,6 +1,6 @@
 # EARTHGREP — shared context for the team's AI agents
 
-Status: draft v1, 22 Sep 2026. Project idea agreed in principle, feasibility tests (section 11) not yet run, MS1 proposal not yet written.
+Status: draft v2, 9 Oct 2026. MS1 submitted (`MS1/Earthgrep-MS1-Submitted.pdf`, the scope reference, `docs/decisions.md` D8). Repo structure in place (`src/` uv workspace, D1); component set (§5.1, D2), multi-tier search with an ANN tier (§5.4, D3) and `l{metres}` levels (D5) decided. v1 was 22 Sep 2026.
 Purpose of this file: give every teammate's coding/LLM agent (Claude Code, Cursor, ChatGPT, etc.) the same picture of what Earthgrep is, what is fixed, what is open, and how we work. Paste it into the agent's context or keep it as `docs/CONTEXT.md` in the repo.
 
 Legend used throughout: **[fact]** verified from a primary source · **[calc]** our own arithmetic from facts · **[decision]** something the team has chosen · **[open]** not yet decided · **[verify]** believed true but must be checked before relying on it.
@@ -63,6 +63,7 @@ Earthgrep is a search and query engine over the physical world, built on Google'
   - 10 m: 8e10 pixels/yr × 64 B = 5.1 TB raw per year; ~3 TB compressed (estimate from global 465 TB).
   - 100 m (mean-pooled 10×10): 8e8 cells × 64 B = 51 GB per year.
   - 300 m (mean-pooled 30×30): 8.9e7 cells × 64 B = 5.7 GB per year.
+  - Superseded for planning by the per-level table in `docs/decisions.md` D3 (l10 … l320, counted from the test-6 tile set).
   - float32 versions are 4× these numbers (relevant for FAISS flat indexes).
 - Known quality evidence **[fact]**: Google's paper: ~24 % lower error than alternative featurizations across 15 sparse-label mapping tasks. Element 84 (Dec 2025): logistic regression on a habitat class "remarkably good" with minimal labels; similarity search excellent for water, decent with false positives for vegetation; annual change detection found large construction (Starbase, dams) and fine urban change; short-lived events (floods, fires) are treated as noise. Remote Sensing 2026 (irrigated cropland): 95 % OA with AEF features vs 84 % with raw Sentinel features; cross-year transfer 87–88 % OA; **cross-region transfer ~30 % OA** — the key caveat for us.
 - Physical limits **[fact/paper + reasoning]**: identifies land use/land cover at site scale (≈0.5 ha and up); can detect that something small perturbs a pixel but cannot classify sub-pixel objects; never counts individual objects; annual only.
@@ -101,40 +102,45 @@ Earthgrep is a search and query engine over the physical world, built on Google'
 
 ## 5. System architecture
 
-### 5.1 Components (one container each unless noted)
+### 5.1 Components (one container each unless noted) **[decision, D2]**
+
+Code lives in `src/<component>/` (uv workspace, `docs/decisions.md` D1). Shared code (AEF access, levels, cell ids, object growing, run logging, config, API schemas) is the `earthgrep` package in `src/common/`.
 
 | Component | Role | Runs on | Milestone |
 |---|---|---|---|
-| `ingest` | Read source COGs (overviews where valid), write pooled 300 m and 100 m layers + cell index; DVC-tracked | Batch: Cloud Run Jobs or Vertex custom job, multiple workers | MS2 |
-| `labels` | OSM extract → tag filter → cells; EIA → cells | Batch | MS2 |
-| `probes` | Train/evaluate/version concept probes; score layers; store int8 scores | Batch + small service | MS2 (baseline) / MS3 (Vertex pipeline + W&B) |
-| `index` | Holds 300 m layer in RAM, serves kNN + probe scoring, coarse-to-fine refinement to 100 m / 10 m | One VM (16–32 GB RAM) | MS3 |
-| `objects` | Connected components over thresholded scores → polygons with area/centroid/confidence; change deltas | Batch, also on-demand for small regions | MS3 |
-| `planner` | LLM: text → structured query (concept, tags, region, years, filters, seeds) | Cloud Run + Vertex AI Gemini | MS3/MS4 |
-| `verifier` | Vision LLM over chips of top-k hits → keep/drop + reason; logged | Cloud Run + Vertex AI Gemini | MS4 |
-| `api` | FastAPI: search, concepts, query, change, objects, stats, export | Cloud Run (MS3) → GKE (MS5) | MS3 |
-| `mcp` | MCP server exposing the API tools to agents | Cloud Run | MS4 |
-| `tiles` | Scores/objects → PMTiles (tippecanoe), static on GCS; H3 aggregation for low zoom | Batch | MS4 |
-| `frontend` | MapLibre GL map, concept panel, query box, results, chips, export | Cloud Run static → GKE | MS4 |
+| `common` | Library, no container: `earthgrep.aef`, `levels`, `grid`, `objects`, `runlog`, `config`, `schemas`, `links` | all | MS2 |
+| `ingest` | Read source COG overviews, write per-level layers (`l320`, `l80`/`l40`, `l20`) per tile and year; DVC-tracked | Batch: VM or Cloud Run Jobs, multiple workers | MS2 |
+| `labels` | OSM extract (osmium) → seed places per concept; registries (USPVDB, EIA-860, FAA, MSHA) → truth tables | Batch | MS2 |
+| `index` | Build the ANN index over the ANN-tier layer (job); serve kNN from RAM, plus the optional exact coarse pass (service) | One VM (RAM sized by D3) | MS2 brute force / MS3 ANN |
+| `search` | Run the search phases (§5.4): coarse → ANN candidates → fine re-score → objects | Service next to `index` | MS2 |
+| `api` | FastAPI: search, concepts, query, change, objects, stats, export | Cloud Run (MS3) → GKE (MS5) | MS2 skeleton / MS3 |
+| `agents` | LLM roles: planner, seed check, verifier (chips → keep/drop + reason, logged) | Cloud Run + LLM API | MS3 |
+| `mcp` | MCP server exposing the API tools to agents | Cloud Run | MS3 |
+| `probes` | Train/evaluate/version concept probes; score layers | Batch (+ Vertex pipeline, W&B) | MS3 |
+| `eval` | Precision@k / recall / counts per concept and held-out state vs registries; ANN recall vs brute force; LLM ablations | Batch | MS3 |
+| `frontend` | MS2: static MapLibre page served by nginx (D7); MS4: concept panel, query box, results, chips, export | Cloud Run static → GKE | MS2 / MS4 |
+
+`tiles` (PMTiles) is dropped until needed.
 
 Single-command bring-up (`docker compose up` / `make run`) with small sample data is required by MS2; local frontend at e.g. `http://localhost:3000`, API at `http://localhost:9000` by MS4. **[fact, course]**
 
 ### 5.2 Grid and cell identity **[decision, details open]**
 
-- Keep the source raster grid per UTM zone for pooled layers (exact pooling factors 10 and 30 over the 10 m grid), so a 100 m cell is (zone, row//10, col//10) and a 300 m cell is (zone, row//30, col//30) of the source pixel grid. Cell id = `(zone, level, row, col)` packed into a 64-bit integer. **[open]** exact packing.
+- Levels are 10 m × 2^k (l10, l20, l40, l80, l160, l320), so every cell nests exactly in its parent one level up (D5). Cell id = `(zone, level, row, col)` packed into a 64-bit integer; provisional packing in `earthgrep.grid` (D6), **[open]** until confirmed against the tile origins.
 - UTM zones overlap at boundaries; assign each cell to the zone containing its centroid and drop the other copy. **[verify]** whether the source tiles actually overlap.
 - H3 (resolution 6–8) only for frontend aggregation and per-region statistics, never as the primary key.
-- Adaptive resolution (quadtree by child-vector variance) is a **stretch**; v1 uses fixed 300 m + 100 m + on-demand 10 m.
+- Adaptive resolution (quadtree by child-vector variance) is a **stretch**; v1 uses the fixed tiers of §5.4.
 
-### 5.3 Pooling **[decision]**
+### 5.3 Pooling **[decision, D5]**
 
-- Mean of the child unit vectors, then re-normalise to unit length. Skip masked children (−128). Store int8 with the same quantisation as the source. **[verify]** whether the COG overviews are average-resampled (then read the /4 or /8 level instead of full-res) or nearest (then read finer and pool ourselves).
+- No pooling code: the COG internal overviews are the mean of the child vectors re-normalised to unit length (dataset README), so level 10 × 2^k m is read from overview k (`earthgrep.aef.read_level`). Masked = −128 in all channels. Layers are stored int8 in the source quantisation.
 
-### 5.4 Index **[open between two options]**
+### 5.4 Search tiers and index **[decision on shape, levels open, D3]**
 
-- Option A: memory-mapped int8 array, chunked conversion to float32 and BLAS matmul (simple, exact, ~0.5–2 s for 89 M × 64 on 8–16 cores).
-- Option B: FAISS `IndexIVFScalarQuantizer` (SQ8) as in the yagays repo (faster, approximate, more moving parts).
-- Either way: 300 m in RAM answers first; top-N coarse hits are refined by reading their 100 m children from GCS (Parquet/Zarr chunks keyed by cell id) and, only for outlines, 10 m windows range-read from the public COGs.
+- Coarse (optional, e.g. l320, 84 M cells, 5.4 GB int8 for CONUS): exact brute force in RAM, picks candidate regions.
+- ANN (l80 or l40): approximate kNN over the whole layer or the coarse regions. Library **[open]**: FAISS IVF-PQ / IVF-SQ8 or an on-disk index. `eval` reports ANN recall@k against brute force.
+- Fine (l20 stored, or l10 read on demand from the source COGs in per-tile batches): re-score the candidates' children, then grow objects (§5.6).
+- Levels come from config (`EARTHGREP_{COARSE,ANN,FINE}_M`), never hard-coded. Size table in `docs/decisions.md` D3.
 
 ### 5.5 Concept probes **[decision]**
 
@@ -145,7 +151,7 @@ Single-command bring-up (`docker compose up` / `make run`) with small sample dat
 
 ### 5.6 Objects **[decision]**
 
-- Threshold scores → 8-connected components at 100 m (10 m where refined) → polygon (rasterio.features.shapes), area, centroid, mean and max score, bounding cells. Minimum object size configurable (default 0.5 ha).
+- Threshold scores → 8-connected components at the fine tier (§5.4) → polygon (rasterio.features.shapes), area, centroid, mean and max score, bounding cells. Minimum object size configurable (default 0.5 ha).
 
 ### 5.7 Change **[decision, v1]**
 
@@ -181,17 +187,17 @@ Single-command bring-up (`docker compose up` / `make run`) with small sample dat
 ### 5.13 Storage layout (GCS bucket `earthgrep-<env>`) **[decision]**
 
 ```
-layers/{year}/l300/{zone}.parquet        # int8 vectors + cell ids
-layers/{year}/l100/{zone}/{chunk}.parquet
+layers/{year}/l{level}/...               # int8 vectors per level (l320, l80/l40, l20); file format [open], D4
+index/{year}/l{level}/...                # ANN index artifacts (D3)
 labels/osm/{tag_set}/{version}.parquet
 labels/eia/{version}.parquet
 concepts/{concept_id}/{version}/probe.json
-scores/{concept_id}/{year}/l100/*.int8
+scores/{concept_id}/{year}/l{level}/*.int8
 objects/{concept_id}/{year}/objects.parquet
 tiles/{concept_id}/{year}.pmtiles
 runs/{run_id}/log.jsonl                  # every query end to end
 ```
-All of `layers/`, `labels/`, `concepts/` are DVC-tracked with the bucket as remote.
+All of `layers/`, `index/`, `labels/`, `concepts/` are DVC-tracked with the bucket as remote. Locally the same layout sits under `data/` (`EARTHGREP_DATA_DIR`), and `data/sample/` is a small copy for `docker compose up`.
 
 ---
 
@@ -199,7 +205,7 @@ All of `layers/`, `labels/`, `concepts/` are DVC-tracked with the bucket as remo
 
 User: "solar farms in Texas built since 2020".
 1. planner → `{concept: solar_farm, tags: [power=plant, plant:source=solar], region: "Texas", years: {from: 2020, to: 2025}}`; concept exists → skip seeding.
-2. probes → load `solar_farm@v3`; score 2025 l300 for Texas (≈ 0.2 s); take cells above t; refine at l100 for those cells (reads ~1–2 GB); subtract 2019 scores.
+2. probes → load `solar_farm@v3`; score 2025 coarse tier for Texas (≈ 0.2 s); ANN / threshold at the mid tier; refine at the fine tier for those cells; subtract 2019 scores.
 3. objects → components ≥ 0.5 ha → 1,140 candidate objects **[illustrative number]**.
 4. verifier → chips for top 200 by score; drops 9 (reservoirs, a feedlot) with reasons.
 5. api → GeoJSON + count per county + verifier log + timing; comparison line: EIA lists N solar generators in Texas with operating year ≥ 2020; overlap M.
@@ -232,7 +238,7 @@ User: "solar farms in Texas built since 2020".
 
 ## 9. Engineering conventions **[decision]**
 
-- Monorepo: `src/<component>/` each with `Dockerfile`, `pyproject.toml` (uv), `README.md`, `tests/`. Python 3.12. `docker-compose.yml` at root brings everything up with sample data under `data/sample/`.
+- Monorepo: one uv workspace (root `pyproject.toml`, one `uv.lock`); `src/<component>/` each with `Dockerfile`, `pyproject.toml`, `README.md`, `earthgrep_<component>/`, `tests/`; shared code only in `src/common/` (`earthgrep`). Python 3.12. `docker-compose.yml` at root brings the services up on `data/sample/`. `make sync | lint | test | up`.
 - Data: DVC with GCS remote; every container documents which data version it uses (course requirement).
 - Experiments: Weights & Biases for probe training runs (MS3 requires ≥ 1 logged, reproducible run on Vertex AI); Vertex AI Pipelines for preprocess → train → evaluate.
 - CI: GitHub Actions on every push/PR: ruff, pytest with coverage report, docker build per container; integration tests against the API on PR; deploy on merge to `main` (MS5).
@@ -274,7 +280,7 @@ Tests (each < 1 h; record results in `docs/feasibility.md`):
 ## 12. Milestone plan (draft) **[decision, adjust after tests]**
 
 - **MS1 (29 Sep):** SOW with sections per §2; wireframes of map + concept panel + query box; data section built from §4; risks from §11; this document's architecture as preliminary design.
-- **MS2 (20 Oct):** `ingest` for 2–3 states (not all US yet) at 300 m + 100 m; `labels` for solar/greenhouse/quarry; `probes` baseline trained and evaluated (this is our "baseline model"); DVC; compose bring-up with sample data; app skeleton (map showing a scored layer).
+- **MS2 (20 Oct):** (submitted plan: US embeddings stored at 320 m and 80 m on our first servers; a first search from OSM seed places runs end to end with one command and shows results on a simple map) `ingest` at the D3 tiers; `labels` for solar/greenhouse/quarry; `probes` baseline trained and evaluated (this is our "baseline model"); DVC; compose bring-up with sample data; app skeleton (map showing a scored layer).
 - **MS3 (12 Nov):** full contiguous US layers; index service on a VM; API on Cloud Run with tests; probe training as a Vertex AI pipeline with W&B run; Cloud Logging; objects and change endpoints.
 - **MS4 (1 Dec):** frontend end-to-end locally; planner + verifier; MCP server; CI with ≥ 50 % coverage; design document with diagrams; per-state evaluation tables.
 - **MS5 (11 Dec):** GKE deployment with scaling demo; CI/CD deploy-on-merge, ≥ 70 % coverage; validation gate; retrain-on-new-layer job; 6-minute video; Medium blog post; showcase demo (§6 query live, then the same via Claude over MCP).
@@ -283,9 +289,9 @@ Tests (each < 1 h; record results in `docs/feasibility.md`):
 
 ## 13. Open decisions (resolve early, record here)
 
-- Index implementation: numpy/BLAS brute force vs FAISS IVF-SQ8 (§5.4).
-- Cell-id packing and UTM-overlap rule (§5.2).
-- Whether COG overviews are usable for pooling (§5.3).
+- Search tier levels (fine 10/20 m, ANN 40/80 m, coarse 320 m or none) and ANN library (§5.4, D3).
+- Layer storage format (D4).
+- Cell-id packing and UTM-overlap rule (§5.2, D6).
 - Which states first for MS2 (suggest CA, TX, AZ: sunny, lots of EIA solar, varied terrain).
 - LLM provider for planner/verifier: Gemini on Vertex (bills to GCP credits) vs Claude/OpenAI (needs separate credits).
 - GCP project ownership and credit routing.
@@ -297,7 +303,7 @@ Tests (each < 1 h; record results in `docs/feasibility.md`):
 ## 14. Glossary
 
 - **Embedding / vector:** the 64 numbers describing a pixel-year. **Cosine similarity / dot product:** similarity score in [−1, 1] between two vectors.
-- **Layer:** all vectors for one year at one resolution (l10, l100, l300).
+- **Layer:** all vectors for one year at one resolution (l10, l20, l40, l80, l320; D5).
 - **Cell:** one grid element at a given level; **object:** a connected group of high-scoring cells with a polygon.
 - **Concept / probe:** a named logistic-regression classifier on the vectors, with threshold and metrics.
 - **Seeds:** example locations used to train a concept.

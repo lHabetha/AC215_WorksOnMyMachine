@@ -1,0 +1,23 @@
+[project]
+name = "earthgrep-common"
+version = "0.1.0"
+description = "Shared library: AEF COG access, levels and cell ids, object growing, run logging, config"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "geopandas>=1.0",
+    "numpy>=2.0",
+    "pyarrow>=17.0",
+    "pydantic>=2.8",
+    "pyproj>=3.6",
+    "rasterio>=1.4",
+    "requests>=2.32",
+    "scipy>=1.14",
+    "shapely>=2.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["earthgrep"]
