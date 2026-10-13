@@ -261,6 +261,7 @@ name = "earthgrep-common"
 version = "0.1.0"
 source = { editable = "src/common" }
 dependencies = [
+    { name = "affine" },
     { name = "geopandas" },
     { name = "numpy" },
     { name = "pyarrow" },
@@ -275,6 +276,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "affine", specifier = ">=2.4" },
     { name = "geopandas", specifier = ">=1.0" },
     { name = "numpy", specifier = ">=2.0" },
     { name = "pyarrow", specifier = ">=17.0" },

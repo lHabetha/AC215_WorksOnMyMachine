@@ -112,8 +112,8 @@ class LayerView:
         """Internal id of the cell containing a WGS84 point."""
         for no, meta in enumerate(self.tiles):
             x, y = Transformer.from_crs(4326, meta.epsg, always_xy=True).transform(lon, lat)
-            c = int((x - meta.west) // meta.level_m)
-            r = int((meta.north - y) // meta.level_m)
+            col, row = ~meta.affine @ (x, y)
+            c, r = int(np.floor(col)), int(np.floor(row))
             if 0 <= r < meta.height and 0 <= c < meta.width and meta.zone[:-1] == str(utm_zone(lon)):
                 return int(internal_ids(no, np.array([r * meta.width + c]))[0])
         raise ValueError(f"({lat}, {lon}) is not in this layer")

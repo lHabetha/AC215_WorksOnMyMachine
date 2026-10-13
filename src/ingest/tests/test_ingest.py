@@ -13,7 +13,8 @@ JOBS = [run.TileJob("t0", "10N", "u0"), run.TileJob("t1", "11N", "u1"), run.Tile
 def _fake_ingest_tile(job: run.TileJob, year: int, level_m: int, layer_dir: Path) -> TileMeta:
     if job.tile_id == "bad":
         raise OSError("simulated read failure")
-    meta = TileMeta(job.tile_id, year, level_m, 32610, job.zone, 600_160.0, 3_920_000.0, 2, 2, 4, job.url)
+    tf = (float(level_m), 0.0, 600_160.0, 0.0, float(level_m), 3_920_000.0)
+    meta = TileMeta(job.tile_id, year, level_m, 32610, job.zone, tf, 2, 2, 4, job.url)
     write_tile(layer_dir, meta, np.zeros((2, 2, 64), np.int8))
     return meta
 
