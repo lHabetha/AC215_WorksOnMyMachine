@@ -1,19 +1,21 @@
-"""python -m earthgrep_eval ann --year 2024 --level 80 [--factories ...] [--nprobe 8 32 128] [--rerank 0 10]
-python -m earthgrep_eval registry --concept solar_farm --state TX [--k 100]
+"""python -m earthgrep_eval ann --year 2024 --level 80 [--region california] [--factories ...] [--nprobe ...]
+python -m earthgrep_eval registry --concept solar_farm --states TX NC CO [--probe solar_farm] [--truth uspvdb|osm|union]
 
 ann: recall/latency benchmark of FAISS indexes against exact search (earthgrep_eval.ann_bench, feasibility test 7).
-registry: (not implemented yet) a search for a concept on a held-out state scored against the registry for that
-concept: precision@k with k = min(100, true sites in the region), recall, count vs registry (MS1 success criteria).
-Every number is tied to coordinates, chips and map links (earthgrep.links) so it can be checked by hand.
+registry: precision@k (k = min(100, true sites)), recall by site size and counts of a solar search per state, scored on
+objects against USPVDB, OpenStreetMap or both (earthgrep_eval.registry_eval, docs/decisions.md D11; tests 8-10).
+Default query: mean of the test-4 seeds; --probe scores a trained concept probe instead. Every reported false positive
+comes with coordinates, a chip and a map link so it can be checked by hand.
 """
 
 import argparse
 import json
 import sys
+from pathlib import Path
 
-import geopandas as gpd
-
+from earthgrep.concepts import Probe, latest
 from earthgrep.config import Settings
+from earthgrep.objects import DEFAULT_RULES
 from earthgrep.regions import REGIONS, state_shapes, tiles_in
 from earthgrep.runlog import get_logger, run
 from earthgrep_eval import ann_bench, registry_eval
@@ -46,6 +48,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     r.add_argument("--year", type=int, default=s.years[0])
     r.add_argument("--level", type=int, default=s.ann_m)
     r.add_argument("--k-max", type=int, help="deepest rank scored (default max(1000, 3 x true sites))")
+    r.add_argument("--truth", choices=registry_eval.TRUTHS, default="uspvdb", help="sites counted as correct")
+    r.add_argument("--probe", help="concept name (latest trained probe) or path to probe.json; default: mean of seeds")
     return p.parse_args(argv)
 
 
@@ -84,23 +88,41 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _registry(args: argparse.Namespace, s: Settings, run_id: str) -> int:
-    files = sorted((s.data_dir / "labels" / "uspvdb").glob("*.parquet"))
-    if not files:
-        raise FileNotFoundError("no USPVDB labels; run: python -m earthgrep_labels registry --name uspvdb")
-    registry = gpd.read_parquet(files[-1])
+    registry, truth_label = registry_eval.load_truth(s.data_dir / "labels", args.truth, args.states)
     layer = LayerView(s.layer_dir(args.year, args.level))
-    q, used = registry_eval.prototype(layer, ann_bench.TEST4_SEEDS)
-    seed_points = [(lat, lon) for name, lat, lon in ann_bench.TEST4_SEEDS if name in used]
     shapes = state_shapes(s.cache_dir)
+    meta: dict = {"run_id": run_id, "args": vars(args), "truth": truth_label}
+    if args.probe:
+        path = Path(args.probe) if args.probe.endswith(".json") else latest(s.data_dir / "concepts", args.probe)
+        probe = Probe.load(path)
+        scorer = registry_eval.probe_scorer(layer, probe)
+        rules, seed_points, count_at = registry_eval.PROBE_RULES, [], probe.threshold
+        thresholds = tuple(sorted({0.5, 0.7, 0.9, round(probe.threshold, 4)}))
+        title = f"probe {probe.concept}@{probe.version}"
+        query = (
+            "Score = probe probability; objects = cells within 0.5 of the peak; "
+            f"counts at the probe threshold {probe.threshold:.3f}."
+        )
+        meta |= {"probe": str(path), "probe_version": probe.version}
+    else:
+        q, used = registry_eval.prototype(layer, ann_bench.TEST4_SEEDS)
+        scorer = registry_eval.cosine_scorer(layer, q)
+        seed_points = [(lat, lon) for name, lat, lon in ann_bench.TEST4_SEEDS if name in used]
+        rules, count_at, thresholds = DEFAULT_RULES, 0.9, registry_eval.COUNT_THRESHOLDS
+        title = f"mean of {len(used)} seeds"
+        query = f"Score = cosine to the mean of the test-4 seeds ({', '.join(used)}); objects as in tests 5-6."
+        meta |= {"seeds": used}
     results = [
-        registry_eval.evaluate_state(layer, q, st, shapes[st], registry, args.year, seed_points, args.k_max)
+        registry_eval.evaluate_state(
+            layer, scorer, st, shapes[st], registry, args.year, seed_points, args.k_max, rules, thresholds
+        )
         for st in args.states
     ]
     out = s.data_dir / "runs" / run_id
     out.mkdir(parents=True, exist_ok=True)
-    meta = {"run_id": run_id, "args": vars(args), "registry": files[-1].name, "seeds": used}
     (out / "results.json").write_text(json.dumps(meta | {"states": results}, indent=1))
-    (out / "report.md").write_text(registry_eval.report_md(results, used, args.year, args.level))
+    report = registry_eval.report_md(results, title, query, args.year, args.level, count_at, truth_label)
+    (out / "report.md").write_text(report)
     log.info("written", extra={"dir": str(out)})
     print(out / "report.md")
     return 0

@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 from pyproj import CRS
 from rasterio.errors import RasterioIOError
+from shapely.geometry.base import BaseGeometry
 
 from earthgrep.aef import RawLayer, read_level
 from earthgrep.layers import TileMeta, is_complete, masked_rows, write_tile
@@ -21,6 +22,11 @@ TileJob = TileRef  # one tile to fetch: id, UTM zone, HTTPS URL
 
 def select_tiles(cache_dir: Path, year: int, bbox: BBox, source: str = "sourcecoop") -> list[TileJob]:
     return tiles_in(cache_dir, year, bbox, source)
+
+
+def select_shape_tiles(cache_dir: Path, year: int, shape: BaseGeometry, source: str = "sourcecoop") -> list[TileJob]:
+    """Tiles whose footprint touches an outline, e.g. the union of some states (--states)."""
+    return tiles_in_shape(cache_dir, year, shape, source)
 
 
 def select_land_tiles(cache_dir: Path, year: int, source: str = "sourcecoop") -> list[TileJob]:

@@ -212,6 +212,80 @@ Code: `python -m earthgrep_labels registry --name uspvdb`, `python -m earthgrep_
 
 **A bug found on the way.** The first run gave P@100 = 0.05 even in CA. Checking it showed that AEF tiles are stored south-up (positive y pixel size), while our layer metadata assumed north-up. Every pixel-to-coordinate conversion was mirrored and shifted by one tile, including the seed lookup, so the seeds were wrong cells (0.58–0.74 against their own mean). Fixed in PR #2: the metadata now stores the real transform, and tests cover both orientations. The numbers above are from after the fix.
 
+## Test 9 — solar probe vs USPVDB on held-out states (2024, 80 m) — 13 Oct 2026
+
+Code: `python -m earthgrep_probes train --concept solar_farm`, then `python -m earthgrep_eval registry --concept solar_farm --probe solar_farm --states TX NC CO CA`. Training protocol: `docs/decisions.md` D16; evaluation protocol: D11, identical to test 8. Probe `solar_farm@ef56cda340`. Report: `docs/reports/2026-10-13-test9-solar-probe-uspvdb.md`.
+
+**Training**
+- **States:** 43 training states (1,281 tiles), validation GA and NM, test TX, NC and CO.
+- **Samples:** 43,556 positive cells from 3,430 sites, 195,904 random negatives, and 119,061 hard negatives mined with the round-1 model.
+- **Model:** C = 0.1. Training took 8.5 min on the laptop.
+- **Cross-validation (state-grouped average precision):** 0.97 against random negatives, **0.46 once the hard negatives are added**. A linear probe on the 64 numbers separates solar from typical land easily, but not from its look-alikes.
+
+**Held-out results** (same protocol as test 8; baseline = mean of 8 seeds):
+
+| state | true sites | P@10 | P@100 | R@n | R@3n | capacity R@3n | baseline P@100 | baseline R@3n |
+|---|---|---|---|---|---|---|---|---|
+| NC | 751 | **1.00** | **0.76** | 0.92 | 0.92 | 0.97 | 0.04 | 0.14 |
+| TX | 145 | 0.80 | 0.32 | 0.31 | 0.42 | 0.51 | 0.04 | 0.06 |
+| CO | 144 | 0.30 | 0.17 | 0.43 | 0.63 | 0.85 | 0.05 | 0.08 |
+| CA (training state) | 804 | 1.00 | 0.71 | 0.69 | 0.69 | 0.96 | (0.40, seed region) | |
+
+Validation states (threshold choice only): GA P@100 0.29, R@3n 0.69; NM P@100 0.09, R@3n 0.26.
+
+**What the chips show** (first 8 false positives, Esri imagery, checked 13 Oct)
+- **TX:** 1 of 8 is a real panel array 6 km from the nearest USPVDB site (29.22892, −95.96809), i.e. a registry miss. The rest are ploughed Gulf Coast fields, centre pivots, a desert wash, rural plots, and a lot with rows of white roofs.
+- **CO:** all 8 are farmland: fields, centre pivots, rural plots.
+
+**Reading**
+- **The probe is the step MS1 predicted.** Against the same held-out states, P@100 rises from 0.04–0.05 to 0.17–0.76 and R@3n from 0.06–0.14 to 0.42–0.92.
+- **NC almost meets the MS1 target** (P@k ≥ 0.8 with k = min(100, n): 0.76). TX (0.32) and CO (0.17) do not.
+- **The remaining false positives are mostly farmland.** Many solar sites are built on former fields, and a linear probe confuses the two (cross-validation AP 0.46 against hard negatives).
+- **Counting does not work yet.** The threshold chosen on GA + NM (0.9946: only the top 5 validation objects reach 0.8 precision) is reached by no test-state object, so the count criterion (within 20% of the registry) cannot be met with this calibration.
+- **Recall is slightly optimistic.** An object can touch several neighbouring small sites (gaps up to 500 m are bridged), which helps recall in NC with its dense small sites.
+
+**Next**
+- **Separate fields from panels.** Options: a non-linear model, neighbourhood context (cell statistics at 40 m and 320 m), and explicit farmland negatives from OSM `landuse=farmland`.
+- **Fix calibration for counts:** per-region thresholds, or isotonic calibration on more validation states.
+- **Per-region probes**, as in the MS1 change notes.
+
+## Test 10 — OpenStreetMap as a second truth set: how much of the error is registry gaps? (2024, 80 m) — 13 Oct 2026
+
+Code: `python -m earthgrep_labels osm --states TX NC CO` (Geofabrik state extracts, pyosmium), then `python -m earthgrep_eval registry ... --truth osm|union`. Protocol: D11 plus its truth options. Report of the probe against the union: `docs/reports/2026-10-13-test10-solar-probe-union.md`.
+
+**OSM solar sites**
+- **Kept:** `power=plant` + `plant:source=solar`, and non-rooftop `power=generator` + `generator:source=solar` areas. Areas within 100 m are grouped into one site, and sites under 0.5 ha are dropped.
+- **Why grouping matters:** Texas has 214,968 solar areas, because many mappers draw every panel row separately. Without grouping, one registered site matched a median of 2 OSM pieces (up to 33). With it, the median is 1 (up to 12).
+
+| state | OSM sites | USPVDB sites also in OSM | OSM sites also in USPVDB | OSM-only sites |
+|---|---|---|---|---|
+| TX | 274 | 93% | 70% | 82 |
+| NC | 755 | 97% | 93% | 56 |
+| CO | 183 | 85% | 60% | 73 |
+
+The large OSM-only sites in Texas are mostly new or undated: of the 42 over 20 ha, 14 have a `start_date` of 2024–2026 (don't-care in the evaluation) and 27 have none.
+
+**Results on the held-out states** (union = all USPVDB sites + OSM-only sites):
+
+| query, state | P@100 vs USPVDB | vs OSM | vs union | R@3n vs USPVDB | vs OSM | vs union |
+|---|---|---|---|---|---|---|
+| probe, NC | 0.76 | 0.78 | 0.78 | 0.92 | 0.89 | 0.90 |
+| probe, TX | 0.32 | 0.36 | 0.37 | 0.42 | 0.41 | 0.38 |
+| probe, CO | 0.17 | 0.17 | 0.17 | 0.63 | 0.42 | 0.51 |
+| baseline, NC | 0.04 | 0.04 | 0.04 | 0.14 | 0.14 | 0.14 |
+| baseline, TX | 0.04 | 0.07 | 0.07 | 0.06 | 0.09 | 0.06 |
+| baseline, CO | 0.05 | 0.05 | 0.05 | 0.08 | 0.10 | 0.11 |
+
+**Reading**
+- **Registry gaps explain little of the error.** Counting OSM-only solar as correct raises the probe's P@100 by 0.05 in TX (5 of 68 false positives were real, unregistered solar), by 0.02 in NC, and not at all in CO. The farmland confusion from test 9 is real, not a labelling artefact.
+- **OSM and USPVDB agree** on most large sites (85–97% of registry sites are in OSM). OSM adds small and new sites.
+- **The probe's ranking holds on an independent truth set:** NC P@100 0.78 against OSM.
+- **CO recall drops against OSM** (0.63 → 0.42), because Colorado's OSM-only sites are mostly small arrays that the 80 m probe misses. Small sites remain the weak spot at 80 m (test 9 size breakdown).
+- **Caveats:**
+  - OSM completeness varies by state.
+  - Mapping dates are not build dates; undated OSM sites count as true.
+  - Data © OpenStreetMap contributors (ODbL).
+
 ## Still to run (from `docs/CONTEXT.md` §11)
 
 - Probe trained on OSM solar polygons in CA, tested in TX (precision@100) — the decisive test after the result of test 2.

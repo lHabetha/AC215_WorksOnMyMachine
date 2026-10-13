@@ -13,24 +13,29 @@ Protocol (solar_farm vs USPVDB, docs/decisions.md D11):
   touched by the top-K objects.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import geopandas as gpd
 import numpy as np
+import pandas as pd
 from pyproj import Transformer
 from rasterio.features import rasterize
 from shapely.geometry import Point, box
 from shapely.geometry.base import BaseGeometry
 
+from earthgrep.concepts import Probe
+from earthgrep.features import FeatureBuilder, Fetcher
 from earthgrep.links import esri_chip_url, gmaps_link
-from earthgrep.objects import iter_objects
+from earthgrep.objects import DEFAULT_RULES, ObjectRules, iter_objects
 from earthgrep.runlog import get_logger
 from earthgrep_index.exact import ExactIndex
 from earthgrep_index.layerview import LayerView, dequantise_rows
 
 log = get_logger("eval")
 SIZE_CLASSES_HA = [(0, 5), (5, 20), (20, 100), (100, float("inf"))]
-COUNT_THRESHOLDS = [0.85, 0.875, 0.9, 0.925]
+COUNT_THRESHOLDS = (0.85, 0.875, 0.9, 0.925)
 CELLS_PER_OBJECT = 30  # sizing the candidate band: global threshold = score of the (K_max * this)-th best cell
 
 
@@ -62,6 +67,40 @@ def prototype(layer: LayerView, seeds: list[tuple[str, float, float]]) -> tuple[
     return (q / np.linalg.norm(q)).astype(np.float32), used
 
 
+TRUTHS = ("uspvdb", "osm", "union")
+
+
+def load_truth(labels_dir: Path, kind: str, states: list[str]) -> tuple[gpd.GeoDataFrame, str]:
+    """Truth sites with registry columns (state, year, name, cap_ac_mw, area_ha, geometry) and a label for reports.
+
+    uspvdb: the registry. osm: OSM ground-mounted solar sites (labels osm); a site without start_date takes the
+    earliest year of any registry site it overlaps, so new registered sites stay don't-care. union: all registry sites
+    plus the OSM sites that touch no registry footprint of any year (registry gaps: < 1 MW, missing, newer).
+    """
+    files = sorted((Path(labels_dir) / "uspvdb").glob("*.parquet"))
+    if not files:
+        raise FileNotFoundError("no USPVDB labels; run: python -m earthgrep_labels registry --name uspvdb")
+    reg = gpd.read_parquet(files[-1]).assign(source="uspvdb")
+    if kind == "uspvdb":
+        return reg, f"USPVDB ({files[-1].stem})"
+    paths = [Path(labels_dir) / "osm" / "solar" / f"{s}.parquet" for s in states]
+    if missing := [p.stem for p in paths if not p.exists()]:
+        raise FileNotFoundError(f"no OSM solar labels for {missing}; run: python -m earthgrep_labels osm --states ...")
+    osm = gpd.GeoDataFrame(pd.concat([gpd.read_parquet(p) for p in paths], ignore_index=True), crs=4326)
+    osm = osm.assign(source="osm")
+    hits = gpd.sjoin(osm.to_crs(5070), reg[["year", "geometry"]].to_crs(5070), predicate="intersects", how="left")
+    reg_year = hits.groupby(level=0)["year_right"].min()
+    touches = hits["index_right"].notna().groupby(level=0).any()
+    if kind == "osm":
+        osm["year"] = osm["year"].fillna(reg_year)
+        return gpd.GeoDataFrame(osm, geometry="geometry", crs=4326), "OpenStreetMap ground-mounted solar"
+    if kind == "union":
+        extra = osm[~touches.reindex(osm.index, fill_value=False)]
+        union = pd.concat([reg, extra], ignore_index=True)
+        return gpd.GeoDataFrame(union, crs=4326), f"USPVDB ({files[-1].stem}) + OSM-only sites"
+    raise ValueError(f"unknown truth {kind!r}; choose from {TRUTHS}")
+
+
 def _burn(pairs: list[tuple[BaseGeometry, int]], shape: tuple[int, int], transform: object, dtype: str) -> np.ndarray:
     """Rasterize (geometry, value) pairs onto a tile grid; an empty list gives zeros (rasterio rejects it)."""
     if not pairs:
@@ -73,17 +112,57 @@ def _tiles_for(layer: LayerView, geom: BaseGeometry) -> list[int]:
     return [i for i, t in enumerate(layer.tiles) if geom.intersects(box(*t.wgs84_bounds()))]
 
 
+Scorer = Callable[[int], np.ndarray]  # tile number -> (H*W,) float32 scores, -inf for masked cells
+
+
+def cosine_scorer(layer: LayerView, q: np.ndarray) -> Scorer:
+    """Similarity to a query vector (the mean-of-seeds baseline)."""
+    exact = ExactIndex(layer)
+    return lambda t: exact.tile_scores(t, q)
+
+
+def probe_scorer(layer: LayerView, probe: Probe, fetch: Fetcher | None = None) -> Scorer:
+    """Probe probability per cell; masked cells stay -inf. A logistic probe on the cell's own vector is one matrix
+    product per tile (fast path); anything else goes through earthgrep.features, exactly as in training."""
+    if probe.is_linear and probe.features == ["l80"]:
+        exact = ExactIndex(layer)
+        w, b = probe.linear_weights()
+
+        def linear(t: int) -> np.ndarray:
+            logits = exact.tile_scores(t, w)
+            out = np.full(logits.shape, -np.inf, np.float32)
+            ok = np.isfinite(logits)
+            out[ok] = probe.probability(logits[ok] + np.float32(b))
+            return out
+
+        return linear
+    fb = FeatureBuilder(layer.layer_dir.parent, probe.features, base_m=layer.level_m, fetch=fetch)
+
+    def general(t: int) -> np.ndarray:
+        feats, valid = fb.tile(layer.tiles[t])
+        out = np.full(len(valid), -np.inf, np.float32)
+        out[valid] = probe.predict(feats[valid])
+        return out
+
+    return general
+
+
+# Objects from probe probabilities: cells within 0.5 of the peak (>= 0.5 for a confident peak), gaps <= 500 m bridged.
+PROBE_RULES = ObjectRules(level_drop=0.5)
+
+
 def evaluate_state(
     layer: LayerView,
-    q: np.ndarray,
+    scorer: Scorer,
     state: str,
     state_geom: BaseGeometry,
     registry: gpd.GeoDataFrame,
     year: int,
     seed_points: list[tuple[float, float]],
     k_max: int | None = None,
+    rules: ObjectRules = DEFAULT_RULES,
+    count_thresholds: tuple[float, ...] = (0.85, 0.875, 0.9, 0.925),
 ) -> dict:
-    exact = ExactIndex(layer)
     reg = registry[registry.state == state].reset_index(drop=True)
     seeds = gpd.GeoSeries([Point(lon, lat) for lat, lon in seed_points], crs=4326)
     is_seed = reg.geometry.apply(lambda g: bool(seeds.intersects(g).any())) if len(seeds) else False
@@ -110,7 +189,7 @@ def evaluate_state(
         inside = _burn([(g, 1) for g in st], shape, tf, "uint8").astype(bool)
         if not inside.any():
             continue
-        s = exact.tile_scores(t, q).reshape(shape)
+        s = scorer(t).reshape(shape)
         s[~inside] = -np.inf
         grids[t] = s
         true_r[t] = _burn([(g, int(i) + 1) for g, i in zip(tg, true.index, strict=True)], shape, tf, "int32")
@@ -126,7 +205,7 @@ def evaluate_state(
     objs: list[Obj] = []
     level = layer.level_m
     for t, g in grids.items():
-        for o in iter_objects(g.copy(), n=10**9, cell_m=level):
+        for o in iter_objects(g.copy(), n=10**9, cell_m=level, rules=rules):
             if o["max"] < t_band:
                 break
             rows, cols = o["rows"], o["cols"]
@@ -143,10 +222,13 @@ def evaluate_state(
         pool_ids = set(true.index if subset is None else true.index[subset])
         return round(len(found & pool_ids) / max(1, len(pool_ids)), 4)
 
-    def cap_recall_at(k: int) -> float:
-        found = set().union(*(o.true_ids for o in ranked[:k])) if ranked else set()
+    def cap_recall_at(k: int) -> float | None:
+        """None when the truth set has no capacities (OSM)."""
         cap = true.cap_ac_mw.fillna(0)
-        return round(float(cap[list(found & set(true.index))].sum() / max(1e-9, cap.sum())), 4)
+        if cap.sum() <= 0:
+            return None
+        found = set().union(*(o.true_ids for o in ranked[:k])) if ranked else set()
+        return round(float(cap[list(found & set(true.index))].sum() / cap.sum()), 4)
 
     k_main = min(100, n_true)
     ks_p = sorted({10, 30, 100, k_main})
@@ -170,7 +252,8 @@ def evaluate_state(
             for lo, hi in SIZE_CLASSES_HA
         },
         "capacity_recall_at_3n": cap_recall_at(3 * n_true),
-        "counts": {f"{t:g}": sum(o.score >= t for o in ranked) for t in COUNT_THRESHOLDS},
+        "counts": {f"{t:g}": sum(o.score >= t for o in ranked) for t in count_thresholds},
+        "objects": [(round(o.score, 4), o.tp) for o in ranked],  # for threshold selection
         "top": [
             {
                 "rank": i + 1,
@@ -196,22 +279,28 @@ def _peaks_latlon(layer: LayerView, objs: list[Obj]) -> list[tuple[float, float]
     return out
 
 
-def report_md(results: list[dict], seeds_used: list[str], year: int, level_m: int) -> str:
+def report_md(
+    results: list[dict], title: str, query: str, year: int, level_m: int, count_at: float, truth: str = "USPVDB"
+) -> str:
+    """title: what was scored (e.g. "mean of 8 seeds"); query: one sentence on how; count_at: threshold for counts."""
+    key = f"{count_at:g}"
     lines = [
-        f"# Solar search vs USPVDB: mean of {len(seeds_used)} seeds, {year}, l{level_m}",
+        f"# Solar search vs {truth}: {title}, {year}, l{level_m}",
         "",
-        f"Seeds (test 4): {', '.join(seeds_used)}. Objects as in tests 5-6; truth = USPVDB facilities operating before "
-        f"{year}, footprints buffered by one cell; facilities from {year} on and the seed facilities are don't-care.",
+        f"{query} Truth = {truth} sites operating before {year} (or of unknown year), footprints buffered by one "
+        f"cell; sites from {year} on and any seed facilities are don't-care.",
         "",
-        "| state | true sites | P@10 | P@30 | P@100 | P@k (k) | R@100 | R@n | R@3n | capacity R@3n | objects ≥ 0.9 |",
+        "| state | true sites | P@10 | P@30 | P@100 | P@k (k) | R@100 | R@n | R@3n | capacity R@3n "
+        f"| objects ≥ {key} |",
         "|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for r in results:
         p, rc, n = r["precision"], r["recall"], r["n_true"]
+        cap = "n/a" if r["capacity_recall_at_3n"] is None else r["capacity_recall_at_3n"]
         lines.append(
             f"| {r['state']} | {n} | {p.get(10)} | {p.get(30)} | {p.get(100)} | {p.get(r['precision_main_k'])} "
-            f"({r['precision_main_k']}) | {rc.get(100)} | {rc.get(n)} | {rc.get(3 * n)} | {r['capacity_recall_at_3n']} "
-            f"| {r['counts'].get('0.9')} |"
+            f"({r['precision_main_k']}) | {rc.get(100)} | {rc.get(n)} | {rc.get(3 * n)} | {cap} "
+            f"| {r['counts'].get(key)} |"
         )
     lines += ["", "Recall at 3n by site size (n sites, recall):", "",
               "| state | " + " | ".join(results[0]["recall_by_size_at_3n"]) + " |",

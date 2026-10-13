@@ -1,5 +1,6 @@
 import geopandas as gpd
 import numpy as np
+import pytest
 from affine import Affine
 from pyproj import Transformer
 from shapely.geometry import Point, box
@@ -43,7 +44,9 @@ def _scene(tmp_path):
 def test_precision_recall_on_planted_sites(tmp_path):
     layer, q, registry = _scene(tmp_path)
     state = box(*layer.tiles[0].wgs84_bounds()).buffer(0.1)
-    r = registry_eval.evaluate_state(layer, q, "TX", state, registry, 2024, seed_points=[], k_max=5)
+    r = registry_eval.evaluate_state(
+        layer, registry_eval.cosine_scorer(layer, q), "TX", state, registry, 2024, seed_points=[], k_max=5
+    )
     assert r["n_true"] == 2  # "New" (2024) is don't-care
     assert r["top"][0]["tp"] is True  # site A ranks first
     assert r["top"][0]["facility"] == ["A"]
@@ -60,7 +63,9 @@ def test_seed_facility_is_dont_care(tmp_path):
     layer, q, registry = _scene(tmp_path)
     state = box(*layer.tiles[0].wgs84_bounds()).buffer(0.1)
     c = registry.geometry[0].centroid
-    r = registry_eval.evaluate_state(layer, q, "TX", state, registry, 2024, seed_points=[(c.y, c.x)], k_max=5)
+    r = registry_eval.evaluate_state(
+        layer, registry_eval.cosine_scorer(layer, q), "TX", state, registry, 2024, seed_points=[(c.y, c.x)], k_max=5
+    )
     assert r["n_true"] == 1  # only B remains
     assert r["top"][0]["facility"] == []  # A is excluded, so no TP at rank 1
 
@@ -68,7 +73,62 @@ def test_seed_facility_is_dont_care(tmp_path):
 def test_report_renders(tmp_path):
     layer, q, registry = _scene(tmp_path)
     state = box(*layer.tiles[0].wgs84_bounds()).buffer(0.1)
-    r = registry_eval.evaluate_state(layer, q, "TX", state, registry, 2024, seed_points=[], k_max=5)
-    md = registry_eval.report_md([r], ["s1"], 2024, 80)
+    r = registry_eval.evaluate_state(
+        layer, registry_eval.cosine_scorer(layer, q), "TX", state, registry, 2024, seed_points=[], k_max=5
+    )
+    md = registry_eval.report_md([r], "mean of 1 seeds", "Score = cosine.", 2024, 80, 0.9)
     assert "| TX | 2 |" in md
     assert "USPVDB" in md
+
+
+def test_probe_scorer_ranks_like_the_planted_site(tmp_path):
+    from earthgrep.concepts import Probe
+
+    layer, q, registry = _scene(tmp_path)
+    probe = Probe.logistic("solar_farm", (12 * q).tolist(), bias=-9.0, threshold=0.5)
+    state = box(*layer.tiles[0].wgs84_bounds()).buffer(0.1)
+    scorer = registry_eval.probe_scorer(layer, probe)
+    s = scorer(0)
+    assert np.max(s[np.isfinite(s)]) > 0.9 > np.median(s[np.isfinite(s)])
+    r = registry_eval.evaluate_state(
+        layer,
+        scorer,
+        "TX",
+        state,
+        registry,
+        2024,
+        [],
+        k_max=5,
+        rules=registry_eval.PROBE_RULES,
+        count_thresholds=(0.5,),
+    )
+    assert r["top"][0]["facility"] == ["A"]
+    assert r["counts"]["0.5"] >= 1
+
+
+def test_load_truth_osm_and_union(tmp_path):
+    reg = gpd.GeoDataFrame(
+        {"name": ["old", "new"], "state": "TX", "year": [2019, 2024], "cap_ac_mw": [5.0, 9.0], "area_ha": [4.0, 4.0]},
+        geometry=[box(-100, 30, -99.99, 30.01), box(-99.9, 30, -99.89, 30.01)],
+        crs=4326,
+    )
+    (tmp_path / "uspvdb").mkdir()
+    reg.to_parquet(tmp_path / "uspvdb" / "v4.parquet")
+    osm = gpd.GeoDataFrame(
+        {"name": [None, None, "only"], "state": "TX", "year": [float("nan")] * 3, "cap_ac_mw": float("nan"),
+         "area_ha": 4.0},
+        geometry=[box(-100, 30, -99.995, 30.005), box(-99.9, 30, -99.895, 30.005), box(-99.5, 30, -99.49, 30.01)],
+        crs=4326,
+    )  # fmt: skip
+    (tmp_path / "osm" / "solar").mkdir(parents=True)
+    osm.to_parquet(tmp_path / "osm" / "solar" / "TX.parquet")
+
+    o, label = registry_eval.load_truth(tmp_path, "osm", ["TX"])
+    assert "OpenStreetMap" in label
+    assert o.year.tolist()[:2] == [2019, 2024]  # unknown years taken from the registry site they overlap
+    assert np.isnan(o.year.iloc[2])  # OSM-only, no date: counts as true
+    u, _ = registry_eval.load_truth(tmp_path, "union", ["TX"])
+    assert sorted(u.source) == ["osm", "uspvdb", "uspvdb"]
+    assert u.loc[u.source == "osm", "name"].tolist() == ["only"]
+    with pytest.raises(FileNotFoundError, match="labels osm"):
+        registry_eval.load_truth(tmp_path, "osm", ["NC"])

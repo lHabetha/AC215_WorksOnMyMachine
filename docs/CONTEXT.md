@@ -2,9 +2,9 @@
 
 > **Superseded for MS2 (20 Oct 2026):** this file describes the MS1-era plan (probes, multi-tier ANN, DVC, Cloud Run).
 > What was actually built and why is in [`ms2/ground-truth.md`](ms2/ground-truth.md) (section 14 lists what changed).
-> The status line below is kept as the record of 14 Oct.
+> The status line below is the MS1-era record: v3.1 of 14 Oct plus the probe work (tests 9–13, PR #9).
 
-Status: draft v3.1, 14 Oct 2026: UTM zones overlap at cell level (§5.2, D14). v3 was 11 Oct 2026. ANN tier decided: l80, FAISS IVF-HNSW-PQ32 per UTM zone with exact re-rank (D3, feasibility test 7); layer format (D4) and cell grid (D6) decided. v2 was 9 Oct 2026. MS1 submitted (`MS1/Earthgrep-MS1-Submitted.pdf`, the scope reference, `docs/decisions.md` D8). Repo structure in place (`src/` uv workspace, D1); component set (§5.1, D2), multi-tier search with an ANN tier (§5.4, D3) and `l{metres}` levels (D5) decided. v1 was 22 Sep 2026.
+Status: draft v4, 13 Oct 2026. Solar evaluation against USPVDB (D11, test 8) and first concept probe (D16, test 9): held-out P@100 0.17–0.76 against 0.04–0.05 for the mean-of-seeds baseline. v3.1 (14 Oct, on main in parallel): UTM zones overlap at cell level (§5.2, D14). v3 (11 Oct): ANN tier l80, FAISS IVF-HNSW-PQ32 per UTM zone with exact re-rank (D3, test 7); layer format (D4) and cell grid (D6) decided; AEF tiles are stored south-up. MS1 submitted (`MS1/Earthgrep-MS1-Submitted.pdf`, the scope reference, `docs/decisions.md` D8). Repo structure in place (`src/` uv workspace, D1); component set (§5.1, D2), multi-tier search with an ANN tier (§5.4, D3) and `l{metres}` levels (D5) decided. v1 was 22 Sep 2026.
 Purpose of this file: give every teammate's coding/LLM agent (Claude Code, Cursor, ChatGPT, etc.) the same picture of what Earthgrep is, what is fixed, what is open, and how we work. Paste it into the agent's context or keep it as `docs/CONTEXT.md` in the repo.
 
 Legend used throughout: **[fact]** verified from a primary source · **[calc]** our own arithmetic from facts · **[decision]** something the team has chosen · **[open]** not yet decided · **[verify]** believed true but must be checked before relying on it.
