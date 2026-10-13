@@ -8,8 +8,10 @@ import numpy as np
 from earthgrep.aef import DIM, MASKED, quantise
 from earthgrep.layers import TileMeta, write_tile
 
-# (zone, epsg, west, north): aligned with the grid at every level up to 640 m (see earthgrep.grid)
-TILE_ORIGINS = [("10N", 32610, 600_160.0, 3_920_000.0), ("11N", 32611, 400_160.0, 3_920_000.0)]
+# (zone, epsg, x0, y0, south_up): aligned with the grid at every level up to 640 m (see earthgrep.grid). One tile is
+# north-up (origin at its north-west corner) and one south-up (origin at its south-west corner, as AEF stores them),
+# so tests exercise both orientations.
+TILE_ORIGINS = [("10N", 32610, 600_160.0, 3_920_000.0, False), ("11N", 32611, 400_160.0, 3_920_000.0, True)]
 
 
 def unit(x: np.ndarray) -> np.ndarray:
@@ -22,7 +24,7 @@ def make_layer(
     """Write one size x size tile per entry of TILE_ORIGINS. Returns the cluster centres (n_clusters, 64)."""
     rng = np.random.default_rng(seed)
     centres = unit(rng.normal(size=(n_clusters, DIM)))
-    for no, (zone, epsg, west, north) in enumerate(TILE_ORIGINS):
+    for no, (zone, epsg, x0, y0, south_up) in enumerate(TILE_ORIGINS):
         labels = rng.integers(n_clusters, size=size * size)
         vecs = unit(centres[labels] + 0.15 * rng.normal(size=(size * size, DIM)))
         data = quantise(vecs)
@@ -34,8 +36,7 @@ def make_layer(
             level_m=level_m,
             epsg=epsg,
             zone=zone,
-            west=west,
-            north=north,
+            transform=(float(level_m), 0.0, x0, 0.0, level_m if south_up else -float(level_m), y0),
             height=size,
             width=size,
             valid_cells=int((~masked).sum()),

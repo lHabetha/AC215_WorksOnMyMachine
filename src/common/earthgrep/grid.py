@@ -90,16 +90,21 @@ def unpack(cell_id: int) -> Cell:
     return Cell(zone, south, level_m, row, col)
 
 
-def tile_cell_ids(epsg: int, level_m: int, west: float, north: float, height: int, width: int) -> np.ndarray:
-    """Packed cell ids (int64, row-major, length height*width) for a tile whose top-left corner is (west, north)
-    in its UTM CRS. Requires the tile to be aligned with the grid at this level (true for AEF tiles, see above)."""
+def tile_cell_ids(epsg: int, level_m: int, transform: tuple[float, ...], height: int, width: int) -> np.ndarray:
+    """Packed cell ids (int64, row-major over the stored array, length height*width) for a tile with the given
+    affine transform (rasterio order a, b, c, d, e, f). Either orientation works: AEF tiles are stored south-up
+    (e > 0, origin at the south-west corner; measured on all sampled CONUS tiles 2017-2025, 12 Oct 2026).
+    Requires the tile to be aligned with the grid at this level (true for AEF tiles, see above)."""
     zone, south = zone_from_epsg(epsg)
-    c0, rem_c = divmod(west - E0, level_m)
-    top, rem_r = divmod(north, level_m)
-    if rem_c or rem_r:
-        raise ValueError(f"tile origin ({west}, {north}) is not aligned with the l{level_m} grid")
-    rows = int(top) - 1 - np.arange(height, dtype=np.int64)  # row index grows northwards, image rows southwards
-    cols = int(c0) + np.arange(width, dtype=np.int64)
+    a, b, c, d, e, f = transform[:6]
+    if b or d or abs(a) != level_m or abs(e) != level_m:
+        raise ValueError(f"expected an unrotated l{level_m} transform, got {transform[:6]}")
+    if (c - E0) % level_m or f % level_m:
+        raise ValueError(f"tile origin ({c}, {f}) is not aligned with the l{level_m} grid")
+    xs = c + (np.arange(width) + 0.5) * a
+    ys = f + (np.arange(height) + 0.5) * e
+    cols = np.floor((xs - E0) / level_m).astype(np.int64)
+    rows = np.floor(ys / level_m).astype(np.int64)
     if rows.min() < 0 or rows.max() >= _MAX_RC or cols.min() < 0 or cols.max() >= _MAX_RC:
         raise ValueError("tile outside the packable row/col range")
     head = np.int64(_header(zone, south, level_m) << (_ROW_BITS + _COL_BITS))
