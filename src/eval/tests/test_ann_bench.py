@@ -36,6 +36,7 @@ def test_cli_writes_report(tmp_path, monkeypatch):
     assert (run_dir / "report.md").exists()
 
 
-def test_registry_not_implemented_yet():
-    with pytest.raises(NotImplementedError):
-        main(["registry", "--concept", "solar_farm", "--state", "TX"])
+def test_registry_needs_labels(tmp_path, monkeypatch):
+    monkeypatch.setenv("EARTHGREP_DATA_DIR", str(tmp_path))
+    with pytest.raises(FileNotFoundError, match="earthgrep_labels"):
+        main(["registry", "--concept", "solar_farm", "--states", "TX"])

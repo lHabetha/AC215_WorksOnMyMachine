@@ -11,10 +11,12 @@ import argparse
 import json
 import sys
 
+import geopandas as gpd
+
 from earthgrep.config import Settings
-from earthgrep.regions import REGIONS, tiles_in
+from earthgrep.regions import REGIONS, state_shapes, tiles_in
 from earthgrep.runlog import get_logger, run
-from earthgrep_eval import ann_bench
+from earthgrep_eval import ann_bench, registry_eval
 from earthgrep_index.backend import index_root
 from earthgrep_index.layerview import LayerView
 
@@ -38,10 +40,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     a.add_argument("--niter", type=int, default=10, help="k-means iterations for the IVF centroids")
     a.add_argument("--rebuild", action="store_true", help="rebuild indexes that already exist")
     a.add_argument("--no-mmap", dest="mmap", action="store_false", help="read indexes into RAM instead of mapping them")
-    r = sub.add_parser("registry", help="score a concept search against a registry (not implemented yet)")
-    r.add_argument("--concept", required=True)
-    r.add_argument("--state", required=True, help="held-out US state, e.g. TX")
-    r.add_argument("--k", type=int, default=100)
+    r = sub.add_parser("registry", help="precision/recall of a concept search per state against a registry")
+    r.add_argument("--concept", required=True, choices=["solar_farm"], help="solar_farm is scored against USPVDB")
+    r.add_argument("--states", nargs="+", required=True, help="postal codes, e.g. TX NC CO")
+    r.add_argument("--year", type=int, default=s.years[0])
+    r.add_argument("--level", type=int, default=s.ann_m)
+    r.add_argument("--k-max", type=int, help="deepest rank scored (default max(1000, 3 x true sites))")
     return p.parse_args(argv)
 
 
@@ -51,7 +55,7 @@ def main(argv: list[str] | None = None) -> int:
     with run() as run_id:
         log.info("start", extra=vars(args))
         if args.cmd == "registry":
-            raise NotImplementedError("eval registry: see src/eval/README.md")
+            return _registry(args, s, run_id)
         tile_ids = None
         root = index_root(s, args.year, args.level)
         if args.region:
@@ -76,6 +80,29 @@ def main(argv: list[str] | None = None) -> int:
         (out / "report.md").write_text(ann_bench.report_md(res))
         log.info("written", extra={"dir": str(out)})
         print(out / "report.md")
+    return 0
+
+
+def _registry(args: argparse.Namespace, s: Settings, run_id: str) -> int:
+    files = sorted((s.data_dir / "labels" / "uspvdb").glob("*.parquet"))
+    if not files:
+        raise FileNotFoundError("no USPVDB labels; run: python -m earthgrep_labels registry --name uspvdb")
+    registry = gpd.read_parquet(files[-1])
+    layer = LayerView(s.layer_dir(args.year, args.level))
+    q, used = registry_eval.prototype(layer, ann_bench.TEST4_SEEDS)
+    seed_points = [(lat, lon) for name, lat, lon in ann_bench.TEST4_SEEDS if name in used]
+    shapes = state_shapes(s.cache_dir)
+    results = [
+        registry_eval.evaluate_state(layer, q, st, shapes[st], registry, args.year, seed_points, args.k_max)
+        for st in args.states
+    ]
+    out = s.data_dir / "runs" / run_id
+    out.mkdir(parents=True, exist_ok=True)
+    meta = {"run_id": run_id, "args": vars(args), "registry": files[-1].name, "seeds": used}
+    (out / "results.json").write_text(json.dumps(meta | {"states": results}, indent=1))
+    (out / "report.md").write_text(registry_eval.report_md(results, used, args.year, args.level))
+    log.info("written", extra={"dir": str(out)})
+    print(out / "report.md")
     return 0
 
 

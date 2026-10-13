@@ -182,6 +182,36 @@ Takeaways (recorded as D3 in `docs/decisions.md`):
 - **l40 is not tested.** It has 4× the vectors: about 245 GB of PQ32 and about 10 h to build on this laptop [calc], so it needs a VM.
 - **A coarse l320 pass is not needed for kNN** at these latencies.
 
+## Test 8 — solar search vs USPVDB: mean-of-seeds baseline, held-out states (2024, 80 m) — 12–13 Oct 2026
+
+Code: `python -m earthgrep_labels registry --name uspvdb`, `python -m earthgrep_eval registry --concept solar_farm --states TX NC CO CA`. Protocol: `docs/decisions.md` D11. Report: `docs/reports/2026-10-13-test8-solar-baseline-uspvdb.md`.
+
+**Setup**
+- **Query:** the normalised mean of the 8 test-4 seed cells (CA, NV, AZ).
+- **Scoring:** every 80 m cell of each state is scored exactly. Objects are grown as in tests 5–6 and ranked by peak score.
+- **Truth:** USPVDB v4.0 facilities operating before 2024, with footprints buffered by one cell.
+- **Don't-care:** 2024–2025 facilities and the seed facilities.
+- **States:** TX, NC and CO are held out (no seeds there). CA is a reference only: the seeds come from its region, though the seed sites themselves are excluded.
+
+| state | true sites | P@10 | P@30 | P@100 | R@n | R@3n | capacity R@3n | R@3n for sites > 100 ha |
+|---|---|---|---|---|---|---|---|---|
+| CA (reference) | 801 | 0.70 | 0.50 | 0.40 | 0.27 | 0.39 | 0.72 | 0.74 (102 sites) |
+| TX (held out) | 145 | 0.20 | 0.10 | 0.04 | 0.03 | 0.06 | 0.04 | 0.04 (81) |
+| NC (held out) | 751 | 0.00 | 0.03 | 0.04 | 0.05 | 0.14 | 0.25 | 0.29 (28) |
+| CO (held out) | 144 | 0.20 | 0.07 | 0.05 | 0.03 | 0.08 | 0.23 | 0.22 (9) |
+
+**What the chips show** (first 8 false positives per state, Esri imagery, checked 13 Oct)
+- **CA:** 2 of 8 show real panel arrays that USPVDB does not list: a small array in a town near Bakersfield (35.3457, −119.01293) and arrays beside hangars (35.49923, −119.18343). The other 6 are a canal and fields, a highway interchange, a race track, a prison, a distribution centre and a town edge: the bright hard-surface false positives of test 5.
+- **TX:** all 8 are West Texas landscape: oil-field pads, scrub, a centre-pivot field, mountains. None is solar.
+
+**Reading**
+- **Inside the seeds' region, a mean of seeds is a usable baseline.** It finds most large sites: 74% of CA sites over 100 ha, and 72% of capacity, by rank 3n.
+- **Held out, it fails.** P@100 is 0.04–0.05 and recall is under 0.15. The desert-solar prototype mostly finds desert. This repeats the transfer failures of tests 2 and 6 on a country-scale registry.
+- **This is the number the probe has to beat.** It confirms the MS1 design: probes with negatives from the same region, and per-region evaluation.
+- **Registry gaps are real but do not explain the failure.** About a quarter of the checked CA false positives are unregistered panels; none of the TX ones are.
+
+**A bug found on the way.** The first run gave P@100 = 0.05 even in CA. Checking it showed that AEF tiles are stored south-up (positive y pixel size), while our layer metadata assumed north-up. Every pixel-to-coordinate conversion was mirrored and shifted by one tile, including the seed lookup, so the seeds were wrong cells (0.58–0.74 against their own mean). Fixed in PR #2: the metadata now stores the real transform, and tests cover both orientations. The numbers above are from after the fix.
+
 ## Still to run (from `docs/CONTEXT.md` §11)
 
 - Probe trained on OSM solar polygons in CA, tested in TX (precision@100) — the decisive test after the result of test 2.
