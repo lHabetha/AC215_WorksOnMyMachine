@@ -1,13 +1,17 @@
-"""python -m earthgrep_labels seeds --concept solar_farm   |   python -m earthgrep_labels registry --name uspvdb
+"""python -m earthgrep_labels registry --name uspvdb   |   python -m earthgrep_labels seeds --concept solar_farm
 
-seeds: Geofabrik us-latest.osm.pbf -> osmium tags-filter -> GeoParquet of seed places per concept in
-data/labels/osm/{concept}/. Overpass only for small interactive seed queries (experiments/first-osm-tests/osm.py).
-registry: USPVDB / EIA-860 / FAA / MSHA -> data/labels/{name}/ truth tables for evaluation.
+registry: download and normalise one registry into data/labels/{name}/{version}.parquet (GeoParquet, WGS84).
+  uspvdb is implemented (earthgrep_labels.uspvdb); eia860, faa and msha are not yet.
+seeds: Geofabrik us-latest.osm.pbf -> osmium tags-filter -> seed places per concept in data/labels/osm/{concept}/
+  (not implemented yet). Overpass only for small interactive seed queries (experiments/first-osm-tests/osm.py).
 """
 
 import argparse
+import sys
 
+from earthgrep.config import Settings
 from earthgrep.runlog import get_logger, run
+from earthgrep_labels import uspvdb
 
 log = get_logger("labels")
 
@@ -15,19 +19,25 @@ log = get_logger("labels")
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(prog="earthgrep_labels")
     sub = p.add_subparsers(dest="cmd", required=True)
-    a = sub.add_parser("seeds", help="OSM extract -> seed places for one concept")
+    a = sub.add_parser("seeds", help="OSM extract -> seed places for one concept (not implemented yet)")
     a.add_argument("--concept", required=True)
     b = sub.add_parser("registry", help="download and normalise one registry")
     b.add_argument("--name", required=True, choices=["uspvdb", "eia860", "faa", "msha"])
     return p.parse_args(argv)
 
 
-def main(argv: list[str] | None = None) -> None:
+def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    s = Settings()
     with run():
         log.info("start", extra=vars(args))
-        raise NotImplementedError("labels: see src/labels/README.md")
+        if args.cmd == "registry" and args.name == "uspvdb":
+            out = uspvdb.build(s.cache_dir, s.data_dir / "labels")
+            log.info("written", extra={"path": str(out)})
+            return 0
+        what = args.name if args.cmd == "registry" else args.concept
+        raise NotImplementedError(f"labels {args.cmd} {what}: see src/labels/README.md")
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

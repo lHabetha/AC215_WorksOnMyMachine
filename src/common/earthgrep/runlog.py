@@ -15,10 +15,11 @@ import sys
 import uuid
 from collections.abc import Generator
 from datetime import UTC, datetime
-from typing import TextIO
+from typing import Any, TextIO
 
 _run_id: contextvars.ContextVar[str | None] = contextvars.ContextVar("run_id", default=None)
-_STD_ATTRS = set(vars(logging.makeLogRecord({}))) | {"message", "asctime", "component"}
+_RECORD_ATTRS = set(vars(logging.makeLogRecord({}))) | {"message", "asctime"}
+_STD_ATTRS = _RECORD_ATTRS | {"component"}
 
 
 def new_run_id() -> str:
@@ -66,6 +67,16 @@ class _StderrHandler(logging.StreamHandler):
         pass
 
 
+class _ComponentAdapter(logging.LoggerAdapter):
+    """Adds the component, merges per-call extra, and renames extra keys that LogRecord reserves (e.g. 'name'),
+    which logging would otherwise reject with a KeyError."""
+
+    def process(self, msg: object, kwargs: Any) -> tuple[object, Any]:
+        msg, kwargs = super().process(msg, kwargs)
+        kwargs["extra"] = {(f"x_{k}" if k in _RECORD_ATTRS else k): v for k, v in kwargs["extra"].items()}
+        return msg, kwargs
+
+
 def get_logger(component: str, level: int = logging.INFO) -> logging.LoggerAdapter:
     log = logging.getLogger(f"earthgrep.{component}")
     if not log.handlers:
@@ -74,4 +85,4 @@ def get_logger(component: str, level: int = logging.INFO) -> logging.LoggerAdapt
         log.addHandler(h)
         log.setLevel(level)
         log.propagate = False
-    return logging.LoggerAdapter(log, {"component": component}, merge_extra=True)
+    return _ComponentAdapter(log, {"component": component}, merge_extra=True)

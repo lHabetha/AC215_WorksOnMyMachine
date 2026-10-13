@@ -22,6 +22,13 @@ def test_extras_cannot_overwrite_fixed_keys(capsys):
     assert rec["x_level"] == 80
 
 
+def test_reserved_record_keys_are_renamed(capsys):
+    get_logger("test").info("x", extra={"name": "uspvdb", "args": 1})
+    rec = json.loads(capsys.readouterr().err.strip().splitlines()[-1])
+    assert rec["x_name"] == "uspvdb"
+    assert rec["x_args"] == 1
+
+
 def test_formatter_without_run():
     rec = logging.makeLogRecord({"msg": "x", "levelname": "INFO", "name": "n"})
     assert json.loads(JsonFormatter().format(rec))["run_id"] is None
