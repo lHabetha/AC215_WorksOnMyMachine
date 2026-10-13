@@ -133,26 +133,30 @@ Code: `src/ingest`, `src/index`, `src/eval` (`python -m earthgrep_eval ann`). Ra
   - 6 *seed* queries: the single cells under the test-4 seeds.
   - 100 *random* cells.
 - Exact top-k is the reference. Each k is a separate search.
+- **Correction, 13 Oct.** The first runs located the seeds through tile metadata that wrongly assumed north-up tiles (AEF stores them south-up). So the *prototype* and *seed* queries were really cells at mirrored positions, and means of such cells: diffuse queries, not solar. The PQ32 rows below were re-measured with the correct seeds. The PQ16 and SQ8 rows were not (their indexes were deleted for disk space): their prototype and seed columns describe those diffuse queries, and their random columns are unaffected.
 
 | encoding (re-rank 10×) | size | nprobe | prototype r@100 | seed r@100 | random r@100 | ms, k=100 (p50) |
 |---|---|---|---|---|---|---|
 | exact brute force | – | – | 1 | 1 | 1 | 2,375 |
-| PQ16, no re-rank | 2.8 GB | 128 | 0.29 | 0.29 | 0.27 | 5.7 |
-| PQ16 | 2.8 GB | 256 | 0.74 | 0.78 | 0.71 | 11.8 |
-| **PQ32** | 4.7 GB | 64 / **128** / 256 | 0.94 / **0.97** / 0.997 | 1.00 | 0.996 / 0.997 / 0.997 | 5.7 / **10.0** / 19.1 |
-| SQ8, no re-rank | 8.5 GB | 128 | 0.94 | 0.97 | 0.93 | 13.9 |
-| SQ8 | 8.5 GB | 256 | 1.00 | 1.00 | 1.00 | 26.1 |
+| PQ16, no re-rank | 2.8 GB | 128 | (0.29)* | (0.29)* | 0.27 | 5.7 |
+| PQ16 | 2.8 GB | 256 | (0.74)* | (0.78)* | 0.71 | 11.8 |
+| PQ32, no re-rank | 4.7 GB | 128 | 0.71 | 0.83 | 0.70 | 7.4 |
+| **PQ32** | 4.7 GB | 32 / 64 / **128** / 256 | 1.00 / 1.00 / **1.00** / 1.00 | 1.00 / 1.00 / **1.00** / 1.00 | 0.991 / 0.996 / **0.997** / 0.997 | 3.1 / 4.7 / **7.7** / 13.9 |
+| SQ8, no re-rank | 8.5 GB | 128 | (0.94)* | (0.97)* | 0.93 | 13.9 |
+| SQ8 | 8.5 GB | 256 | (1.00)* | (1.00)* | 1.00 | 26.1 |
+
+\* diffuse queries from mislocated seeds (see the correction above), not solar prototypes.
 
 - Build time per index: 636 s (SQ8) to 1,013 s (PQ32).
 - Memory-mapping the PQ32 index (`IO_FLAG_MMAP`) changed peak RAM by +0.8 GB instead of +5.1 GB, at the same latency (11.2 against 12.2 ms).
 
 **What went wrong first, and why it matters**
-- **The first benchmark overstated recall@100.** It searched once with k = 1,000 and scored the first 100, which re-ranks 10× more candidates than a real k = 100 request. Measured correctly, recall for the 6-seed mean was 0.21, not about 0.9.
-- **Random cells hide the problem.** Random cells have tight neighbourhoods. The prototype query's neighbours are spread over many sites and many IVF lists, so it is the case that counts.
-- **The HNSW quantizer's default `efSearch` = 16 capped prototype recall at 0.79** for every nprobe up to 1,024. With `efSearch` ≥ 128 it reaches 0.94–0.997. The index now sets it to max(128, nprobe).
+- **The first benchmark overstated recall@100.** It searched once with k = 1,000 and scored the first 100, which re-ranks 10× more candidates than a real k = 100 request. Measured correctly, recall for the diffuse queries was as low as 0.21, not about 0.9.
+- **Random cells hide the problem.** Random cells have tight neighbourhoods. A diffuse query's neighbours are spread over many sites and many IVF lists. Real solar prototypes turned out to be easier (recall 1.00 in California), but diffuse queries such as broad or mixed concepts remain the stress case.
+- **The HNSW quantizer's default `efSearch` = 16 capped recall for the diffuse queries at 0.79** for every nprobe up to 1,024. With `efSearch` ≥ 128 it reaches 0.94–0.997. The index now sets it to max(128, nprobe).
 - **FAISS's factory enables polysemous training for PQ.** It is useless for our search and took 6 of 6.1 s of training on a small layer. It is now switched off.
 
-**Not a precision result.** The exact top 3 cells of the 6-seed prototype in this box (35.52863, −114.24503; 34.83449, −114.49052; 35.56910, −114.12538; chips checked 11 Oct) are desert scrub, not solar panels. This test measures how well the ANN reproduces exact search. Whether exact search finds solar farms is the probe question (tests 4–5, CONTEXT §5.5).
+**Not a precision result.** This test measures how well the ANN reproduces exact search. Whether the search finds solar farms is test 8. (An earlier chip check of "top hits" here was withdrawn: it looked at mirrored positions.)
 
 **CONUS** (1,924 tiles, 10 zones, 1,633,779,135 valid cells): `IVF16384_HNSW32,PQ32`, 10× re-rank, memory-mapped.
 - **Build:** 2.55 h on the laptop (4–5 min of training per zone, then about 4.0 µs per vector added); 60.9 GB for 10 zones.
@@ -160,9 +164,11 @@ Code: `src/ingest`, `src/index`, `src/eval` (`python -m earthgrep_eval ann`). Ra
 
 | nprobe | prototype r@100 | seed r@100 | random r@100 |
 |---|---|---|---|
-| 64 | 0.983 | 1.000 | 0.992 |
-| **128** | **0.996** | 1.000 | 0.993 |
-| 256 | 0.998 | 1.000 | 0.993 |
+| 64 | 0.989 | 0.998 | 0.992 |
+| **128** | **0.989** | **0.998** | 0.993 |
+| 256 | 0.989 | 0.998 | 0.993 |
+
+(Prototype and seed columns re-measured 13 Oct with the correct seeds; the first run's 0.983–0.998 and 1.000 came from mislocated seeds.)
 
 - **Recall holds at full scale**, slightly above California at the same nprobe: lists are about 3× larger (about 12k vectors against 3.7k).
 - **Exact search** over the 120 GB layer takes **85 s per query**: the layer does not fit in RAM, so each query streams it from the SSD.
@@ -171,7 +177,7 @@ Code: `src/ingest`, `src/index`, `src/eval` (`python -m earthgrep_eval ann`). Ra
   - On this 64 GB machine, varied queries over the whole country will page parts of the 61 GB index back in. A server with ≥ 96 GB of RAM keeps it resident.
 
 Takeaways (recorded as D3 in `docs/decisions.md`):
-- **l80 works as the ANN tier on one machine:** recall@100 ≥ 0.99 for every query type, in tens of milliseconds, about 3,000× faster than exact.
+- **l80 works as the ANN tier on one machine:** recall@100 ≥ 0.99 for seed cells and random cells, and 0.989 for seed prototypes, in tens of milliseconds, about 3,000× faster than exact.
 - **Re-ranking from the int8 layer is what makes PQ32 accurate**, and memory-mapping is what makes it fit.
 - **l40 is not tested.** It has 4× the vectors: about 245 GB of PQ32 and about 10 h to build on this laptop [calc], so it needs a VM.
 - **A coarse l320 pass is not needed for kNN** at these latencies.

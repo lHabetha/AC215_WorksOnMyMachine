@@ -32,8 +32,8 @@ uv run uvicorn earthgrep_index.app:app --port 9100
 
 ## Notes (measured in `docs/feasibility.md` test 7)
 
-- **Re-ranking is essential for PQ.** The top scores of a query are packed within about 0.02 of each other, which is smaller than PQ's error. On California l80, recall@100 for prototype queries is 0.29 (PQ16) and 0.68 (PQ32) without re-ranking, and 0.97 (PQ32) with 10× exact re-ranking.
-- **Set the HNSW coarse quantizer's `efSearch` to at least nprobe.** With FAISS's default of 16, prototype recall stopped at 0.79 whatever nprobe was. `FaissIndex` sets it to max(128, nprobe).
+- **Re-ranking is essential for PQ.** The top scores of a query are packed within about 0.02 of each other, which is smaller than PQ's error. On California l80, recall@100 for solar seed prototypes is 0.71 (PQ32) without re-ranking and 1.00 with 10× exact re-ranking.
+- **Set the HNSW coarse quantizer's `efSearch` to at least nprobe.** With FAISS's default of 16, recall for diffuse queries stopped at 0.79 whatever nprobe was. `FaissIndex` sets it to max(128, nprobe).
 - **Turn off polysemous training.** FAISS's factory enables it for PQ, but it only helps Hamming-distance search; it took 6 of 6.1 s of training on a small layer. `build` turns it off.
 - **Memory-map the index.** With `mmap=True` a query touches only the lists it probes. On California, peak RAM grew by 0.8 GB instead of 5.1 GB, at the same latency.
 - **Search zones in parallel.** FAISS runs a single query on one thread, so the 10 CONUS zones are searched in parallel threads: 26 ms p50 against 118 ms one after another (warm cache).

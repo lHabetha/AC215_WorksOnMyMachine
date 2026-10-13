@@ -138,7 +138,7 @@ Single-command bring-up (`docker compose up` / `make run`) with small sample dat
 ### 5.4 Search tiers and index **[decision on shape, levels open, D3]**
 
 - Coarse (optional, e.g. l320, 84 M cells, 5.4 GB int8 for CONUS): exact brute force in RAM, picks candidate regions.
-- ANN (**l80**, D3): FAISS `IVF16384_HNSW32,PQ32` per UTM zone, 10× exact re-rank, memory-mapped; recall@100 ≥ 0.99 over CONUS in ~26 ms (feasibility test 7). `eval ann` reports ANN recall@k against brute force.
+- ANN (**l80**, D3): FAISS `IVF16384_HNSW32,PQ32` per UTM zone, 10× exact re-rank, memory-mapped; recall@100 0.99 over CONUS in ~26 ms (feasibility test 7). `eval ann` reports ANN recall@k against brute force.
 - Fine (l20 stored, or l10 read on demand from the source COGs in per-tile batches): re-score the candidates' children, then grow objects (§5.6).
 - Levels come from config (`EARTHGREP_{COARSE,ANN,FINE}_M`), never hard-coded. Size table in `docs/decisions.md` D3.
 

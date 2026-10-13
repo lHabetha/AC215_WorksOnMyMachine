@@ -42,7 +42,7 @@ Levels are config (`EARTHGREP_COARSE_M`, `EARTHGREP_ANN_M`, `EARTHGREP_FINE_M`; 
 - **ANN tier is l80.** One FAISS index per UTM zone: `IVF16384_HNSW32,PQ32`, inner product, 10× exact re-rank from the int8 layer, nprobe 128, HNSW `efSearch` = max(128, nprobe), memory-mapped, zones searched in parallel. These are the defaults in `earthgrep.config.Settings`.
 - **Measured over CONUS 2024** (1.63 B cells):
   - index 60.9 GB, built in 2.55 h on a laptop;
-  - recall@100 0.996 for seed prototypes, 1.000 for seed cells, 0.993 for random cells;
+  - recall@100 0.989 for seed prototypes, 0.998 for seed cells, 0.993 for random cells (re-measured 13 Oct after the orientation fix);
   - 26 ms p50 with a warm page cache, against 85 s for exact search.
 - **Exact search remains the reference.** Use it for small regions (2.3 s for 123 M cells in RAM) and for full-scan scoring such as probes and counts, where top-k is not the question.
 - **A coarse l320 pass is not needed for kNN.** It may still serve regional statistics and the low-zoom map.
@@ -67,7 +67,8 @@ Implications: an ANN at l80 fits in RAM on one large VM; at l40 it needs on-disk
 
 ## D4. Layer storage format [decision, provisional, 10 Oct 2026]
 
-- One int8 `.npy` per AEF tile and level, shape (H, W, 64) channel-last, plus a JSON sidecar (`earthgrep.layers.TileMeta`: tile id, EPSG, zone, top-left corner, size, valid cells, source URL): `layers/{year}/l{level}/{zone}/{tile_id}.{npy,json}`.
+- One int8 `.npy` per AEF tile and level, shape (H, W, 64) channel-last, plus a JSON sidecar (`earthgrep.layers.TileMeta`: tile id, EPSG, zone, the stored array's affine transform, size, valid cells, source URL): `layers/{year}/l{level}/{zone}/{tile_id}.{npy,json}`.
+- Rows are kept in the source order. **AEF tiles are stored south-up** (positive y pixel size; row 0 is the southern edge; measured on all 1,924 CONUS tiles, 12 Oct 2026), so no code may assume an orientation: everything goes through the stored transform.
 - Why: a tile memory-maps straight to an (H·W, 64) matrix for brute-force scans and FAISS builds, with no format library; tiles are the unit ingest downloads, resumes and retries; the JSON is written last, so its presence marks a complete tile.
 - Values are the source quantisation, unchanged; masked cells stay as −128.
 - Provisional: revisit (Zarr, or Parquet keyed by cell id) if the bucket/DVC workflow or partial reads need it. Other candidates were per-zone Zarr and Parquet keyed by cell id (CONTEXT §5.13 v1).
@@ -81,7 +82,7 @@ Implications: an ANN at l80 fits in RAM on one large VM; at l40 it needs on-disk
 
 - Zone-wide grid per level anchored at easting 160 m, northing 0: `col = floor((easting − 160) / level_m)`, `row = floor(northing / level_m)`. Packed as hemisphere 1 bit | zone 6 | level index 4 | row 24 | col 24 (`earthgrep.grid`).
 - Measured on the AEF tile index, all 1,924 tiles touching the CONUS bounding box, every year 2017–2025 **[fact, measured 10 Oct 2026]**:
-  - tile origins satisfy `(west − 160) % 640 == 0` and `north % 640 == 0`;
+  - tile origins satisfy `(west − 160) % 640 == 0` and `north % 640 == 0` (the stored COG origin is the south-west corner, and `south % 640 == 0` too);
   - tiles are 81,920 m squares on an 81,920 m step; the grid is the same in every year;
   - no tile reaches outside its zone's 6° band.
 
