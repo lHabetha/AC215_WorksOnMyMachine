@@ -5,7 +5,7 @@ or GCP Secret Manager, and they never enter the repo.
 """
 
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -26,6 +26,13 @@ class Settings(BaseSettings):
     coarse_m: int | None = _DEFAULT_TIERS.coarse_m
     ann_m: int = _DEFAULT_TIERS.ann_m
     fine_m: int = _DEFAULT_TIERS.fine_m
+
+    # index service (docs/decisions.md D3): auto = FAISS if built for index_factory, else exact brute force
+    index_backend: Literal["auto", "exact", "faiss"] = "auto"
+    index_factory: str = "IVF16384_HNSW32,PQ32"  # test 7: PQ32 + 10x re-rank, recall >= 0.97 on prototypes
+    index_nprobe: int = Field(128, ge=1)
+    index_mmap: bool = True  # memory-map inverted lists; RAM need not hold the whole index (test 7)
+    index_rerank: int = Field(10, ge=0)  # re-rank rerank * k ANN candidates exactly; 0 = off
 
     index_url: str = "http://localhost:9100"
     search_url: str = "http://localhost:9200"

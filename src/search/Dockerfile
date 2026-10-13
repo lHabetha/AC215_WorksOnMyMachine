@@ -2,6 +2,8 @@
 FROM ghcr.io/astral-sh/uv:0.12.24-python3.14-trixie-slim
 WORKDIR /app
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
+# rasterio's manylinux wheel bundles GDAL but links the system libexpat, which slim images lack.
+RUN apt-get update && apt-get install -y --no-install-recommends libexpat1 && rm -rf /var/lib/apt/lists/*
 
 # 1) Third-party dependencies only, from the lock file. This layer is reused until uv.lock changes.
 RUN --mount=type=cache,target=/root/.cache/uv \

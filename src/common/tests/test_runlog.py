@@ -14,6 +14,14 @@ def test_log_lines_carry_run_id_and_extra(capsys):
     assert rec["cells"] == 3
 
 
+def test_extras_cannot_overwrite_fixed_keys(capsys):
+    log = get_logger("test")
+    log.info("x", extra={"level": 80, "msg_count": 1})
+    rec = json.loads(capsys.readouterr().err.strip().splitlines()[-1])
+    assert rec["level"] == "INFO"
+    assert rec["x_level"] == 80
+
+
 def test_formatter_without_run():
     rec = logging.makeLogRecord({"msg": "x", "levelname": "INFO", "name": "n"})
     assert json.loads(JsonFormatter().format(rec))["run_id"] is None

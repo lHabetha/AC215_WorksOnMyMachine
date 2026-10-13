@@ -43,7 +43,7 @@ class KnnRequest(BaseModel):
     bbox: BBox | None = None
 
 
-class KnnHit(BaseModel):
+class KnnHit(LatLon):
     cell_id: int
     score: float
 
