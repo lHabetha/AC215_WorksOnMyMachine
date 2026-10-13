@@ -5,10 +5,12 @@ description = "Precision@k / recall per concept and held-out state against regis
 requires-python = ">=3.14,<3.15"
 dependencies = [
     "earthgrep-common",
+    "earthgrep-index",
 ]
 
 [tool.uv.sources]
 earthgrep-common = { workspace = true }
+earthgrep-index = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

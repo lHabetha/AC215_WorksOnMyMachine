@@ -115,6 +115,67 @@ Full write-up: `docs/reports/2026-09-24-test6-osm-airports.html` (source `experi
   surroundings more than the airport. Per-region prototypes or a probe with same-region negatives is needed; a single mean vector per concept does not scale
   to a country for concepts whose cells are mostly context.
 
+## Test 7 — ANN index vs exact search at 80 m (2024; California sweep, CONUS build) — 10–11 Oct 2026
+
+Code: `src/ingest`, `src/index`, `src/eval` (`python -m earthgrep_eval ann`). Raw results: `data/runs/<run_id>/results.json`; reports copied to `docs/reports/2026-10-11-test7-ann-{california,conus}.md`. Machine: MacBook Pro M1 Max, 10 cores, 64 GB RAM, internal SSD.
+
+**Data**
+- Ingest of CONUS 2024 at l320 and l80: 1,924 tiles touching the CONUS bounding box, 3,832 tile-levels.
+  - 0 failures, 43 min with 8 parallel HTTPS readers.
+  - l80 is 120 GB on disk with 1,633,779,135 valid cells; l320 is 7.5 GB.
+  - The CONUS polygon used in test 6 gave fewer tiles (1,532); the bounding box adds parts of Canada and Mexico.
+- **Grid alignment (D6).** Tile origins satisfy `(west − 160) % 640 == 0` and `north % 640 == 0`; tiles are 81,920 m on an 81,920 m step and never cross their zone's 6° band. On real data, each l80 cell matches the normalised mean of its four l40 children under our grid (cosine median 0.99992, minimum 0.995, 1,998 cells).
+
+**California sweep** (160 tiles, two zones, 123,007,522 valid cells).
+- Indexes: one FAISS index per zone, `IVF16384_HNSW32` coarse quantizer, inner product.
+- Queries, 113 in total:
+  - 7 *prototype* queries: the normalised mean of the 6 test-4 seeds in the box, and the 6 leave-one-out means. Search sends this kind of query.
+  - 6 *seed* queries: the single cells under the test-4 seeds.
+  - 100 *random* cells.
+- Exact top-k is the reference. Each k is a separate search.
+
+| encoding (re-rank 10×) | size | nprobe | prototype r@100 | seed r@100 | random r@100 | ms, k=100 (p50) |
+|---|---|---|---|---|---|---|
+| exact brute force | – | – | 1 | 1 | 1 | 2,375 |
+| PQ16, no re-rank | 2.8 GB | 128 | 0.29 | 0.29 | 0.27 | 5.7 |
+| PQ16 | 2.8 GB | 256 | 0.74 | 0.78 | 0.71 | 11.8 |
+| **PQ32** | 4.7 GB | 64 / **128** / 256 | 0.94 / **0.97** / 0.997 | 1.00 | 0.996 / 0.997 / 0.997 | 5.7 / **10.0** / 19.1 |
+| SQ8, no re-rank | 8.5 GB | 128 | 0.94 | 0.97 | 0.93 | 13.9 |
+| SQ8 | 8.5 GB | 256 | 1.00 | 1.00 | 1.00 | 26.1 |
+
+- Build time per index: 636 s (SQ8) to 1,013 s (PQ32).
+- Memory-mapping the PQ32 index (`IO_FLAG_MMAP`) changed peak RAM by +0.8 GB instead of +5.1 GB, at the same latency (11.2 against 12.2 ms).
+
+**What went wrong first, and why it matters**
+- **The first benchmark overstated recall@100.** It searched once with k = 1,000 and scored the first 100, which re-ranks 10× more candidates than a real k = 100 request. Measured correctly, recall for the 6-seed mean was 0.21, not about 0.9.
+- **Random cells hide the problem.** Random cells have tight neighbourhoods. The prototype query's neighbours are spread over many sites and many IVF lists, so it is the case that counts.
+- **The HNSW quantizer's default `efSearch` = 16 capped prototype recall at 0.79** for every nprobe up to 1,024. With `efSearch` ≥ 128 it reaches 0.94–0.997. The index now sets it to max(128, nprobe).
+- **FAISS's factory enables polysemous training for PQ.** It is useless for our search and took 6 of 6.1 s of training on a small layer. It is now switched off.
+
+**Not a precision result.** The exact top 3 cells of the 6-seed prototype in this box (35.52863, −114.24503; 34.83449, −114.49052; 35.56910, −114.12538; chips checked 11 Oct) are desert scrub, not solar panels. This test measures how well the ANN reproduces exact search. Whether exact search finds solar farms is the probe question (tests 4–5, CONTEXT §5.5).
+
+**CONUS** (1,924 tiles, 10 zones, 1,633,779,135 valid cells): `IVF16384_HNSW32,PQ32`, 10× re-rank, memory-mapped.
+- **Build:** 2.55 h on the laptop (4–5 min of training per zone, then about 4.0 µs per vector added); 60.9 GB for 10 zones.
+- **Queries:** 9 prototypes (all 8 test-4 seeds are inside CONUS), 8 seeds, 20 random.
+
+| nprobe | prototype r@100 | seed r@100 | random r@100 |
+|---|---|---|---|
+| 64 | 0.983 | 1.000 | 0.992 |
+| **128** | **0.996** | 1.000 | 0.993 |
+| 256 | 0.998 | 1.000 | 0.993 |
+
+- **Recall holds at full scale**, slightly above California at the same nprobe: lists are about 3× larger (about 12k vectors against 3.7k).
+- **Exact search** over the 120 GB layer takes **85 s per query**: the layer does not fit in RAM, so each query streams it from the SSD.
+- **Latency at nprobe 128, page cache warm:** 118 ms p50 with the 10 zones searched one after another, **26 ms p50 / 32 ms p95 with zones in parallel threads** (now the default). Re-ranking costs about 0 ms of that.
+  - The benchmark run itself showed 0.47–0.84 s, because its exact scans had just pushed the index out of the page cache.
+  - On this 64 GB machine, varied queries over the whole country will page parts of the 61 GB index back in. A server with ≥ 96 GB of RAM keeps it resident.
+
+Takeaways (recorded as D3 in `docs/decisions.md`):
+- **l80 works as the ANN tier on one machine:** recall@100 ≥ 0.99 for every query type, in tens of milliseconds, about 3,000× faster than exact.
+- **Re-ranking from the int8 layer is what makes PQ32 accurate**, and memory-mapping is what makes it fit.
+- **l40 is not tested.** It has 4× the vectors: about 245 GB of PQ32 and about 10 h to build on this laptop [calc], so it needs a VM.
+- **A coarse l320 pass is not needed for kNN** at these latencies.
+
 ## Still to run (from `docs/CONTEXT.md` §11)
 
 - Probe trained on OSM solar polygons in CA, tested in TX (precision@100) — the decisive test after the result of test 2.

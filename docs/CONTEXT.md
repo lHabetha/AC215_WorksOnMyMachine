@@ -1,6 +1,6 @@
 # EARTHGREP — shared context for the team's AI agents
 
-Status: draft v2, 9 Oct 2026. MS1 submitted (`MS1/Earthgrep-MS1-Submitted.pdf`, the scope reference, `docs/decisions.md` D8). Repo structure in place (`src/` uv workspace, D1); component set (§5.1, D2), multi-tier search with an ANN tier (§5.4, D3) and `l{metres}` levels (D5) decided. v1 was 22 Sep 2026.
+Status: draft v3, 11 Oct 2026. ANN tier decided: l80, FAISS IVF-HNSW-PQ32 per UTM zone with exact re-rank (D3, feasibility test 7); layer format (D4) and cell grid (D6) decided. v2 was 9 Oct 2026. MS1 submitted (`MS1/Earthgrep-MS1-Submitted.pdf`, the scope reference, `docs/decisions.md` D8). Repo structure in place (`src/` uv workspace, D1); component set (§5.1, D2), multi-tier search with an ANN tier (§5.4, D3) and `l{metres}` levels (D5) decided. v1 was 22 Sep 2026.
 Purpose of this file: give every teammate's coding/LLM agent (Claude Code, Cursor, ChatGPT, etc.) the same picture of what Earthgrep is, what is fixed, what is open, and how we work. Paste it into the agent's context or keep it as `docs/CONTEXT.md` in the repo.
 
 Legend used throughout: **[fact]** verified from a primary source · **[calc]** our own arithmetic from facts · **[decision]** something the team has chosen · **[open]** not yet decided · **[verify]** believed true but must be checked before relying on it.
@@ -126,8 +126,8 @@ Single-command bring-up (`docker compose up` / `make run`) with small sample dat
 
 ### 5.2 Grid and cell identity **[decision, details open]**
 
-- Levels are 10 m × 2^k (l10, l20, l40, l80, l160, l320), so every cell nests exactly in its parent one level up (D5). Cell id = `(zone, level, row, col)` packed into a 64-bit integer; provisional packing in `earthgrep.grid` (D6), **[open]** until confirmed against the tile origins.
-- UTM zones overlap at boundaries; assign each cell to the zone containing its centroid and drop the other copy. **[verify]** whether the source tiles actually overlap.
+- Levels are 10 m × 2^k (l10, l20, l40, l80, l160, l320), so every cell nests exactly in its parent one level up (D5). Cell id = `(zone, level, row, col)` packed into a 64-bit integer, grid anchored at easting 160 m (`earthgrep.grid`, D6); tile origins measured to align at every level up to l640 for CONUS.
+- UTM zones do not overlap in the source tiles: no CONUS tile reaches outside its zone's 6° band (measured, D6), so no de-duplication rule is needed.
 - H3 (resolution 6–8) only for frontend aggregation and per-region statistics, never as the primary key.
 - Adaptive resolution (quadtree by child-vector variance) is a **stretch**; v1 uses the fixed tiers of §5.4.
 
@@ -138,7 +138,7 @@ Single-command bring-up (`docker compose up` / `make run`) with small sample dat
 ### 5.4 Search tiers and index **[decision on shape, levels open, D3]**
 
 - Coarse (optional, e.g. l320, 84 M cells, 5.4 GB int8 for CONUS): exact brute force in RAM, picks candidate regions.
-- ANN (l80 or l40): approximate kNN over the whole layer or the coarse regions. Library **[open]**: FAISS IVF-PQ / IVF-SQ8 or an on-disk index. `eval` reports ANN recall@k against brute force.
+- ANN (**l80**, D3): FAISS `IVF16384_HNSW32,PQ32` per UTM zone, 10× exact re-rank, memory-mapped; recall@100 ≥ 0.99 over CONUS in ~26 ms (feasibility test 7). `eval ann` reports ANN recall@k against brute force.
 - Fine (l20 stored, or l10 read on demand from the source COGs in per-tile batches): re-score the candidates' children, then grow objects (§5.6).
 - Levels come from config (`EARTHGREP_{COARSE,ANN,FINE}_M`), never hard-coded. Size table in `docs/decisions.md` D3.
 
@@ -289,9 +289,8 @@ Tests (each < 1 h; record results in `docs/feasibility.md`):
 
 ## 13. Open decisions (resolve early, record here)
 
-- Search tier levels (fine 10/20 m, ANN 40/80 m, coarse 320 m or none) and ANN library (§5.4, D3).
+- Fine tier (l20 stored vs l10 on demand); whether l40 ever replaces l80 as ANN tier (§5.4, D3).
 - Layer storage format (D4).
-- Cell-id packing and UTM-overlap rule (§5.2, D6).
 - Which states first for MS2 (suggest CA, TX, AZ: sunny, lots of EIA solar, varied terrain).
 - LLM provider for planner/verifier: Gemini on Vertex (bills to GCP credits) vs Claude/OpenAI (needs separate credits).
 - GCP project ownership and credit routing.

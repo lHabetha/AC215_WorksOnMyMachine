@@ -1,11 +1,13 @@
-"""Cell identity: (UTM zone, level, row, col) packed into one 64-bit integer.
+"""Cell identity: (UTM zone, level, row, col) packed into one 64-bit integer (docs/decisions.md D6).
 
-PROVISIONAL [open] (docs/decisions.md D6, docs/CONTEXT.md 5.2). Assumptions made explicit here:
-- Cells live on a zone-wide grid at each level: col = floor(easting / level_m), row = floor(northing / level_m),
-  using the cell's centre in the zone's native UTM CRS (EPSG 326zz north, 327zz south). Because every level is
-  10 m times a power of two, cells nest exactly: a cell's parent is (row // 2, col // 2) one level up.
-- [verify] whether AEF tile origins are multiples of the coarsest level we store. If they are not, overview cells
-  straddle grid cells and ingest must assign each overview cell by its centre (which is what cell_id_at does).
+- Cells live on a zone-wide grid at each level, anchored at easting E0 = 160 m and northing 0:
+  col = floor((easting - 160) / level_m), row = floor(northing / level_m), in the zone's UTM CRS
+  (EPSG 326zz north, 327zz south).
+- Why 160 m: measured on the AEF tile index (all 1,924 tiles touching the CONUS bounding box, every year 2017-2025),
+  tile origins satisfy (west - 160) % 640 == 0 and north % 640 == 0, tiles are 81,920 m squares on an 81,920 m
+  step, and no tile reaches outside its zone's 6-degree band. So with this anchor every overview level from l10 to
+  l640 aligns exactly with our grid, cells nest across levels (parent = row // 2, col // 2), and no cell appears in
+  two tiles or two zones. [verify] outside CONUS before ingesting other regions.
 - Bit layout (59 of 64 bits used, top bit 0 so ids stay positive in int64):
   hemisphere 1 | zone 6 | level index 4 | row 24 | col 24.
   Row and col are < 2**24 even at 10 m (northing < 1e7 m, easting < 1e6 m).
@@ -14,8 +16,11 @@ PROVISIONAL [open] (docs/decisions.md D6, docs/CONTEXT.md 5.2). Assumptions made
 import math
 from dataclasses import dataclass
 
+import numpy as np
+
 from earthgrep.levels import overview_index
 
+E0 = 160.0  # easting of the grid anchor, metres
 _COL_BITS = 24
 _ROW_BITS = 24
 _LEVEL_BITS = 4
@@ -45,7 +50,7 @@ class Cell:
 
     def centre_xy(self) -> tuple[float, float]:
         """Cell centre in the zone's UTM CRS (metres)."""
-        return ((self.col + 0.5) * self.level_m, (self.row + 0.5) * self.level_m)
+        return (E0 + (self.col + 0.5) * self.level_m, (self.row + 0.5) * self.level_m)
 
 
 def zone_from_epsg(epsg: int) -> tuple[int, bool]:
@@ -57,20 +62,20 @@ def zone_from_epsg(epsg: int) -> tuple[int, bool]:
 
 
 def cell_at(epsg: int, level_m: int, x: float, y: float) -> Cell:
-    """Cell containing UTM point (x, y). Pass the cell centre when assigning source pixels."""
+    """Cell containing UTM point (x, y)."""
     zone, south = zone_from_epsg(epsg)
     overview_index(level_m)
-    return Cell(zone, south, level_m, math.floor(y / level_m), math.floor(x / level_m))
+    return Cell(zone, south, level_m, math.floor(y / level_m), math.floor((x - E0) / level_m))
+
+
+def _header(zone: int, south: bool, level_m: int) -> int:
+    return (((int(south) << _ZONE_BITS) | zone) << _LEVEL_BITS) | overview_index(level_m)
 
 
 def pack(cell: Cell) -> int:
     if not (0 <= cell.row < _MAX_RC and 0 <= cell.col < _MAX_RC):
         raise ValueError(f"row/col out of range: {cell}")
-    v = int(cell.south)
-    v = (v << _ZONE_BITS) | cell.zone
-    v = (v << _LEVEL_BITS) | overview_index(cell.level_m)
-    v = (v << _ROW_BITS) | cell.row
-    return (v << _COL_BITS) | cell.col
+    return (((_header(cell.zone, cell.south, cell.level_m) << _ROW_BITS) | cell.row) << _COL_BITS) | cell.col
 
 
 def unpack(cell_id: int) -> Cell:
@@ -83,3 +88,19 @@ def unpack(cell_id: int) -> Cell:
     zone = cell_id & ((1 << _ZONE_BITS) - 1)
     south = bool(cell_id >> _ZONE_BITS)
     return Cell(zone, south, level_m, row, col)
+
+
+def tile_cell_ids(epsg: int, level_m: int, west: float, north: float, height: int, width: int) -> np.ndarray:
+    """Packed cell ids (int64, row-major, length height*width) for a tile whose top-left corner is (west, north)
+    in its UTM CRS. Requires the tile to be aligned with the grid at this level (true for AEF tiles, see above)."""
+    zone, south = zone_from_epsg(epsg)
+    c0, rem_c = divmod(west - E0, level_m)
+    top, rem_r = divmod(north, level_m)
+    if rem_c or rem_r:
+        raise ValueError(f"tile origin ({west}, {north}) is not aligned with the l{level_m} grid")
+    rows = int(top) - 1 - np.arange(height, dtype=np.int64)  # row index grows northwards, image rows southwards
+    cols = int(c0) + np.arange(width, dtype=np.int64)
+    if rows.min() < 0 or rows.max() >= _MAX_RC or cols.min() < 0 or cols.max() >= _MAX_RC:
+        raise ValueError("tile outside the packable row/col range")
+    head = np.int64(_header(zone, south, level_m) << (_ROW_BITS + _COL_BITS))
+    return (head | (rows[:, None] << _COL_BITS) | cols[None, :]).ravel()

@@ -15,6 +15,7 @@ import sys
 import uuid
 from collections.abc import Generator
 from datetime import UTC, datetime
+from typing import TextIO
 
 _run_id: contextvars.ContextVar[str | None] = contextvars.ContextVar("run_id", default=None)
 _STD_ATTRS = set(vars(logging.makeLogRecord({}))) | {"message", "asctime", "component"}
@@ -46,16 +47,29 @@ class JsonFormatter(logging.Formatter):
             "run_id": _run_id.get(),
             "msg": record.getMessage(),
         }
-        out.update({k: v for k, v in vars(record).items() if k not in _STD_ATTRS})
+        # Extras never overwrite the fixed keys (e.g. extra={'level': 80} becomes 'x_level').
+        out.update({(f"x_{k}" if k in out else k): v for k, v in vars(record).items() if k not in _STD_ATTRS})
         if record.exc_info:
             out["exc"] = self.formatException(record.exc_info)
         return json.dumps(out, default=str)
 
 
+class _StderrHandler(logging.StreamHandler):
+    """Writes to whatever sys.stderr is at emit time (not at creation), so redirected or captured stderr works."""
+
+    @property
+    def stream(self) -> TextIO:
+        return sys.stderr
+
+    @stream.setter
+    def stream(self, _: TextIO) -> None:
+        pass
+
+
 def get_logger(component: str, level: int = logging.INFO) -> logging.LoggerAdapter:
     log = logging.getLogger(f"earthgrep.{component}")
     if not log.handlers:
-        h = logging.StreamHandler(sys.stderr)
+        h = _StderrHandler()
         h.setFormatter(JsonFormatter())
         log.addHandler(h)
         log.setLevel(level)
