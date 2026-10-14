@@ -37,5 +37,3 @@ extend = "../../pyproject.toml"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["network: needs internet access to public data sources; skipped by default"]
-addopts = "-m 'not network'"

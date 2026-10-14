@@ -2,6 +2,7 @@
 # Back up the ingested layers and the run outputs from the VM's local SSD to the bucket (local SSDs are lost on a
 # stop or spot preemption). rsync copies only what changed, so re-running after a partial upload resumes.
 # Layout mirrors docs/CONTEXT.md 5.13: layers/{year}/l{level}/{zone}/{tile_id}.{npy,json} and runs/{run_id}/.
+# VM only: it runs gcloud as the VM's service account (the Mac's gcloud configs are never involved).
 set -euo pipefail
 
 DATA=/mnt/data
@@ -17,14 +18,22 @@ while [[ $# -gt 0 ]]; do
     *) echo "usage: $0 [--data-dir DIR] [--bucket gs://B] [--year Y] [--levels \"40 320\"]" >&2; exit 2 ;;
   esac
 done
+grep -q "Google Compute Engine" /sys/class/dmi/id/product_name 2>/dev/null || { echo "run this on the VM" >&2; exit 1; }
+
+# earthgrep.layers writes .npy first and .json last, and a .json marks a tile complete. rsync has no order, so
+# sidecars go in a second pass: an interrupted backup never holds a .json without its .npy. *.tmp are partial writes.
+sync_tree() {
+  gcloud storage rsync --recursive --exclude='.*\.(json|tmp)$' "$1" "$2"
+  gcloud storage rsync --recursive --exclude='.*\.tmp$' "$1" "$2"
+}
 
 for lv in $LEVELS; do
   src="$DATA/layers/$YEAR/l$lv"
   [[ -d $src ]] || { echo "missing $src" >&2; exit 1; }
   start=$(date +%s)
-  gcloud storage rsync --recursive "$src" "$BUCKET/layers/$YEAR/l$lv"
-  echo "l$lv: $(du -sb "$src" | cut -f1) bytes in $(( $(date +%s) - start )) s"
+  sync_tree "$src" "$BUCKET/layers/$YEAR/l$lv"
+  echo "l$lv: synced in $(( $(date +%s) - start )) s ($(du -sb "$src" | cut -f1) bytes on disk)"
 done
 if [[ -d $DATA/runs ]]; then
-  gcloud storage rsync --recursive "$DATA/runs" "$BUCKET/runs"
+  sync_tree "$DATA/runs" "$BUCKET/runs"
 fi

@@ -2,7 +2,7 @@
 
 Benchmark of how well PCA-k × b-bit codes (and sign bits) plus an exact int8 re-rank reproduce exact top-K search
 over every valid 40 m cell of the contiguous US, 2024 (1,532 AEF tiles). Plan: [PLAN.md](PLAN.md); spec as given:
-[SPEC.md](SPEC.md); numbers: [RESULTS.md](RESULTS.md) (every number cites its `run_id` and result file).
+[SPEC.md](SPEC.md); numbers go to RESULTS.md (every number cites its `run_id` and result file).
 
 This is a runbook: everything below rebuilds the benchmark from nothing. All gcloud commands use the separate
 `earthgrep` configuration (`export CLOUDSDK_ACTIVE_CONFIG_NAME=earthgrep`); never the `default` one.
@@ -11,15 +11,19 @@ The AlphaEarth Foundations Satellite Embedding dataset is produced by Google and
 
 ## 1. VM from zero
 
-The VM is a spot `n2-custom-12-131072-ext` (12 vCPU, 128 GiB) in us-central1 with two 375 GB local NVMe SSDs,
-Debian 12, and the Storage **read-write** access scope (needed to write the backup bucket; the scope can only be
-changed while the VM is stopped). Local SSDs are wiped by a stop, a spot preemption or a delete, not by a reboot.
+The VM `earthgrep-bench` (created in the Console) is: machine type `n2-custom-12-131072-ext` (12 vCPU, 128 GiB),
+zone us-central1-c, provisioning model SPOT with termination action STOP, Debian 12 on a 50 GB boot disk, two
+375 GB local NVMe SSDs, and the Storage **read-write** access scope (needed to write the backup bucket; scopes can
+only be changed while the VM is stopped). Local SSDs are wiped by a stop, a spot preemption or a delete, not by an
+in-guest reboot (tested: after `sudo systemctl reboot` the array came back as /dev/md127 with its data and
+`vm/setup.sh` re-mounted it).
 
 ```bash
 # from the repo root on the Mac
 experiments/bench-40m/scripts/sync_to_vm.sh            # code -> ~/repo on the VM, commit -> ~/repo/GIT_COMMIT
 gcloud compute ssh earthgrep-bench --zone=us-central1-c
 bash ~/repo/experiments/bench-40m/vm/setup.sh          # RAID0 of both SSDs at /mnt/data, packages, uv (idempotent)
+source ~/.local/bin/env                                # uv on PATH in this shell
 cd ~/repo && uv sync --all-packages --frozen           # workspace (ingest)
 cd experiments/bench-40m && uv sync --frozen && uv run pytest -q
 ```
@@ -31,7 +35,7 @@ Disk speed of the RAID, measured with fio: [results/phaseA-fio.json](results/pha
 **On a Mac whose `~/Documents` syncs to iCloud:** iCloud marks files inside a `.venv` folder hidden a few minutes
 after they are written, and Python ≥ 3.13 skips hidden `.pth` files, so editable installs stop importing
 (`ModuleNotFoundError: earthgrep`). Keep the venv outside iCloud and link it:
-`ln -s ~/.local/venvs/bench40m .venv && uv sync`.
+`mkdir -p ~/.local/venvs/bench40m && ln -s ~/.local/venvs/bench40m .venv && uv sync`.
 
 ## 2. Bucket (backup of layers and runs)
 
@@ -46,7 +50,27 @@ gcloud storage buckets create gs://earthgrep-dev-layers --location=us-central1 -
 Price: Standard storage, US regional, $0.020 per GiB-month (Cloud Billing catalog SKU "Standard Storage US
 Regional", 14 Oct 2026). Egress to a VM in us-central1 is free.
 
+On the VM (both scripts refuse to run elsewhere; gcloud runs as the VM's service account):
+
 ```bash
-scripts/backup.sh  [--data-dir /mnt/data] [--bucket gs://earthgrep-dev-layers] [--year 2024] [--levels "40 320"]
-scripts/restore.sh [--data-dir /mnt/data] [--bucket gs://earthgrep-dev-layers] [--year 2024] [--levels "40 320"] [--zone 14N]
+S=~/repo/experiments/bench-40m/scripts
+$S/backup.sh  [--data-dir /mnt/data] [--bucket gs://earthgrep-dev-layers] [--year 2024] [--levels "40 320"]
+$S/restore.sh [--data-dir /mnt/data] [--bucket gs://earthgrep-dev-layers] [--year 2024] [--levels "40 320"] [--utm-zone 14N]
+```
+
+Both copy `.npy` files first and `.json` sidecars in a second pass, and skip `*.tmp`, so an interrupted copy never
+leaves a sidecar (which marks a tile complete) without its data. `backup.sh` also copies `runs/`; `restore.sh`
+restores it unless `--utm-zone` is given.
+
+## 3. After a stop or a spot preemption
+
+The VM keeps its boot disk but the local SSDs come back blank. Starting the VM again is a decision for the owner
+(it costs money); then, from the repo root on the Mac:
+
+```bash
+experiments/bench-40m/scripts/sync_to_vm.sh
+gcloud compute ssh earthgrep-bench --zone=us-central1-c
+bash ~/repo/experiments/bench-40m/vm/setup.sh && source ~/.local/bin/env
+~/repo/experiments/bench-40m/scripts/restore.sh        # layers + runs from the bucket
+cd ~/repo && uv sync --all-packages --frozen && cd experiments/bench-40m && uv sync --frozen
 ```

@@ -1,28 +1,43 @@
 #!/usr/bin/env bash
-# Restore layers from the bucket onto a fresh /mnt/data (after vm/setup.sh), e.g. after a spot preemption.
-# --zone restores a single UTM zone; that is how the restore time is measured without a second full copy on disk.
+# Restore layers and run outputs from the bucket onto a fresh /mnt/data (after vm/setup.sh), e.g. after a spot
+# preemption. --utm-zone restores a single UTM zone of the layers: that is how the restore time is measured without
+# a second full copy on disk. VM only (gcloud runs as the VM's service account).
 set -euo pipefail
 
 DATA=/mnt/data
 BUCKET=gs://earthgrep-dev-layers
 YEAR=2024
 LEVELS="40 320"
-ZONE=""
+UTM_ZONE=""
 while [[ $# -gt 0 ]]; do
   case $1 in
     --data-dir) DATA=$2; shift 2 ;;
     --bucket) BUCKET=$2; shift 2 ;;
     --year) YEAR=$2; shift 2 ;;
     --levels) LEVELS=$2; shift 2 ;;
-    --zone) ZONE=$2; shift 2 ;;
-    *) echo "usage: $0 [--data-dir DIR] [--bucket gs://B] [--year Y] [--levels \"40 320\"] [--zone 14N]" >&2; exit 2 ;;
+    --utm-zone) UTM_ZONE=$2; shift 2 ;;
+    *) echo "usage: $0 [--data-dir DIR] [--bucket gs://B] [--year Y] [--levels \"40 320\"] [--utm-zone 14N]" >&2
+       exit 2 ;;
   esac
 done
+grep -q "Google Compute Engine" /sys/class/dmi/id/product_name 2>/dev/null || { echo "run this on the VM" >&2; exit 1; }
+
+# Sidecars last, as in backup.sh: an interrupted restore never leaves a .json (= "tile complete") without its .npy.
+sync_tree() {
+  gcloud storage rsync --recursive --exclude='.*\.(json|tmp)$' "$1" "$2"
+  gcloud storage rsync --recursive --exclude='.*\.tmp$' "$1" "$2"
+}
 
 for lv in $LEVELS; do
-  rel="layers/$YEAR/l$lv${ZONE:+/$ZONE}"
+  rel="layers/$YEAR/l$lv${UTM_ZONE:+/$UTM_ZONE}"
   mkdir -p "$DATA/$rel"
   start=$(date +%s)
-  gcloud storage rsync --recursive "$BUCKET/$rel" "$DATA/$rel"
-  echo "$rel: $(du -sb "$DATA/$rel" | cut -f1) bytes in $(( $(date +%s) - start )) s"
+  sync_tree "$BUCKET/$rel" "$DATA/$rel"
+  [[ -n $(ls -A "$DATA/$rel") ]] || { echo "nothing restored into $DATA/$rel (wrong year, level or zone?)" >&2; exit 1; }
+  echo "$rel: synced in $(( $(date +%s) - start )) s ($(du -sb "$DATA/$rel" | cut -f1) bytes on disk)"
 done
+top=$(gcloud storage ls "$BUCKET/")  # fails loudly on auth or bucket errors
+if [[ -z $UTM_ZONE ]] && grep -q '/runs/$' <<<"$top"; then
+  mkdir -p "$DATA/runs"
+  sync_tree "$BUCKET/runs" "$DATA/runs"
+fi

@@ -17,9 +17,13 @@ done
 
 cd "$(git rev-parse --show-toplevel)"
 commit=$(git rev-parse HEAD)
-[[ -n $(git status --porcelain -- src experiments/bench-40m pyproject.toml uv.lock) ]] && commit="$commit-dirty"
+paths=(pyproject.toml uv.lock .python-version src experiments/bench-40m)
+[[ -n $(git status --porcelain -- "${paths[@]}") ]] && commit="$commit-dirty"
 
-git ls-files -co --exclude-standard -- pyproject.toml uv.lock .python-version src experiments/bench-40m |
-  COPYFILE_DISABLE=1 tar --no-xattrs --no-fflags -czf - -T - |
+# -z / --null: file names travel unquoted. A tracked file deleted but not staged makes tar fail (pipefail): sync stops.
+git ls-files -z -co --exclude-standard -- "${paths[@]}" |
+  COPYFILE_DISABLE=1 tar --no-xattrs --no-fflags --null -czf - -T - |
   CLOUDSDK_ACTIVE_CONFIG_NAME=earthgrep gcloud compute ssh "$VM" --zone="$ZONE" --quiet \
-    --command="mkdir -p ~/repo && rm -rf ~/repo/src ~/repo/experiments/bench-40m/{src,tests,scripts,vm} && tar xzf - -C ~/repo && echo $commit > ~/repo/GIT_COMMIT && echo synced $commit"
+    --command="rm -f ~/repo/GIT_COMMIT && mkdir -p ~/repo/experiments/bench-40m && rm -rf ~/repo/src &&
+      find ~/repo/experiments/bench-40m -mindepth 1 -maxdepth 1 ! -name .venv -exec rm -rf {} + &&
+      tar xzf - -C ~/repo && echo $commit > ~/repo/GIT_COMMIT && echo synced $commit"
