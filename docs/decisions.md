@@ -121,3 +121,26 @@ Plain HTML + JS with MapLibre GL from a CDN, served by nginx. nginx passes `/api
 - **CI** (`.github/workflows/ci.yml`): checks (lock, ruff, ty), tests with coverage floor 70 % (course target for MS5; raise, never lower), gitleaks, per-component docker builds with GitHub Actions layer cache, compose smoke test. Branch protection on `main` should require these checks (GitHub repo setting).
 - **Docker**: dependencies install in their own layer from `uv.lock` only, so code changes rebuild in seconds.
 - **Tests that need the internet** are marked `@pytest.mark.network` and deselected by default (`make test-network`).
+
+## D11. Benchmark layers l40 + l320 on local SSD, ingested from Google's bucket [decision, 14 Oct 2026]
+
+- For the vector-search benchmark (`experiments/bench-40m`, PLAN.md) the 1,532 tiles touching US land in the CONUS box (`earthgrep.regions.conus_land`, the selection of test 6 and `pca_spectrum.py`) are ingested at l40 and l320 in the D4 format to the bench VM's local NVMe RAID0, with `gs://earthgrep-dev-layers/layers/2024/l{40,320}` as the backup.
+- Source: Google's `alphaearth_foundations` bucket over anonymous HTTPS (`--source gcs`). Its README says requester-pays, but anonymous reads work and are the fast path from us-central1 **[fact, measured]**. Source Cooperative stays the default everywhere else.
+- Executor: the ingest job's existing threads with 48 workers; no process pool. Threads reached 112.7 tiles/min at 24 workers and 127.0 at 48, with a CPU load of 2.7 of 12, against 81 tiles/min for `pca_spectrum.py`'s processes (`experiments/bench-40m/results/phaseB-executor.json`).
+- **Measured:**
+  - whole layer: 3 runs, 636 s wall; 0 failures, 0 retries (`results/phaseB-ingest-20261014T195912Z-9a4ae759.json`);
+  - on disk: l40 411 GB, l320 6.4 GB;
+  - totals equal the PCA run: 5,373,953,730 valid and 1,051,719,998 masked l40 cells;
+  - 20 random cells per level are byte-identical to the COG overviews (`results/phaseB-verify-*.json`).
+
+## D12. UTM zones overlap at cell level by about 100 m; D6's "no overlap" holds for tiles only [fact, measured 14 Oct 2026]
+
+- **Measurement** (`experiments/bench-40m/results/phaseB-verify-l40-20261014T202456Z-9266e8b7.json`): 1,946,447 valid l40 cells (0.036 % of 5.37 B) have their centre outside their zone's 6° band.
+  - They sit in all 414 tiles that cross a band edge, up to 107.8 m beyond it (median 48 m).
+  - 1,986 of 2,000 sampled are duplicated: the tile of the zone that contains the point also has a valid cell there (cosine median 0.995). The other 14 have no such tile in the selection.
+  - At l320 the strip reaches 247 m.
+- D6's alignment results stand. Only its "no tile reaches outside its band, so no overlap rule is needed" is wrong at cell level: masks follow the band edge plus a ~100 m margin.
+- **Rule** (CONTEXT §5.2, re-instated): a cell belongs to the zone whose band contains its centre, and the other copy is dropped.
+  - `LayerView.locate` already applies this to point lookups.
+  - Search results and counts should drop out-of-band cells. That is cheap at result time (K cells), or done once by marking them masked at index build. **[open]** which one; owner of `src/index`.
+- The benchmark keeps both copies. The exact reference and every compressed variant see the same cells, so recall is unaffected. How often a duplicate lands in a top-K list is reported with the exact pass (Phase C).
