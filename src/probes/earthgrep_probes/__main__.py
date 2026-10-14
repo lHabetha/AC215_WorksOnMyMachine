@@ -1,8 +1,8 @@
 """python -m earthgrep_probes train --concept solar_farm [--features l80 l320 n3] [--model mlp|logistic] [--seed N]
 
-Trains a concept probe (earthgrep_probes.train; default an MLP on l80, the best in feasibility test 11) on registry footprints from all CONUS states except the
-validation and test states, picks its threshold on the validation states, and writes
-data/concepts/{concept}/{version}/probe.json. Evaluate it with:
+Trains a concept probe (earthgrep_probes.train; default an MLP on l80, the best in feasibility test 11) on registry
+footprints from all CONUS states except the validation and test states, picks its threshold on the validation states,
+and writes data/concepts/{concept}/{version}/probe.json. Evaluate it with:
   python -m earthgrep_eval registry --concept solar_farm --probe solar_farm --states TX NC CO
 """
 
