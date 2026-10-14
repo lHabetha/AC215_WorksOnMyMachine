@@ -16,7 +16,7 @@ A concept probe is a small model on per-cell features plus a decision threshold,
 4. **Round 1.** Fit; C is chosen by cross-validation grouped by state (average precision).
 5. **Hard negatives.** The round-1 model's highest-scoring cells outside the exclusion zone, at most 100 per tile.
 6. **Round 2.** Refit with the hard negatives added.
-7. **Threshold.** On the validation states, with the object-level evaluation protocol: the lowest peak probability at which object precision is still ≥ 0.8.
+7. **Threshold.** On the validation states, with the object-level evaluation protocol: the lowest peak score (logit, D18) at which object precision is still ≥ 0.8; stored as an unrounded probability.
 
 ## Run
 

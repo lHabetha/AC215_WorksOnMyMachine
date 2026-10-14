@@ -58,6 +58,7 @@ def test_train_finds_the_concept_and_sets_a_threshold(scene, tmp_path):
     assert probe.manifest["counts"]["positive_sites"] == len(BLOBS["AA"])
     assert probe.manifest["counts"]["hard_negatives"] > 0
     assert probe.metrics["validation"]["BB"]["n_true"] == 2
+    assert abs(probe.threshold_logit - probe.metrics["threshold"]["logit"]) < 1e-3
     path = probe.save(tmp_path / "concepts")
     assert latest(tmp_path / "concepts", "solar_farm") == path
     assert Probe.load(path).version == probe.version

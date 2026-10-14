@@ -89,7 +89,7 @@ def test_probe_scorer_ranks_like_the_planted_site(tmp_path):
     state = box(*layer.tiles[0].wgs84_bounds()).buffer(0.1)
     scorer = registry_eval.probe_scorer(layer, probe)
     s = scorer(0)
-    assert np.max(s[np.isfinite(s)]) > 0.9 > np.median(s[np.isfinite(s)])
+    assert np.max(s[np.isfinite(s)]) > 2.2 > np.median(s[np.isfinite(s)])  # logits: p > 0.9 at the site
     r = registry_eval.evaluate_state(
         layer,
         scorer,
@@ -100,10 +100,28 @@ def test_probe_scorer_ranks_like_the_planted_site(tmp_path):
         [],
         k_max=5,
         rules=registry_eval.PROBE_RULES,
-        count_thresholds=(0.5,),
+        count_thresholds=(0.0,),
     )
     assert r["top"][0]["facility"] == ["A"]
-    assert r["counts"]["0.5"] >= 1
+    assert r["counts"]["0"] >= 1
+    assert r["top"][0]["peak_tp"]
+    assert r["strict"]["recall"][5] > 0
+    assert r["median_area_ha_top100"] > 0
+
+
+def test_probe_objects_rank_by_logit_beyond_float32_saturation():
+    """Two confident peaks (p rounds to 1.0 in float32) keep their order; members follow the half-probability rule."""
+    from earthgrep.objects import iter_objects
+
+    g = np.full((40, 40), -5.0, np.float32)
+    g[5:8, 5:8], g[6, 6] = 1.0, 20.0  # object 1: peak 20, members p >= 0.5 (logit >= 0)
+    g[30:33, 30:33], g[31, 31] = 0.5, 25.0  # object 2: higher peak
+    g[0, 0] = -np.inf
+    objs = list(iter_objects(g, n=2, cell_m=80, rules=registry_eval.PROBE_RULES))
+    assert [o["max"] for o in objs] == [25.0, 20.0]
+    assert [len(o["rows"]) for o in objs] == [9, 9]
+    assert registry_eval._half_probability_cut(0.0) < -1e30  # p = 0.5 peak: no floor, but masked cells stay out
+    assert abs(registry_eval._half_probability_cut(np.log(0.9 / 0.1)) - np.log(0.4 / 0.6)) < 1e-9
 
 
 def test_load_truth_osm_and_union(tmp_path):

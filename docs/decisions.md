@@ -215,7 +215,7 @@ Plain HTML + JS with MapLibre GL from a CDN, served by nginx. nginx passes `/api
 - **Why registry positives, not OSM:** the full OSM extract (~10 GB) did not fit on the development machine. Registry positives are valid as long as the evaluation states are disjoint from the training states. OSM positives are the path for concepts without a registry.
 - **Known noise:** unregistered real panels can be drawn as negatives.
 
-## D17. Multi-scale features and non-linear probes [decision on the mechanism, 13 Oct 2026; results in feasibility test 11]
+## D17. Multi-scale features and non-linear probes [decision on the mechanism, 13 Oct 2026; results in feasibility test 11: an MLP on `l80` is best, context blocks did not help]
 
 - **Why:** test 9 showed a linear probe on a cell's own 64 numbers confuses solar with farmland: cross-validated average precision is 0.46 against hard negatives.
 - **Feature blocks** (`earthgrep.features`), 64 numbers each:
@@ -233,3 +233,17 @@ Plain HTML + JS with MapLibre GL from a CDN, served by nginx. nginx passes `/api
   - stored only for the validation and test states (TX, NC, CO, GA, NM: 354 tiles, about 91 GB);
   - for training tiles, `FeatureBuilder` takes a fetcher that streams a tile's level when it is not on disk;
   - all of CONUS at 40 m (about 480 GB) would not fit with a safe margin on the development machine.
+
+## D18. Probe scores as logits; strict object criterion [decision, 14 Oct 2026; proposed as the primary metric, team to confirm]
+
+- **Why** (feasibility test 11):
+  - **Saturation:** in float32 a probe's probability rounds to exactly 1.0 above a logit of about 17. The MLP probes put hundreds of objects at 1.0, so their order, and every precision@k, was arbitrary.
+  - **Giant objects:** objects are grown down to half the peak probability and bridged across 500 m gaps, up to the 10 km search box. A probe that lights up whole farming regions makes objects of 1,000–30,000 ha, and D11 counts an object correct if any of its cells touches a footprint. Test 9's NC P@100 of 0.76 is 0.31 when only the object's peak counts.
+- **Scores:** `registry_eval.probe_scorer` returns logits. The object rule is unchanged, expressed on the logit scale (`PROBE_RULES`: cells within 0.5 probability of the peak). `Probe.threshold` stays a probability but is stored unrounded; `Probe.threshold_logit` converts it.
+- **Strict criterion**, reported next to the D11 numbers (`strict` in `results.json`, a second table in each report):
+  - an object is correct only if its **peak cell** lies in a true footprint (buffered by one cell);
+  - it then finds only that one site;
+  - an object whose peak lies in a don't-care footprint is dropped;
+  - the median area of the top 100 objects is reported too.
+- **Proposal:** use the strict numbers as the primary metric from test 11 on, because a user looks at the peak of a hit. The D11 numbers remain as an upper bound.
+- **Still open:** a size cap or a fixed probability floor for growing objects. Peaks are what the strict metric scores, so it is not needed for the evaluation, but it is needed before objects are shown on the map.

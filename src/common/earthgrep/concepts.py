@@ -13,6 +13,7 @@ D17 (top-level weights/bias) load as a logistic model on ["l80"].
 
 import hashlib
 import json
+import math
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -24,7 +25,7 @@ import numpy as np
 @dataclass
 class Probe:
     concept: str
-    threshold: float  # probability at which an object counts as a detection (chosen on validation states)
+    threshold: float  # probability at which an object counts as a detection (chosen on validation states, unrounded)
     features: list[str] = field(default_factory=lambda: ["l80"])
     model: dict = field(default_factory=dict)
     manifest: dict = field(default_factory=dict)  # data, states, sampling, model settings
@@ -76,8 +77,15 @@ class Probe:
         W, b = self._layers[-1]
         return (h @ W + b)[:, 0]
 
+    @property
+    def threshold_logit(self) -> float:
+        """The threshold on the logit scale (what scorers return; inf for a threshold of 1)."""
+        p = min(max(self.threshold, 0.0), 1.0)
+        return float("inf") if p >= 1 else float("-inf") if p <= 0 else math.log(p / (1 - p))
+
     @staticmethod
     def probability(logits: np.ndarray) -> np.ndarray:
+        """For display only: float32 rounds to exactly 1 above a logit of ~17, so rank and threshold on logits."""
         return (1.0 / (1.0 + np.exp(-np.clip(logits, -30, 30)))).astype(np.float32)
 
     def predict(self, x: np.ndarray) -> np.ndarray:

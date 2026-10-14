@@ -9,6 +9,7 @@ The decision threshold is chosen on validation states with the same object-level
 (docs/decisions.md D11): the lowest peak probability at which object precision is still >= target.
 """
 
+import math
 import time
 from collections.abc import Callable
 
@@ -195,15 +196,20 @@ def train(
     val, objects = {}, []
     for st in val_states:
         r = registry_eval.evaluate_state(
-            layer, scorer, st, shapes[st], registry, year, [], rules=registry_eval.PROBE_RULES, count_thresholds=(0.5,)
+            layer, scorer, st, shapes[st], registry, year, [], rules=registry_eval.PROBE_RULES, count_thresholds=(0.0,)
         )
         objects += [(s, bool(tp)) for s, tp in r["objects"]]
         val[st] = {"n_true": r["n_true"], "precision": r["precision"], "recall": r["recall"]}
-    thr, prec, n_obj = choose_threshold(objects, target_precision)
-    probe.threshold = round(thr, 4)
+    thr, prec, n_obj = choose_threshold(objects, target_precision)  # object scores are logits
+    probe.threshold = 1 / (1 + math.exp(-thr))  # unrounded: an MLP's threshold can sit at 0.99999...
     probe.metrics |= {
         "validation": val,
-        "threshold": {"target_precision": target_precision, "precision": round(prec, 4), "objects_at_or_above": n_obj},
+        "threshold": {
+            "target_precision": target_precision,
+            "precision": round(prec, 4),
+            "objects_at_or_above": n_obj,
+            "logit": round(thr, 4),
+        },
         "train_seconds": round(time.time() - t0, 1),
     }
     return probe

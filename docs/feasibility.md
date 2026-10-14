@@ -222,7 +222,7 @@ Code: `python -m earthgrep_probes train --concept solar_farm`, then `python -m e
 - **Model:** C = 0.1. Training took 8.5 min on the laptop.
 - **Cross-validation (state-grouped average precision):** 0.97 against random negatives, **0.46 once the hard negatives are added**. A linear probe on the 64 numbers separates solar from typical land easily, but not from its look-alikes.
 
-**Held-out results** (same protocol as test 8; baseline = mean of 8 seeds):
+**Held-out results** (same protocol as test 8; baseline = mean of 8 seeds). **Revised in test 11:** under the stricter peak-cell criterion (D18) these are NC 0.31, TX 0.22, CO 0.06; the objects behind them are regions of thousands of hectares.
 
 | state | true sites | P@10 | P@100 | R@n | R@3n | capacity R@3n | baseline P@100 | baseline R@3n |
 |---|---|---|---|---|---|---|---|---|
@@ -285,6 +285,56 @@ The large OSM-only sites in Texas are mostly new or undated: of the 42 over 20 h
   - OSM completeness varies by state.
   - Mapping dates are not build dates; undated OSM sites count as true.
   - Data © OpenStreetMap contributors (ODbL).
+
+## Test 11 — multi-scale features and an MLP probe; a stricter evaluation (2024, 80 m) — 13–14 Oct 2026
+
+Code: `python -m earthgrep_probes train --concept solar_farm --features ... --model logistic|mlp`, then `python -m earthgrep_eval registry --concept solar_farm --states GA NM TX NC CO --probe <probe.json>`. Mechanism: `docs/decisions.md` D17; scoring and strict criterion: D18. States and samples as in test 9: 43 training states, validation GA + NM, test TX, NC, CO, 43,556 positive cells from 3,430 sites. Reports: `docs/reports/2026-10-14-test11-solar-mlp-l80.md` (C) and `docs/reports/2026-10-14-test11-solar-mlp-context.md` (B).
+
+**Runs**
+
+| probe | features | model | CV AP, hard negatives | training time |
+|---|---|---|---|---|
+| test 9 (`ef56cda340`) | `l80` | logistic | 0.46 | 8.5 min |
+| A (`9137ae6d42`) | `l80` `l320` `n3` | logistic | 0.44 | 4.0 h* |
+| B (`aa7848267d`) | `l80` `l320` `n3` | MLP, 64 hidden | 0.81 | 69 min |
+| C (`f70fce186f`) | `l80` | MLP, 64 hidden | 0.82 | 14 min |
+
+CV AP uses 5 state-grouped folds for the logistic models and 3 for the MLPs. \* A ran while the l40 download for the evaluation states used the disk and network.
+
+`l40sd` (40 m texture) is not in phase 1: 40 m data exists only for the evaluation states (D17).
+
+**Two evaluation problems found** (fixed in D18, so all numbers below are re-run)
+- **Saturation:** the MLP probes reach probabilities that round to 1.0 in float32, so hundreds of objects tied at the top (740 in TX for B). Scores are now logits. The linear probes are unaffected: their numbers did not change.
+- **Giant objects:** test 9's top-100 objects have a median area of 11,000 ha in TX and 2,600 ha in NC, much larger than a solar site. D11 counts an object as correct if any cell touches a footprint, so a region-sized object scores by chance in a solar-dense state. The **strict** criterion counts an object only if its **peak cell** lies in a footprint.
+
+**Held-out results, strict** (P@100 / R@3n; in brackets the D11 "any cell" P@100; median area of the top 100 objects)
+
+| probe | TX (145 sites) | NC (751) | CO (144) | median ha TX / NC / CO |
+|---|---|---|---|---|
+| baseline: mean of 8 seeds | 0.03 / 0.03 (0.04) | 0.03 / 0.08 (0.04) | 0.03 / 0.05 (0.05) | 17 / 9 / 20 |
+| test 9: logistic `l80` | 0.22 / 0.22 (0.32) | 0.31 / 0.14 (0.76) | 0.06 / 0.08 (0.17) | 11,104 / 2,591 / 10,756 |
+| A: logistic + context | 0.22 / 0.20 (0.34) | 0.60 / 0.22 (0.83) | 0.01 / 0.04 (0.20) | 6,206 / 1,111 / 1,624 |
+| B: MLP + context | 0.08 / 0.10 (0.17) | 0.77 / 0.55 (0.82) | 0.08 / 0.06 (0.09) | 14,010 / 53 / 11 |
+| **C: MLP `l80`** | **0.28 / 0.31** (0.37) | **0.89 / 0.65** (0.93) | 0.07 / 0.10 (0.11) | 1,605 / 22 / 13 |
+
+Strict P@10 for C: TX 0.8, NC 1.0, CO 0.1. Validation states, strict P@100: C GA 0.55, NM 0.08; test 9 GA 0.16, NM 0.00.
+
+**Reading**
+- **Test 9 overstated the probe.** Under the strict criterion its NC P@100 is 0.31, not 0.76, and CO is 0.06. Its objects are farming regions that happen to contain solar sites. The baseline is barely affected: its objects are small.
+- **The MLP on the cell's own 64 numbers (C) is the best probe.** Strict NC P@100 is 0.89 with objects of about 22 ha, which meets the MS1 target (P@k ≥ 0.8) in one held-out state under the stricter rule. TX improves from 0.22 to 0.28.
+- **Context features did not help.** With the logistic model they raise NC (0.31 → 0.60) but lose CO. With the MLP they break TX: B's ten top objects are all false, 9,000–29,000 ha regions around 27–29° N, 97.6–98.2° W with logits up to 39. The MLP extrapolates far beyond its training data on the 320 m surroundings of a region it never saw. Not yet checked by eye.
+- **Colorado and New Mexico remain unsolved.** Strict P@100 is at most 0.08 in CO and 0.16 in NM for every probe. Most CO sites are small (82 of 144 under 5 ha), and strict recall for them is low at 80 m. This is where finer data (`l40`, `l20`) should help.
+- **Counting still does not work.** C's threshold re-chosen on GA + NM (logit 14.5, validation precision 0.82) is passed by 63 TX objects (26 correct; 145 sites), 56 NC objects (54 correct; 751 sites) and 1 CO object.
+- **Caveats:**
+  - false positives under the strict criterion are not yet checked by eye (the report chips list the D11 false positives);
+  - one training run per configuration, no seeds varied;
+  - TX and CO are single states, and their results vary much more between probes than NC's.
+
+**Next**
+- **Make C the default probe model** (MLP on `l80`) and check its strict false positives by eye.
+- **40 m for small sites:** an MLP on `l80` + `l40sd`, or a probe on `l40` cells directly. Training needs l40 for the 43 training states: stream it each run (about 660 GB of transfer, 3–4 h) or store it once (about 330 GB).
+- **Regional robustness:** TX and CO are what fail. Options: more arid training sites, per-region probes, and OSM farmland or rangeland negatives.
+- **Object growing for display:** cap object size or use a fixed floor, so a hit on the map is a site and not a region (D18, open).
 
 ## Still to run (from `docs/CONTEXT.md` §11)
 

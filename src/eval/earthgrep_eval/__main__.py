@@ -96,12 +96,12 @@ def _registry(args: argparse.Namespace, s: Settings, run_id: str) -> int:
         path = Path(args.probe) if args.probe.endswith(".json") else latest(s.data_dir / "concepts", args.probe)
         probe = Probe.load(path)
         scorer = registry_eval.probe_scorer(layer, probe)
-        rules, seed_points, count_at = registry_eval.PROBE_RULES, [], probe.threshold
-        thresholds = tuple(sorted({0.5, 0.7, 0.9, round(probe.threshold, 4)}))
+        rules, seed_points, count_at = registry_eval.PROBE_RULES, [], round(probe.threshold_logit, 4)
+        thresholds = tuple(sorted({0.0, 2.0, count_at}))  # logits: p = 0.5, 0.88, probe threshold
         title = f"probe {probe.concept}@{probe.version}"
         query = (
-            "Score = probe probability; objects = cells within 0.5 of the peak; "
-            f"counts at the probe threshold {probe.threshold:.3f}."
+            "Score = probe logit (log-odds); objects = cells within 0.5 probability of the peak; "
+            f"counts at the probe threshold p = {probe.threshold:.6g} (logit {count_at:g})."
         )
         meta |= {"probe": str(path), "probe_version": probe.version}
     else:

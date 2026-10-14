@@ -11,6 +11,9 @@ Protocol (solar_farm vs USPVDB, docs/decisions.md D11):
   and so are the seed facilities themselves. An object touching only don't-care footprints is dropped from the ranking.
 - An object is a true positive if any of its cells falls in a true footprint. Recall@K = share of true facilities
   touched by the top-K objects.
+- Strict variant (test 11): an object is a true positive only if its peak cell falls in a true footprint, and it
+  finds only that one site. Objects can reach the 10 km search box (up to ~40,000 ha), and a field region that size
+  touches some solar site by chance in a solar-dense state; the strict numbers cannot be inflated that way.
 """
 
 from collections.abc import Callable
@@ -48,6 +51,8 @@ class Obj:
     area_ha: float
     true_ids: set[int] = field(default_factory=set)
     dont_care: bool = False
+    peak_id: int = -1  # true site under the peak cell (-1: none)
+    peak_dont_care: bool = False
 
     @property
     def tp(self) -> bool:
@@ -122,18 +127,17 @@ def cosine_scorer(layer: LayerView, q: np.ndarray) -> Scorer:
 
 
 def probe_scorer(layer: LayerView, probe: Probe, fetch: Fetcher | None = None) -> Scorer:
-    """Probe probability per cell; masked cells stay -inf. A logistic probe on the cell's own vector is one matrix
-    product per tile (fast path); anything else goes through earthgrep.features, exactly as in training."""
+    """Probe logit per cell; masked cells stay -inf. Logits, not probabilities: in float32 the probability rounds to
+    exactly 1 above a logit of ~17, which made hundreds of confident MLP objects tie at the top (test 11).
+    A logistic probe on the cell's own vector is one matrix product per tile (fast path); anything else goes through
+    earthgrep.features, exactly as in training."""
     if probe.is_linear and probe.features == ["l80"]:
         exact = ExactIndex(layer)
         w, b = probe.linear_weights()
 
         def linear(t: int) -> np.ndarray:
             logits = exact.tile_scores(t, w)
-            out = np.full(logits.shape, -np.inf, np.float32)
-            ok = np.isfinite(logits)
-            out[ok] = probe.probability(logits[ok] + np.float32(b))
-            return out
+            return logits + np.float32(b)  # -inf stays -inf
 
         return linear
     fb = FeatureBuilder(layer.layer_dir.parent, probe.features, base_m=layer.level_m, fetch=fetch)
@@ -141,14 +145,24 @@ def probe_scorer(layer: LayerView, probe: Probe, fetch: Fetcher | None = None) -
     def general(t: int) -> np.ndarray:
         feats, valid = fb.tile(layer.tiles[t])
         out = np.full(len(valid), -np.inf, np.float32)
-        out[valid] = probe.predict(feats[valid])
+        out[valid] = probe.logit(feats[valid])
         return out
 
     return general
 
 
-# Objects from probe probabilities: cells within 0.5 of the peak (>= 0.5 for a confident peak), gaps <= 500 m bridged.
-PROBE_RULES = ObjectRules(level_drop=0.5)
+_NO_FLOOR = float(-np.finfo(np.float32).max)  # above -inf, so masked cells never join an object
+
+
+def _half_probability_cut(z: float) -> float:
+    """Logit of (peak probability - 0.5): the test-9 rule "cells within 0.5 of the peak" on the logit scale."""
+    p = 1 / (1 + np.exp(-z))
+    return _NO_FLOOR if p <= 0.5 else float(np.log((p - 0.5) / (1.5 - p)))
+
+
+# Objects from probe logits: cells within 0.5 probability of the peak (logit >= 0 for a confident peak),
+# gaps <= 500 m bridged.
+PROBE_RULES = ObjectRules(cut=_half_probability_cut)
 
 
 def evaluate_state(
@@ -210,11 +224,14 @@ def evaluate_state(
                 break
             rows, cols = o["rows"], o["cols"]
             hit = set(true_r[t][rows, cols].tolist()) - {0}
+            pr, pc = o["r"], o["c"]
             objs.append(
-                Obj(t, o["r"], o["c"], o["max"], o["area_ha"], {i - 1 for i in hit},
-                    dont_care=not hit and bool(dc_r[t][rows, cols].any()))
+                Obj(t, pr, pc, o["max"], o["area_ha"], {i - 1 for i in hit},
+                    dont_care=not hit and bool(dc_r[t][rows, cols].any()),
+                    peak_id=int(true_r[t][pr, pc]) - 1, peak_dont_care=bool(dc_r[t][pr, pc]))
             )  # fmt: skip
     ranked = sorted((o for o in objs if not o.dont_care), key=lambda o: -o.score)
+    strict = sorted((o for o in objs if o.peak_id >= 0 or not o.peak_dont_care), key=lambda o: -o.score)
     log.info("objects", extra={"state": state, "objects": len(ranked), "band": round(t_band, 4)})
 
     def recall_at(k: int, subset: np.ndarray | None = None) -> float:
@@ -229,6 +246,9 @@ def evaluate_state(
             return None
         found = set().union(*(o.true_ids for o in ranked[:k])) if ranked else set()
         return round(float(cap[list(found & set(true.index))].sum() / cap.sum()), 4)
+
+    def strict_recall_at(k: int) -> float:
+        return round(len({o.peak_id for o in strict[:k]} - {-1}) / max(1, n_true), 4)
 
     k_main = min(100, n_true)
     ks_p = sorted({10, 30, 100, k_main})
@@ -252,6 +272,13 @@ def evaluate_state(
             for lo, hi in SIZE_CLASSES_HA
         },
         "capacity_recall_at_3n": cap_recall_at(3 * n_true),
+        "strict": {
+            "precision": {
+                k: round(float(np.mean([o.peak_id >= 0 for o in strict[:k]])), 4) if strict[:k] else None for k in ks_p
+            },
+            "recall": {k: strict_recall_at(k) for k in ks_r},
+        },
+        "median_area_ha_top100": round(float(np.median([o.area_ha for o in ranked[:100]])), 1) if ranked else None,
         "counts": {f"{t:g}": sum(o.score >= t for o in ranked) for t in count_thresholds},
         "objects": [(round(o.score, 4), o.tp) for o in ranked],  # for threshold selection
         "top": [
@@ -259,6 +286,7 @@ def evaluate_state(
                 "rank": i + 1,
                 "score": round(o.score, 4),
                 "tp": o.tp,
+                "peak_tp": o.peak_id >= 0,
                 "area_ha": round(o.area_ha, 1),
                 "lat": la,
                 "lon": lo,
@@ -301,6 +329,20 @@ def report_md(
             f"| {r['state']} | {n} | {p.get(10)} | {p.get(30)} | {p.get(100)} | {p.get(r['precision_main_k'])} "
             f"({r['precision_main_k']}) | {rc.get(100)} | {rc.get(n)} | {rc.get(3 * n)} | {cap} "
             f"| {r['counts'].get(key)} |"
+        )
+    lines += [
+        "",
+        "Strict: an object counts only if its peak cell is in a true footprint, and finds only that site "
+        "(median area = median size of the top 100 objects):",
+        "",
+        "| state | P@10 | P@30 | P@100 | R@n | R@3n | median ha (top 100) |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for r in results:
+        sp, sr, n = r["strict"]["precision"], r["strict"]["recall"], r["n_true"]
+        lines.append(
+            f"| {r['state']} | {sp.get(10)} | {sp.get(30)} | {sp.get(100)} | {sr.get(n)} | {sr.get(3 * n)} "
+            f"| {r['median_area_ha_top100']} |"
         )
     lines += ["", "Recall at 3n by site size (n sites, recall):", "",
               "| state | " + " | ".join(results[0]["recall_by_size_at_3n"]) + " |",
