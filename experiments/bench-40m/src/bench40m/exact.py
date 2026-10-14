@@ -94,12 +94,12 @@ def exact_scan(
         path = shard_dir / f"shard-{i:04d}.npz"
         if path.exists():
             z = np.load(path)
-            return {k: z[k] if z[k].ndim else int(z[k]) for k in z.files}
+            return {k: z[k] if z[k].ndim else int(z[k]) for k in z.files} | {"reused": True}
         res = _scan_shard(layer, groups[i], qs, top_n, bins, chunk)
         tmp = path.with_suffix(".tmp.npz")
         np.savez(tmp, **res)
         tmp.replace(path)
-        return res
+        return res | {"reused": False}
 
     with ThreadPoolExecutor(workers) as pool:
         parts = list(pool.map(run, range(len(groups))))
@@ -115,6 +115,8 @@ def exact_scan(
         "scores": np.stack(scores),
         "hist": sum(p["hist"] for p in parts),
         "n_valid": sum(p["n_valid"] for p in parts),
+        "shards": len(parts),
+        "shards_reused": sum(p["reused"] for p in parts),
     }
 
 
@@ -190,19 +192,23 @@ def main() -> None:
     t0 = time.time()
     res = exact_scan(layer, q, args.top_n, BINS, args.workers, shard_dir)
     scan_s = time.time() - t0
-    np.savez(run_dir / "exact.npz", query_ids=np.array(query_ids), q=q, bins=BINS, **res)
+    arrays = {k: res[k] for k in ("ids", "scores", "hist", "n_valid")}
+    np.savez(run_dir / "exact.npz", query_ids=np.array(query_ids), q=q, bins=BINS, **arrays)
     cells = sum(t.n_cells for t in layer.tiles)
     summary = {
         "run_id": run_id,
         "n_valid": res["n_valid"],
         "cells_scanned": cells,
         "scan_s": round(scan_s, 1),
-        "read_GB_s": round(cells * 64 / scan_s / 1e9, 2),
+        "shards": res["shards"],
+        "shards_reused": res["shards_reused"],
+        # throughput only means something when every shard was read in this run (not resumed)
+        "read_GB_s": round(cells * 64 / scan_s / 1e9, 2) if res["shards_reused"] == 0 else None,
         "queries": summarise(layer, query_ids, res),
     }
     (run_dir / "exact-summary.json").write_text(json.dumps(summary, indent=1))
     runinfo.finish(run_dir, {"scan_s": round(scan_s, 1)}, shard_dir=str(shard_dir))
-    print(json.dumps({k: summary[k] for k in ("run_id", "n_valid", "scan_s", "read_GB_s")}))
+    print(json.dumps({k: summary[k] for k in ("run_id", "n_valid", "scan_s", "read_GB_s", "shards_reused")}))
 
 
 if __name__ == "__main__":

@@ -63,6 +63,8 @@ def test_exact_scan_resumes_from_shards(tmp_path, monkeypatch):
     monkeypatch.setattr(exact, "_scan_shard", boom)
     again = exact.exact_scan(layer, q, top_n=50, bins=BINS, workers=2, shard_dir=tmp_path / "s", chunk=100)
     np.testing.assert_array_equal(first["ids"], again["ids"])
+    assert first["shards_reused"] == 0
+    assert again["shards_reused"] == again["shards"] == 2  # 2 tiles -> 2 shards
 
 
 def test_exact_scan_refuses_shards_from_other_queries(tmp_path):
