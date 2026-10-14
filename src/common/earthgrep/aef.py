@@ -7,8 +7,10 @@ https://developers.google.com/earth-engine/guides/aef_on_gcs_readme):
   - de-quantise: ((v / 127.5) ** 2) * sign(v); de-quantised vectors have unit length.
   - internal overviews (4096, 2048, ... 1x1) are the MEAN of the child vectors, re-normalised to unit length,
     so reading overview k gives a valid 10 * 2**k m embedding layer (see earthgrep.levels).
-Google's bucket is requester-pays; we read the identical files from the Source Cooperative mirror over plain
-HTTPS (no login, range reads only).
+Google's README says the bucket is requester-pays, yet its objects are readable anonymously over
+https://storage.googleapis.com (measured 14 Oct 2026), which is the fast source from a GCP VM in us-central1.
+The Source Cooperative mirror serves the identical files over plain HTTPS (no login, range reads only) and is the
+default everywhere else.
 """
 
 import time
@@ -29,6 +31,13 @@ if TYPE_CHECKING:  # geopandas is slow to import; annotations are lazy (PEP 649)
     import geopandas as gpd
 
 INDEX_URL = "https://data.source.coop/tge-labs/aef/v1/annual/aef_index.parquet"
+# Google's own index: same 302,466 rows and tiles, but its `path` column holds gs:// URLs.
+GCS_INDEX_URL = "https://storage.googleapis.com/alphaearth_foundations/satellite_embedding/v1/annual/aef_index.parquet"
+INDEX_SOURCES = {"sourcecoop": (INDEX_URL, "aef_index.parquet"), "gcs": (GCS_INDEX_URL, "aef_index_gcs.parquet")}
+HTTPS_PREFIXES = {
+    "s3://us-west-2.opendata.source.coop/": "https://data.source.coop/",
+    "gs://alphaearth_foundations/": "https://storage.googleapis.com/alphaearth_foundations/",
+}
 MASKED = -128
 DIM = 64
 
@@ -41,14 +50,16 @@ GDAL_ENV = dict(
 )
 
 
-def load_index(cache_dir: Path) -> gpd.GeoDataFrame:
-    """Tile index (302k rows: every tile x every year), a GeoParquet downloaded once (~78 MB) into cache_dir."""
+def load_index(cache_dir: Path, source: str = "sourcecoop") -> gpd.GeoDataFrame:
+    """Tile index (302k rows: every tile x every year), a GeoParquet downloaded once (~70-78 MB) into cache_dir.
+    source: "sourcecoop" (paths are s3:// of the mirror) or "gcs" (Google's index, paths are gs://)."""
     import geopandas as gpd
 
-    path = Path(cache_dir) / "aef_index.parquet"
+    url, name = INDEX_SOURCES[source]
+    path = Path(cache_dir) / name
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
-        r = requests.get(INDEX_URL, timeout=300)
+        r = requests.get(url, timeout=300)
         r.raise_for_status()
         path.write_bytes(r.content)
     return gpd.read_parquet(path)
@@ -60,6 +71,14 @@ def s3_to_https(path: str) -> str:
     if not path.startswith(prefix):
         raise ValueError(f"unexpected tile path: {path}")
     return "https://data.source.coop/" + path[len(prefix) :]
+
+
+def tile_url(path: str) -> str:
+    """HTTPS URL for an index path from either index (s3:// of the mirror or gs:// of Google's bucket)."""
+    for prefix, https in HTTPS_PREFIXES.items():
+        if path.startswith(prefix):
+            return https + path[len(prefix) :]
+    raise ValueError(f"unexpected tile path: {path}")
 
 
 @dataclass
