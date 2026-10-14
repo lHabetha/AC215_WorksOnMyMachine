@@ -32,3 +32,21 @@ Disk speed of the RAID, measured with fio: [results/phaseA-fio.json](results/pha
 after they are written, and Python ≥ 3.13 skips hidden `.pth` files, so editable installs stop importing
 (`ModuleNotFoundError: earthgrep`). Keep the venv outside iCloud and link it:
 `ln -s ~/.local/venvs/bench40m .venv && uv sync`.
+
+## 2. Bucket (backup of layers and runs)
+
+`gs://earthgrep-dev-layers`: us-central1, Standard, uniform bucket-level access, public access prevention, Google's
+default 7-day soft delete (deleted or overwritten objects stay billable for 7 days).
+
+```bash
+gcloud storage buckets create gs://earthgrep-dev-layers --location=us-central1 --default-storage-class=STANDARD \
+  --uniform-bucket-level-access --public-access-prevention
+```
+
+Price: Standard storage, US regional, $0.020 per GiB-month (Cloud Billing catalog SKU "Standard Storage US
+Regional", 14 Oct 2026). Egress to a VM in us-central1 is free.
+
+```bash
+scripts/backup.sh  [--data-dir /mnt/data] [--bucket gs://earthgrep-dev-layers] [--year 2024] [--levels "40 320"]
+scripts/restore.sh [--data-dir /mnt/data] [--bucket gs://earthgrep-dev-layers] [--year 2024] [--levels "40 320"] [--zone 14N]
+```
