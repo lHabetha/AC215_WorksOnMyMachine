@@ -127,7 +127,7 @@ Single-command bring-up (`docker compose up` / `make run`) with small sample dat
 ### 5.2 Grid and cell identity **[decision, details open]**
 
 - Levels are 10 m × 2^k (l10, l20, l40, l80, l160, l320), so every cell nests exactly in its parent one level up (D5). Cell id = `(zone, level, row, col)` packed into a 64-bit integer, grid anchored at easting 160 m (`earthgrep.grid`, D6); tile origins measured to align at every level up to l640 for CONUS.
-- UTM zones overlap at cell level: masks extend about 100 m (l40) to 250 m (l320) past each zone's 6° band edge, so 0.036 % of CONUS l40 cells are duplicates of a cell in the neighbouring zone (measured, D12; D6's tile-level result stands). Rule: a cell belongs to the zone whose band contains its centre; drop the other copy (`LayerView.locate` does this for points; for results **[open]**, D12).
+- UTM zones overlap: the tile index footprints stay inside each zone's 6° band, but the tile rasters reach past it, and out-of-band cell centres sit up to 108 m (l40) / 247 m (l320) beyond the edge. So 0.036 % of CONUS l40 cells are duplicates of a cell in the neighbouring zone (measured, D12). Rule: a cell belongs to the zone whose band contains its centre; drop the other copy (`LayerView.locate` does this for points; for results **[open]**, D12).
 - H3 (resolution 6–8) only for frontend aggregation and per-region statistics, never as the primary key.
 - Adaptive resolution (quadtree by child-vector variance) is a **stretch**; v1 uses the fixed tiers of §5.4.
 

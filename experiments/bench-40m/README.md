@@ -64,7 +64,7 @@ restores it unless `--utm-zone` is given.
 
 Measured 14 Oct 2026 ([results/phaseB-backup-restore.json](results/phaseB-backup-restore.json)): the backup of
 l40 (411 GB) and l320 (6.4 GB) took 311 s; restoring one UTM zone (11N, 165 tiles, 44.3 GB) took 34 s
-(1.3 GB/s), so a full l40 restore takes about 316 s **[calc]**. The bucket then holds 417.7 GB ≈ $7.78/month.
+(1.3 GB/s), so a full l40 restore takes about 316 s **[calc]**. The bucket then holds 417.7 GB = 389 GiB ≈ $7.78/month.
 
 ## 3. After a stop or a spot preemption
 
