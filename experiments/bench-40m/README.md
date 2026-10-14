@@ -1,0 +1,29 @@
+# bench-40m — compressed first pass + exact re-rank over the 40 m CONUS layer
+
+Benchmark of how well PCA-k × b-bit codes (and sign bits) plus an exact int8 re-rank reproduce exact top-K search
+over every valid 40 m cell of the contiguous US, 2024 (1,532 AEF tiles). Plan: [PLAN.md](PLAN.md); spec as given:
+[SPEC.md](SPEC.md); numbers: [RESULTS.md](RESULTS.md) (every number cites its `run_id` and result file).
+
+This is a runbook: everything below rebuilds the benchmark from nothing. All gcloud commands use the separate
+`earthgrep` configuration (`export CLOUDSDK_ACTIVE_CONFIG_NAME=earthgrep`); never the `default` one.
+
+The AlphaEarth Foundations Satellite Embedding dataset is produced by Google and Google DeepMind (CC-BY 4.0).
+
+## 1. VM from zero
+
+The VM is a spot `n2-custom-12-131072-ext` (12 vCPU, 128 GiB) in us-central1 with two 375 GB local NVMe SSDs,
+Debian 12, and the Storage **read-write** access scope (needed to write the backup bucket; the scope can only be
+changed while the VM is stopped). Local SSDs are wiped by a stop, a spot preemption or a delete, not by a reboot.
+
+```bash
+# from the repo root on the Mac
+experiments/bench-40m/scripts/sync_to_vm.sh            # code -> ~/repo on the VM, commit -> ~/repo/GIT_COMMIT
+gcloud compute ssh earthgrep-bench --zone=us-central1-c
+bash ~/repo/experiments/bench-40m/vm/setup.sh          # RAID0 of both SSDs at /mnt/data, packages, uv (idempotent)
+cd ~/repo && uv sync --all-packages --frozen           # workspace (ingest)
+cd experiments/bench-40m && uv sync --frozen && uv run pytest -q
+```
+
+Run everything long-lived inside `tmux` (`tmux new -s NAME`, detach `Ctrl-b d`, `tmux attach -t NAME`).
+
+Disk speed of the RAID, measured with fio: [results/phaseA-fio.json](results/phaseA-fio.json).

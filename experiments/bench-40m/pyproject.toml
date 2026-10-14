@@ -1,0 +1,41 @@
+# Benchmark of compressed first passes + exact re-rank at l40 (PLAN.md). A separate uv project like the other
+# experiments (not a workspace member), but on Python 3.14 because it imports the workspace's earthgrep library.
+[project]
+name = "bench40m"
+version = "0.1.0"
+description = "Vector-search benchmark over the 40 m AEF layer of the contiguous US (2024)"
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "earthgrep-common",
+    "earthgrep-index",
+    "faiss-cpu>=1.12",
+    "matplotlib>=3.10",
+    "numba>=0.62",
+    "numpy>=2.0",
+    "requests>=2.32",
+]
+
+[dependency-groups]
+dev = ["pytest>=8.3", "ruff>=0.6"]
+
+[tool.uv.sources]
+earthgrep-common = { path = "../../src/common", editable = true }
+earthgrep-index = { path = "../../src/index", editable = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/bench40m"]
+
+[tool.ruff]
+extend = "../../pyproject.toml"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["ANN"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["network: needs internet access to public data sources; skipped by default"]
+addopts = "-m 'not network'"
