@@ -74,15 +74,20 @@ OSM_CONCEPTS = {
 GEOD = Geod(ellps="WGS84")
 
 
-def overpass(query: str, cache_dir: Path, tries: int = 6) -> dict:
-    """POST a query; cached by its hash. Retries only on HTTP 429/5xx and timeouts, each retry logged and sent to
-    the next server in OVERPASS_SERVERS."""
-    path = cache_dir / "overpass" / f"{hashlib.sha256(query.encode()).hexdigest()[:16]}.json"
+def overpass(
+    query: str, cache_dir: Path, servers: list[str] = OVERPASS_SERVERS, tries: int = 6, require_elements: bool = False
+) -> dict:
+    """POST a query; cached by its hash and server list. Retries only on HTTP 429/5xx and timeouts, each retry logged
+    and sent to the next of `servers`. The answer records the server that gave it (`_server`): the mirrors run on
+    older OSM snapshots (31 May / 24 Jul / 28 Jul 2026 vs. the main server's current one, 14 Oct 2026), so a
+    follow-up query must go to the same server. require_elements: an empty answer raises and is not cached."""
+    key = hashlib.sha256((query + "|" + "|".join(servers)).encode()).hexdigest()[:16]
+    path = cache_dir / "overpass" / f"{key}.json"
     if path.exists():
         return json.loads(path.read_text())
     for attempt in range(1, tries + 1):
         try:
-            url = OVERPASS_SERVERS[(attempt - 1) % len(OVERPASS_SERVERS)]
+            url = servers[(attempt - 1) % len(servers)]
             r = requests.post(url, data={"data": query}, headers={"User-Agent": USER_AGENT}, timeout=200)
             if r.status_code == 429 or r.status_code >= 500:
                 raise requests.HTTPError(f"HTTP {r.status_code}", response=r)
@@ -98,7 +103,10 @@ def overpass(query: str, cache_dir: Path, tries: int = 6) -> dict:
                 raise
             log.warning("overpass retry", extra={"attempt": attempt, "server": url, "error": repr(e)})
             time.sleep(10 * attempt)
-    data = r.json()
+    data = r.json() | {"_server": url}
+    if require_elements and not data["elements"]:
+        osm_base = data.get("osm3s", {}).get("timestamp_osm_base")
+        raise ValueError(f"no elements from {url} (OSM base {osm_base}) for: {query}")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data))
     time.sleep(2)  # be polite to the public endpoint between uncached queries
@@ -124,7 +132,9 @@ def _osm_seed(concept: str, box_name: str, cache_dir: Path) -> dict:
         cx, cy, h = (w + e) / 2, (s + n) / 2, COMMON_SUBBOX_DEG / 2
         w, s, e, n = cx - h, cy - h, cx + h, cy + h
     union = "".join(f"way{f}({s},{w},{n},{e});" for f in filters)
-    found = overpass(f"[out:json][timeout:180];({union});out tags bb;", cache_dir)["elements"]
+    answer = overpass(f"[out:json][timeout:180];({union});out tags bb;", cache_dir)
+    server, osm_base = answer["_server"], answer.get("osm3s", {}).get("timestamp_osm_base")
+    found = answer["elements"]
     cands = [
         {"osm": f"way/{el['id']}", "ha": _bbox_ha(el["bounds"]), "name": el.get("tags", {}).get("name")}
         for el in found
@@ -132,7 +142,9 @@ def _osm_seed(concept: str, box_name: str, cache_dir: Path) -> dict:
     ]
     for c in pick_largest(cands, n=len(cands), min_ha=min_ha):  # largest first; skip open ways
         way_id = c["osm"].split("/")[1]
-        geom = overpass(f"[out:json][timeout:60];way({way_id});out geom;", cache_dir)["elements"][0]["geometry"]
+        geom = overpass(
+            f"[out:json][timeout:60];way({way_id});out geom;", cache_dir, servers=[server], require_elements=True
+        )["elements"][0]["geometry"]
         ring = [(p["lon"], p["lat"]) for p in geom]
         if len(ring) >= 4 and ring[0] == ring[-1]:
             pt = Polygon(ring).representative_point()
@@ -143,6 +155,8 @@ def _osm_seed(concept: str, box_name: str, cache_dir: Path) -> dict:
                 "lon": round(pt.x, 6),
                 "source": f"OpenStreetMap {c['osm']} ({c['name'] or 'unnamed'}), largest in box {box_name}",
                 "osm": c["osm"],
+                "osm_server": server,
+                "osm_base": osm_base,
                 "area_ha_bbox": round(c["ha"], 1),
             }
     raise ValueError(f"no closed {concept} way of >= {min_ha} ha in box {box_name}")

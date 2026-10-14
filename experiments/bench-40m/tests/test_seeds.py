@@ -147,3 +147,63 @@ def test_overpass_rotates_servers_on_504_and_logs(tmp_path, monkeypatch, capsys)
     assert seeds.overpass("[out:json];way(1);out;", tmp_path)["elements"] == [1]
     assert urls == seeds.OVERPASS_SERVERS[:3]
     assert capsys.readouterr().err.count('"overpass retry"') == 2
+
+
+def _fake_overpass(monkeypatch, replies):
+    """replies: list of (status, json) returned in order; returns the list of URLs posted to."""
+    import bench40m.seeds as seeds
+
+    urls = []
+
+    class Reply:
+        def __init__(self, code, body):
+            self.status_code, self.body = code, body
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return self.body
+
+    def post(url, data, headers, timeout):
+        urls.append(url)
+        return Reply(*replies[len(urls) - 1])
+
+    monkeypatch.setattr(seeds.requests, "post", post)
+    monkeypatch.setattr(seeds.time, "sleep", lambda s: None)
+    return urls
+
+
+def test_geometry_is_fetched_from_the_server_that_answered_the_candidates(tmp_path, monkeypatch):
+    import bench40m.seeds as seeds
+
+    ring = [
+        {"lon": -96.0, "lat": 31.0},
+        {"lon": -95.9, "lat": 31.0},
+        {"lon": -95.9, "lat": 31.1},
+        {"lon": -96.0, "lat": 31.0},
+    ]
+    cand = {
+        "osm3s": {"timestamp_osm_base": "2026-10-14T20:00:00Z"},
+        "elements": [
+            {
+                "id": 7,
+                "tags": {"name": "Q"},
+                "bounds": {"minlat": 31.0, "minlon": -96.0, "maxlat": 31.1, "maxlon": -95.9},
+            }
+        ],
+    }
+    urls = _fake_overpass(monkeypatch, [(504, {}), (200, cand), (200, {"elements": [{"geometry": ring}]})])
+    seed = seeds._osm_seed("quarry", "texas", tmp_path)
+    assert urls == [seeds.OVERPASS_SERVERS[0], seeds.OVERPASS_SERVERS[1], seeds.OVERPASS_SERVERS[1]]
+    assert seed["osm_server"] == seeds.OVERPASS_SERVERS[1]
+    assert seed["osm_base"] == "2026-10-14T20:00:00Z"
+
+
+def test_empty_required_answer_raises_and_is_not_cached(tmp_path, monkeypatch):
+    import bench40m.seeds as seeds
+
+    _fake_overpass(monkeypatch, [(200, {"elements": []})])
+    with pytest.raises(ValueError, match="no elements"):
+        seeds.overpass("[out:json];way(9);out geom;", tmp_path, require_elements=True)
+    assert not list((tmp_path / "overpass").glob("*.json")) if (tmp_path / "overpass").exists() else True
