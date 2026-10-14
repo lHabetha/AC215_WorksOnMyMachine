@@ -62,6 +62,10 @@ Both copy `.npy` files first and `.json` sidecars in a second pass, and skip `*.
 leaves a sidecar (which marks a tile complete) without its data. `backup.sh` also copies `runs/`; `restore.sh`
 restores it unless `--utm-zone` is given.
 
+Measured 14 Oct 2026 ([results/phaseB-backup-restore.json](results/phaseB-backup-restore.json)): the backup of
+l40 (411 GB) and l320 (6.4 GB) took 311 s; restoring one UTM zone (11N, 165 tiles, 44.3 GB) took 34 s
+(1.3 GB/s), so a full l40 restore takes about 316 s **[calc]**. The bucket then holds 417.7 GB ≈ $7.78/month.
+
 ## 3. After a stop or a spot preemption
 
 The VM keeps its boot disk but the local SSDs come back blank. Starting the VM again is a decision for the owner
@@ -74,3 +78,15 @@ bash ~/repo/experiments/bench-40m/vm/setup.sh && source ~/.local/bin/env
 ~/repo/experiments/bench-40m/scripts/restore.sh        # layers + runs from the bucket
 cd ~/repo && uv sync --all-packages --frozen && cd experiments/bench-40m && uv sync --frozen
 ```
+
+## 4. Ingest (Phase B)
+
+```bash
+cd ~/repo && EARTHGREP_DATA_DIR=/mnt/data uv run python -m earthgrep_ingest --year 2024 --levels 40 320 \
+  --region conus-land --source gcs --workers 48            # resumable; ~11 min for all 1,532 tiles
+cd experiments/bench-40m && uv run python -m bench40m.verify --data-dir /mnt/data --level 40 --spot 20
+```
+
+Measured: [results/phaseB-ingest-20261014T195912Z-9a4ae759.json](results/phaseB-ingest-20261014T195912Z-9a4ae759.json),
+[results/phaseB-executor.json](results/phaseB-executor.json), verification in `results/phaseB-verify-*.json`
+(decisions D11, D12 in `docs/decisions.md`).
