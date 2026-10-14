@@ -215,7 +215,7 @@ Plain HTML + JS with MapLibre GL from a CDN, served by nginx. nginx passes `/api
 - **Why registry positives, not OSM:** the full OSM extract (~10 GB) did not fit on the development machine. Registry positives are valid as long as the evaluation states are disjoint from the training states. OSM positives are the path for concepts without a registry.
 - **Known noise:** unregistered real panels can be drawn as negatives.
 
-## D17. Multi-scale features and non-linear probes [decision on the mechanism, 13 Oct 2026; results in feasibility test 11: an MLP on `l80` is best, context blocks did not help]
+## D17. Multi-scale features and non-linear probes [decision on the mechanism, 13 Oct 2026; results in feasibility test 11: an MLP on `l80` is best; `l320`, `n3` and `l40sd` did not help measurably over three seeds]
 
 - **Why:** test 9 showed a linear probe on a cell's own 64 numbers confuses solar with farmland: cross-validated average precision is 0.46 against hard negatives.
 - **Feature blocks** (`earthgrep.features`), 64 numbers each:
@@ -230,7 +230,7 @@ Plain HTML + JS with MapLibre GL from a CDN, served by nginx. nginx passes `/api
   - both on standardised features.
   A logistic probe on `["l80"]` keeps the fast one-matrix-product scoring path. Older `probe.json` files (top-level weights/bias) still load.
 - **40 m data:**
-  - stored only for the validation and test states (TX, NC, CO, GA, NM: 354 tiles, about 91 GB);
+  - stored only for the validation and test states (TX, NC, CO, GA, NM: 354 tiles, about 91 GB); on 14 Oct also for the training states (1,173 more tiles, about 300 GB, test 11 phase 2);
   - for training tiles, `FeatureBuilder` takes a fetcher that streams a tile's level when it is not on disk;
   - all of CONUS at 40 m (about 480 GB) would not fit with a safe margin on the development machine.
 

@@ -1,6 +1,6 @@
-"""python -m earthgrep_probes train --concept solar_farm [--features l80 l320 n3] [--model logistic|mlp]
+"""python -m earthgrep_probes train --concept solar_farm [--features l80 l320 n3] [--model mlp|logistic] [--seed N]
 
-Trains a logistic-regression probe (earthgrep_probes.train) on registry footprints from all CONUS states except the
+Trains a concept probe (earthgrep_probes.train; default an MLP on l80, the best in feasibility test 11) on registry footprints from all CONUS states except the
 validation and test states, picks its threshold on the validation states, and writes
 data/concepts/{concept}/{version}/probe.json. Evaluate it with:
   python -m earthgrep_eval registry --concept solar_farm --probe solar_farm --states TX NC CO
@@ -38,7 +38,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     t.add_argument("--hard-per-tile", type=int, default=100, help="max hard negatives per tile")
     t.add_argument("--target-precision", type=float, default=0.8)
     t.add_argument("--features", nargs="+", default=["l80"], choices=BLOCKS, help="feature blocks (earthgrep.features)")
-    t.add_argument("--model", choices=["logistic", "mlp"], default="logistic")
+    t.add_argument("--model", choices=["logistic", "mlp"], default="mlp", help="mlp: best in test 11")
     t.add_argument("--seed", type=int, default=0, help="sampling and model initialisation")
     t.add_argument("--stream-missing", action="store_true", help="stream levels missing on disk (e.g. l40) from COGs")
     return p.parse_args(argv)

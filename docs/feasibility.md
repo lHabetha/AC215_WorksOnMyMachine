@@ -286,7 +286,7 @@ The large OSM-only sites in Texas are mostly new or undated: of the 42 over 20 h
   - Mapping dates are not build dates; undated OSM sites count as true.
   - Data © OpenStreetMap contributors (ODbL).
 
-## Test 11 — multi-scale features and an MLP probe; a stricter evaluation (2024, 80 m) — 13–14 Oct 2026
+## Test 11 — multi-scale features and an MLP probe; a stricter evaluation; seed repeats (2024, 80 m) — 13–14 Oct 2026
 
 Code: `python -m earthgrep_probes train --concept solar_farm --features ... --model logistic|mlp`, then `python -m earthgrep_eval registry --concept solar_farm --states GA NM TX NC CO --probe <probe.json>`. Mechanism: `docs/decisions.md` D17; scoring and strict criterion: D18. States and samples as in test 9: 43 training states, validation GA + NM, test TX, NC, CO, 43,556 positive cells from 3,430 sites. Reports: `docs/reports/2026-10-14-test11-solar-mlp-l80.md` (C) and `docs/reports/2026-10-14-test11-solar-mlp-context.md` (B).
 
@@ -330,7 +330,26 @@ Strict P@10 for C: TX 0.8, NC 1.0, CO 0.1. Validation states, strict P@100: C GA
   - one training run per configuration, no seeds varied;
   - TX and CO are single states, and their results vary much more between probes than NC's.
 
-**Next**
+**Phase 2: 40 m texture (`l40sd`) and seed repeats** (14 Oct)
+
+l40 is now stored for all CONUS tiles that touch a state used in training, validation or test (about 390 GB in total). Run D adds `l40sd` to C's MLP. Each configuration was trained with three seeds; the seed changes sampling and MLP initialisation. Strict P@100 (seeds 0 / 1 / 2) and the mean strict R@3n:
+
+| probe | GA | NM | TX | NC | CO | training time |
+|---|---|---|---|---|---|---|
+| C: MLP `l80` | 0.55 / 0.55 / 0.51 | 0.08 / 0.16 / 0.16 | 0.28 / 0.30 / 0.21 | 0.89 / 0.91 / 0.78 | 0.07 / 0.08 / 0.08 | 14 min |
+| D: MLP `l80` `l40sd` | 0.46 / 0.44 / 0.50 | 0.22 / 0.20 / 0.14 | 0.11 / 0.30 / 0.30 | 0.89 / 0.82 / 0.86 | 0.07 / 0.14 / 0.06 | 89 min |
+| mean strict R@3n, C → D | 0.51 → 0.49 | 0.24 → 0.30 | 0.32 → 0.32 | 0.62 → 0.60 | 0.12 → 0.14 | |
+
+- **Seed-to-seed spread is as large as the differences between configurations.** NC ranges from 0.78 to 0.91 for the same configuration, and TX from 0.11 to 0.30. Single runs, including phase 1, cannot rank configurations within about ±0.1.
+- **40 m texture does not help measurably.** D is a little better in NM (arid, validation) and a little worse in GA. TX, NC and CO are the same within the spread. Small sites in CO are still missed: mean strict R@3n is 0.14.
+- **D seed 0's TX collapse was one run.** Its top TX false positives are 12,000–19,000 ha regions in South Texas around 28° N, 98° W: brush, rangeland and fields with scattered bright rectangular pads, possibly oil and gas well pads [verify]. B (one seed) failed in the same area. The other two D seeds reach 0.30 there.
+- **Default: C**, an MLP on `l80`. It needs no 40 m data and trains 6× faster. The 40 m layer stays on disk for a finer ANN or fine tier (D3), but probes do not need it.
+- **Next:**
+  - average the logits of several seeds (an ensemble) to cut the spread, which costs nothing at training time;
+  - evaluate on more held-out states, since three test states are too few to rank configurations;
+  - regional robustness, so that CO and NM reach the TX level.
+
+**Next (from phase 1)**
 - **Make C the default probe model** (MLP on `l80`) and check its strict false positives by eye.
 - **40 m for small sites:** an MLP on `l80` + `l40sd`, or a probe on `l40` cells directly. Training needs l40 for the 43 training states: stream it each run (about 660 GB of transfer, 3–4 h) or store it once (about 330 GB).
 - **Regional robustness:** TX and CO are what fail. Options: more arid training sites, per-region probes, and OSM farmland or rangeland negatives.
