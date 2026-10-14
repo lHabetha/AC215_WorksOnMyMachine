@@ -39,6 +39,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     t.add_argument("--target-precision", type=float, default=0.8)
     t.add_argument("--features", nargs="+", default=["l80"], choices=BLOCKS, help="feature blocks (earthgrep.features)")
     t.add_argument("--model", choices=["logistic", "mlp"], default="logistic")
+    t.add_argument("--seed", type=int, default=0, help="sampling and model initialisation")
     t.add_argument("--stream-missing", action="store_true", help="stream levels missing on disk (e.g. l40) from COGs")
     return p.parse_args(argv)
 
@@ -59,7 +60,7 @@ def main(argv: list[str] | None = None) -> int:
         probe = train(
             args.concept, LayerView(s.layer_dir(args.year, args.level)), registry, shapes, train_states,
             args.val_states, args.test_states, args.year, files[-1].name, args.features, args.model, args.per_site,
-            args.random_rate, args.hard_per_tile, args.target_precision,
+            args.random_rate, args.hard_per_tile, args.target_precision, args.seed,
             fetch=stream_level if args.stream_missing else None,
         )  # fmt: skip
         out = probe.save(s.data_dir / "concepts")

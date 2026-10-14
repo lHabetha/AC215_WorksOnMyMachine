@@ -108,8 +108,12 @@ class LabelGrid:
         )
 
     def contexts(self) -> Iterator[TileContext]:
+        """Tiles with at least one cell in the states. self.tiles is selected by WGS84 bounding box, which is wider
+        than the tile: a few touch a state's box but not the state (and may lack layers ingested by footprint)."""
         for t in self.tiles:
-            yield self.context(t)
+            ctx = self.context(t)
+            if (ctx.state > 0).any():
+                yield ctx
 
 
 def positives_and_random(
