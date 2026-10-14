@@ -41,6 +41,20 @@ def basis_hash(basis: np.ndarray) -> str:
     return hashlib.sha256(np.ascontiguousarray(basis, np.float64).tobytes()).hexdigest()[:16]
 
 
+def basis_for(moments: Path, path: Path) -> tuple[np.ndarray, np.ndarray, str]:
+    """The basis every run uses: the stored file (results/pca_basis_l40_2024.npz), written once from the moments.
+    eigh on another BLAS build (Accelerate on the Mac, OpenBLAS on the VM) gives the same basis to ~1e-13 but other
+    bytes, so later runs load the file and only check it against a recomputation instead of rewriting it."""
+    basis, eig = load_basis(moments)
+    if not Path(path).exists():
+        np.savez(path, basis=basis, eigenvalues=eig, basis_hash=basis_hash(basis))
+        return basis, eig, basis_hash(basis)
+    z = np.load(path)
+    if not np.allclose(z["basis"], basis, rtol=0, atol=1e-9):
+        raise ValueError(f"{path} does not match the basis recomputed from {moments}")
+    return z["basis"], z["eigenvalues"], basis_hash(z["basis"])
+
+
 def us_average(eig: np.ndarray, ks: list[int]) -> list[float]:
     cum = np.cumsum(eig) / eig.sum()
     return [float(cum[k - 1]) for k in ks]
@@ -70,8 +84,7 @@ def main() -> None:
     p.add_argument("--level", type=int, default=40)
     p.add_argument("--top", type=int, default=100, help="exact top cells per concept mean query")
     args = p.parse_args()
-    basis, eig = load_basis(args.moments)
-    bh = basis_hash(basis)
+    basis, eig, bh = basis_for(args.moments, RESULTS / "pca_basis_l40_2024.npz")
     run_id, run_dir = runinfo.start({k: str(v) for k, v in vars(args).items()}, args.data_dir, "pca")
     layer = LayerView(args.data_dir / "layers" / str(args.year) / f"l{args.level}")
     seeds = load_seeds(args.seeds)
@@ -101,7 +114,6 @@ def main() -> None:
         "us_average": dict(zip(map(str, KS), (round(v, 4) for v in us_average(eig, list(KS))), strict=True)),
         "concepts": concepts,
     }
-    np.savez(RESULTS / "pca_basis_l40_2024.npz", basis=basis, eigenvalues=eig, basis_hash=bh)
     (run_dir / "phaseD.json").write_text(json.dumps(out, indent=1))
     runinfo.finish(run_dir, {}, basis_hash=bh)
     print(json.dumps({"run_id": run_id, "basis_hash": bh, "us_average": out["us_average"]}))

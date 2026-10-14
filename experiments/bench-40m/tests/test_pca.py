@@ -3,7 +3,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from bench40m.pca import basis_hash, energy_kept, load_basis, us_average
+from bench40m.pca import basis_for, basis_hash, energy_kept, load_basis, us_average
 
 MOMENTS = Path(__file__).resolve().parents[1] / "results" / "pca_moments_l40_2024.npz"
 
@@ -35,3 +35,18 @@ def test_basis_hash_stable():
     assert basis_hash(basis) == basis_hash(load_basis(MOMENTS)[0])
     assert len(basis_hash(basis)) == 16
     assert basis_hash(basis) != basis_hash(-basis)
+
+
+def test_basis_for_uses_the_stored_file_and_checks_it_against_the_moments(tmp_path):
+    basis, eig = load_basis(MOMENTS)
+    path = tmp_path / "basis.npz"
+    b1, _, h1 = basis_for(MOMENTS, path)  # first call writes the file
+    assert path.exists()
+    assert h1 == basis_hash(b1)
+    np.savez(path, basis=basis + 1e-13, eigenvalues=eig, basis_hash=basis_hash(basis + 1e-13))  # another BLAS
+    b2, _, h2 = basis_for(MOMENTS, path)
+    assert h2 == basis_hash(basis + 1e-13)  # the stored basis wins; its hash identifies it
+    np.testing.assert_array_equal(b2, basis + 1e-13)
+    np.savez(path, basis=basis + 1e-6, eigenvalues=eig, basis_hash="x")
+    with pytest.raises(ValueError, match="does not match"):
+        basis_for(MOMENTS, path)
