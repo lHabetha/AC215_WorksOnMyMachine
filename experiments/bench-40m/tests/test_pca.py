@@ -86,3 +86,15 @@ def test_stats_reports_mean_median_min():
 
     e = np.array([[0.2, 0.5], [0.4, 0.9], [0.9, 1.0]])
     assert _stats(e, [8, 16])["8"] == {"mean": 0.5, "median": 0.4, "min": 0.2}
+
+
+def test_concept_rows_split_by_visual_check():
+    from bench40m.pca import concept_row
+
+    e = np.array([[0.2, 0.5], [0.4, 0.9], [0.9, 1.0]])
+    checks = {"a": {"status": "ok"}, "b": {"status": "off_target"}, "c": {"status": "ok"}}
+    row = concept_row("x", "rare", ["a", "b", "c"], e, e[:1], [8, 16], checks)
+    assert row["seed_cells"]["8"]["mean"] == 0.5
+    assert row["seed_cells_visual_ok"]["n"] == 2
+    assert row["seed_cells_visual_ok"]["8"]["mean"] == 0.55
+    assert concept_row("x", "rare", ["a"], e[:1], e[:1], [8, 16], None).get("seed_cells_visual_ok") is None

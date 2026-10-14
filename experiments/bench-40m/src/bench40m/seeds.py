@@ -50,7 +50,9 @@ BOXES = {
     "southeast": (-85.5, 27.0, -80.0, 34.0),
     "northeast": (-80.0, 39.5, -73.5, 43.0),
 }
-COMMON_SUBBOX_DEG = 0.5  # common land cover has thousands of polygons per box: query a box-centred sub-box only
+# Common land cover has thousands of polygons per box: query a box-centred sub-box, widened in these steps until a
+# polygon qualifies (the California box centre lies in the Central Valley: no 2 ha forest within 0.25 deg).
+COMMON_SUBBOX_DEG = (0.5, 1.0, 2.0)
 
 # Test 4's solar seeds, verbatim (experiments/first-tests/test4_seed_search.py SEEDS, confirmed on Esri imagery).
 SOLAR = [
@@ -74,6 +76,8 @@ OSM_CONCEPTS = {
     "suburb": ("common", ['["landuse"="residential"]'], 2.0),
 }
 GEOD = Geod(ellps="WGS84")
+# v1: min_ha on the bounding box; v2: min_ha on the polygon, both OSM snapshots recorded (14 Oct 2026)
+SEEDS_VERSION = 2
 
 
 def overpass(
@@ -139,12 +143,28 @@ def polygon_ha(ring: list[tuple[float, float]]) -> float:
 
 def _osm_seed(concept: str, box_name: str, cache_dir: Path) -> dict:
     """The closed way with the largest bounding box whose polygon covers at least min_ha. Candidates are ranked by
-    bounding box (cheap: `out tags bb`); a polygon is never larger than its box, so smaller boxes are skipped."""
-    rarity, filters, min_ha = OSM_CONCEPTS[concept]
+    bounding box (cheap: `out tags bb`); a polygon is never larger than its box, so smaller boxes are skipped.
+    Rare concepts search the whole box, common ones a centred sub-box (COMMON_SUBBOX_DEG, widened step by step)."""
+    rarity, _, min_ha = OSM_CONCEPTS[concept]
     w, s, e, n = BOXES[box_name]
-    if rarity == "common":
-        cx, cy, h = (w + e) / 2, (s + n) / 2, COMMON_SUBBOX_DEG / 2
-        w, s, e, n = cx - h, cy - h, cx + h, cy + h
+    if rarity == "rare":
+        return _largest_way(concept, (w, s, e, n), f"box {box_name}", cache_dir)
+    cx, cy = (w + e) / 2, (s + n) / 2
+    for size in COMMON_SUBBOX_DEG:
+        h = size / 2
+        try:
+            return _largest_way(
+                concept, (cx - h, cy - h, cx + h, cy + h), f"{size} deg sub-box of {box_name}", cache_dir
+            )
+        except LookupError:
+            log.info("widening sub-box", extra={"concept": concept, "box": box_name, "from_deg": size})
+    raise ValueError(f"no closed {concept} way of >= {min_ha} ha within {COMMON_SUBBOX_DEG[-1]} deg of {box_name}")
+
+
+def _largest_way(concept: str, bbox: tuple[float, float, float, float], where: str, cache_dir: Path) -> dict:
+    """Raises LookupError when no way in bbox qualifies."""
+    rarity, filters, min_ha = OSM_CONCEPTS[concept]
+    w, s, e, n = bbox
     union = "".join(f"way{f}({s},{w},{n},{e});" for f in filters)
     answer = overpass(f"[out:json][timeout:180];({union});out tags bb;", cache_dir)
     server, cand_base = answer["_server"], answer.get("osm3s", {}).get("timestamp_osm_base")
@@ -167,7 +187,7 @@ def _osm_seed(concept: str, box_name: str, cache_dir: Path) -> dict:
             "rarity": rarity,
             "lat": round(pt.y, 6),
             "lon": round(pt.x, 6),
-            "source": f"OpenStreetMap {c['osm']} ({c['name'] or 'unnamed'}), largest qualifying in box {box_name}",
+            "source": f"OpenStreetMap {c['osm']} ({c['name'] or 'unnamed'}), largest qualifying in {where}",
             "osm": c["osm"],
             "osm_server": server,
             # a server URL can front several backends: record the snapshot the point was computed from, and the
@@ -177,7 +197,7 @@ def _osm_seed(concept: str, box_name: str, cache_dir: Path) -> dict:
             "area_ha": round(polygon_ha(ring), 1),
             "area_ha_bbox": round(c["ha"], 1),
         }
-    raise ValueError(f"no closed {concept} way of >= {min_ha} ha in box {box_name}")
+    raise LookupError(f"no closed {concept} way of >= {min_ha} ha in {where}")
 
 
 def _airport_seed(box_name: str) -> dict:
@@ -250,7 +270,7 @@ def build_seeds(cache_dir: Path) -> dict:
         s["seed_id"] = f"{s['concept']}-{counts[s['concept']] - 1}"
         s["gmaps"] = gmaps_link(s["lat"], s["lon"])
     return {
-        "version": 1,
+        "version": SEEDS_VERSION,
         "created": datetime.now(UTC).isoformat(timespec="seconds"),
         "attribution": "Map data (c) OpenStreetMap contributors, ODbL.",
         "boxes": BOXES,

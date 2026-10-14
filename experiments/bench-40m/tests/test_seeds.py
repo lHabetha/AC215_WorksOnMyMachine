@@ -263,3 +263,28 @@ def test_overpass_runtime_error_remark_raises_and_is_not_cached(tmp_path, monkey
     with pytest.raises(ValueError, match="runtime error"):
         seeds.overpass("[out:json];way(5);out;", tmp_path)
     assert not (tmp_path / "overpass").exists() or not list((tmp_path / "overpass").glob("*.json"))
+
+
+def test_common_concept_widens_the_sub_box_until_a_polygon_qualifies(tmp_path, monkeypatch):
+    import bench40m.seeds as seeds
+
+    base = {"timestamp_osm_base": "2026-10-14T20:00:00Z"}
+    square = [
+        {"lon": -96.0, "lat": 31.0},
+        {"lon": -95.99, "lat": 31.0},
+        {"lon": -95.99, "lat": 31.01},
+        {"lon": -96.0, "lat": 31.01},
+        {"lon": -96.0, "lat": 31.0},
+    ]
+    bbox = {"minlat": 31.0, "minlon": -96.0, "maxlat": 31.01, "maxlon": -95.99}
+    _fake_overpass(
+        monkeypatch,
+        [
+            (200, {"osm3s": base, "elements": []}),
+            (200, {"osm3s": base, "elements": [{"id": 3, "tags": {}, "bounds": bbox}]}),
+            (200, {"osm3s": base, "elements": [{"geometry": square}]}),
+        ],
+    )
+    seed = seeds._osm_seed("forest", "texas", tmp_path)
+    assert seed["osm"] == "way/3"
+    assert "1.0 deg sub-box" in seed["source"]

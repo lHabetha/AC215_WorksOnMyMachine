@@ -101,6 +101,29 @@ def random_valid_cells(layer: LayerView, n: int, seed: int) -> np.ndarray:
     return np.concatenate(out)
 
 
+def concept_row(
+    concept: str,
+    rarity: str,
+    seed_ids: list[str],
+    seed_e: np.ndarray,
+    top_e: np.ndarray,
+    ks: list[int],
+    checks: dict | None,
+) -> dict:
+    """Stats of one concept; with a visual check, also over the seeds whose chip showed the concept ("ok")."""
+    row = {
+        "concept": concept,
+        "rarity": rarity,
+        "n_seeds": len(seed_ids),
+        "seed_cells": _stats(seed_e, ks),
+        "exact_top_of_mean": _stats(top_e, ks),
+    }
+    if checks is not None:
+        ok = np.array([checks[sid]["status"] == "ok" for sid in seed_ids])
+        row["seed_cells_visual_ok"] = {"n": int(ok.sum())} | (_stats(seed_e[ok], ks) if ok.any() else {})
+    return row
+
+
 def check_exact_run(ex: dict, layer: LayerView, query_ids: list[str], q: np.ndarray) -> None:
     """The exact run must come from this layer and these queries, or its ids would point at other cells."""
     if list(ex["tile_ids"]) != layer.tile_ids:
@@ -120,6 +143,7 @@ def main() -> None:
     p.add_argument("--top", type=int, default=100, help="exact top cells per concept mean query")
     p.add_argument("--baseline", type=int, default=10_000, help="random valid cells for the US baseline")
     p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--visual-check", type=Path, help="seeds/seeds-vN-visual-check.json: also report ok seeds only")
     args = p.parse_args()
     basis, eig, bh = basis_for(args.moments, RESULTS / "pca_basis_l40_2024.npz")
     params = {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()}
@@ -131,25 +155,24 @@ def main() -> None:
     qrow = {q: i for i, q in enumerate(ex["query_ids"].tolist())}
     ks = list(KS)
     base = energy_kept(dequantise_rows(layer.gather(random_valid_cells(layer, args.baseline, args.seed))), basis, ks)
+    checks = json.loads(args.visual_check.read_text())["checks"] if args.visual_check else None
     concepts = []
     for concept in dict.fromkeys(s["concept"] for s in seeds["seeds"]):
         mine = [s for s in seeds["seeds"] if s["concept"] == concept]
         ids = np.array([layer.locate(s["lat"], s["lon"]) for s in mine])
         top = ex["ids"][qrow[f"{concept}-mean"]][: args.top]
+        seed_e = energy_kept(dequantise_rows(layer.gather(ids)), basis, ks)
+        top_e = energy_kept(dequantise_rows(layer.gather(top)), basis, ks)
         concepts.append(
-            {
-                "concept": concept,
-                "rarity": mine[0]["rarity"],
-                "n_seeds": len(mine),
-                "seed_cells": _stats(energy_kept(dequantise_rows(layer.gather(ids)), basis, ks), ks),
-                f"exact_top{args.top}_of_mean": _stats(energy_kept(dequantise_rows(layer.gather(top)), basis, ks), ks),
-            }
+            concept_row(concept, mine[0]["rarity"], [s["seed_id"] for s in mine], seed_e, top_e, ks, checks)
         )
     out = {
         "run_id": run_id,
         "basis_hash": bh,
         "exact_run": args.exact_run,
         "seeds_version": seeds["version"],
+        "top": args.top,
+        "visual_check": str(args.visual_check) if args.visual_check else None,
         "us_average": dict(zip(map(str, ks), (round(v, 4) for v in us_average(eig, ks)), strict=True)),
         f"random_{args.baseline}_valid_cells": _stats(base, ks),
         "concepts": concepts,
