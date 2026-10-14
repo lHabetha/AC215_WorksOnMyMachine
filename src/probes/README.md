@@ -6,7 +6,7 @@
 
 A concept probe is a small model on per-cell features plus a decision threshold, stored as `data/concepts/{concept}/{version}/probe.json` (`earthgrep.concepts.Probe`) and applied with numpy only.
 - **Features** (`earthgrep.features`, D17): `l80` (the cell's 64 AEF numbers), `l320` (the surrounding coarse cell), `n3` (3×3 neighbourhood mean), `l40sd` (texture of the four 40 m children).
-- **Models:** a one-hidden-layer MLP (default; best in feasibility test 11) or logistic, on standardised features. Results vary by up to ±0.1 P@100 between seeds (`--seed`), so compare configurations over several seeds.
+- **Models:** a one-hidden-layer MLP (default; best in feasibility test 11) or logistic, on standardised features. Results vary by up to ±0.1 P@100 between seeds (`--seed`), so compare configurations over several seeds, and use a seed ensemble (`ensemble --probes ...`: mean of the logits, threshold re-chosen on the validation states; best in test 11).
 
 ## How a probe is trained (`docs/decisions.md` D16)
 

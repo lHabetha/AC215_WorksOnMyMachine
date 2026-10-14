@@ -226,6 +226,7 @@ Plain HTML + JS with MapLibre GL from a CDN, served by nginx. nginx passes `/api
   All levels of one AEF tile share origin and orientation, so parents and children are found by exact integer factors.
 - **One code path:** training (`probes`) and scoring (`eval`, later `search`) call the same `FeatureBuilder.tile`, so a probe sees identical features in both.
 - **Models**, stored in `probe.json` and applied with numpy only (no pickles, no scikit-learn at inference):
+  - `ensemble` (added 14 Oct): the mean of several members' logits, e.g. one configuration trained with 3 seeds; the default after test 11;
   - logistic, or a one-hidden-layer MLP (64 ReLU units, classes balanced by sample weights, early stopping);
   - both on standardised features.
   A logistic probe on `["l80"]` keeps the fast one-matrix-product scoring path. Older `probe.json` files (top-level weights/bias) still load.

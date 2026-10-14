@@ -4,6 +4,8 @@ eval, search and index with numpy only (no scikit-learn).
 
 model = {"type": "logistic" | "mlp", "mean": [...], "scale": [...], "layers": [{"W": [[...]], "b": [...]}, ...]}
 Inputs are standardised with mean/scale, hidden layers use ReLU, the last layer has one output (the logit).
+model = {"type": "ensemble", "members": [model, ...]}: the mean of the members' logits (e.g. one configuration trained
+with several seeds; feasibility test 11 found seed-to-seed spread of up to ±0.1 P@100).
 features names the blocks of earthgrep.features (["l80"] = the 64 AEF numbers of the cell itself).
 
 Layout: {data_dir}/concepts/{concept}/{version}/probe.json. The version is a short hash of features + model + manifest,
@@ -34,14 +36,21 @@ class Probe:
     version: str = ""
 
     def __post_init__(self) -> None:
-        if self.model.get("type") not in ("logistic", "mlp"):
-            raise ValueError(f"unknown model type {self.model.get('type')!r}")
         if not self.version:
             payload = json.dumps({"f": self.features, "m": self.model, "x": self.manifest}, sort_keys=True)
             self.version = hashlib.sha256(payload.encode()).hexdigest()[:10]
-        self._mean = np.asarray(self.model["mean"], np.float32)
-        self._scale = np.asarray(self.model["scale"], np.float32)
-        self._layers = [(np.asarray(L["W"], np.float32), np.asarray(L["b"], np.float32)) for L in self.model["layers"]]
+        members = self.model.get("members", []) if self.model.get("type") == "ensemble" else [self.model]
+        if not members:
+            raise ValueError("an ensemble needs members")
+        self._nets = [_compile(m) for m in members]
+
+    @classmethod
+    def ensemble(cls, members: list[Probe], threshold: float = 0.5, **kw: Any) -> Probe:
+        """Mean of the members' logits. Members must share concept and features (and should share training data)."""
+        if not members or len({(m.concept, tuple(m.features)) for m in members}) != 1:
+            raise ValueError("ensemble members must exist and share concept and features")
+        model = {"type": "ensemble", "members": [m.model for m in members]}
+        return cls(members[0].concept, threshold, list(members[0].features), model, **kw)
 
     @classmethod
     def logistic(
@@ -65,17 +74,14 @@ class Probe:
         """(w, b) on raw features for a logistic probe: logit = x @ w + b (the standardiser folded in)."""
         if not self.is_linear:
             raise ValueError("only logistic probes are linear")
-        W, b = self._layers[0]
-        w = W[:, 0] / self._scale
-        return w.astype(np.float32), float(b[0] - self._mean @ w)
+        mean, scale, layers = self._nets[0]
+        W, b = layers[0]
+        w = W[:, 0] / scale
+        return w.astype(np.float32), float(b[0] - mean @ w)
 
     def logit(self, x: np.ndarray) -> np.ndarray:
         """x: (n, d) features as built by earthgrep.features for self.features."""
-        h = (x - self._mean) / self._scale
-        for W, b in self._layers[:-1]:
-            h = np.maximum(h @ W + b, 0)
-        W, b = self._layers[-1]
-        return (h @ W + b)[:, 0]
+        return np.mean([_forward(net, x) for net in self._nets], axis=0)
 
     @property
     def threshold_logit(self) -> float:
@@ -106,6 +112,25 @@ class Probe:
             version = d.pop("version", "")
             return cls.logistic(d.pop("concept"), w, b, d.pop("threshold"), version=version, **d)
         return cls(**d)
+
+
+_Net = tuple[np.ndarray, np.ndarray, list[tuple[np.ndarray, np.ndarray]]]
+
+
+def _compile(model: dict) -> _Net:
+    if model.get("type") not in ("logistic", "mlp"):
+        raise ValueError(f"unknown model type {model.get('type')!r}")
+    layers = [(np.asarray(L["W"], np.float32), np.asarray(L["b"], np.float32)) for L in model["layers"]]
+    return np.asarray(model["mean"], np.float32), np.asarray(model["scale"], np.float32), layers
+
+
+def _forward(net: _Net, x: np.ndarray) -> np.ndarray:
+    mean, scale, layers = net
+    h = (x - mean) / scale
+    for W, b in layers[:-1]:
+        h = np.maximum(h @ W + b, 0)
+    W, b = layers[-1]
+    return (h @ W + b)[:, 0]
 
 
 def latest(concepts_dir: Path, concept: str) -> Path:

@@ -10,7 +10,7 @@ from earthgrep.concepts import Probe, latest
 from earthgrep.layers import TileMeta, write_tile
 from earthgrep.testing import unit
 from earthgrep_index.layerview import LayerView
-from earthgrep_probes.train import choose_threshold, train
+from earthgrep_probes.train import choose_threshold, train, validate
 
 SIZE, LEVEL = 64, 80
 TILES = {  # state -> (tile id, epsg, transform): south-up like AEF, two different zones
@@ -105,3 +105,22 @@ def test_legacy_probe_json_loads(tmp_path):
     w, b = probe.linear_weights()
     assert b == -1.0
     np.testing.assert_allclose(w, 0.5)
+
+
+def test_ensemble_averages_member_logits_and_validates(scene, tmp_path):
+    layer, registry, shapes, _ = scene
+    members = [
+        train("solar_farm", layer, registry, shapes, ["AA"], ["BB"], [], 2024, "synthetic", features=["l80"],
+              model="mlp", random_rate=0.05, hard_per_tile=20, seed=sd)
+        for sd in (0, 1)
+    ]  # fmt: skip
+    ens = Probe.ensemble(members, manifest={"ensemble_of": [m.version for m in members]})
+    x = np.random.default_rng(0).normal(size=(7, 64)).astype(np.float32)
+    np.testing.assert_allclose(ens.logit(x), (members[0].logit(x) + members[1].logit(x)) / 2, rtol=1e-5)
+    assert not ens.is_linear
+    validate(ens, layer, registry, shapes, ["BB"], 2024)
+    assert ens.metrics["validation"]["BB"]["n_true"] == 2
+    again = Probe.load(ens.save(tmp_path / "concepts"))
+    np.testing.assert_allclose(again.logit(x), ens.logit(x), rtol=1e-6)
+    with pytest.raises(ValueError, match="share concept and features"):
+        Probe.ensemble([members[0], Probe.logistic("solar_farm", [0.0] * 192, 0.0, 0.5, ["l80", "l320", "n3"])])

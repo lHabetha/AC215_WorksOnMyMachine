@@ -191,7 +191,23 @@ def train(
     probe.__post_init__()  # version from the final manifest
     probe.metrics = {"cv_average_precision": {"round1": cv1, "round2": cv2}}
 
-    # threshold on validation states, same object protocol as the evaluation
+    validate(probe, layer, registry, shapes, val_states, year, target_precision, fetch)
+    probe.metrics["train_seconds"] = round(time.time() - t0, 1)
+    return probe
+
+
+def validate(
+    probe: Probe,
+    layer: LayerView,
+    registry: gpd.GeoDataFrame,
+    shapes: dict[str, BaseGeometry],
+    val_states: list[str],
+    year: int,
+    target_precision: float = 0.8,
+    fetch: Fetcher | None = None,
+) -> None:
+    """Choose the threshold on the validation states, with the evaluation's object protocol; sets probe.threshold and
+    probe.metrics["validation" | "threshold"]."""
     scorer = registry_eval.probe_scorer(layer, probe, fetch)
     val, objects = {}, []
     for st in val_states:
@@ -199,7 +215,7 @@ def train(
             layer, scorer, st, shapes[st], registry, year, [], rules=registry_eval.PROBE_RULES, count_thresholds=(0.0,)
         )
         objects += [(s, bool(tp)) for s, tp in r["objects"]]
-        val[st] = {"n_true": r["n_true"], "precision": r["precision"], "recall": r["recall"]}
+        val[st] = {"n_true": r["n_true"], "precision": r["precision"], "recall": r["recall"], "strict": r["strict"]}
     thr, prec, n_obj = choose_threshold(objects, target_precision)  # object scores are logits
     probe.threshold = 1 / (1 + math.exp(-thr))  # unrounded: an MLP's threshold can sit at 0.99999...
     probe.metrics |= {
@@ -210,6 +226,4 @@ def train(
             "objects_at_or_above": n_obj,
             "logit": round(thr, 4),
         },
-        "train_seconds": round(time.time() - t0, 1),
     }
-    return probe

@@ -286,7 +286,7 @@ The large OSM-only sites in Texas are mostly new or undated: of the 42 over 20 h
   - Mapping dates are not build dates; undated OSM sites count as true.
   - Data © OpenStreetMap contributors (ODbL).
 
-## Test 11 — multi-scale features and an MLP probe; a stricter evaluation; seed repeats (2024, 80 m) — 13–14 Oct 2026
+## Test 11 — multi-scale features and an MLP probe; a stricter evaluation; seed repeats and ensembles (2024, 80 m) — 13–14 Oct 2026
 
 Code: `python -m earthgrep_probes train --concept solar_farm --features ... --model logistic|mlp`, then `python -m earthgrep_eval registry --concept solar_farm --states GA NM TX NC CO --probe <probe.json>`. Mechanism: `docs/decisions.md` D17; scoring and strict criterion: D18. States and samples as in test 9: 43 training states, validation GA + NM, test TX, NC, CO, 43,556 positive cells from 3,430 sites. Reports: `docs/reports/2026-10-14-test11-solar-mlp-l80.md` (C) and `docs/reports/2026-10-14-test11-solar-mlp-context.md` (B).
 
@@ -345,9 +345,25 @@ l40 is now stored for all CONUS tiles that touch a state used in training, valid
 - **D seed 0's TX collapse was one run.** Its top TX false positives are 12,000–19,000 ha regions in South Texas around 28° N, 98° W: brush, rangeland and fields with scattered bright rectangular pads, possibly oil and gas well pads [verify]. B (one seed) failed in the same area. The other two D seeds reach 0.30 there.
 - **Default: C**, an MLP on `l80`. It needs no 40 m data and trains 6× faster. The 40 m layer stays on disk for a finer ANN or fine tier (D3), but probes do not need it.
 - **Next:**
-  - average the logits of several seeds (an ensemble) to cut the spread, which costs nothing at training time;
+  - average the logits of several seeds (an ensemble) to cut the spread (done: phase 3);
   - evaluate on more held-out states, since three test states are too few to rank configurations;
   - regional robustness, so that CO and NM reach the TX level.
+
+**Phase 3: seed ensembles** (14 Oct)
+
+`python -m earthgrep_probes ensemble --probes <3 probe.json>` averages the members' logits (`model.type = "ensemble"` in `probe.json`, numpy only) and re-chooses the threshold on GA + NM. There is no retraining: the ensembles reuse the three seeds above. C ensemble `5cb6c842db`, D ensemble `1faa509c6c`. Strict P@100 / R@3n, with the best single seed in brackets:
+
+| probe | GA | NM | TX | NC | CO |
+|---|---|---|---|---|---|
+| C ensemble (`l80`) | **0.58** / 0.59 (0.55) | 0.19 / 0.30 (0.16) | **0.36** / 0.38 (0.30) | 0.90 / 0.68 (0.91) | 0.08 / 0.13 (0.08) |
+| D ensemble (`l80` `l40sd`) | 0.53 / 0.58 (0.50) | **0.26** / 0.39 (0.22) | 0.30 / 0.39 (0.30) | **0.94** / 0.66 (0.89) | **0.14** / 0.24 (0.14) |
+
+Strict P@10 for the C ensemble: GA 1.0, TX 0.8, NC 1.0, CO 0.3.
+
+- **Ensembling helps.** Each ensemble matches or beats its best single seed in every state but one (C in NC, 0.90 against 0.91). For C, the median top-100 object in TX is 660 ha, against 440–1,600 ha for the single seeds.
+- **C and D are even on average** (mean test P@100 0.45 against 0.46). C is better in TX and GA. D is better in the arid and small-site states: NM, and CO, where strict recall at 3n roughly doubles from 0.13 to 0.24. This is the first sign that 40 m texture helps small sites, but it is one ensemble per configuration.
+- **Counting is closer but still off.** At the ensemble threshold, C keeps 134 TX objects (43 correct; 145 sites), 147 NC objects (138 correct; 751 sites) and 1 CO object. Precision above the threshold holds in NC (0.94) but not in TX (0.32): the GA + NM threshold does not transfer.
+- **Default: the C ensemble** (3 × 14 min of training, no 40 m data). Use the D ensemble where small or arid sites matter and the 40 m layer is available.
 
 **Next (from phase 1)**
 - **Make C the default probe model** (MLP on `l80`) and check its strict false positives by eye.
