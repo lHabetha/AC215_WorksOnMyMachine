@@ -19,7 +19,7 @@ from bench40m import runinfo
 from earthgrep.aef import GDAL_ENV, MASKED
 from earthgrep.config import Settings
 from earthgrep.layers import list_tiles, masked_rows
-from earthgrep.levels import factor
+from earthgrep.levels import overview_index
 from earthgrep_index.layerview import LayerView, dequantise_rows, split_ids
 
 
@@ -31,8 +31,11 @@ def layer_totals(layer_dir: Path) -> dict:
 
 
 def _overview_level(level_m: int) -> int:
-    """rasterio overview_level 0 is the 1/2 overview, so level l (factor f = l/10) is overview log2(f) - 1."""
-    return int(np.log2(factor(level_m))) - 1
+    """rasterio overview_level 0 is the 1/2 overview, i.e. earthgrep.levels.overview_index 1."""
+    k = overview_index(level_m)
+    if k < 1:
+        raise ValueError(f"l{level_m} is the full-resolution image, not an overview")
+    return k - 1
 
 
 def _source_cell(url: str, level_m: int, row: int, col: int) -> np.ndarray:
@@ -48,15 +51,19 @@ def _source_cell_at(url: str, level_m: int, lat: float, lon: float) -> tuple[int
         return row, col, src.read(window=Window(col, row, 1, 1))[:, 0, 0]
 
 
-def spot_check(layer_dir: Path, n: int, seed: int, points: list[tuple[float, float]]) -> list[dict]:
-    """n random valid cells, then the cell under each (lat, lon): stored int8 vector == COG overview vector."""
+def spot_check(layer_dir: Path, n: int, seed: int, points: list[tuple[str, float, float]]) -> list[dict]:
+    """n random valid cells, then the cell under each (point_id, lat, lon): stored int8 vector == COG overview
+    vector. A point outside the layer or on a masked cell raises with its id (PLAN Review Focus 2)."""
     layer = LayerView(layer_dir)
     rng = np.random.default_rng(seed)
     out = []
     for _ in range(n):
         t = int(rng.integers(len(layer.tiles)))
         meta, vec = layer.tiles[t], layer.vectors(t)
-        offset = int(rng.choice(np.flatnonzero(~masked_rows(vec))))
+        valid = np.flatnonzero(~masked_rows(vec))
+        if not len(valid):
+            raise ValueError(f"tile {meta.tile_id} has no valid cell to spot-check")
+        offset = int(rng.choice(valid))
         row, col = divmod(offset, meta.width)
         src = _source_cell(meta.source_url, meta.level_m, row, col)
         out.append(
@@ -68,14 +75,21 @@ def spot_check(layer_dir: Path, n: int, seed: int, points: list[tuple[float, flo
                 "match": bool(np.array_equal(vec[offset], src)),
             }
         )
-    for lat, lon in points:
-        t, offset = (int(v[0]) for v in split_ids(np.array([layer.locate(lat, lon)])))
+    for pid, lat, lon in points:
+        try:
+            iid = layer.locate(lat, lon)
+        except ValueError as e:
+            raise ValueError(f"point {pid}: {e}") from e
+        t, offset = (int(v[0]) for v in split_ids(np.array([iid])))
         meta = layer.tiles[t]
+        if layer.vectors(t)[offset][0] == MASKED:
+            raise ValueError(f"point {pid} at ({lat}, {lon}) is on a masked cell of tile {meta.tile_id}")
         row, col = divmod(offset, meta.width)
         src_row, src_col, src = _source_cell_at(meta.source_url, meta.level_m, lat, lon)
         out.append(
             {
                 "kind": "point",
+                "id": pid,
                 "lat": lat,
                 "lon": lon,
                 "tile": meta.tile_id,

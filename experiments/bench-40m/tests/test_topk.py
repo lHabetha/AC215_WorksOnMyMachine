@@ -84,3 +84,27 @@ def test_expected_recall_refuses_a_tie_run_cut_by_the_buffer():
     approx_top = np.array([3, 2, 2, 2], np.float32)  # kept only the top 4 of 10 cells; more 2s may follow
     with pytest.raises(ValueError, match="tie"):
         expected_recall(np.array([2.0], np.float32), approx_top, k=1, c=3, n_total=10)
+
+
+def test_merge_top_keeps_smaller_id_tied_at_the_threshold_from_a_later_chunk():
+    ids, _ = merge_top(
+        np.array([5, 7], np.int64),
+        np.array([2.0, 1.0], np.float32),
+        np.array([3], np.int64),
+        np.array([1.0], np.float32),
+        2,
+    )
+    np.testing.assert_array_equal(ids, [5, 3])
+
+
+def test_expected_recall_needs_c_plus_one_scores():
+    with pytest.raises(ValueError, match="top 4"):
+        expected_recall(np.array([3.0], np.float32), np.array([3, 2, 1], np.float32), k=1, c=3, n_total=10)
+
+
+def test_expected_recall_rejects_short_exact_list_and_bad_c():
+    top = np.sort(np.random.default_rng(0).standard_normal(50).astype(np.float32))[::-1]
+    with pytest.raises(ValueError, match="exact"):
+        expected_recall(top[:5], top, k=10, c=20, n_total=100)
+    with pytest.raises(ValueError, match="c must"):
+        expected_recall(top[:5], top, k=5, c=0, n_total=100)

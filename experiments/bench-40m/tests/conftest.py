@@ -6,7 +6,7 @@ import rasterio
 from rasterio.enums import Resampling
 from rasterio.transform import Affine
 
-from earthgrep.aef import DIM, MASKED, quantise
+from earthgrep.aef import DIM, MASKED, quantise, read_level
 from earthgrep.layers import TileMeta, write_tile
 from earthgrep.testing import unit
 
@@ -17,7 +17,7 @@ def cog_and_layer(tmp_path: Path) -> tuple[Path, Path, TileMeta]:
     layer ingested from its 1/4 overview the way earthgrep_ingest does (rows unchanged, channel-last)."""
     rng = np.random.default_rng(1)
     data = quantise(unit(rng.normal(size=(16 * 16, DIM)))).T.reshape(DIM, 16, 16)
-    data[:, 0, :3] = MASKED
+    data[:, :4, :4] = MASKED  # the whole first 40 m cell (4 x 4 px), whichever pixel the overview samples
     tf = Affine(10.0, 0.0, 400_160.0, 0.0, 10.0, 3_920_000.0)  # positive y pixel size: row 0 is the southern edge
     cog = tmp_path / "tile.tif"
     profile = dict(
@@ -36,9 +36,8 @@ def cog_and_layer(tmp_path: Path) -> tuple[Path, Path, TileMeta]:
     with rasterio.open(cog, "w", **profile) as dst:
         dst.write(data)
         dst.build_overviews([2, 4], Resampling.nearest)
-    with rasterio.open(cog, overview_level=1) as src:
-        ov = src.read()
-        ov_tf = tuple(src.transform)[:6]
+    raw = read_level(str(cog), 40)  # exactly how earthgrep_ingest reads a level
+    ov, ov_tf = raw.data, tuple(raw.transform)[:6]
     layer_dir = tmp_path / "l40"
     meta = TileMeta("tile", 2024, 40, 32611, "11N", ov_tf, 4, 4, int((ov[0] != MASKED).sum()), str(cog))
     write_tile(layer_dir, meta, np.moveaxis(ov, 0, -1))

@@ -47,6 +47,10 @@ def expected_recall(approx_at_exact: np.ndarray, approx_top: np.ndarray, k: int,
     Ties at the threshold t = c-th largest approximate score are broken at random (a scan keeps whichever tied cells
     it meets first), so each tied cell is a candidate with probability (c - n_gt) / n_eq.
     """
+    if c < 1:
+        raise ValueError(f"c must be >= 1, got {c}")
+    if len(approx_at_exact) < k:
+        raise ValueError(f"need approximate scores of the exact top {k}, got {len(approx_at_exact)}")
     if c >= n_total:
         return 1.0
     if len(approx_top) <= c and len(approx_top) < n_total:
