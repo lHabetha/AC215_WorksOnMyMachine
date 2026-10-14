@@ -58,3 +58,22 @@ def test_write_manifest_lists_tiles_and_totals(tmp_path):
     assert [t["tile_id"] for t in man["tiles"]] == ["synthetic-0", "synthetic-1"]
     assert set(man["tiles"][0]) >= {"tile_id", "zone", "epsg", "transform", "wgs84_bounds", "valid_cells"}
     assert man["totals"] == verify.layer_totals(tmp_path)
+
+
+def test_outside_zone_band_edges():
+    lon = np.array([-120.0, -119.9999, -114.0, -114.0001, -126.0])
+    # band [-120, -114): the west edge belongs to zone 11 (as in LayerView.utm_zone), the east edge does not
+    np.testing.assert_array_equal(verify.outside_zone_band("11N", lon), [False, False, True, False, True])
+
+
+def test_out_of_band_ids_flags_shifted_tile(tmp_path):
+    from earthgrep_index.layerview import LayerView, internal_ids
+
+    make_layer(tmp_path, level_m=40, size=8, masked_frac=0.0)
+    meta_path = tmp_path / "11N" / "synthetic-1.json"
+    m = json.loads(meta_path.read_text())
+    m["transform"][2] = 900_160.0
+    meta_path.write_text(json.dumps(m))
+    layer = LayerView(tmp_path)
+    ids = np.concatenate([internal_ids(0, np.array([0, 1])), internal_ids(1, np.array([0]))])
+    np.testing.assert_array_equal(verify.out_of_band_ids(layer, ids), [False, False, True])

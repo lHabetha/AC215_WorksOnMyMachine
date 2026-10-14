@@ -87,6 +87,24 @@ def spot_check(layer_dir: Path, n: int, seed: int, points: list[tuple[float, flo
     return out
 
 
+def outside_zone_band(zone: str, lon: np.ndarray) -> np.ndarray:
+    """True where a longitude lies outside the 6-degree band of UTM zone `zone` (e.g. "11N": [-120, -114))."""
+    z = int(zone[:-1])
+    west, east = -180 + 6 * (z - 1), -180 + 6 * z
+    return (lon < west) | (lon >= east)
+
+
+def out_of_band_ids(layer: LayerView, ids: np.ndarray) -> np.ndarray:
+    """For internal ids: is the cell an out-of-band duplicate (D12), i.e. its centre outside its tile's zone band?"""
+    tiles, _ = split_ids(ids)
+    _, lon = layer.latlon(ids)
+    out = np.zeros(len(ids), bool)
+    for t in np.unique(tiles):
+        sel = tiles == t
+        out[sel] = outside_zone_band(layer.tiles[int(t)].zone, lon[sel])
+    return out
+
+
 def zone_overlap(layer_dir: Path, sample: int, seed: int) -> dict:
     """Valid cells whose centre lies outside their tile's UTM zone band (6 degrees of longitude), how far outside,
     and, for a random sample of them, whether the tile of the zone that does contain the point (LayerView.locate,
@@ -105,7 +123,7 @@ def zone_overlap(layer_dir: Path, sample: int, seed: int) -> dict:
         valid = np.flatnonzero(~masked_rows(layer.vectors(no)))
         x, y = meta.cell_xy(valid)
         lon, lat = Transformer.from_crs(meta.epsg, 4326, always_xy=True).transform(x, y)
-        out = (lon < west) | (lon >= east)
+        out = outside_zone_band(meta.zone, lon)
         if not out.any():
             continue
         tiles_out += 1
