@@ -5,9 +5,10 @@ existing feasibility test (never typed-in coordinates), and the queries built fr
 
 Rare concepts: solar farms (the 8 Esri-verified seeds of experiments/first-tests/test4_seed_search.py), airports
 (test 6's OSM aerodrome table: polygon, IATA code, not closed, not military), data centres, quarries, greenhouses.
-Common concepts: cropland, forest, suburb. For the OSM concepts each of five fixed boxes contributes its largest
-closed way (by bounding-box area, at least `min_ha`); the seed is the polygon's representative point, which always
-lies inside it. Overpass is used only for these small queries (CLAUDE.md), with bounded, logged retries and a cache.
+Common concepts: cropland, forest, suburb. For the OSM concepts each of five fixed boxes contributes one closed
+way: the one with the largest bounding box whose polygon covers at least `min_ha`. The seed is the polygon's
+representative point, which always lies inside it. Overpass is used only for these small queries (CLAUDE.md), with
+bounded, logged retries and a cache.
 """
 
 import argparse
@@ -22,6 +23,7 @@ import requests
 from pyproj import Geod
 from shapely.geometry import Polygon
 
+from earthgrep.aef import MASKED
 from earthgrep.config import Settings
 from earthgrep.links import gmaps_link
 from earthgrep.runlog import get_logger
@@ -78,9 +80,11 @@ def overpass(
     query: str, cache_dir: Path, servers: list[str] = OVERPASS_SERVERS, tries: int = 6, require_elements: bool = False
 ) -> dict:
     """POST a query; cached by its hash and server list. Retries only on HTTP 429/5xx and timeouts, each retry logged
-    and sent to the next of `servers`. The answer records the server that gave it (`_server`): the mirrors run on
-    older OSM snapshots (31 May / 24 Jul / 28 Jul 2026 vs. the main server's current one, 14 Oct 2026), so a
-    follow-up query must go to the same server. require_elements: an empty answer raises and is not cached."""
+    and sent to the next of `servers`. The answer records the server that gave it (`_server`): mirrors can answer
+    from OSM snapshots months old (seen 14 Oct 2026: 6 May to 28 Jul on overpass.private.coffee, which fronts several
+    backends), so a follow-up query goes to the same server and each seed records its snapshots.
+    An answer with a "runtime error" remark (e.g. a timeout: partial elements) raises and is not cached, as does an
+    empty answer when require_elements is set."""
     key = hashlib.sha256((query + "|" + "|".join(servers)).encode()).hexdigest()[:16]
     path = cache_dir / "overpass" / f"{key}.json"
     if path.exists():
@@ -104,6 +108,8 @@ def overpass(
             log.warning("overpass retry", extra={"attempt": attempt, "server": url, "error": repr(e)})
             time.sleep(10 * attempt)
     data = r.json() | {"_server": url}
+    if "error" in data.get("remark", ""):
+        raise ValueError(f"{url}: {data['remark']}")
     if require_elements and not data["elements"]:
         osm_base = data.get("osm3s", {}).get("timestamp_osm_base")
         raise ValueError(f"no elements from {url} (OSM base {osm_base}) for: {query}")
@@ -125,7 +131,15 @@ def pick_largest(cands: list[dict], n: int, min_ha: float) -> list[dict]:
     return sorted(ok, key=lambda c: (-c["ha"], c["osm"]))[:n]
 
 
+def polygon_ha(ring: list[tuple[float, float]]) -> float:
+    """Geodesic area of a closed (lon, lat) ring in hectares."""
+    lons, lats = zip(*ring, strict=True)
+    return abs(GEOD.polygon_area_perimeter(lons, lats)[0]) / 1e4
+
+
 def _osm_seed(concept: str, box_name: str, cache_dir: Path) -> dict:
+    """The closed way with the largest bounding box whose polygon covers at least min_ha. Candidates are ranked by
+    bounding box (cheap: `out tags bb`); a polygon is never larger than its box, so smaller boxes are skipped."""
     rarity, filters, min_ha = OSM_CONCEPTS[concept]
     w, s, e, n = BOXES[box_name]
     if rarity == "common":
@@ -133,32 +147,36 @@ def _osm_seed(concept: str, box_name: str, cache_dir: Path) -> dict:
         w, s, e, n = cx - h, cy - h, cx + h, cy + h
     union = "".join(f"way{f}({s},{w},{n},{e});" for f in filters)
     answer = overpass(f"[out:json][timeout:180];({union});out tags bb;", cache_dir)
-    server, osm_base = answer["_server"], answer.get("osm3s", {}).get("timestamp_osm_base")
-    found = answer["elements"]
+    server, cand_base = answer["_server"], answer.get("osm3s", {}).get("timestamp_osm_base")
     cands = [
         {"osm": f"way/{el['id']}", "ha": _bbox_ha(el["bounds"]), "name": el.get("tags", {}).get("name")}
-        for el in found
+        for el in answer["elements"]
         if "bounds" in el
     ]
-    for c in pick_largest(cands, n=len(cands), min_ha=min_ha):  # largest first; skip open ways
+    for c in pick_largest(cands, n=len(cands), min_ha=min_ha):
         way_id = c["osm"].split("/")[1]
-        geom = overpass(
+        geo = overpass(
             f"[out:json][timeout:60];way({way_id});out geom;", cache_dir, servers=[server], require_elements=True
-        )["elements"][0]["geometry"]
-        ring = [(p["lon"], p["lat"]) for p in geom]
-        if len(ring) >= 4 and ring[0] == ring[-1]:
-            pt = Polygon(ring).representative_point()
-            return {
-                "concept": concept,
-                "rarity": rarity,
-                "lat": round(pt.y, 6),
-                "lon": round(pt.x, 6),
-                "source": f"OpenStreetMap {c['osm']} ({c['name'] or 'unnamed'}), largest in box {box_name}",
-                "osm": c["osm"],
-                "osm_server": server,
-                "osm_base": osm_base,
-                "area_ha_bbox": round(c["ha"], 1),
-            }
+        )
+        ring = [(p["lon"], p["lat"]) for p in geo["elements"][0]["geometry"]]
+        if len(ring) < 4 or ring[0] != ring[-1] or polygon_ha(ring) < min_ha:
+            continue
+        pt = Polygon(ring).representative_point()
+        return {
+            "concept": concept,
+            "rarity": rarity,
+            "lat": round(pt.y, 6),
+            "lon": round(pt.x, 6),
+            "source": f"OpenStreetMap {c['osm']} ({c['name'] or 'unnamed'}), largest qualifying in box {box_name}",
+            "osm": c["osm"],
+            "osm_server": server,
+            # a server URL can front several backends: record the snapshot the point was computed from, and the
+            # snapshot the candidates were ranked on
+            "osm_base": geo.get("osm3s", {}).get("timestamp_osm_base"),
+            "osm_base_candidates": cand_base,
+            "area_ha": round(polygon_ha(ring), 1),
+            "area_ha_bbox": round(c["ha"], 1),
+        }
     raise ValueError(f"no closed {concept} way of >= {min_ha} ha in box {box_name}")
 
 
@@ -256,7 +274,7 @@ def query_vectors(seeds: dict, layer: LayerView) -> tuple[list[str], np.ndarray]
             raise ValueError(f"seed {s['seed_id']}: {e}") from e
         t, off = (int(v[0]) for v in split_ids(np.array([iid])))
         raw = layer.vectors(t)[off]
-        if raw[0] == -128:
+        if raw[0] == MASKED:
             raise ValueError(f"seed {s['seed_id']} at ({s['lat']}, {s['lon']}) is on a masked cell")
         vec[s["seed_id"]] = dequantise_rows(raw[None])[0].astype(np.float64)
     ids, rows = [], []

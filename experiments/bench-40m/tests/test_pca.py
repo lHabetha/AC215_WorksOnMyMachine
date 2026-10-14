@@ -50,3 +50,39 @@ def test_basis_for_uses_the_stored_file_and_checks_it_against_the_moments(tmp_pa
     np.savez(path, basis=basis + 1e-6, eigenvalues=eig, basis_hash="x")
     with pytest.raises(ValueError, match="does not match"):
         basis_for(MOMENTS, path)
+
+
+def test_random_valid_cells_are_valid_and_reproducible(tmp_path):
+    from bench40m.pca import random_valid_cells
+    from earthgrep.testing import make_layer
+    from earthgrep_index.layerview import LayerView
+
+    make_layer(tmp_path, level_m=40, size=16, masked_frac=0.3)
+    layer = LayerView(tmp_path)
+    ids = random_valid_cells(layer, 200, seed=0)
+    assert len(ids) == 200
+    assert (layer.gather(ids)[:, 0] != -128).all()
+    np.testing.assert_array_equal(ids, random_valid_cells(layer, 200, seed=0))
+
+
+def test_check_exact_run_rejects_other_layer_or_queries(tmp_path):
+    from bench40m.pca import check_exact_run
+    from earthgrep.testing import make_layer
+    from earthgrep_index.layerview import LayerView
+
+    make_layer(tmp_path, level_m=40, size=8)
+    layer = LayerView(tmp_path)
+    q = np.eye(2, 64, dtype=np.float32)
+    ex = {"tile_ids": np.array(layer.tile_ids), "q": q, "query_ids": np.array(["a", "b"])}
+    check_exact_run(ex, layer, ["a", "b"], q)
+    with pytest.raises(ValueError, match="tiles"):
+        check_exact_run(ex | {"tile_ids": np.array(["other", "x"])}, layer, ["a", "b"], q)
+    with pytest.raises(ValueError, match="queries"):
+        check_exact_run(ex, layer, ["a", "b"], q[::-1].copy())
+
+
+def test_stats_reports_mean_median_min():
+    from bench40m.pca import _stats
+
+    e = np.array([[0.2, 0.5], [0.4, 0.9], [0.9, 1.0]])
+    assert _stats(e, [8, 16])["8"] == {"mean": 0.5, "median": 0.4, "min": 0.2}

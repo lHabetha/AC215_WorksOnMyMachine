@@ -59,12 +59,19 @@ def _scan_shard(layer: LayerView, tiles: list[int], qs: np.ndarray, top_n: int, 
     return {"ids": pad_ids, "scores": pad_scores, "hist": hist.reshape(nq, nb), "n_valid": n_valid}
 
 
-def _fingerprint(layer: LayerView, q: np.ndarray, top_n: int, bins: np.ndarray, chunk: int) -> str:
+def shard_groups(n_tiles: int, workers: int) -> list[list[int]]:
+    """Contiguous tile ranges, one per shard. Part of the fingerprint: shards of another partition must not mix."""
+    return [g.tolist() for g in np.array_split(np.arange(n_tiles), min(n_tiles, workers * SHARDS_PER_WORKER))]
+
+
+def _fingerprint(
+    layer: LayerView, q: np.ndarray, top_n: int, bins: np.ndarray, chunk: int, groups: list[list[int]]
+) -> str:
     h = hashlib.sha256()
     for part in (
         q.astype(np.float32).tobytes(),
         bins.astype(np.float64).tobytes(),
-        json.dumps([layer.tile_ids, top_n, chunk]).encode(),
+        json.dumps([layer.tile_ids, top_n, chunk, groups]).encode(),
     ):
         h.update(part)
     return h.hexdigest()[:16]
@@ -79,16 +86,13 @@ def exact_scan(
         raise ValueError("bins must be uniform")
     shard_dir = Path(shard_dir)
     shard_dir.mkdir(parents=True, exist_ok=True)
-    fp = _fingerprint(layer, q, top_n, bins, chunk)
+    groups = shard_groups(len(layer.tiles), workers)
+    fp = _fingerprint(layer, q, top_n, bins, chunk, groups)
     fp_path = shard_dir / "fingerprint.txt"
     if fp_path.exists() and fp_path.read_text() != fp:
         raise ValueError(f"{shard_dir} holds shards of a different scan (fingerprint {fp_path.read_text()} != {fp})")
     fp_path.write_text(fp)
     qs = (np.asarray(q, np.float32) * SCALE).astype(np.float32)
-    groups = [
-        g.tolist()
-        for g in np.array_split(np.arange(len(layer.tiles)), min(len(layer.tiles), workers * SHARDS_PER_WORKER))
-    ]
 
     def run(i: int) -> dict:
         path = shard_dir / f"shard-{i:04d}.npz"
@@ -110,17 +114,23 @@ def exact_scan(
         for j in range(nq):
             keep = part["ids"][j] >= 0
             ids[j], scores[j] = merge_top(ids[j], scores[j], part["ids"][j][keep], part["scores"][j][keep], top_n)
+    n_valid = sum(p["n_valid"] for p in parts)
+    if n_valid != layer.n_valid:  # e.g. shards from another partition: never return a silently wrong reference
+        raise ValueError(f"scanned {n_valid} valid cells, the layer has {layer.n_valid}")
     return {
         "ids": np.stack(ids),
         "scores": np.stack(scores),
         "hist": sum(p["hist"] for p in parts),
-        "n_valid": sum(p["n_valid"] for p in parts),
+        "n_valid": n_valid,
         "shards": len(parts),
         "shards_reused": sum(p["reused"] for p in parts),
     }
 
 
-BINS = np.linspace(-1.0, 1.0, 2001)  # 0.001-wide score bins over the range of a unit-vector dot product
+# 0.001-wide score bins over [-1, 1]. De-quantised cells are only near-unit (self-matches score up to ~1.006), so
+# scores outside the range are clipped into the end bins; bins are applied in float32, so a score within an ulp of
+# an edge may land in the neighbouring bin.
+BINS = np.linspace(-1.0, 1.0, 2001)
 RANKS = (1, 100, 1_000, 10_000, 100_000)
 KS = (100, 1_000, 10_000)
 
@@ -146,12 +156,16 @@ def summarise(layer: LayerView, query_ids: list[str], res: dict) -> list[dict]:
     rows = []
     for j, qid in enumerate(query_ids):
         n = len(res["ids"][j])
-        oob = out_of_band_ids(layer, res["ids"][j][: max(k for k in KS if k <= n)])
+        ks = [k for k in KS if k <= n]
+        oob = out_of_band_ids(layer, res["ids"][j][: max(ks)]) if ks else np.empty(0, bool)
+        sc = res["scores"][j]
         rows.append(
             {
                 "query_id": qid,
-                "score_at_rank": {str(r): float(res["scores"][j][r - 1]) for r in RANKS if r <= n},
-                "out_of_band_share_in_top": {str(k): float(oob[:k].mean()) for k in KS if k <= n},
+                "score_at_rank": {str(r): float(sc[r - 1]) for r in RANKS if r <= n},
+                "out_of_band_share_in_top": {str(k): float(oob[:k].mean()) for k in ks},
+                # cells in the list scoring exactly the K-th score (1 = no tie at the recall boundary)
+                "ties_at_rank": {str(k): int((sc == sc[k - 1]).sum()) for k in ks},
                 "cells_above": {
                     str(t): int(res["hist"][j][int(np.searchsorted(BINS, t)) :].sum()) for t in (0.9, 0.95)
                 },
@@ -188,12 +202,21 @@ def main() -> None:
     run_id, run_dir = runinfo.start(
         {k: str(v) if isinstance(v, Path) else v for k, v in params.items()}, args.data_dir, "exact"
     )
-    shard_dir = args.data_dir / "work" / f"exact-{_fingerprint(layer, q, args.top_n, BINS, CHUNK)}"
+    fp = _fingerprint(layer, q, args.top_n, BINS, CHUNK, shard_groups(len(layer.tiles), args.workers))
+    shard_dir = args.data_dir / "work" / f"exact-{fp}"
     t0 = time.time()
     res = exact_scan(layer, q, args.top_n, BINS, args.workers, shard_dir)
     scan_s = time.time() - t0
     arrays = {k: res[k] for k in ("ids", "scores", "hist", "n_valid")}
-    np.savez(run_dir / "exact.npz", query_ids=np.array(query_ids), q=q, bins=BINS, **arrays)
+    np.savez(
+        run_dir / "exact.npz",
+        query_ids=np.array(query_ids),
+        q=q,
+        bins=BINS,
+        tile_ids=np.array(layer.tile_ids),
+        fingerprint=fp,
+        **arrays,
+    )
     cells = sum(t.n_cells for t in layer.tiles)
     summary = {
         "run_id": run_id,

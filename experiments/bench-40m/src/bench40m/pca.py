@@ -17,9 +17,10 @@ from pathlib import Path
 import numpy as np
 
 from bench40m import runinfo
-from bench40m.seeds import load_seeds
+from bench40m.seeds import load_seeds, query_vectors
+from earthgrep.aef import MASKED
 from earthgrep.config import Settings
-from earthgrep_index.layerview import LayerView, dequantise_rows
+from earthgrep_index.layerview import LayerView, dequantise_rows, internal_ids
 
 RESULTS = Path(__file__).resolve().parents[2] / "results"
 KS = (8, 16, 24, 32, 48)
@@ -50,7 +51,7 @@ def basis_for(moments: Path, path: Path) -> tuple[np.ndarray, np.ndarray, str]:
         np.savez(path, basis=basis, eigenvalues=eig, basis_hash=basis_hash(basis))
         return basis, eig, basis_hash(basis)
     z = np.load(path)
-    if not np.allclose(z["basis"], basis, rtol=0, atol=1e-9):
+    if not np.allclose(z["basis"], basis, rtol=0, atol=1e-9) or not np.allclose(z["eigenvalues"], eig, rtol=1e-9):
         raise ValueError(f"{path} does not match the basis recomputed from {moments}")
     return z["basis"], z["eigenvalues"], basis_hash(z["basis"])
 
@@ -68,10 +69,44 @@ def energy_kept(x: np.ndarray, basis: np.ndarray, ks: list[int]) -> np.ndarray:
 
 
 def _stats(e: np.ndarray, ks: list[int]) -> dict:
+    """Per k: mean, median and min of the per-cell kept fraction. The mean over random cells is the comparable
+    baseline: Sigma lambda_1..k / Sigma lambda is the norm-weighted mean over all cells, not a median."""
     return {
-        str(k): {"median": round(float(np.median(e[:, i])), 4), "min": round(float(e[:, i].min()), 4)}
+        str(k): {
+            "mean": round(float(e[:, i].mean()), 4),
+            "median": round(float(np.median(e[:, i])), 4),
+            "min": round(float(e[:, i].min()), 4),
+        }
         for i, k in enumerate(ks)
     }
+
+
+def random_valid_cells(layer: LayerView, n: int, seed: int) -> np.ndarray:
+    """n internal ids drawn uniformly over valid cells: tiles weighted by their valid count, then random offsets in
+    the tile with masked ones redrawn (reads only the drawn cells, not whole tiles)."""
+    rng = np.random.default_rng(seed)
+    w = np.array([t.valid_cells for t in layer.tiles], np.float64)
+    tiles = rng.choice(len(layer.tiles), size=n, p=w / w.sum())
+    out = []
+    for t in np.unique(tiles):
+        need, got, vec = int((tiles == t).sum()), [], layer.vectors(int(t))
+        for _ in range(1000):
+            offs = rng.integers(len(vec), size=4 * need)
+            got.extend(offs[vec[offs, 0] != MASKED].tolist())
+            if len(got) >= need:
+                break
+        else:
+            raise ValueError(f"tile {layer.tiles[int(t)].tile_id}: could not draw {need} valid cells")
+        out.append(internal_ids(int(t), np.array(got[:need])))
+    return np.concatenate(out)
+
+
+def check_exact_run(ex: dict, layer: LayerView, query_ids: list[str], q: np.ndarray) -> None:
+    """The exact run must come from this layer and these queries, or its ids would point at other cells."""
+    if list(ex["tile_ids"]) != layer.tile_ids:
+        raise ValueError("exact run was computed on other tiles than this layer")
+    if list(ex["query_ids"]) != query_ids or not np.allclose(ex["q"], q, atol=1e-6):
+        raise ValueError("exact run was computed for other queries than this seeds file")
 
 
 def main() -> None:
@@ -83,27 +118,31 @@ def main() -> None:
     p.add_argument("--year", type=int, default=2024)
     p.add_argument("--level", type=int, default=40)
     p.add_argument("--top", type=int, default=100, help="exact top cells per concept mean query")
+    p.add_argument("--baseline", type=int, default=10_000, help="random valid cells for the US baseline")
+    p.add_argument("--seed", type=int, default=0)
     args = p.parse_args()
     basis, eig, bh = basis_for(args.moments, RESULTS / "pca_basis_l40_2024.npz")
-    run_id, run_dir = runinfo.start({k: str(v) for k, v in vars(args).items()}, args.data_dir, "pca")
+    params = {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()}
+    run_id, run_dir = runinfo.start(params, args.data_dir, "pca")
     layer = LayerView(args.data_dir / "layers" / str(args.year) / f"l{args.level}")
     seeds = load_seeds(args.seeds)
-    ex = np.load(args.data_dir / "runs" / args.exact_run / "exact.npz")
+    ex = dict(np.load(args.data_dir / "runs" / args.exact_run / "exact.npz"))
+    check_exact_run(ex, layer, *query_vectors(seeds, layer))
     qrow = {q: i for i, q in enumerate(ex["query_ids"].tolist())}
+    ks = list(KS)
+    base = energy_kept(dequantise_rows(layer.gather(random_valid_cells(layer, args.baseline, args.seed))), basis, ks)
     concepts = []
     for concept in dict.fromkeys(s["concept"] for s in seeds["seeds"]):
         mine = [s for s in seeds["seeds"] if s["concept"] == concept]
         ids = np.array([layer.locate(s["lat"], s["lon"]) for s in mine])
-        seed_e = energy_kept(dequantise_rows(layer.gather(ids)), basis, list(KS))
         top = ex["ids"][qrow[f"{concept}-mean"]][: args.top]
-        top_e = energy_kept(dequantise_rows(layer.gather(top)), basis, list(KS))
         concepts.append(
             {
                 "concept": concept,
                 "rarity": mine[0]["rarity"],
                 "n_seeds": len(mine),
-                "seed_cells": _stats(seed_e, list(KS)),
-                f"exact_top{args.top}_of_mean": _stats(top_e, list(KS)),
+                "seed_cells": _stats(energy_kept(dequantise_rows(layer.gather(ids)), basis, ks), ks),
+                f"exact_top{args.top}_of_mean": _stats(energy_kept(dequantise_rows(layer.gather(top)), basis, ks), ks),
             }
         )
     out = {
@@ -111,7 +150,8 @@ def main() -> None:
         "basis_hash": bh,
         "exact_run": args.exact_run,
         "seeds_version": seeds["version"],
-        "us_average": dict(zip(map(str, KS), (round(v, 4) for v in us_average(eig, list(KS))), strict=True)),
+        "us_average": dict(zip(map(str, ks), (round(v, 4) for v in us_average(eig, ks)), strict=True)),
+        f"random_{args.baseline}_valid_cells": _stats(base, ks),
         "concepts": concepts,
     }
     (run_dir / "phaseD.json").write_text(json.dumps(out, indent=1))

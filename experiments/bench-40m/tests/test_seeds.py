@@ -193,11 +193,13 @@ def test_geometry_is_fetched_from_the_server_that_answered_the_candidates(tmp_pa
             }
         ],
     }
-    urls = _fake_overpass(monkeypatch, [(504, {}), (200, cand), (200, {"elements": [{"geometry": ring}]})])
+    geo = {"osm3s": {"timestamp_osm_base": "2026-07-28T00:00:00Z"}, "elements": [{"geometry": ring}]}
+    urls = _fake_overpass(monkeypatch, [(504, {}), (200, cand), (200, geo)])
     seed = seeds._osm_seed("quarry", "texas", tmp_path)
     assert urls == [seeds.OVERPASS_SERVERS[0], seeds.OVERPASS_SERVERS[1], seeds.OVERPASS_SERVERS[1]]
     assert seed["osm_server"] == seeds.OVERPASS_SERVERS[1]
-    assert seed["osm_base"] == "2026-10-14T20:00:00Z"
+    assert seed["osm_base"] == "2026-07-28T00:00:00Z"  # the snapshot the point was computed from
+    assert seed["osm_base_candidates"] == "2026-10-14T20:00:00Z"
 
 
 def test_empty_required_answer_raises_and_is_not_cached(tmp_path, monkeypatch):
@@ -207,3 +209,57 @@ def test_empty_required_answer_raises_and_is_not_cached(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="no elements"):
         seeds.overpass("[out:json];way(9);out geom;", tmp_path, require_elements=True)
     assert not list((tmp_path / "overpass").glob("*.json")) if (tmp_path / "overpass").exists() else True
+
+
+def test_polygon_ha_of_a_one_km_square_at_the_equator():
+    from bench40m.seeds import polygon_ha
+
+    d = 1 / 111.32  # ~1 km of latitude / longitude at the equator
+    ring = [(0, 0), (d, 0), (d, d), (0, d), (0, 0)]
+    assert 99 < polygon_ha(ring) < 101
+
+
+def test_osm_seed_skips_a_candidate_whose_polygon_is_too_small(tmp_path, monkeypatch):
+    import bench40m.seeds as seeds
+
+    big_bbox = {"minlat": 31.0, "minlon": -96.0, "maxlat": 31.1, "maxlon": -95.9}  # ~10 km x 10 km box
+    sliver = [
+        {"lon": -96.0, "lat": 31.0},
+        {"lon": -95.9, "lat": 31.1},
+        {"lon": -95.9, "lat": 31.10001},
+        {"lon": -96.0, "lat": 31.0},
+    ]  # thin diagonal: almost no area
+    square = [
+        {"lon": -96.0, "lat": 31.0},
+        {"lon": -95.99, "lat": 31.0},
+        {"lon": -95.99, "lat": 31.01},
+        {"lon": -96.0, "lat": 31.01},
+        {"lon": -96.0, "lat": 31.0},
+    ]  # ~1 km^2 = ~100 ha
+    small_bbox = {"minlat": 31.0, "minlon": -96.0, "maxlat": 31.01, "maxlon": -95.99}
+    base = {"timestamp_osm_base": "2026-10-14T20:00:00Z"}
+    cand = {
+        "osm3s": base,
+        "elements": [{"id": 1, "tags": {}, "bounds": big_bbox}, {"id": 2, "tags": {}, "bounds": small_bbox}],
+    }
+    _fake_overpass(
+        monkeypatch,
+        [
+            (200, cand),
+            (200, {"osm3s": base, "elements": [{"geometry": sliver}]}),
+            (200, {"osm3s": base, "elements": [{"geometry": square}]}),
+        ],
+    )
+    seed = seeds._osm_seed("quarry", "texas", tmp_path)
+    assert seed["osm"] == "way/2"
+    assert 90 < seed["area_ha"] < 110
+    assert seed["osm_base"] == seed["osm_base_candidates"] == "2026-10-14T20:00:00Z"
+
+
+def test_overpass_runtime_error_remark_raises_and_is_not_cached(tmp_path, monkeypatch):
+    import bench40m.seeds as seeds
+
+    _fake_overpass(monkeypatch, [(200, {"elements": [{"id": 1}], "remark": "runtime error: Query timed out"})])
+    with pytest.raises(ValueError, match="runtime error"):
+        seeds.overpass("[out:json];way(5);out;", tmp_path)
+    assert not (tmp_path / "overpass").exists() or not list((tmp_path / "overpass").glob("*.json"))

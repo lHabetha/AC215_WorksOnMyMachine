@@ -74,3 +74,30 @@ def test_exact_scan_refuses_shards_from_other_queries(tmp_path):
     exact.exact_scan(layer, q, top_n=50, bins=BINS, workers=1, shard_dir=tmp_path / "s", chunk=100)
     with pytest.raises(ValueError, match="different"):
         exact.exact_scan(layer, q[::-1].copy(), top_n=50, bins=BINS, workers=1, shard_dir=tmp_path / "s", chunk=100)
+
+
+def test_resume_with_another_tile_partition_is_refused(tmp_path, monkeypatch):
+    # the review reproduced n_valid 687 instead of 459 when a 1-shard run was resumed with 2 shards
+    make_layer(tmp_path / "l40", level_m=40, size=16, seed=2)
+    layer = LayerView(tmp_path / "l40")
+    q = unit(np.random.default_rng(1).normal(size=(2, 64))).astype(np.float32)
+    monkeypatch.setattr(exact, "SHARDS_PER_WORKER", 1)  # 1 worker -> 1 shard over both tiles
+    exact.exact_scan(layer, q, top_n=50, bins=BINS, workers=1, shard_dir=tmp_path / "s", chunk=100)
+    monkeypatch.setattr(exact, "SHARDS_PER_WORKER", 4)  # 2 workers -> 2 shards of one tile each
+    with pytest.raises(ValueError, match="different"):
+        exact.exact_scan(layer, q, top_n=50, bins=BINS, workers=2, shard_dir=tmp_path / "s", chunk=100)
+
+
+def test_summarise_reports_ties_at_rank_boundaries_and_handles_short_lists(tmp_path):
+    make_layer(tmp_path / "l40", level_m=40, size=4, masked_frac=0.0)
+    layer = LayerView(tmp_path / "l40")
+    ids = internal_ids(0, np.arange(10))
+    res = {
+        "ids": ids[None],
+        "scores": np.array([[9, 8, 8, 7, 6, 5, 4, 3, 2, 1]], np.float32),
+        "hist": np.zeros((1, len(exact.BINS) - 1), np.int64),
+    }
+    row = exact.summarise(layer, ["q"], res)[0]
+    assert row["score_at_rank"] == {"1": 9.0}
+    assert row["out_of_band_share_in_top"] == {}
+    assert row["ties_at_rank"] == {}

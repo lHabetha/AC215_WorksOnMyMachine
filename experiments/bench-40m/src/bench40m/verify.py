@@ -1,7 +1,7 @@
 """Checks on an ingested layer (PLAN Task 5): totals from the sidecars, stored cells against direct reads of the
 source COG overview, cells outside their UTM zone's band, and a layer manifest.
 
-    python -m bench40m.verify --year 2024 --level 40 --spot 20 [--data-dir /mnt/data]
+    python -m bench40m.verify --year 2024 --level 40 --spot 20 [--seeds seeds/seeds-v2.json] [--data-dir /mnt/data]
 """
 
 import argparse
@@ -194,13 +194,18 @@ def main() -> None:
     p.add_argument("--spot", type=int, default=20, help="random valid cells to compare with the source COG")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--overlap-sample", type=int, default=2000, help="out-of-band cells checked for a duplicate")
+    p.add_argument("--seeds", type=Path, help="also check the cell under every seed (lat/lon -> cell, south-up tiles)")
     args = p.parse_args()
     layer_dir = args.data_dir / "layers" / str(args.year) / f"l{args.level}"
-    run_id, run_dir = runinfo.start(vars(args) | {"data_dir": str(args.data_dir)}, args.data_dir, "verify")
+    params = {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()}
+    run_id, run_dir = runinfo.start(params, args.data_dir, "verify")
     t0 = time.time()
     res = {"run_id": run_id, "layer": str(layer_dir), "totals": layer_totals(layer_dir)}
     t1 = time.time()
-    res["spot_check"] = spot_check(layer_dir, args.spot, args.seed, points=[])
+    points = (
+        [(s["seed_id"], s["lat"], s["lon"]) for s in json.loads(args.seeds.read_text())["seeds"]] if args.seeds else []
+    )
+    res["spot_check"] = spot_check(layer_dir, args.spot, args.seed, points)
     res["spot_check_all_match"] = all(r["match"] for r in res["spot_check"])
     t2 = time.time()
     res["zone_overlap"] = zone_overlap(layer_dir, args.overlap_sample, args.seed)
