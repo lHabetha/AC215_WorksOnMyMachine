@@ -1,0 +1,19 @@
+{
+ "run_id": "20261014T225243Z-5c8906c6",
+ "component": "pca",
+ "git_commit": "6a420f61f82ad40980acd7665d2f2db0cf625ef1",
+ "host": "earthgrep-bench",
+ "started": "2026-10-14T22:52:43+00:00",
+ "params": {
+  "seeds": "seeds/seeds-v1.json",
+  "exact_run": "20261014T223447Z-6dcce620",
+  "moments": "/home/linushabetha/repo/experiments/bench-40m/results/pca_moments_l40_2024.npz",
+  "data_dir": "/mnt/data",
+  "year": "2024",
+  "level": "40",
+  "top": "100"
+ },
+ "finished": "2026-10-14T22:52:49+00:00",
+ "timings": {},
+ "basis_hash": "5ff6a5fa041f4fef"
+}
