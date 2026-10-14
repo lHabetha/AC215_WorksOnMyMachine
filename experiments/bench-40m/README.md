@@ -27,3 +27,8 @@ cd experiments/bench-40m && uv sync --frozen && uv run pytest -q
 Run everything long-lived inside `tmux` (`tmux new -s NAME`, detach `Ctrl-b d`, `tmux attach -t NAME`).
 
 Disk speed of the RAID, measured with fio: [results/phaseA-fio.json](results/phaseA-fio.json).
+
+**On a Mac whose `~/Documents` syncs to iCloud:** iCloud marks files inside a `.venv` folder hidden a few minutes
+after they are written, and Python ≥ 3.13 skips hidden `.pth` files, so editable installs stop importing
+(`ModuleNotFoundError: earthgrep`). Keep the venv outside iCloud and link it:
+`ln -s ~/.local/venvs/bench40m .venv && uv sync`.
