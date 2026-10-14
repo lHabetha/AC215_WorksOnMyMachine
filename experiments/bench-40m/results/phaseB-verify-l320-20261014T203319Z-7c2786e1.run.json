@@ -1,0 +1,21 @@
+{
+ "run_id": "20261014T203319Z-7c2786e1",
+ "component": "verify",
+ "git_commit": "031abc41b949ba735979800a1a719eeef08a307c-dirty",
+ "host": "earthgrep-bench",
+ "started": "2026-10-14T20:33:19+00:00",
+ "params": {
+  "data_dir": "/mnt/data",
+  "year": 2024,
+  "level": 320,
+  "spot": 20,
+  "seed": 0,
+  "overlap_sample": 2000
+ },
+ "finished": "2026-10-14T20:37:29+00:00",
+ "timings": {
+  "totals_s": 0.0,
+  "spot_s": 4.4,
+  "overlap_s": 244.8
+ }
+}

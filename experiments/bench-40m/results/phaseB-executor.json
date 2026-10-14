@@ -1,0 +1,39 @@
+{
+ "what": "earthgrep_ingest --source gcs --region conus-land on earthgrep-bench (12 vCPU); wall_s includes start-up (index load), ingest_job_s is the job's own 'finished' seconds; tiles_per_min and net_MB_s use wall_s; net from /proc/net/dev",
+ "reference": "pca_spectrum.py (processes, 24 workers, block reads + PCA moments): 81 tiles/min, 206 MB/s, l40 only",
+ "runs": [
+  {
+   "run_id": "20261014T195800Z-cd397916",
+   "executor": "threads",
+   "workers": 24,
+   "tiles": 48,
+   "tile_selection": "first 48 of the 1,532 (layer order)",
+   "levels": [
+    40,
+    320
+   ],
+   "wall_s": 25.6,
+   "ingest_job_s": 19.0,
+   "tiles_per_min": 112.7,
+   "net_MB": 7281,
+   "net_MB_s": 284.9
+  },
+  {
+   "run_id": "20261014T195835Z-3f69f7d8",
+   "executor": "threads",
+   "workers": 48,
+   "tiles": 48,
+   "tile_selection": "next 48 (--limit 96, first 48 skipped)",
+   "levels": [
+    40,
+    320
+   ],
+   "wall_s": 22.7,
+   "ingest_job_s": 20.8,
+   "tiles_per_min": 127.0,
+   "net_MB": 10539,
+   "net_MB_s": 464.7
+  }
+ ],
+ "decision": "keep the existing thread executor with 48 workers; no process variant built (CPU load 2.7/12 at 24 threads)"
+}

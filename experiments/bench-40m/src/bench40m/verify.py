@@ -16,11 +16,11 @@ from pyproj import Transformer
 from rasterio.windows import Window
 
 from bench40m import runinfo
-from earthgrep.aef import GDAL_ENV
+from earthgrep.aef import GDAL_ENV, MASKED
 from earthgrep.config import Settings
-from earthgrep.layers import list_tiles, masked_rows, open_vectors
+from earthgrep.layers import list_tiles, masked_rows
 from earthgrep.levels import factor
-from earthgrep_index.layerview import LayerView, split_ids
+from earthgrep_index.layerview import LayerView, dequantise_rows, split_ids
 
 
 def layer_totals(layer_dir: Path) -> dict:
@@ -87,22 +87,63 @@ def spot_check(layer_dir: Path, n: int, seed: int, points: list[tuple[float, flo
     return out
 
 
-def zone_overlap(layer_dir: Path) -> dict:
-    """Valid cells whose centre lies outside their tile's UTM zone band (6 degrees of longitude). D6 measured that
-    CONUS tiles never reach outside their band, so this should be 0; any such cell would duplicate a neighbour zone."""
-    outside, edge_tiles = 0, 0
-    for meta in list_tiles(layer_dir):
+def zone_overlap(layer_dir: Path, sample: int, seed: int) -> dict:
+    """Valid cells whose centre lies outside their tile's UTM zone band (6 degrees of longitude), how far outside,
+    and, for a random sample of them, whether the tile of the zone that does contain the point (LayerView.locate,
+    CONTEXT 5.2 rule) holds a valid cell there too, i.e. whether the cell is a duplicate.
+    D6 states that no CONUS tile reaches outside its band; this measures it at cell level."""
+    layer = LayerView(layer_dir)
+    edge_tiles, tiles_out = 0, 0
+    parts: list[tuple[np.ndarray, ...]] = []
+    for no, meta in enumerate(layer.tiles):
         z = int(meta.zone[:-1])
         west, east = -180 + 6 * (z - 1), -180 + 6 * z
         w, _, e, _ = meta.wgs84_bounds()
         if west <= w and e <= east:
             continue
         edge_tiles += 1
-        valid = np.flatnonzero(~masked_rows(open_vectors(layer_dir, meta)))
+        valid = np.flatnonzero(~masked_rows(layer.vectors(no)))
         x, y = meta.cell_xy(valid)
-        lon, _ = Transformer.from_crs(meta.epsg, 4326, always_xy=True).transform(x, y)
-        outside += int(((lon < west) | (lon >= east)).sum())
-    return {"outside_band": outside, "tiles_crossing_band_edge": edge_tiles}
+        lon, lat = Transformer.from_crs(meta.epsg, 4326, always_xy=True).transform(x, y)
+        out = (lon < west) | (lon >= east)
+        if not out.any():
+            continue
+        tiles_out += 1
+        beyond_deg = np.abs(lon[out] - np.where(lon[out] < west, west, east))
+        beyond_m = beyond_deg * 111_320 * np.cos(np.radians(lat[out]))  # along the parallel; < 1 % error at < 2 km
+        parts.append((np.full(int(out.sum()), no), valid[out], lat[out], lon[out], beyond_m))
+    res: dict = {"outside_band": 0, "tiles_crossing_band_edge": edge_tiles, "tiles_with_outside_cells": tiles_out}
+    if not parts:
+        return res
+    tile_no, offset, lat, lon, beyond = (np.concatenate(c) for c in zip(*parts, strict=True))
+    res["outside_band"] = len(tile_no)
+    res["beyond_edge_m"] = {
+        k: round(float(v), 1)
+        for k, v in zip(("p50", "p90", "p99", "max"), np.percentile(beyond, [50, 90, 99, 100]), strict=True)
+    }
+    pick = np.random.default_rng(seed).choice(len(tile_no), size=min(sample, len(tile_no)), replace=False)
+    dup, missing, cos = 0, 0, []
+    for i in pick:
+        try:
+            other = layer.locate(float(lat[i]), float(lon[i]))
+        except ValueError:  # the containing zone's tile is not in this layer (outside the selection)
+            missing += 1
+            continue
+        t2, o2 = (int(v[0]) for v in split_ids(np.array([other])))
+        v2 = layer.vectors(t2)[o2]
+        if v2[0] == MASKED:
+            continue
+        dup += 1
+        a = dequantise_rows(layer.vectors(int(tile_no[i]))[int(offset[i])][None])[0]
+        cos.append(float(a @ dequantise_rows(v2[None])[0]))
+    res["sample"] = {"n": len(pick), "duplicated_in_correct_zone": dup, "no_tile_in_correct_zone": missing}
+    if cos:
+        res["sample"] |= {
+            "cosine_p10": round(float(np.percentile(cos, 10)), 4),
+            "cosine_p50": round(float(np.median(cos)), 4),
+            "cosine_min": round(min(cos), 4),
+        }
+    return res
 
 
 def write_manifest(layer_dir: Path) -> Path:
@@ -120,6 +161,7 @@ def main() -> None:
     p.add_argument("--level", type=int, default=40)
     p.add_argument("--spot", type=int, default=20, help="random valid cells to compare with the source COG")
     p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--overlap-sample", type=int, default=2000, help="out-of-band cells checked for a duplicate")
     args = p.parse_args()
     layer_dir = args.data_dir / "layers" / str(args.year) / f"l{args.level}"
     run_id, run_dir = runinfo.start(vars(args) | {"data_dir": str(args.data_dir)}, args.data_dir, "verify")
@@ -129,7 +171,7 @@ def main() -> None:
     res["spot_check"] = spot_check(layer_dir, args.spot, args.seed, points=[])
     res["spot_check_all_match"] = all(r["match"] for r in res["spot_check"])
     t2 = time.time()
-    res["zone_overlap"] = zone_overlap(layer_dir)
+    res["zone_overlap"] = zone_overlap(layer_dir, args.overlap_sample, args.seed)
     t3 = time.time()
     res["manifest"] = str(write_manifest(layer_dir))
     (run_dir / "verify.json").write_text(json.dumps(res, indent=1))

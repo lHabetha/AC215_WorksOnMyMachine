@@ -38,12 +38,18 @@ def test_spot_check_matches_cog_and_flags_corruption(cog_and_layer):
 
 def test_zone_overlap_zero_inside_band_and_counts_outside(tmp_path):
     make_layer(tmp_path, level_m=40, size=8, masked_frac=0.0)
-    assert verify.zone_overlap(tmp_path)["outside_band"] == 0
+    assert verify.zone_overlap(tmp_path, sample=10, seed=0)["outside_band"] == 0
     meta_path = tmp_path / "11N" / "synthetic-1.json"
     m = json.loads(meta_path.read_text())
     m["transform"][2] = 900_160.0  # ~3.4 deg east of zone 11's central meridian: past the band edge at -114
     meta_path.write_text(json.dumps(m))
-    assert verify.zone_overlap(tmp_path)["outside_band"] == 64
+    res = verify.zone_overlap(tmp_path, sample=10, seed=0)
+    assert res["outside_band"] == 64
+    assert res["tiles_with_outside_cells"] == 1
+    assert 90_000 < res["beyond_edge_m"]["max"] < 140_000  # ~1.2 deg of longitude at 35 N, plus the tile's 320 m
+    assert res["sample"]["n"] == 10
+    assert res["sample"]["duplicated_in_correct_zone"] == 0  # no zone-12 tile in this layer
+    assert res["sample"]["no_tile_in_correct_zone"] == 10
 
 
 def test_write_manifest_lists_tiles_and_totals(tmp_path):
