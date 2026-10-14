@@ -1,0 +1,875 @@
+{
+ "version": 1,
+ "created": "2026-10-14T22:33:06+00:00",
+ "attribution": "Map data (c) OpenStreetMap contributors, ODbL.",
+ "boxes": {
+  "california": [
+   -122.5,
+   33.5,
+   -117.0,
+   38.5
+  ],
+  "texas": [
+   -100.0,
+   29.0,
+   -94.0,
+   33.5
+  ],
+  "midwest": [
+   -91.0,
+   38.5,
+   -85.0,
+   42.5
+  ],
+  "southeast": [
+   -85.5,
+   27.0,
+   -80.0,
+   34.0
+  ],
+  "northeast": [
+   -80.0,
+   39.5,
+   -73.5,
+   43.0
+  ]
+ },
+ "seeds": [
+  {
+   "concept": "solar_farm",
+   "rarity": "rare",
+   "lat": 35.3795,
+   "lon": -120.0607,
+   "source": "test 4 seed (Esri-verified 24 Sep 2026): Topaz Solar Farm, San Luis Obispo Co. CA",
+   "osm": null,
+   "seed_id": "solar_farm-0",
+   "gmaps": "https://www.google.com/maps/place/35.37950,-120.06070/@35.37950,-120.06070,3000m/data=!3m1!1e3"
+  },
+  {
+   "concept": "solar_farm",
+   "rarity": "rare",
+   "lat": 35.36875,
+   "lon": -120.03263,
+   "source": "test 4 seed (Esri-verified 24 Sep 2026): California Valley Solar Ranch, CA",
+   "osm": null,
+   "seed_id": "solar_farm-1",
+   "gmaps": "https://www.google.com/maps/place/35.36875,-120.03263/@35.36875,-120.03263,3000m/data=!3m1!1e3"
+  },
+  {
+   "concept": "solar_farm",
+   "rarity": "rare",
+   "lat": 34.8343,
+   "lon": -118.3926,
+   "source": "test 4 seed (Esri-verified 24 Sep 2026): Antelope Valley / Solar Star area, Kern Co. CA",
+   "osm": null,
+   "seed_id": "solar_farm-2",
+   "gmaps": "https://www.google.com/maps/place/34.83430,-118.39260/@34.83430,-118.39260,3000m/data=!3m1!1e3"
+  },
+  {
+   "concept": "solar_farm",
+   "rarity": "rare",
+   "lat": 35.02344,
+   "lon": -118.02206,
+   "source": "test 4 seed (Esri-verified 24 Sep 2026): small array near Edwards AFB, Kern Co. CA",
+   "osm": null,
+   "seed_id": "solar_farm-3",
+   "gmaps": "https://www.google.com/maps/place/35.02344,-118.02206/@35.02344,-118.02206,3000m/data=!3m1!1e3"
+  },
+  {
+   "concept": "solar_farm",
+   "rarity": "rare",
+   "lat": 33.82907,
+   "lon": -115.39675,
+   "source": "test 4 seed (Esri-verified 24 Sep 2026): Desert Sunlight, Riverside Co. CA",
+   "osm": null,
+   "seed_id": "solar_farm-4",
+   "gmaps": "https://www.google.com/maps/place/33.82907,-115.39675/@33.82907,-115.39675,3000m/data=!3m1!1e3"
+  },
+  {
+   "concept": "solar_farm",
+   "rarity": "rare",
+   "lat": 35.77917,
+   "lon": -114.98947,
+   "source": "test 4 seed (Esri-verified 24 Sep 2026): Copper Mountain, Boulder City NV",
+   "osm": null,
+   "seed_id": "solar_farm-5",
+   "gmaps": "https://www.google.com/maps/place/35.77917,-114.98947/@35.77917,-114.98947,3000m/data=!3m1!1e3"
+  },
+  {
+   "concept": "solar_farm",
+   "rarity": "rare",
+   "lat": 33.3425,
+   "lon": -112.9295,
+   "source": "test 4 seed (Esri-verified 24 Sep 2026): Mesquite Solar, Arlington AZ",
+   "osm": null,
+   "seed_id": "solar_farm-6",
+   "gmaps": "https://www.google.com/maps/place/33.34250,-112.92950/@33.34250,-112.92950,3000m/data=!3m1!1e3"
+  },
+  {
+   "concept": "solar_farm",
+   "rarity": "rare",
+   "lat": 32.96678,
+   "lon": -113.49126,
+   "source": "test 4 seed (Esri-verified 24 Sep 2026): Agua Caliente, Dateland AZ",
+   "osm": null,
+   "seed_id": "solar_farm-7",
+   "gmaps": "https://www.google.com/maps/place/32.96678,-113.49126/@32.96678,-113.49126,3000m/data=!3m1!1e3"
+  },
+  {
+   "concept": "airport",
+   "rarity": "rare",
+   "lat": 36.1562344,
+   "lon": -119.3267447,
+   "source": "OpenStreetMap way/44581387 (Mefford Field, IATA TLR) via test 6's aerodromes.parquet centroid, nearest IATA airport to the california box centre",
+   "osm": "way/44581387",
+   "seed_id": "airport-0",
+   "gmaps": "https://www.google.com/maps/place/36.15623,-119.32674/@36.15623,-119.32674,3000m/data=!3m1!1e3"
+  },
+  {
+   "concept": "airport",
+   "rarity": "rare",
+   "lat": 31.6404801,
+   "lon": -97.0727237,
+   "source": "OpenStreetMap way/224699069 (TSTC Waco Airport, IATA CNW) via test 6's aerodromes.parquet centroid, nearest IATA airport to the texas box centre",
+   "osm": "way/224699069",
+   "seed_id": "airport-1",
+   "gmaps": "https://www.google.com/maps/place/31.64048,-97.07272/@31.64048,-97.07272,3000m/data=!3m1!1e3"
+  },
+  {
+   "concept": "airport",
+   "rarity": "rare",
+   "lat": 40.203395,
+   "lon": -87.5938808,
+   "source": "OpenStreetMap way/879946392 (Vermilion Regional Airport, IATA DNV) via test 6's aerodromes.parquet centroid, nearest IATA airport to the midwest box centre",
+   "osm": "way/879946392",
+   "seed_id": "airport-2",
+   "gmaps": "https://www.google.com/maps/place/40.20340,-87.59388/@40.20340,-87.59388,3000m/data=!3m1!1e3"
+  },
+  {
+   "concept": "airport",
+   "rarity": "rare",
+   "lat": 30.1782793,
+   "lon": -82.5776083,
+   "source": "OpenStreetMap way/253824971 (Lake City Gateway Airport, IATA LCQ) via test 6's aerodromes.parquet centroid, nearest IATA airport to the southeast box centre",
+   "osm": "way/253824971",
+   "seed_id": "airport-3",
+   "gmaps": "https://www.google.com/maps/place/30.17828,-82.57761/@30.17828,-82.57761,3000m/data=!3m1!1e3"
+  },
+  {
+   "concept": "airport",
+   "rarity": "rare",
+   "lat": 41.241394,
+   "lon": -76.923028,
+   "source": "OpenStreetMap way/871666194 (Williamsport Regional Airport, IATA IPT) via test 6's aerodromes.parquet centroid, nearest IATA airport to the northeast box centre",
+   "osm": "way/871666194",
+   "seed_id": "airport-4",
+   "gmaps": "https://www.google.com/maps/place/41.24139,-76.92303/@41.24139,-76.92303,3000m/data=!3m1!1e3"
+  },
+  {
+   "concept": "data_center",
+   "rarity": "rare",
+   "lat": 37.361653,
+   "lon": -121.943861,
+   "source": "OpenStreetMap way/358455179 (Digital Realty Silicon Valley SC1), largest in box california",
+   "osm": "way/358455179",
+   "osm_server": "https://overpass-api.de/api/interpreter",
+   "osm_base": "2026-10-14T20:55:38Z",
+   "area_ha_bbox": 6.7,
+   "seed_id": "data_center-0",
+   "gmaps": "https://www.google.com/maps/place/37.36165,-121.94386/@37.36165,-121.94386,3000m/data=!3m1!1e3"
+  },
+  {
+   "concept": "data_center",
+   "rarity": "rare",
+   "lat": 29.416003,
+   "lon": -98.804375,
+   "source": "OpenStreetMap way/521300038 (Microsoft Texas Research Park Campus), largest in box texas",
+   "osm": "way/521300038",
+   "osm_server": "https://overpass-api.de/api/interpreter",
+   "osm_base": "2026-10-14T20:56:41Z",
+   "area_ha_bbox": 96.5,
+   "seed_id": "data_center-1",
+   "gmaps": "https://www.google.com/maps/place/29.41600,-98.80437/@29.41600,-98.80437,3000m/data=!3m1!1e3"
+  },
+  {
+   "concept": "data_center",
+   "rarity": "rare",
+   "lat": 41.6675,
+   "lon": -86.473571,
+   "source": "OpenStreetMap way/1303947602 (Amazon AWS Data Center), largest in box midwest",
+   "osm": "way/1303947602",
+   "osm_server": "https://overpass-api.de/api/interpreter",
+   "osm_base": "2026-10-14T21:02:46Z",
+   "area_ha_bbox": 130.7,
+   "seed_id": "data_center-2",
+   "gmaps": "https://www.google.com/maps/place/41.66750,-86.47357/@41.66750,-86.47357,3000m/data=!3m1!1e3"
+  },
+  {
+   "concept": "data_center",
+   "rarity": "rare",
+   "lat": 33.600476,
+   "lon": -83.697068,
+   "source": "OpenStreetMap way/1054387470 (Meta Stanton Springs Data Center), largest in box southeast",
+   "osm": "way/1054387470",
+   "osm_server": "https://overpass-api.de/api/interpreter",
+   "osm_base": "2026-10-14T21:02:46Z",
+   "area_ha_bbox": 167.6,
+   "seed_id": "data_center-3",
+   "gmaps": "https://www.google.com/maps/place/33.60048,-83.69707/@33.60048,-83.69707,3000m/data=!3m1!1e3"
+  },
+  {
+   "concept": "data_center",
+   "rarity": "rare",
+   "lat": 40.046347,
+   "lon": -74.276576,
+   "source": "OpenStreetMap way/1549253250 (unnamed), largest in box northeast",
+   "osm": "way/1549253250",
+   "osm_server": "https://overpass-api.de/api/interpreter",
+   "osm_base": "2026-10-14T21:03:46Z",
+   "area_ha_bbox": 127.4,
+   "seed_id": "data_center-4",
+   "gmaps": "https://www.google.com/maps/place/40.04635,-74.27658/@40.04635,-74.27658,3000m/data=!3m1!1e3"
+  },
+  {
+   "concept": "quarry",
+   "rarity": "rare",
+   "lat": 37.769312,
+   "lon": -117.576762,
+   "source": "OpenStreetMap way/302660268 (Silver Peak Lithium Mine), largest in box california",
+   "osm": "way/302660268",
+   "osm_server": "https://overpass-api.de/api/interpreter",
+   "osm_base": "2026-10-14T21:12:48Z",
+   "area_ha_bbox": 7099.0,
+   "seed_id": "quarry-0",
+   "gmaps": "https://www.google.com/maps/place/37.76931,-117.57676/@37.76931,-117.57676,3000m/data=!3m1!1e3"
+  },
+  {
+   "concept": "quarry",
+   "rarity": "rare",
+   "lat": 29.819009,
+   "lon": -98.055031,
+   "source": "OpenStreetMap way/118151204 (Hunter Cement Plant), largest in box texas",
+   "osm": "way/118151204",
+   "osm_server": "https://overpass-api.de/api/interpreter",
+   "osm_base": "2026-10-14T21:16:51Z",
+   "area_ha_bbox": 3228.7,
+   "seed_id": "quarry-1",
+   "gmaps": "https://www.google.com/maps/place/29.81901,-98.05503/@29.81901,-98.05503,3000m/data=!3m1!1e3"
+  },
+  {
+   "concept": "quarry",
+   "rarity": "rare",
+   "lat": 39.014549,
+   "lon": -87.282878,
+   "source": "OpenStreetMap way/142124683 (Bear Run Coal Mine), largest in box midwest",
+   "osm": "way/142124683",
+   "osm_server": "https://overpass-api.de/api/interpreter",
+   "osm_base": "2026-10-14T21:16:51Z",
+   "area_ha_bbox": 1646.5,
+   "seed_id": "quarry-2",
+   "gmaps": "https://www.google.com/maps/place/39.01455,-87.28288/@39.01455,-87.28288,3000m/data=!3m1!1e3"
+  },
+  {
+   "concept": "quarry",
+   "rarity": "rare",
+   "lat": 27.816168,
+   "lon": -81.925558,
+   "source": "OpenStreetMap way/1236823517 (unnamed), largest in box southeast",
+   "osm": "way/1236823517",
+   "osm_server": "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+   "osm_base": "2026-10-14T21:43:02Z",
+   "area_ha_bbox": 3982.0,
+   "seed_id": "quarry-3",
+   "gmaps": "https://www.google.com/maps/place/27.81617,-81.92556/@27.81617,-81.92556,3000m/data=!3m1!1e3"
+  },
+  {
+   "concept": "quarry",
+   "rarity": "rare",
+   "lat": 40.987317,
+   "lon": -75.918311,
+   "source": "OpenStreetMap way/414035129 (unnamed), largest in box northeast",
+   "osm": "way/414035129",
+   "osm_server": "https://overpass-api.de/api/interpreter",
+   "osm_base": "2026-10-14T21:45:02Z",
+   "area_ha_bbox": 2702.6,
+   "seed_id": "quarry-4",
+   "gmaps": "https://www.google.com/maps/place/40.98732,-75.91831/@40.98732,-75.91831,3000m/data=!3m1!1e3"
+  },
+  {
+   "concept": "greenhouse",
+   "rarity": "rare",
+   "lat": 36.736675,
+   "lon": -121.676643,
+   "source": "OpenStreetMap way/203535433 (unnamed), largest in box california",
+   "osm": "way/203535433",
+   "osm_server": "https://overpass-api.de/api/interpreter",
+   "osm_base": "2026-10-14T21:45:02Z",
+   "area_ha_bbox": 193.3,
+   "seed_id": "greenhouse-0",
+   "gmaps": "https://www.google.com/maps/place/36.73667,-121.67664/@36.73667,-121.67664,3000m/data=!3m1!1e3"
+  },
+  {
+   "concept": "greenhouse",
+   "rarity": "rare",
+   "lat": 30.180148,
+   "lon": -97.003896,
+   "source": "OpenStreetMap way/1177154820 (Altman Plants), largest in box texas",
+   "osm": "way/1177154820",
+   "osm_server": "https://overpass.private.coffee/api/interpreter",
+   "osm_base": "2026-05-31T22:37:44Z",
+   "area_ha_bbox": 234.3,
+   "seed_id": "greenhouse-1",
+   "gmaps": "https://www.google.com/maps/place/30.18015,-97.00390/@30.18015,-97.00390,3000m/data=!3m1!1e3"
+  },
+  {
+   "concept": "greenhouse",
+   "rarity": "rare",
+   "lat": 41.922541,
+   "lon": -85.026698,
+   "source": "OpenStreetMap way/765206044 (unnamed), largest in box midwest",
+   "osm": "way/765206044",
+   "osm_server": "https://overpass-api.de/api/interpreter",
+   "osm_base": "2026-10-14T21:49:04Z",
+   "area_ha_bbox": 83.1,
+   "seed_id": "greenhouse-2",
+   "gmaps": "https://www.google.com/maps/place/41.92254,-85.02670/@41.92254,-85.02670,3000m/data=!3m1!1e3"
+  },
+  {
+   "concept": "greenhouse",
+   "rarity": "rare",
+   "lat": 32.555548,
+   "lon": -83.813634,
+   "source": "OpenStreetMap way/1074187299 (unnamed), largest in box southeast",
+   "osm": "way/1074187299",
+   "osm_server": "https://overpass-api.de/api/interpreter",
+   "osm_base": "2026-10-14T21:49:04Z",
+   "area_ha_bbox": 14.8,
+   "seed_id": "greenhouse-3",
+   "gmaps": "https://www.google.com/maps/place/32.55555,-83.81363/@32.55555,-83.81363,3000m/data=!3m1!1e3"
+  },
+  {
+   "concept": "greenhouse",
+   "rarity": "rare",
+   "lat": 41.758823,
+   "lon": -74.890819,
+   "source": "OpenStreetMap way/836963836 (unnamed), largest in box northeast",
+   "osm": "way/836963836",
+   "osm_server": "https://overpass-api.de/api/interpreter",
+   "osm_base": "2026-10-14T21:50:05Z",
+   "area_ha_bbox": 47.8,
+   "seed_id": "greenhouse-4",
+   "gmaps": "https://www.google.com/maps/place/41.75882,-74.89082/@41.75882,-74.89082,3000m/data=!3m1!1e3"
+  },
+  {
+   "concept": "cropland",
+   "rarity": "common",
+   "lat": 36.146083,
+   "lon": -119.950186,
+   "source": "OpenStreetMap way/609805623 (unnamed), largest in box california",
+   "osm": "way/609805623",
+   "osm_server": "https://overpass-api.de/api/interpreter",
+   "osm_base": "2026-10-14T21:51:06Z",
+   "area_ha_bbox": 31888.1,
+   "seed_id": "cropland-0",
+   "gmaps": "https://www.google.com/maps/place/36.14608,-119.95019/@36.14608,-119.95019,3000m/data=!3m1!1e3"
+  },
+  {
+   "concept": "cropland",
+   "rarity": "common",
+   "lat": 31.460669,
+   "lon": -97.012597,
+   "source": "OpenStreetMap way/1481144971 (unnamed), largest in box texas",
+   "osm": "way/1481144971",
+   "osm_server": "https://overpass-api.de/api/interpreter",
+   "osm_base": "2026-10-14T21:51:06Z",
+   "area_ha_bbox": 946.6,
+   "seed_id": "cropland-1",
+   "gmaps": "https://www.google.com/maps/place/31.46067,-97.01260/@31.46067,-97.01260,3000m/data=!3m1!1e3"
+  },
+  {
+   "concept": "cropland",
+   "rarity": "common",
+   "lat": 40.368833,
+   "lon": -87.81206,
+   "source": "OpenStreetMap way/1236612114 (unnamed), largest in box midwest",
+   "osm": "way/1236612114",
+   "osm_server": "https://overpass-api.de/api/interpreter",
+   "osm_base": "2026-10-14T21:56:05Z",
+   "area_ha_bbox": 580.5,
+   "seed_id": "cropland-2",
+   "gmaps": "https://www.google.com/maps/place/40.36883,-87.81206/@40.36883,-87.81206,3000m/data=!3m1!1e3"
+  },
+  {
+   "concept": "cropland",
+   "rarity": "common",
+   "lat": 30.455528,
+   "lon": -82.776114,
+   "source": "OpenStreetMap way/1159522878 (unnamed), largest in box southeast",
+   "osm": "way/1159522878",
+   "osm_server": "https://overpass.private.coffee/api/interpreter",
+   "osm_base": "2026-07-15T15:22:01Z",
+   "area_ha_bbox": 231.7,
+   "seed_id": "cropland-3",
+   "gmaps": "https://www.google.com/maps/place/30.45553,-82.77611/@30.45553,-82.77611,3000m/data=!3m1!1e3"
+  },
+  {
+   "concept": "cropland",
+   "rarity": "common",
+   "lat": 41.065004,
+   "lon": -76.879342,
+   "source": "OpenStreetMap way/87378173 (unnamed), largest in box northeast",
+   "osm": "way/87378173",
+   "osm_server": "https://overpass-api.de/api/interpreter",
+   "osm_base": "2026-10-14T22:11:20Z",
+   "area_ha_bbox": 499.8,
+   "seed_id": "cropland-4",
+   "gmaps": "https://www.google.com/maps/place/41.06500,-76.87934/@41.06500,-76.87934,3000m/data=!3m1!1e3"
+  },
+  {
+   "concept": "forest",
+   "rarity": "common",
+   "lat": 36.227738,
+   "lon": -119.608946,
+   "source": "OpenStreetMap way/1002838214 (unnamed), largest in box california",
+   "osm": "way/1002838214",
+   "osm_server": "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+   "osm_base": "2026-10-14T22:15:21Z",
+   "area_ha_bbox": 7.8,
+   "seed_id": "forest-0",
+   "gmaps": "https://www.google.com/maps/place/36.22774,-119.60895/@36.22774,-119.60895,3000m/data=!3m1!1e3"
+  },
+  {
+   "concept": "forest",
+   "rarity": "common",
+   "lat": 31.366319,
+   "lon": -97.053854,
+   "source": "OpenStreetMap way/586685160 (unnamed), largest in box texas",
+   "osm": "way/586685160",
+   "osm_server": "https://overpass-api.de/api/interpreter",
+   "osm_base": "2026-10-14T22:17:22Z",
+   "area_ha_bbox": 256.8,
+   "seed_id": "forest-1",
+   "gmaps": "https://www.google.com/maps/place/31.36632,-97.05385/@31.36632,-97.05385,3000m/data=!3m1!1e3"
+  },
+  {
+   "concept": "forest",
+   "rarity": "common",
+   "lat": 40.355638,
+   "lon": -87.935666,
+   "source": "OpenStreetMap way/806991697 (unnamed), largest in box midwest",
+   "osm": "way/806991697",
+   "osm_server": "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+   "osm_base": "2026-10-14T22:20:24Z",
+   "area_ha_bbox": 248.7,
+   "seed_id": "forest-2",
+   "gmaps": "https://www.google.com/maps/place/40.35564,-87.93567/@40.35564,-87.93567,3000m/data=!3m1!1e3"
+  },
+  {
+   "concept": "forest",
+   "rarity": "common",
+   "lat": 30.416622,
+   "lon": -82.97436,
+   "source": "OpenStreetMap way/1162348403 (unnamed), largest in box southeast",
+   "osm": "way/1162348403",
+   "osm_server": "https://overpass-api.de/api/interpreter",
+   "osm_base": "2026-10-14T22:20:24Z",
+   "area_ha_bbox": 1512.0,
+   "seed_id": "forest-3",
+   "gmaps": "https://www.google.com/maps/place/30.41662,-82.97436/@30.41662,-82.97436,3000m/data=!3m1!1e3"
+  },
+  {
+   "concept": "forest",
+   "rarity": "common",
+   "lat": 41.191535,
+   "lon": -76.955234,
+   "source": "OpenStreetMap way/1463241974 (unnamed), largest in box northeast",
+   "osm": "way/1463241974",
+   "osm_server": "https://overpass.private.coffee/api/interpreter",
+   "osm_base": "2026-06-01T08:52:28Z",
+   "area_ha_bbox": 2511.3,
+   "seed_id": "forest-4",
+   "gmaps": "https://www.google.com/maps/place/41.19154,-76.95523/@41.19154,-76.95523,3000m/data=!3m1!1e3"
+  },
+  {
+   "concept": "suburb",
+   "rarity": "common",
+   "lat": 36.101604,
+   "lon": -119.567946,
+   "source": "OpenStreetMap way/148200570 (unnamed), largest in box california",
+   "osm": "way/148200570",
+   "osm_server": "https://overpass-api.de/api/interpreter",
+   "osm_base": "2026-10-14T22:23:30Z",
+   "area_ha_bbox": 1732.1,
+   "seed_id": "suburb-0",
+   "gmaps": "https://www.google.com/maps/place/36.10160,-119.56795/@36.10160,-119.56795,3000m/data=!3m1!1e3"
+  },
+  {
+   "concept": "suburb",
+   "rarity": "common",
+   "lat": 31.48844,
+   "lon": -97.120294,
+   "source": "OpenStreetMap way/346832068 (unnamed), largest in box texas",
+   "osm": "way/346832068",
+   "osm_server": "https://overpass-api.de/api/interpreter",
+   "osm_base": "2026-10-14T22:23:30Z",
+   "area_ha_bbox": 789.2,
+   "seed_id": "suburb-1",
+   "gmaps": "https://www.google.com/maps/place/31.48844,-97.12029/@31.48844,-97.12029,3000m/data=!3m1!1e3"
+  },
+  {
+   "concept": "suburb",
+   "rarity": "common",
+   "lat": 40.524735,
+   "lon": -88.094426,
+   "source": "OpenStreetMap way/372920532 (unnamed), largest in box midwest",
+   "osm": "way/372920532",
+   "osm_server": "https://overpass-api.de/api/interpreter",
+   "osm_base": "2026-10-14T22:24:30Z",
+   "area_ha_bbox": 483.8,
+   "seed_id": "suburb-2",
+   "gmaps": "https://www.google.com/maps/place/40.52473,-88.09443/@40.52473,-88.09443,3000m/data=!3m1!1e3"
+  },
+  {
+   "concept": "suburb",
+   "rarity": "common",
+   "lat": 30.247775,
+   "lon": -82.899837,
+   "source": "OpenStreetMap way/1162358432 (unnamed), largest in box southeast",
+   "osm": "way/1162358432",
+   "osm_server": "https://overpass-api.de/api/interpreter",
+   "osm_base": "2026-10-14T22:25:33Z",
+   "area_ha_bbox": 152.7,
+   "seed_id": "suburb-3",
+   "gmaps": "https://www.google.com/maps/place/30.24778,-82.89984/@30.24778,-82.89984,3000m/data=!3m1!1e3"
+  },
+  {
+   "concept": "suburb",
+   "rarity": "common",
+   "lat": 41.108709,
+   "lon": -76.876952,
+   "source": "OpenStreetMap way/1323150537 (unnamed), largest in box northeast",
+   "osm": "way/1323150537",
+   "osm_server": "https://overpass.private.coffee/api/interpreter",
+   "osm_base": "2026-07-15T15:22:01Z",
+   "area_ha_bbox": 140.2,
+   "seed_id": "suburb-4",
+   "gmaps": "https://www.google.com/maps/place/41.10871,-76.87695/@41.10871,-76.87695,3000m/data=!3m1!1e3"
+  }
+ ],
+ "queries": [
+  {
+   "query_id": "solar_farm-mean",
+   "concept": "solar_farm",
+   "rarity": "rare",
+   "kind": "mean",
+   "seed_ids": [
+    "solar_farm-0",
+    "solar_farm-1",
+    "solar_farm-2",
+    "solar_farm-3",
+    "solar_farm-4",
+    "solar_farm-5",
+    "solar_farm-6",
+    "solar_farm-7"
+   ]
+  },
+  {
+   "query_id": "solar_farm-cell-0",
+   "concept": "solar_farm",
+   "rarity": "rare",
+   "kind": "cell",
+   "seed_ids": [
+    "solar_farm-0"
+   ]
+  },
+  {
+   "query_id": "solar_farm-cell-1",
+   "concept": "solar_farm",
+   "rarity": "rare",
+   "kind": "cell",
+   "seed_ids": [
+    "solar_farm-1"
+   ]
+  },
+  {
+   "query_id": "solar_farm-mean-loo",
+   "concept": "solar_farm",
+   "rarity": "rare",
+   "kind": "mean_loo",
+   "seed_ids": [
+    "solar_farm-1",
+    "solar_farm-2",
+    "solar_farm-3",
+    "solar_farm-4",
+    "solar_farm-5",
+    "solar_farm-6",
+    "solar_farm-7"
+   ]
+  },
+  {
+   "query_id": "airport-mean",
+   "concept": "airport",
+   "rarity": "rare",
+   "kind": "mean",
+   "seed_ids": [
+    "airport-0",
+    "airport-1",
+    "airport-2",
+    "airport-3",
+    "airport-4"
+   ]
+  },
+  {
+   "query_id": "airport-cell-0",
+   "concept": "airport",
+   "rarity": "rare",
+   "kind": "cell",
+   "seed_ids": [
+    "airport-0"
+   ]
+  },
+  {
+   "query_id": "airport-cell-1",
+   "concept": "airport",
+   "rarity": "rare",
+   "kind": "cell",
+   "seed_ids": [
+    "airport-1"
+   ]
+  },
+  {
+   "query_id": "airport-mean-loo",
+   "concept": "airport",
+   "rarity": "rare",
+   "kind": "mean_loo",
+   "seed_ids": [
+    "airport-1",
+    "airport-2",
+    "airport-3",
+    "airport-4"
+   ]
+  },
+  {
+   "query_id": "data_center-mean",
+   "concept": "data_center",
+   "rarity": "rare",
+   "kind": "mean",
+   "seed_ids": [
+    "data_center-0",
+    "data_center-1",
+    "data_center-2",
+    "data_center-3",
+    "data_center-4"
+   ]
+  },
+  {
+   "query_id": "data_center-cell-0",
+   "concept": "data_center",
+   "rarity": "rare",
+   "kind": "cell",
+   "seed_ids": [
+    "data_center-0"
+   ]
+  },
+  {
+   "query_id": "data_center-cell-1",
+   "concept": "data_center",
+   "rarity": "rare",
+   "kind": "cell",
+   "seed_ids": [
+    "data_center-1"
+   ]
+  },
+  {
+   "query_id": "data_center-mean-loo",
+   "concept": "data_center",
+   "rarity": "rare",
+   "kind": "mean_loo",
+   "seed_ids": [
+    "data_center-1",
+    "data_center-2",
+    "data_center-3",
+    "data_center-4"
+   ]
+  },
+  {
+   "query_id": "quarry-mean",
+   "concept": "quarry",
+   "rarity": "rare",
+   "kind": "mean",
+   "seed_ids": [
+    "quarry-0",
+    "quarry-1",
+    "quarry-2",
+    "quarry-3",
+    "quarry-4"
+   ]
+  },
+  {
+   "query_id": "quarry-cell-0",
+   "concept": "quarry",
+   "rarity": "rare",
+   "kind": "cell",
+   "seed_ids": [
+    "quarry-0"
+   ]
+  },
+  {
+   "query_id": "quarry-cell-1",
+   "concept": "quarry",
+   "rarity": "rare",
+   "kind": "cell",
+   "seed_ids": [
+    "quarry-1"
+   ]
+  },
+  {
+   "query_id": "quarry-mean-loo",
+   "concept": "quarry",
+   "rarity": "rare",
+   "kind": "mean_loo",
+   "seed_ids": [
+    "quarry-1",
+    "quarry-2",
+    "quarry-3",
+    "quarry-4"
+   ]
+  },
+  {
+   "query_id": "greenhouse-mean",
+   "concept": "greenhouse",
+   "rarity": "rare",
+   "kind": "mean",
+   "seed_ids": [
+    "greenhouse-0",
+    "greenhouse-1",
+    "greenhouse-2",
+    "greenhouse-3",
+    "greenhouse-4"
+   ]
+  },
+  {
+   "query_id": "greenhouse-cell-0",
+   "concept": "greenhouse",
+   "rarity": "rare",
+   "kind": "cell",
+   "seed_ids": [
+    "greenhouse-0"
+   ]
+  },
+  {
+   "query_id": "greenhouse-cell-1",
+   "concept": "greenhouse",
+   "rarity": "rare",
+   "kind": "cell",
+   "seed_ids": [
+    "greenhouse-1"
+   ]
+  },
+  {
+   "query_id": "greenhouse-mean-loo",
+   "concept": "greenhouse",
+   "rarity": "rare",
+   "kind": "mean_loo",
+   "seed_ids": [
+    "greenhouse-1",
+    "greenhouse-2",
+    "greenhouse-3",
+    "greenhouse-4"
+   ]
+  },
+  {
+   "query_id": "cropland-mean",
+   "concept": "cropland",
+   "rarity": "common",
+   "kind": "mean",
+   "seed_ids": [
+    "cropland-0",
+    "cropland-1",
+    "cropland-2",
+    "cropland-3",
+    "cropland-4"
+   ]
+  },
+  {
+   "query_id": "cropland-cell-0",
+   "concept": "cropland",
+   "rarity": "common",
+   "kind": "cell",
+   "seed_ids": [
+    "cropland-0"
+   ]
+  },
+  {
+   "query_id": "cropland-cell-1",
+   "concept": "cropland",
+   "rarity": "common",
+   "kind": "cell",
+   "seed_ids": [
+    "cropland-1"
+   ]
+  },
+  {
+   "query_id": "forest-mean",
+   "concept": "forest",
+   "rarity": "common",
+   "kind": "mean",
+   "seed_ids": [
+    "forest-0",
+    "forest-1",
+    "forest-2",
+    "forest-3",
+    "forest-4"
+   ]
+  },
+  {
+   "query_id": "forest-cell-0",
+   "concept": "forest",
+   "rarity": "common",
+   "kind": "cell",
+   "seed_ids": [
+    "forest-0"
+   ]
+  },
+  {
+   "query_id": "forest-cell-1",
+   "concept": "forest",
+   "rarity": "common",
+   "kind": "cell",
+   "seed_ids": [
+    "forest-1"
+   ]
+  },
+  {
+   "query_id": "suburb-mean",
+   "concept": "suburb",
+   "rarity": "common",
+   "kind": "mean",
+   "seed_ids": [
+    "suburb-0",
+    "suburb-1",
+    "suburb-2",
+    "suburb-3",
+    "suburb-4"
+   ]
+  },
+  {
+   "query_id": "suburb-cell-0",
+   "concept": "suburb",
+   "rarity": "common",
+   "kind": "cell",
+   "seed_ids": [
+    "suburb-0"
+   ]
+  },
+  {
+   "query_id": "suburb-cell-1",
+   "concept": "suburb",
+   "rarity": "common",
+   "kind": "cell",
+   "seed_ids": [
+    "suburb-1"
+   ]
+  }
+ ]
+}
