@@ -311,6 +311,27 @@ Priority order from the owner; batch jobs may overlap, timing runs only on an ot
 - **RSS in sweep.json is not the index size:** building reads every tile through memory maps, and file-backed
   pages count in RSS (~460 GB). The in-RAM size of a first pass is `code_bytes`.
 
+### 5.6d Proposed decision for docs/decisions.md (owner merges): index for the l40 ANN tier
+
+**Proposal [decision, pending owner]:** a clustered first pass, k = 16384 spherical k-means clusters (each cell in
+its nearest cluster, variant a), PCA-48 4-bit codes in cluster order in RAM (129 GB at l40), nprobe 64, exact int8
+re-rank of C = 100 x K candidates from the SSD layer.
+
+**Why** (RESULTS.md, all l40, 5.37 B cells, confirmed queries, c4d-highmem-64-lssd, K = 100):
+- exact int8 brute force from RAM (`20261015T074854Z-4863a41e`): 2,058 ms median, 344 GB, recall 1.000;
+- brute-force pca32-b4 first pass (`20261015T075530Z-51a9840a`): 804 ms at C = 1,000, recall 0.383 rare;
+- clustered pca48-b4, nprobe 64 (`20261015T105157Z-efe3ef04`): 101 ms at C = 1,000 (recall 0.675 rare /
+  0.152 common), **161 ms at C = 10,000 (recall 0.963 rare / 0.432 common)**: ~13x faster than brute force
+  at 0.96 rare recall, with 0.36 % of the cells scanned;
+- clustered pca32-b4 at the same settings (`20261015T092925Z-bc60a30b`): 201 ms, 0.829 rare at C = 10,000.
+- Clustering costs no recall beyond the code's own (the IVF reaches the brute-force recall of the same code from
+  nprobe ~8-64); the code is the limit. m = 2 (variant b) doubles RAM and latency for no gain at nprobe >= 2; the
+  radius bound (variant c) still scans ~47 % of the cells: neither is worth it.
+
+**Open:** common concepts keep low recall@100 (flat score curves, see the HANDOFF note); k = 65536 is being
+measured; better codes (pca48-b6 194 GB, raw64-b6 258 GB, simulated 0.98 rare recall at C = 1,000) were not timed
+tonight; serving needs a VM with >= ~160 GB RAM for the codes plus the int8 layer on local SSD for the re-rank.
+
 ### 5.7 Pending decisions (owner)
 
 1. **Disk budget at l20.** Both layers leave ~308 GB; one l40 assignment set would break the 150 GB floor (5.6).
