@@ -89,6 +89,10 @@ def test_simulation_resumes_from_shards(tmp_path, monkeypatch):
 
 def test_extra_eq_counts_ties_beyond_c_max(tmp_path):
     layer, q, ex, basis, ranges = _setup(tmp_path, n_q=2)
+    # Query entries on a 1/64 grid make every sign score (a sum of +-q_i) exact in float32, so it does not depend on
+    # the summation order. OpenBLAS (VM) orders the sum differently for a 500-row chunk than for the full matrix,
+    # and the test compares the chunked stream with one full matmul bit for bit.
+    q = np.round(q * 64) / np.float32(64)
     sign = [v for v in simulate.VARIANTS if v["name"] == "sign64"]
     sim = simulate.simulate(
         layer, q, ex["ids"], sign, basis, ranges, c_max=60, workers=2, shard_dir=tmp_path / "sim", chunk=500
