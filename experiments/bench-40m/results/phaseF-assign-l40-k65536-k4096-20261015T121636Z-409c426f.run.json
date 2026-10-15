@@ -1,0 +1,28 @@
+{
+ "run_id": "20261015T121636Z-409c426f",
+ "component": "clusters-assign",
+ "git_commit": "abe017d7c7fd8395267958602a475c55e9ed07f8",
+ "host": "earthgrep-bench-c4d",
+ "machine": "c4d-highmem-64-lssd",
+ "started": "2026-10-15T12:16:36+00:00",
+ "params": {
+  "cmd": "assign",
+  "train_run": "20261015T012348Z-1c12cb23",
+  "k": [
+   65536,
+   4096
+  ],
+  "ef_search": 16,
+  "data_dir": "/mnt/data",
+  "year": 2024,
+  "level": 40,
+  "threads": 64,
+  "seed": 0,
+  "limit": null,
+  "tiles": null
+ },
+ "finished": "2026-10-15T13:09:32+00:00",
+ "timings": {
+  "total_s": 3176.0
+ }
+}
