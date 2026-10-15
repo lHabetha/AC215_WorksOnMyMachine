@@ -1,0 +1,10 @@
+{
+ "what": "aggregate anonymous HTTPS throughput from storage.googleapis.com/alphaearth_foundations with plain curl range reads (first 256 MiB of N distinct COGs in parallel), no GDAL; scripts/nettest.sh on earthgrep-bench-c4d, 15 Oct 2026 ~04:21 UTC, VM otherwise idle; net bytes from /proc/net/dev",
+ "machine_type": "c4d-highmem-64-lssd",
+ "output_verbatim": [
+  "parallel=16 MB=4554 s=6.6 MB/s=686",
+  "parallel=64 MB=18216 s=6.5 MB/s=2792",
+  "parallel=128 MB=33797 s=59.2 MB/s=571"
+ ],
+ "note": "a first attempt printed MB=0 (mawk printf %d overflow at 2^31) and was discarded; the 128-way run came right after the 16- and 64-way ones (~23 GB pulled in 13 s) and was ~10x slower per connection: throttling or stragglers, not resolved [verify]"
+}
