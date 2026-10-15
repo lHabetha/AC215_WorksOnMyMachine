@@ -283,9 +283,9 @@ Priority order from the owner; batch jobs may overlap, timing runs only on an ot
 | 3a | assignment k = 16384 (ef 16, 64 threads), backed up to `work/clusters-l40-k16384/` | batch | 05:39–07:27 | **done** (`20261015T053915Z-e632bb59`) |
 | 2 | Phase E timing: int8 brute force from RAM (32 threads), pca32-b4, sign64, pca24-b4 (`--shards 64`) | timing | 07:48–09:02 (`esweeps-l40-b`; a first chain was stopped for the review fixes) | **done**, backed up |
 | 3b | Phase F k = 16384: pca32-b4 and pca48-b4, m = 1 (+ bounded variant c) and m = 2 | timing | 09:29–12:16 (`night2`; a first chain was stopped to parallelise the IVF build) | **done**, backed up |
-| 4a | assignment k = 65536 + 4096 in one pass (prefetched chunks: 62 of 64 cores busy), backups | batch | 12:16–~13:40 | running (`night2`) |
-| 5a | k = 4096 land-type map | batch | after 4a, minutes | queued (`night2`) |
-| 4b | Phase F k = 65536: pca32-b4 m = 1 (+ bounded), pca48-b4 m = 1 | timing | ~13:45–~15:00 | queued (`night2`) |
+| 4a | assignment k = 65536 + 4096 in one pass (prefetched chunks), backups | batch | 12:16–13:12 (2,592 s pass, 51.7 busy cores on average) | **done** (`20261015T121636Z-409c426f`), backed up |
+| 5a | k = 4096 land-type map | batch | 13:12–13:13 | **done** (`results/phaseF-landtypes-k4096-20261015T131300Z-bab647d9.json`) |
+| 4b | Phase F k = 65536: pca32-b4 m = 1 (+ bounded), pca48-b4 m = 1 (first pass timed per C) | timing | 13:13–~14:40 | running (`night2`) |
 | 4c | assignment k = 262144 and its F sweeps | batch, timing | not scheduled tonight (about twice the HNSW cost of k = 16384) | not run |
 | 5b | E variants that fit in RAM with high simulated recall (raw64-b6, pca48-b6, raw64-b4, pca48-b4), batched queries | timing | not reached | not run |
 | 6 | l20 simulation projection (number only) | batch | if time (needs l20 re-ingested, ~20 min) | |

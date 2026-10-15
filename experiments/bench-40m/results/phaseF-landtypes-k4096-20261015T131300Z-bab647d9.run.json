@@ -1,0 +1,19 @@
+{
+ "run_id": "20261015T131300Z-bab647d9",
+ "component": "landtypes",
+ "git_commit": "70d91f8a70cef8574bcdc5b53421a1e1aa656eb6",
+ "host": "earthgrep-bench-c4d",
+ "machine": "c4d-highmem-64-lssd",
+ "started": "2026-10-15T13:13:00+00:00",
+ "params": {
+  "train_run": "20261015T012348Z-1c12cb23",
+  "k": 4096,
+  "n": 3,
+  "seed": 0,
+  "data_dir": "/mnt/data",
+  "year": 2024,
+  "level": 40
+ },
+ "finished": "2026-10-15T13:13:02+00:00",
+ "timings": {}
+}
