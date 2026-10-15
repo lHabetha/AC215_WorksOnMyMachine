@@ -45,3 +45,29 @@ def test_assign_returns_the_two_nearest_distinct_centroids_in_order():
     assert (scores[:, 0] >= scores[:, 1]).all()
     brute = np.argsort(-(x @ cents.T), axis=1)[:, :2]
     assert (ids == brute).mean() >= 0.99
+
+
+def test_cluster_order_lists_every_rank_once_per_assignment_stably():
+    from bench40m.clusters import cluster_order
+
+    rng = np.random.default_rng(4)
+    a = rng.integers(0, 7, size=(1000, 2)).astype(np.int32)
+    a[:, 1] = (a[:, 0] + 1 + rng.integers(0, 6, 1000)) % 7  # a second, different cluster per cell
+    for m in (1, 2):
+        offsets, order = cluster_order(a[:, :m], k=7)
+        assert offsets[0] == 0
+        assert offsets[-1] == 1000 * m
+        np.testing.assert_array_equal(np.bincount(order, minlength=1000), [m] * 1000)
+        for c in range(7):
+            members = order[offsets[c] : offsets[c + 1]]
+            assert (np.diff(members) > 0).all()  # ascending ranks: cluster order keeps spatial order inside
+            assert (a[members, :m] == c).any(axis=1).all()
+
+
+def test_size_stats():
+    from bench40m.clusters import size_stats
+
+    offsets = np.concatenate([[0], np.cumsum([1, 1, 2, 96] + [0] * 96)])
+    st = size_stats(offsets)
+    assert (st["min"], st["max"], st["empty"]) == (0, 96, 96)
+    assert st["share_in_largest_1pct"] == 0.96

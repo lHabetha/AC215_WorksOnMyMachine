@@ -6,11 +6,17 @@ through an HNSW graph over the centroids (FAISS IndexHNSWFlat, inner product); a
 picks the same nearest centroid as brute force.
 """
 
+from pathlib import Path
+
 import faiss
+import numba
 import numpy as np
 
 from bench40m.pca import random_valid_cells
+from earthgrep.aef import MASKED
 from earthgrep_index.layerview import LayerView, dequantise_rows
+
+CHUNK = 1 << 20
 
 HNSW_M = 32
 
@@ -53,16 +59,94 @@ def agreement(index: faiss.Index, centroids: np.ndarray, x: np.ndarray) -> float
     return float((ids[:, 0] == (np.ascontiguousarray(x, np.float32) @ centroids.T).argmax(1)).mean())
 
 
+@numba.njit(cache=True)
+def _scatter(a: np.ndarray, starts: np.ndarray, order: np.ndarray) -> None:
+    nxt = starts.copy()
+    for r in range(a.shape[0]):
+        for m in range(a.shape[1]):
+            c = a[r, m]
+            order[nxt[c]] = r
+            nxt[c] += 1
+
+
+def cluster_order(assignments: np.ndarray, k: int, out: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """Counting sort of valid-cell ranks by cluster: offsets (k+1,) int64 and order (n*m,) int64, each rank listed
+    once per assigned cluster (m = assignments.shape[1]), ascending inside a cluster. `out` may be a memmap."""
+    counts = np.bincount(assignments.ravel(), minlength=k).astype(np.int64)
+    offsets = np.concatenate([[0], np.cumsum(counts)])
+    order = np.empty(int(offsets[-1]), np.int64) if out is None else out
+    _scatter(np.ascontiguousarray(assignments), offsets[:-1].copy(), order)
+    return offsets, order
+
+
+def size_stats(offsets: np.ndarray) -> dict:
+    sizes = np.diff(offsets)
+    top = np.sort(sizes)[::-1][: max(1, len(sizes) // 100)]
+    return {
+        "clusters": len(sizes),
+        "min": int(sizes.min()),
+        "median": float(np.median(sizes)),
+        "p99": float(np.percentile(sizes, 99)),
+        "max": int(sizes.max()),
+        "empty": int((sizes == 0).sum()),
+        "share_in_largest_1pct": round(float(top.sum() / sizes.sum()), 4),
+    }
+
+
 def _sample(layer: LayerView, n: int, seed: int) -> np.ndarray:
     f = dequantise_rows(layer.gather(random_valid_cells(layer, n, seed)))
     return (f / np.linalg.norm(f, axis=1, keepdims=True)).astype(np.float32)
+
+
+def assign_layer(layer: LayerView, data_dir: Path, train_run: str, k: int, ef_search: int) -> dict:
+    """Top-2 centroids of every valid cell (rank order) -> work/clusters-k{k}/top2.npy, then the cluster orders for
+    variant (a) one cluster per cell and (b) both clusters: order-1.npy / order-2.npy with offsets, on the SSD."""
+    import time
+
+    cents = np.load(data_dir / "runs" / train_run / f"centroids-k{k}.npy")
+    index = centroid_index(cents, ef_search)
+    out_dir = data_dir / "work" / f"clusters-k{k}"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    top2 = np.lib.format.open_memmap(out_dir / "top2.npy", mode="w+", dtype=np.int32, shape=(layer.n_valid, 2))
+    t0, pos = time.time(), 0
+    for t in range(len(layer.tiles)):
+        vec = layer.vectors(t)
+        for start in range(0, len(vec), CHUNK):
+            block = np.asarray(vec[start : start + CHUNK])
+            f = dequantise_rows(block[block[:, 0] != MASKED])
+            if not len(f):
+                continue
+            ids, _ = assign(index, f / np.linalg.norm(f, axis=1, keepdims=True), 2)
+            top2[pos : pos + len(f)] = ids
+            pos += len(f)
+    top2.flush()
+    if pos != layer.n_valid:
+        raise ValueError(f"assigned {pos} cells, the layer has {layer.n_valid}")
+    t1 = time.time()
+    res = {
+        "k": k,
+        "train_run": train_run,
+        "ef_search": ef_search,
+        "assign_s": round(t1 - t0, 1),
+        "cells_per_s": round(layer.n_valid / (t1 - t0)),
+        "variants": {},
+    }
+    for m in (1, 2):
+        order = np.lib.format.open_memmap(
+            out_dir / f"order-{m}.npy", mode="w+", dtype=np.int64, shape=(layer.n_valid * m,)
+        )
+        offsets, _ = cluster_order(np.asarray(top2[:, :m]), k, out=order)
+        order.flush()
+        np.save(out_dir / f"offsets-{m}.npy", offsets)
+        res["variants"]["a" if m == 1 else "b"] = size_stats(offsets) | {"order_bytes": int(order.nbytes)}
+    res["layout_s"] = round(time.time() - t1, 1)
+    return res
 
 
 def main() -> None:
     import argparse
     import json
     import time
-    from pathlib import Path
 
     from bench40m import runinfo
     from earthgrep.config import Settings
@@ -74,7 +158,11 @@ def main() -> None:
     t.add_argument("--sample", type=int, default=20_000_000)
     t.add_argument("--niter", type=int, default=10)
     t.add_argument("--hnsw-from", type=int, default=65_536, help="train with HNSW assignment for k >= this")
-    for q in (t,):  # shared options (assign gets the same ones)
+    a = sub.add_parser("assign", help="the 2 nearest centroids of every valid cell, and the cluster-ordered layouts")
+    a.add_argument("--train-run", required=True)
+    a.add_argument("--k", type=int, required=True)
+    a.add_argument("--ef-search", type=int, required=True)
+    for q in (t, a):  # shared options
         q.add_argument("--data-dir", type=Path, default=Settings().data_dir)
         q.add_argument("--year", type=int, default=2024)
         q.add_argument("--level", type=int, default=40)
@@ -86,6 +174,12 @@ def main() -> None:
     params = {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()}
     run_id, run_dir = runinfo.start(params, args.data_dir, f"clusters-{args.cmd}")
     t0 = time.time()
+    if args.cmd == "assign":
+        out = assign_layer(layer, args.data_dir, args.train_run, args.k, args.ef_search)
+        (run_dir / "assign.json").write_text(json.dumps(out, indent=1))
+        runinfo.finish(run_dir, {"total_s": round(time.time() - t0, 1)})
+        print(json.dumps({k: out[k] for k in ("k", "assign_s", "cells_per_s")}))
+        return
     x = _sample(layer, args.sample, args.seed)
     held_out = _sample(layer, 100_000, args.seed + 1)
     out = {"run_id": run_id, "sample": len(x), "sample_s": round(time.time() - t0, 1), "k": {}}
