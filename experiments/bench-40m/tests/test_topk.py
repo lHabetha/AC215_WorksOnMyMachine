@@ -122,3 +122,15 @@ def test_expected_recall_rejects_short_exact_list_and_bad_c():
         expected_recall(top[:5], top, k=10, c=20, n_total=100)
     with pytest.raises(ValueError, match="c must"):
         expected_recall(top[:5], top, k=5, c=0, n_total=100)
+
+
+def test_merge_top_scores_ties_unsorted_keeps_the_same_multiset_and_ties():
+    rng = np.random.default_rng(6)
+    s = rng.integers(0, 40, 50_000).astype(np.float32)
+    top_s, ex_s = np.empty(0, np.float32), 0
+    top_u, ex_u = np.empty(0, np.float32), 0
+    for part in np.array_split(s, 17):
+        top_s, ex_s = merge_top_scores_ties(top_s, ex_s, part, 1000)
+        top_u, ex_u = merge_top_scores_ties(top_u, ex_u, part, 1000, sort=False)
+    np.testing.assert_array_equal(np.sort(top_u)[::-1], top_s)
+    assert ex_u == ex_s

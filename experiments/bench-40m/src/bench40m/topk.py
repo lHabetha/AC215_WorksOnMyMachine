@@ -40,12 +40,15 @@ def merge_top_scores(scores: np.ndarray, new_scores: np.ndarray, c: int) -> np.n
     return np.sort(merged)[::-1]
 
 
-def merge_top_scores_ties(top: np.ndarray, extra: int, new_scores: np.ndarray, c: int) -> tuple[np.ndarray, int]:
-    """merge_top_scores that also counts `extra`: cells outside the kept top-c whose score equals its last value.
-    Equal scores that do not enter are counted instead of dropped, so expected_recall knows the full size of a tie
-    at the boundary however long it runs."""
+def merge_top_scores_ties(
+    top: np.ndarray, extra: int, new_scores: np.ndarray, c: int, sort: bool = True
+) -> tuple[np.ndarray, int]:
+    """merge_top_scores that also counts `extra`: cells outside the kept top-c whose score equals its smallest kept
+    value. Equal scores that do not enter are counted instead of dropped, so expected_recall knows the full size of a
+    tie at the boundary however long it runs. sort=False returns the kept scores unordered (a stream that merges
+    often sorts only once, at the end); `top` may then be unordered too."""
     if len(top) >= c:
-        b = top[c - 1]
+        b = top.min()
         extra += int((new_scores == b).sum())
         new_scores = new_scores[new_scores > b]
         if not len(new_scores):
@@ -54,12 +57,12 @@ def merge_top_scores_ties(top: np.ndarray, extra: int, new_scores: np.ndarray, c
         b, extra = None, 0
     merged = np.concatenate([top, new_scores])
     if len(merged) <= c:
-        return np.sort(merged)[::-1], 0
+        return (np.sort(merged)[::-1] if sort else merged), 0
     part = np.partition(merged, len(merged) - c)
     kept, dropped = part[len(merged) - c :], part[: len(merged) - c]
     nb = kept.min()
     extra = (extra if nb == b else 0) + int((dropped == nb).sum())
-    return np.sort(kept)[::-1], extra
+    return (np.sort(kept)[::-1] if sort else kept), extra
 
 
 def expected_recall(

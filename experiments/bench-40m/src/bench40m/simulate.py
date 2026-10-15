@@ -113,6 +113,20 @@ def _simulate_shard(
     nv, nq, top_n = len(variants), len(q), exact_ids.shape[1]
     tops = [[np.empty(0, np.float32) for _ in range(nq)] for _ in range(nv)]
     extra = np.zeros((nv, nq), np.int64)
+    # Scores at or above a stream's current c_max-th value wait in `pending` and are merged once c_max of them have
+    # gathered (the profile: merging every chunk spent 94 % of the time sorting); the merge is associative and counts
+    # ties exactly however many values arrive at once.
+    pending: list[list[list[np.ndarray]]] = [[[] for _ in range(nq)] for _ in range(nv)]
+    n_pending = np.zeros((nv, nq), np.int64)
+    bound = np.full((nv, nq), -np.inf, np.float32)  # each stream's c_max-th score once it holds c_max
+
+    def flush(vi: int, j: int) -> None:
+        new = np.concatenate(pending[vi][j])
+        tops[vi][j], extra[vi, j] = merge_top_scores_ties(tops[vi][j], int(extra[vi, j]), new, c_max, sort=False)
+        if len(tops[vi][j]) >= c_max:
+            bound[vi, j] = tops[vi][j].min()
+        pending[vi][j], n_pending[vi, j] = [], 0
+
     at_exact = np.full((nv, nq, top_n), np.nan, np.float32)
     union = np.unique(exact_ids)
     order = [np.argsort(exact_ids[j]) for j in range(nq)]
@@ -131,9 +145,13 @@ def _simulate_shard(
             pos = np.searchsorted(union, ids).clip(max=len(union) - 1)
             hit = np.flatnonzero(union[pos] == ids)  # cells that are in some query's exact top list
             for vi, s in enumerate(_chunk_scores(f, variants, basis, ranges, q)):
-                thr = np.array([tp[-1] if len(tp) >= c_max else -np.inf for tp in tops[vi]], np.float32)
+                thr = bound[vi]
                 for j in np.flatnonzero((s >= thr).any(axis=0)):
-                    tops[vi][j], extra[vi, j] = merge_top_scores_ties(tops[vi][j], int(extra[vi, j]), s[:, j], c_max)
+                    col = s[:, j]
+                    pending[vi][j].append(col[col >= thr[j]])
+                    n_pending[vi, j] += len(pending[vi][j][-1])
+                    if n_pending[vi, j] >= c_max:
+                        flush(vi, j)
                 for j in range(nq):
                     r = np.searchsorted(sorted_ids[j], ids[hit]).clip(max=top_n - 1)
                     m = sorted_ids[j][r] == ids[hit]
@@ -152,7 +170,9 @@ def _simulate_shard(
     top = np.full((nv, nq, c_max), -np.inf, np.float32)
     for vi in range(nv):
         for j in range(nq):
-            top[vi, j, : len(tops[vi][j])] = tops[vi][j]
+            if pending[vi][j]:
+                flush(vi, j)
+            top[vi, j, : len(tops[vi][j])] = np.sort(tops[vi][j])[::-1]
     return {"approx_top": top, "extra_eq": extra, "approx_at_exact": at_exact, "n_valid": n_valid}
 
 
