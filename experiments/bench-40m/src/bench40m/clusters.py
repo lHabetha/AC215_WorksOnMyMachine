@@ -198,7 +198,7 @@ def main() -> None:
         out = assign_layer(layer, args.data_dir, args.train_run, args.k, args.ef_search, subset)
         (run_dir / "assign.json").write_text(json.dumps(out, indent=1))
         runinfo.finish(run_dir, {"total_s": round(time.time() - t0, 1)})
-        print(json.dumps({k: out[k] for k in ("k", "assign_s", "cells_per_s")}))
+        print(json.dumps({"run_id": run_id} | {k: out[k] for k in ("k", "assign_s", "cells_per_s")}))
         return
     x = _sample(layer, args.sample, args.seed)
     held_out = _sample(layer, 100_000, args.seed + 1)
@@ -223,6 +223,7 @@ def main() -> None:
         (run_dir / "train.json").write_text(json.dumps(out, indent=1))
         print(json.dumps({"k": k} | res))
     runinfo.finish(run_dir, {"total_s": round(time.time() - t0, 1)})
+    print(json.dumps({"run_id": run_id, "k": args.k}))
 
 
 if __name__ == "__main__":
