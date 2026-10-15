@@ -11,6 +11,7 @@ YEAR=2024
 LEVELS="40 320"
 WORK=""
 RUNS_PREFIX=runs
+RUNS=()
 while [[ $# -gt 0 ]]; do
   case $1 in
     --data-dir) DATA=$2; shift 2 ;;
@@ -19,12 +20,15 @@ while [[ $# -gt 0 ]]; do
     --levels) LEVELS=$2; shift 2 ;;
     --work) WORK=$2; shift 2 ;;
     --runs-prefix) RUNS_PREFIX=$2; shift 2 ;;
+    --run) RUNS+=("$2"); shift 2 ;;
     *) echo "usage: $0 [--data-dir DIR] [--bucket gs://B] [--year Y] [--levels \"40 320\" | \"\"]" \
-         "[--work clusters-k16384] [--runs-prefix P]" >&2
+         "[--work clusters-k16384] [--runs-prefix P] [--run RUN_ID ...]" >&2
        exit 2 ;;
   esac
 done
-grep -q "Google Compute Engine" /sys/class/dmi/id/product_name 2>/dev/null || { echo "run this on the VM" >&2; exit 1; }
+# BENCH_DMI_FILE: tests point the GCE check at a file of their own (tests/test_scripts.py).
+grep -q "Google Compute Engine" "${BENCH_DMI_FILE:-/sys/class/dmi/id/product_name}" 2>/dev/null ||
+  { echo "run this on the VM" >&2; exit 1; }
 
 # earthgrep.layers writes .npy first and .json last, and a .json marks a tile complete. rsync has no order, so
 # sidecars go in a second pass: an interrupted backup never holds a .json without its .npy. *.tmp are partial writes.
@@ -45,7 +49,13 @@ done
 # A second machine restores the shared runs/ (other runs) next to its own. With --runs-prefix P (e.g.
 # runs-c4d-highmem-64-lssd) only runs that are not already under runs/ in the bucket go to P/, so objects of other
 # machines are never rewritten.
-if [[ -d $DATA/runs ]]; then
+# --run ID (repeatable; scripts/run_and_backup.sh): only these run directories, each to P/ID.
+if ((${#RUNS[@]})); then
+  for r in "${RUNS[@]}"; do
+    [[ -d $DATA/runs/$r ]] || { echo "missing $DATA/runs/$r" >&2; exit 1; }
+    sync_tree "$DATA/runs/$r" "$BUCKET/$RUNS_PREFIX/$r"
+  done
+elif [[ -d $DATA/runs ]]; then
   skip=""
   if [[ $RUNS_PREFIX != runs ]]; then
     skip=$(gcloud storage ls "$BUCKET/runs/" | awk -F/ 'NF > 1 { print $(NF-1) }' | paste -sd'|' -)
