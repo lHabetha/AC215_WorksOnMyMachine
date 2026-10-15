@@ -10,7 +10,9 @@ repo's route for bulk OSM (CLAUDE.md); the public Overpass servers were "at capa
 - solar: power=plant with plant:source=solar (utility-scale plants; panels on roofs are power=generator).
 osmium assembles closed ways and multipolygon relations into areas (inner rings as holes); features mapped only as a
 node become a circle of `node_radius_m` (1 km for airports, 100 m for solar plants); open ways are dropped. A feature
-is kept when its representative point lies on US land in the CONUS box (earthgrep.regions).
+is kept when its representative point lies in the CONUS box (earthgrep.regions) and not in Canada or Mexico (Natural
+Earth 1:10m; Geofabrik's US boundary is padded). Not earthgrep.regions.conus_land: its 1:110m coastline put 53
+coastal airports (LAX among them) offshore; at 1:110m the border also cut off Sault Ste. Marie and Houlton.
 Map data (c) OpenStreetMap contributors, ODbL.
 """
 
@@ -24,11 +26,13 @@ from pathlib import Path
 import geopandas as gpd
 import numpy as np
 from shapely import affinity
-from shapely.geometry import Point, Polygon, shape
+from shapely.geometry import Point, Polygon, box, shape
+from shapely.geometry.base import BaseGeometry
 
 from earthgrep.config import Settings
-from earthgrep.regions import conus_land
+from earthgrep.regions import REGIONS
 
+NE_10M_URL = "https://naturalearth.s3.amazonaws.com/10m_cultural/ne_10m_admin_0_countries.zip"
 TAG_FILTER = ["nwr/aeroway=aerodrome", "nwr/power=plant"]  # osmium tags-filter: a superset of both concepts
 
 
@@ -82,6 +86,22 @@ def to_features(records: Iterable[dict], keep: Callable[[dict], bool], node_radi
     return out
 
 
+def neighbours(cache_dir: Path) -> BaseGeometry:
+    """Canada and Mexico (Natural Earth 1:10m admin-0), cached."""
+    path = Path(cache_dir) / "ne_10m_can_mex.parquet"
+    if not path.exists():
+        ne = gpd.read_file(NE_10M_URL)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        ne[ne.ADMIN.isin(["Canada", "Mexico"])][["ADMIN", "geometry"]].to_parquet(path)
+    return gpd.read_parquet(path).union_all()
+
+
+def in_conus(feats: gpd.GeoDataFrame, exclude: BaseGeometry) -> gpd.GeoDataFrame:
+    """Features whose representative point lies in the CONUS box and not in `exclude`."""
+    rp = feats.geometry.representative_point()
+    return feats[rp.within(box(*REGIONS["conus"])) & ~rp.within(exclude)]
+
+
 def export(pbf: Path, work_dir: Path) -> Path:
     """osmium tags-filter + export to GeoJSON lines (cached next to the extract)."""
     filtered = work_dir / f"{pbf.name.removesuffix('.osm.pbf')}-showdown.osm.pbf"
@@ -115,7 +135,7 @@ def _md5(path: Path) -> str:
 
 
 def build(pbf: Path, cache_dir: Path, out_dir: Path) -> dict:
-    land = conus_land(cache_dir)
+    exclude = neighbours(cache_dir)
     lines = export(pbf, pbf.parent)
     records = [json.loads(line) for line in lines.read_text().splitlines()]
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -136,11 +156,11 @@ def build(pbf: Path, cache_dir: Path, out_dir: Path) -> dict:
     for concept, (keep, radius) in CONCEPTS.items():
         feats = to_features(records, keep, radius)
         gdf = gpd.GeoDataFrame(feats, geometry="geometry", crs="EPSG:4326")
-        kept = gdf[gdf.geometry.representative_point().within(land)]
+        kept = in_conus(gdf, exclude)
         kept.to_parquet(out_dir / f"{concept}.parquet")
         summary["concepts"][concept] = {
             "features": len(feats),
-            "in_conus_land": len(kept),
+            "in_conus": len(kept),
             "from_node": int(kept["from_node"].sum()),
             "node_radius_m": radius,
         }

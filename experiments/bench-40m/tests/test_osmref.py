@@ -52,3 +52,22 @@ def test_solar_needs_a_solar_power_plant():
     assert osmref.is_solar(tags)
     assert not osmref.is_solar(tags | {"plant:source": "gas"})
     assert not osmref.is_solar({"power": "generator", "generator:source": "solar"})
+
+
+def test_conus_keeps_coastal_features_and_drops_those_in_a_neighbour_or_outside_the_box():
+    import geopandas as gpd
+    from shapely.geometry import box
+
+    neighbour = box(-118, 30, -110, 32.5)  # a stand-in for Mexico
+    feats = gpd.GeoDataFrame(
+        {"osm": ["coast", "mex", "alaska", "inland"]},
+        geometry=[
+            box(-118.41, 33.93, -118.40, 33.95),
+            box(-117, 32.4, -116.9, 32.45),
+            box(-150, 61, -149.9, 61.1),
+            box(-100, 40, -99.9, 40.1),
+        ],
+        crs="EPSG:4326",
+    )
+    kept = osmref.in_conus(feats, neighbour)
+    assert kept["osm"].tolist() == ["coast", "inland"]
