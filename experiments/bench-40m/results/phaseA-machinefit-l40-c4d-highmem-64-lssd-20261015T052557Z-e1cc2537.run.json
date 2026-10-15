@@ -1,0 +1,28 @@
+{
+ "run_id": "20261015T052557Z-e1cc2537",
+ "component": "machinefit",
+ "git_commit": "e3d9417ce353661d76638ef5283ffab208702dc6-dirty",
+ "host": "earthgrep-bench-c4d",
+ "machine": "c4d-highmem-64-lssd",
+ "started": "2026-10-15T05:25:57+00:00",
+ "params": {
+  "level": 40,
+  "year": 2024,
+  "threads": [
+   1,
+   8,
+   16,
+   32,
+   64
+  ],
+  "stream_gb": 8.0,
+  "int4_share": 0.25,
+  "load_threads": 32,
+  "seed": 0,
+  "data_dir": "/mnt/data"
+ },
+ "finished": "2026-10-15T05:28:36+00:00",
+ "timings": {
+  "load_s": 121.8
+ }
+}
