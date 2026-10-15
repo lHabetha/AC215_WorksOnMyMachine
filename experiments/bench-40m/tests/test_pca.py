@@ -118,3 +118,26 @@ def test_sample_valid_rows_matches_gather_and_is_reproducible(tmp_path):
     assert (rows[:, 0] != -128).all()
     np.testing.assert_array_equal(rows, layer.gather(ids))
     np.testing.assert_array_equal(ids, sample_valid_rows(layer, 500, seed=1, threads=2)[0])
+
+
+def test_sample_valid_rows_handles_almost_fully_masked_tiles(tmp_path):
+    # the VM run failed on a tile with very few valid cells: draws must scale with 1 / valid fraction
+    import json
+
+    from bench40m.pca import sample_valid_rows
+    from earthgrep.layers import tile_paths
+    from earthgrep.testing import make_layer
+    from earthgrep_index.layerview import LayerView
+
+    make_layer(tmp_path, level_m=40, size=64, masked_frac=0.0)
+    npy, js = tile_paths(tmp_path, "10N", "synthetic-0")
+    arr = np.load(npy, mmap_mode="r+")
+    arr.reshape(-1, 64)[3:] = -128  # 3 valid cells of 4096
+    arr.flush()
+    meta = json.loads(js.read_text())
+    meta["valid_cells"] = 3
+    js.write_text(json.dumps(meta))
+    layer = LayerView(tmp_path)
+    ids, rows = sample_valid_rows(layer, 4000, seed=0, threads=2)
+    assert len(ids) == 4000
+    assert (rows[:, 0] != -128).all()

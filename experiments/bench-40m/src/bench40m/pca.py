@@ -96,7 +96,9 @@ def sample_valid_rows(layer: LayerView, n: int, seed: int, threads: int = 32) ->
         active = np.flatnonzero(need > 0)
         if not len(active):
             break
-        draws = np.maximum(2 * need[active], 8)
+        # expected valid hits per draw = valid fraction: draw ~2x what that needs (one tile was ~0.05 % valid on the VM)
+        frac = np.array([layer.tiles[t].valid_cells / layer.tiles[t].n_cells for t in active])
+        draws = np.minimum(np.maximum(np.ceil(2 * need[active] / frac), 8), 1 << 22).astype(np.int64)
         tiles = np.repeat(active, draws)
         offs = np.concatenate(
             [rng.integers(layer.tiles[t].n_cells, size=d) for t, d in zip(active, draws, strict=True)]
