@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-time (and repeatable) setup of the benchmark VM: RAID0 over the local NVMe SSDs at /mnt/data, packages, uv.
+# One-time (and repeatable) setup of a benchmark VM: RAID0 over all its local NVMe SSDs at /mnt/data, packages, uv.
 # Idempotent: every step checks its own result first.
 #   - in-guest reboot: the array re-assembles from mdadm.conf (possibly as /dev/md127); this script only re-mounts.
 #   - stop / spot preemption: the local SSDs come back blank; this script builds a new empty array.
@@ -12,10 +12,11 @@ CONF=/etc/mdadm/mdadm.conf
 sudo apt-get -qq update
 sudo DEBIAN_FRONTEND=noninteractive apt-get -qq install -y mdadm tmux git build-essential fio >/dev/null
 
-# GCP names local SSDs google-local-nvme-ssd-N (https://cloud.google.com/compute/docs/disks/local-ssd).
+# GCP names local SSDs google-local-nvme-ssd-N (https://cloud.google.com/compute/docs/disks/local-ssd). The count
+# depends on the machine type (2 on earthgrep-bench, 6 on c4d-highmem-64-lssd), so the array takes all of them.
 mapfile -t ssds < <(readlink -f /dev/disk/by-id/google-local-nvme-ssd-* 2>/dev/null)
-if [[ ${#ssds[@]} -ne 2 ]]; then
-  echo "expected 2 local NVMe SSDs, found ${#ssds[@]}: ${ssds[*]:-none}" >&2
+if [[ ${#ssds[@]} -lt 2 ]]; then
+  echo "expected at least 2 local NVMe SSDs for a RAID0, found ${#ssds[@]}: ${ssds[*]:-none}" >&2
   exit 1
 fi
 
@@ -24,7 +25,7 @@ md=$(awk -v d="$(basename "${ssds[0]}")" '$1 ~ /^md/ && $0 ~ d { print "/dev/" $
 if [[ -z $md ]]; then
   md=/dev/md0
   if [[ -z $(sudo wipefs --noheadings "${ssds[@]}") ]]; then
-    sudo mdadm --create $md --level=0 --raid-devices=2 --run "${ssds[@]}"
+    sudo mdadm --create $md --level=0 --raid-devices=${#ssds[@]} --run "${ssds[@]}"
   else
     sudo mdadm --assemble $md "${ssds[@]}"  # signatures present: assemble or stop here, never re-create
   fi
