@@ -242,6 +242,36 @@ def simulate(
     return {"approx_top": top, "extra_eq": extra, "approx_at_exact": at_exact, "n_valid": n_valid}
 
 
+def project(
+    layer: LayerView,
+    q: np.ndarray,
+    exact_ids: np.ndarray,
+    variants: list[dict],
+    basis: np.ndarray,
+    ranges: dict,
+    workers: int,
+    tiles_per_worker: int,
+) -> dict:
+    """Run the real shard code on evenly spaced tiles, one group per worker in parallel, and scale its rate to the
+    whole layer (amendment A2: report the projected full pass before launching it)."""
+    picks = np.linspace(0, len(layer.tiles) - 1, workers * tiles_per_worker).round().astype(int)
+    groups = [picks[i::workers].tolist() for i in range(workers)]
+    t0 = time.time()
+    with ThreadPoolExecutor(workers) as pool:
+        parts = list(
+            pool.map(lambda g: _simulate_shard(layer, g, q, exact_ids, variants, basis, ranges, C_MAX, CHUNK), groups)
+        )
+    secs = time.time() - t0
+    cells = sum(p["n_valid"] for p in parts)
+    return {
+        "tiles_timed": len(picks),
+        "cells_timed": cells,
+        "seconds": round(secs, 1),
+        "cells_per_s": round(cells / secs),
+        "projected_pass_h": round(layer.n_valid / (cells / secs) / 3600, 2),
+    }
+
+
 def recall_table(
     approx_top: np.ndarray,
     extra_eq: np.ndarray,
@@ -278,6 +308,7 @@ def main() -> None:
     p.add_argument("--level", type=int, default=40)
     p.add_argument("--workers", type=int, default=12)
     p.add_argument("--limit", type=int, help="only the first N tiles (the exact run must use the same tiles)")
+    p.add_argument("--project", type=int, help="time N evenly spaced tiles per worker, print the projected pass, exit")
     p.add_argument("--seed", type=int, default=0)
     args = p.parse_args()
     params = {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()}
@@ -296,6 +327,11 @@ def main() -> None:
     ranges = fit_variant_ranges(layer, basis, min(RANGE_SAMPLE, layer.n_valid // 2), args.seed)
     np.savez(run_dir / "ranges.npz", **ranges)
     t1 = time.time()
+    if args.project:
+        proj = project(layer, ex["q"], ex["ids"], VARIANTS, basis, ranges, args.workers, args.project)
+        runinfo.finish(run_dir, {"ranges_s": round(t1 - t0, 1)}, projection=proj)
+        print(json.dumps({"run_id": run_id, "ranges_s": round(t1 - t0, 1)} | proj))
+        return
     c_max = min(C_MAX, layer.n_valid)
     fp_dir = args.data_dir / "work" / f"sim-{args.exact_run}"
     sim = simulate(layer, ex["q"], ex["ids"], VARIANTS, basis, ranges, c_max, args.workers, fp_dir)
