@@ -321,7 +321,7 @@ re-rank of C = 100 x K candidates from the SSD layer.
 - exact int8 brute force from RAM (`20261015T074854Z-4863a41e`): 2,058 ms median, 344 GB, recall 1.000;
 - brute-force pca32-b4 first pass (`20261015T075530Z-51a9840a`): 804 ms at C = 1,000, recall 0.383 rare;
 - clustered pca48-b4, nprobe 64 (`20261015T105157Z-efe3ef04`): 101 ms at C = 1,000 (recall 0.675 rare /
-  0.152 common), **161 ms at C = 10,000 (recall 0.963 rare / 0.432 common)**: ~13x faster than brute force
+  0.152 common), **161 ms at C = 10,000 (recall 0.963 rare / 0.432 common)**: ~13x faster than brute force **[calc]**
   at 0.96 rare recall, with 0.36 % of the cells scanned;
 - clustered pca32-b4 at the same settings (`20261015T092925Z-bc60a30b`): 201 ms, 0.829 rare at C = 10,000.
 - Clustering costs no recall beyond the code's own (the IVF reaches the brute-force recall of the same code from
