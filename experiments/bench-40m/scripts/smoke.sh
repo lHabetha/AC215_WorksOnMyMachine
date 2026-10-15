@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Smoke run on the few tiles of a layer that hold the most seeds (bench40m.layersel), each step fed with the run
 # ids of the steps before it: exact -> baseline -> simulate --project -> sweep -> clusters train / assign -> fsweep
-# (not covered:
-# pca, a full simulate pass, --basis-level 20).
+# (not covered: pca, a full simulate pass, --basis-level 20).
 # Small sizes everywhere (top 20k, k = 64), so it checks wiring, run pairing and level handling, not speed.
 # Smoke runs keep their own work directories (layersel.subset_tag), never those of full-layer runs.
 #   scripts/smoke.sh --level 20 [--data-dir /mnt/data] [--n-tiles 3] [--seeds seeds/seeds-v2.json]
