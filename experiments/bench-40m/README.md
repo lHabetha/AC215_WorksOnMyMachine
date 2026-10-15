@@ -90,3 +90,191 @@ cd experiments/bench-40m && uv run python -m bench40m.verify --data-dir /mnt/dat
 Measured: [results/phaseB-ingest-20261014T195912Z-9a4ae759.json](results/phaseB-ingest-20261014T195912Z-9a4ae759.json),
 [results/phaseB-executor.json](results/phaseB-executor.json), verification in `results/phaseB-verify-*.json`
 (decisions D11, D12 in `docs/decisions.md`).
+
+## 5. c4d machine (`earthgrep-bench-c4d`): all timing experiments run here
+
+Created by the owner in the Console: `c4d-highmem-64-lssd` (AMD EPYC 9B45 / Zen 5, 64 vCPU, 495 GiB visible,
+6 × 375 GiB local NVMe), zone **us-central1-b**, SPOT, termination action STOP (local SSDs discarded), full API
+scope, Debian 12. Every run on it records `"machine": "c4d-highmem-64-lssd"` in its run.json (`runinfo.machine`).
+
+### 5.1 Setup
+
+```bash
+# from the repo root on the Mac
+experiments/bench-40m/scripts/sync_to_vm.sh --vm earthgrep-bench-c4d --zone us-central1-b
+gcloud compute ssh earthgrep-bench-c4d --zone=us-central1-b
+bash ~/repo/experiments/bench-40m/vm/setup.sh          # RAID0 over all 6 SSDs: 2.376 TB usable (idempotent)
+source ~/.local/bin/env && cd ~/repo && uv sync --all-packages --frozen
+cd experiments/bench-40m && uv sync --frozen && uv run pytest -q
+bash vm/fio.sh > results/phaseA-fio-c4d-highmem-64-lssd.json   # optional: disk speed, labelled
+```
+
+faiss-cpu 1.15.1 dispatches to its AVX512_VPOPCNT kernels here; numba targets `znver5`. OpenBLAS on Zen 5 sums
+float32 dot products in a chunk-size-dependent order (1 ULP differences between a 500-row chunk and a full
+matrix). The simulation is consistent within a run (stream and exact-hit scores come from the same matmul), but an
+exact tie of two 4-bit/sign codes in chunks of different sizes can become a 1-ULP ordering there.
+
+Disk ([results/phaseA-fio-c4d-highmem-64-lssd.json](results/phaseA-fio-c4d-highmem-64-lssd.json), iodepth 64,
+fully written 64 GB file):
+
+| | c4d (6 SSDs) | earthgrep-bench (2 SSDs, [phaseA-fio.json](results/phaseA-fio.json)) |
+|---|---|---|
+| sequential read 1 MiB | 4,090.0 MB/s | 1,477.9 MB/s |
+| sequential write 1 MiB | 2,107.7 MB/s | 821.5 MB/s |
+| random read 4 KiB, 8 jobs | 997,431 IOPS, p50 122.4 µs | 359,964 IOPS, p50 987.1 µs |
+| random read 4 KiB, 32 jobs | 997,982 IOPS, p50 325.6 µs | |
+
+Sequential and random reads both stop at ~4.09 GB/s, and 32 jobs add nothing to 8: that looks like a per-VM
+throughput limit, not the disks **[verify]**.
+
+### 5.2 Long jobs
+
+`scripts/bg.sh NAME -- COMMAND...` runs a job in tmux session NAME with its log in `~/bg/NAME.log` and its exit code
+in `~/bg/NAME.exit` (written when the command ends, also on failure). From the Mac,
+`scripts/watch_bg.sh NAME` waits and ends with FINISHED, FAILED (exit code), DIED (session gone without an exit
+code) or UNREACHABLE (with the VM status: TERMINATED means a spot preemption). Never watch only for a result file.
+Never edit `watch_bg.sh` while a watcher runs (bash reads scripts as it goes).
+
+### 5.3 Restore l40 + l320 + runs
+
+```bash
+experiments/bench-40m/scripts/bg.sh restore -- experiments/bench-40m/scripts/restore.sh   # from ~/repo
+experiments/bench-40m/scripts/restore.sh --levels "" --runs-prefix runs-c4d-highmem-64-lssd # this machine's runs
+```
+
+Measured ([results/phaseB-restore-c4d-highmem-64-lssd.json](results/phaseB-restore-c4d-highmem-64-lssd.json)):
+185 s wall for l40 (169 s, 2.43 GB/s), l320 (8 s) and runs/; the valid cells counted from the restored bytes match
+every tile's sidecar (l40 5,373,953,730; l320 84,025,002).
+
+**Bucket rules on this machine.** `backup.sh` with its default `runs` prefix would re-upload the other machine's
+restored runs (new object generations of objects that are not ours). Here, runs are backed up only with
+`backup.sh --levels "" --runs-prefix runs-c4d-highmem-64-lssd`, which skips every run id already under `runs/`.
+Layers get new prefixes only (`layers/2024/l20/`), and l20 is **not** backed up (see 5.4).
+
+### 5.4 l20 ingest (1/2 overview, 4096² cells per tile)
+
+```bash
+cd ~/repo/experiments/bench-40m
+scripts/bg.sh ingest-l20 -- uv run python -m bench40m.sysmon --out /mnt/data/tune-l20/ingest-full-w96.json -- \
+  env EARTHGREP_DATA_DIR=/mnt/data uv run --project ~/repo python -m earthgrep_ingest --year 2024 --levels 20 \
+  --region conus-land --source gcs --workers 96
+scripts/bg.sh moments-l20 -- env EARTHGREP_DATA_DIR=/mnt/data uv run python -m bench40m.moments --level 20 \
+  --workers 12 --follow-exit-file ~/bg/ingest-l20.exit       # PCA moments next to the ingest (5.5)
+```
+
+Executor and workers ([results/phaseB-l20-ingest-c4d-highmem-64-lssd.json](results/phaseB-l20-ingest-c4d-highmem-64-lssd.json);
+D11 re-measured; successive tile slices, finished tiles skipped):
+
+| executor | workers | GDAL_NUM_THREADS | tiles | job s | tiles/min | net MB/s | busy cores of 64 |
+|---|---|---|---|---|---|---|---|
+| threads | 24 | – | 48 | 56.3 | 51.2 | 420.5 | 3.53 |
+| threads | 48 | – | 96 | 99.2 | 58.1 | 644.1 | 5.83 |
+| threads | 96 | – | 192 | 162.7 | 70.8 | 936.3 | 8.03 |
+| threads | 24 | 8 | 48 | 63.4 | 45.4 | 407.7 | 3.52 |
+| threads | 48 | 4 | 96 | 105.6 | 54.5 | 613.5 | 5.57 |
+| threads, full run | 96 | – | 1,052 | 842.0 | 75.0 | 1,026.1 | 16.91 (incl. moments) |
+
+0 failures and 0 logged read retries. The ingest is neither CPU-bound (≤ 17 of 64 cores) nor network-bound: plain
+curl range reads of the same bucket scale linearly to 64 streams at ~43 MB/s each, 2.8 GB/s in total
+([results/phaseB-l20-nettest-c4d-highmem-64-lssd.json](results/phaseB-l20-nettest-c4d-highmem-64-lssd.json),
+`scripts/nettest.sh`), while one GDAL tile read gets 420.5 / 24 ≈ 18 MB/s at 24 workers and 936.3 / 96 ≈ 10 MB/s
+at 96 **[calc]**. GDAL reads a tile's ~1,000 band blocks one
+request at a time; `GDAL_NUM_THREADS` does not parallelise that path. More threads help sub-linearly, and a process
+pool would not change a latency-bound read, so no process variant was built (as in D11). A faster ingest would need
+parallel block reads inside `earthgrep.aef.read_level` (shared code; owner's decision).
+
+Re-ingest of all 1,532 tiles at the full run's rate: 1,226 s ≈ 20 min **[calc]**. l20 is 1,644,973,583,423 bytes
+on disk; a bucket copy would cost about $33/month, so it is not backed up: re-ingest after a preemption instead.
+
+Totals (sidecars): 1,532 tiles, 25,702,694,912 cells (exactly 4 × l40), 21,494,772,133 valid (3.9998 × l40),
+4,207,922,779 masked (4.0010 × l40): mask edges differ between overview levels.
+
+### 5.5 l20 PCA spectrum and verification
+
+`bench40m.moments` accumulates n, Σx and Σxxᵀ of every valid l20 cell exactly (integers, see its docstring) next to
+the ingest; each tile's count must equal its sidecar, so the valid total is checked from the data. The result stays
+in `runs/{run_id}/`; it became [results/pca_moments_l20_2024.npz](results/pca_moments_l20_2024.npz) by copying it
+to the Mac, and [results/pca_basis_l20_2024.npz](results/pca_basis_l20_2024.npz) was written once from it there
+(`pca.basis_for`; never let a VM write a basis file: `sync_to_vm.sh` replaces `results/` on the VM, and another
+BLAS gives other bytes and another hash).
+
+Spectrum ([results/pca-spectrum-l20-20261015T042554Z-2a96477f.json](results/pca-spectrum-l20-20261015T042554Z-2a96477f.json),
+1,532 tiles, 21,494,772,133 valid cells, 1878.2 s next to the ingest): k for a
+share of the squared norm (uncentered, what dot-product search sees) or of the variance (centered):
+
+| share | uncentered l20 | uncentered l40 | centered l20 | centered l40 |
+|---|---|---|---|---|
+| 80% | 15 | 15 | 18 | 17 |
+| 90% | 24 | 24 | 26 | 26 |
+| 95% | 32 | 32 | 34 | 34 |
+| 99% | 49 | 48 | 50 | 50 |
+
+Share of l20's squared norm kept by the first k components of l20's own basis and of the l40 basis:
+
+| k | own (l20) basis | l40 basis |
+|---|---|---|
+| 8 | 0.6557 | 0.65568 |
+| 16 | 0.81516 | 0.81511 |
+| 24 | 0.9036 | 0.90353 |
+| 32 | 0.95064 | 0.95052 |
+| 48 | 0.98967 | 0.9896 |
+
+So the l40 basis serves l20 as well as its own (default `--basis-level 40`).
+
+Verification ([results/phaseB-verify-l20-20261015T044112Z-d2c8e820.json](results/phaseB-verify-l20-20261015T044112Z-d2c8e820.json)):
+totals as in 5.4; 20 random valid cells and the cells under all 43 seeds-v2 points are byte-identical to direct
+reads of the COGs' 1/2 overview, at the same (row, col) (south-up tiles); `spot_check_all_match` = true.
+Zone overlap (D12) at l20: 6,971,243 valid cells outside their zone's band in 414 tiles,
+up to 97.7 m beyond the edge (median 43.2 m); 1988 of
+2000 sampled are duplicated in the correct zone's tile (cosine median 0.9961).
+`verify` took 299.2 s for the COG reads and 761.5 s for the overlap (one core).
+
+### 5.6 Running each phase at l20 or l40
+
+Every CLI takes `--level` (default 40) and, where codes are built, `--basis-level` (default 40: the l40 PCA basis,
+`results/pca_basis_l40_2024.npz`; `--basis-level 20` needs `results/pca_{moments,basis}_l20_2024.npz`, see 5.5).
+Runs check their inputs: an exact, simulation or training run passed in must record the same level, and the
+simulation run also the same basis hash (`runinfo.check_run`; l20 and l40 have the same tile ids, so the tile check
+alone cannot tell them apart). Work directories carry the level: `work/clusters-l{level}-k{k}`,
+`work/valid-index-l{level}.npz`, `work/sim-{exact_run}-{basis_hash[:8]}`, `work/moments-l{level}-{year}`.
+
+```bash
+cd ~/repo/experiments/bench-40m; export EARTHGREP_DATA_DIR=/mnt/data; L=20   # or 40
+scripts/smoke.sh --level $L                         # every phase below on the 3 tiles holding most seeds (minutes)
+python -m bench40m.exact --seeds seeds/seeds-v2.json --level $L --workers 64                      # Phase C
+python -m bench40m.pca --seeds seeds/seeds-v2.json --exact-run EX --level $L [--basis-level 20]  # Phase D
+python -m bench40m.simulate --exact-run EX --level $L --workers 64 --project 2   # projected time first (A2)
+python -m bench40m.simulate --exact-run EX --level $L --workers 64 [--basis-level 20]            # Phase E sim
+python -m bench40m.sweep --variant pca32-b4 --exact-run EX --sim-run SIM --level $L             # Phase E timing
+python -m bench40m.clusters train --k 4096 16384 65536 262144 --level $L                          # Phase F1
+python -m bench40m.clusters assign --train-run TR --k 16384 --ef-search 64 --level $L             # Phase F2
+python -m bench40m.fsweep --k 16384 --train-run TR --variant pca32-b4 --m 1 --exact-run EX --sim-run SIM --level $L
+```
+
+(prefix each `python` with `uv run`, and run anything long through `scripts/bg.sh`.) Timing runs (sweep, fsweep)
+only on an otherwise idle machine. `--limit N` keeps the first N tiles in layer order, which on the CONUS layer hold
+no seed; `--tiles T ...` (printed by `python -m bench40m.layersel --seeds ... --level L`) names tiles instead, and
+every run of a smoke chain must get the same tiles.
+
+Runs from `earthgrep-bench` (before 15 Oct) keep working: their run.json records `params.level` and, for
+simulations, `basis_hash`. Their cluster assignments were written to `work/clusters-k{k}` and their valid-index
+cache to `work/valid-index.npz`: after restoring them, move them to `work/clusters-l40-k{k}` and
+`work/valid-index-l40.npz`.
+
+Disk (2.376 TB usable): l20 1,645 GB + l40 411 GB + l320 6 GB leave 313 GB. One l40 cluster assignment
+(top2 + order-1 + order-2) is ~172 GB **[calc]**, which would leave ~141 GB, below the 150 GB floor; an l20
+assignment (~690 GB **[calc]**) does not fit next to l20 at all. Keep only the layers a phase needs on disk (a full
+l40 restore takes ~3 min, an l20 re-ingest ~20 min).
+
+### 5.7 Pending decisions (owner)
+
+1. **Disk budget at l20.** Both layers leave 313 GB; one l40 assignment set would break the 150 GB floor (5.6).
+   Options: (a) keep one layer on disk per phase (restore l40 in ~3 min / re-ingest l20 in ~20 min);
+   (b) skip `order-2` (variant b, 86 GB at l40) unless variant b runs; (c) a paid extra disk.
+   l20 clustering (~690 GB of assignment files) only fits with l40 off the disk.
+2. **PCA basis for l20 codes.** `--basis-level 40` (default; variants comparable across levels) or 20 (the l20
+   basis). The comparison in 5.5 shows how much of l20 each keeps.
+3. **l20 backup.** Not backed up (~$33/month); re-ingest is ~20 min **[calc]**.
+4. **Ingest speed (shared code).** A tile read is latency-bound inside GDAL (5.4); parallel block reads in
+   `earthgrep.aef.read_level` could make it several times faster. Owner of `src/common`.
+5. **Runs prefix.** This machine's runs go to `gs://earthgrep-dev-layers/runs-c4d-highmem-64-lssd/` (5.3).
