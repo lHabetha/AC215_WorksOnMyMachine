@@ -320,9 +320,11 @@ re-rank of C = 100 x K candidates from the SSD layer.
 **Why** (RESULTS.md, all l40, 5.37 B cells, confirmed queries, c4d-highmem-64-lssd, K = 100):
 - exact int8 brute force from RAM (`20261015T074854Z-4863a41e`): 2,058 ms median, 344 GB, recall 1.000;
 - brute-force pca32-b4 first pass (`20261015T075530Z-51a9840a`): 804 ms at C = 1,000, recall 0.383 rare;
-- clustered pca48-b4, nprobe 64 (`20261015T105157Z-efe3ef04`): 101 ms at C = 1,000 (recall 0.675 rare /
-  0.152 common), **161 ms at C = 10,000 (recall 0.963 rare / 0.432 common)**: ~13x faster than brute force **[calc]**
-  at 0.96 rare recall, with 0.36 % of the cells scanned;
+- clustered pca48-b4, nprobe 64 (`20261015T105157Z-efe3ef04`): at most 101 ms at C = 1,000 (recall 0.675 rare /
+  0.152 common), **at most 161 ms at C = 10,000 (recall 0.963 rare / 0.432 common)**: >= ~13x faster than brute
+  force **[calc]** at 0.96 rare recall, with 0.36 % of the cells scanned. "At most": these k = 16384 runs timed the
+  first pass at C_max = 500k (top-c selection and order lookup of 500k candidates); runs from 70d91f8 on time it
+  at each C (RESULTS.md ‡);
 - clustered pca32-b4 at the same settings (`20261015T092925Z-bc60a30b`): 201 ms, 0.829 rare at C = 10,000.
 - Clustering costs no recall beyond the code's own (the IVF reaches the brute-force recall of the same code from
   nprobe ~8-64); the code is the limit. m = 2 (variant b) doubles RAM and latency for no gain at nprobe >= 2; the
