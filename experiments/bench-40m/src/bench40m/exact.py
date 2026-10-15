@@ -193,7 +193,7 @@ def main() -> None:
         "data_dir": str(args.data_dir),
         "seeds": str(args.seeds),
         "seeds_version": seeds["version"],
-        "tiles": len(layer.tiles),
+        "n_tiles": len(layer.tiles),
         "queries": query_ids,
     }
     run_id, run_dir = runinfo.start(

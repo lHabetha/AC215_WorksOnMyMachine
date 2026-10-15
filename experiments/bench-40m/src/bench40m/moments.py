@@ -5,7 +5,10 @@
 
 The same quantities as experiments/first-tests/pca_spectrum.py, read from the layer on disk instead of the COGs.
 With --follow-exit-file it runs next to the ingest: it handles each tile as soon as its sidecar appears (the data
-is then still in the page cache) and stops after a last pass once the ingest's exit-code file exists.
+is then still in the page cache) and stops after a last pass once the ingest's exit-code file exists; a failed
+ingest stops it without a result. The result (runs/{run_id}/moments.npz, spectrum.json) stays in the data dir: it
+becomes results/pca_moments_l{level}_{year}.npz only by an explicit copy and commit (README), because
+scripts/sync_to_vm.sh replaces results/ on the VM and a basis file must be created once (pca.basis_for).
 
 Exact integer arithmetic: a cell de-quantises to x = sign(v) v^2 / 127.5^2 (dataset README,
 https://developers.google.com/earth-engine/guides/aef_on_gcs_readme), so with w = sign(v) v^2, an integer with
@@ -103,6 +106,8 @@ def accumulate(layer_dir: Path, work: Path, workers: int, tiles: list[TileMeta] 
 def total(layer_dir: Path, work: Path, tiles: list[TileMeta] | None = None) -> dict:
     """Sum over the layer's tiles (Python ints: exact at any size); a tile without moments raises."""
     metas = tiles if tiles is not None else list_tiles(layer_dir)
+    if not metas:
+        raise FileNotFoundError(f"no tiles in {layer_dir}")
     acc = {"n": 0, "s1": np.zeros(DIM, object), "s2": np.zeros((DIM, DIM), object), "hist": np.zeros((DIM, 256), int)}
     for t in metas:
         path = _tile_file(work, t)
@@ -166,14 +171,11 @@ def compare(level_m: dict, l40: dict, l40_basis: np.ndarray) -> dict:
     }
 
 
-def _write_moments(path: Path, m: dict) -> None:
-    """results/pca_moments_l{level}_{year}.npz, the same keys as the l40 file; an existing file must agree."""
-    if path.exists():
-        z = np.load(path)
-        if int(z["n"]) != m["n"] or not np.array_equal(z["s2"], m["s2"]) or not np.array_equal(z["hist"], m["hist"]):
-            raise ValueError(f"{path} exists with other moments")
-        return
-    np.savez(path, n=m["n"], s1=m["s1"], s2=m["s2"], hist=m["hist"])
+def require_success(exit_file: Path) -> None:
+    """The followed ingest must have finished with exit code 0 (scripts/bg.sh), or the layer may be incomplete."""
+    code = exit_file.read_text().strip()
+    if code != "0":
+        raise RuntimeError(f"{exit_file}: ingest exit code {code or '(empty)'}, not 0; no moments from a partial layer")
 
 
 def main() -> None:
@@ -184,7 +186,7 @@ def main() -> None:
     p.add_argument("--workers", type=int, default=8)
     p.add_argument("--follow-exit-file", type=Path, help="keep picking up new tiles until this file exists")
     p.add_argument("--poll", type=int, default=30, help="seconds between scans in follow mode")
-    p.add_argument("--limit", type=int, help="only the first N tiles (Mac smoke runs; no results/ file)")
+    p.add_argument("--limit", type=int, help="only the first N tiles (smoke runs)")
     args = p.parse_args()
     layer_dir = args.data_dir / "layers" / str(args.year) / f"l{args.level}"
     work = args.data_dir / "work" / f"moments-l{args.level}-{args.year}"
@@ -199,6 +201,7 @@ def main() -> None:
         while not args.follow_exit_file.exists():
             done += accumulate(layer_dir, work, args.workers, tiles())
             time.sleep(args.poll)
+        require_success(args.follow_exit_file)
     done += accumulate(layer_dir, work, args.workers, tiles())
     t1 = time.time()
     m = to_float(total(layer_dir, work, tiles()))
@@ -209,8 +212,6 @@ def main() -> None:
     out |= compare(m, l40, np.load(basis40)["basis"])
     np.savez(run_dir / "moments.npz", **m)
     (run_dir / "spectrum.json").write_text(json.dumps(out, indent=1))
-    if not args.limit:
-        _write_moments(basis_files(args.level, args.year)[0], m)
     runinfo.finish(run_dir, {"tiles_s": round(t1 - t0, 1), "total_s": round(time.time() - t1, 1)}, tiles_done=done)
     print(json.dumps({k: out[k] for k in ("run_id", "tiles", "n_valid", "k", "energy_kept")}))
 

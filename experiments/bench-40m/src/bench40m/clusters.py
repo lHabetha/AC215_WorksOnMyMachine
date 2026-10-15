@@ -185,11 +185,12 @@ def main() -> None:
     args = p.parse_args()
     faiss.omp_set_num_threads(args.threads)
     layer = layersel.open_layer(args.data_dir / "layers" / str(args.year) / f"l{args.level}", args.limit, args.tiles)
+    if args.cmd == "assign":
+        runinfo.check_run(args.data_dir, args.train_run, args.level)
     params = {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()}
     run_id, run_dir = runinfo.start(params, args.data_dir, f"clusters-{args.cmd}")
     t0 = time.time()
     if args.cmd == "assign":
-        runinfo.check_run(args.data_dir, args.train_run, args.level)
         subset = layersel.subset_tag(args.limit, args.tiles)
         out = assign_layer(layer, args.data_dir, args.train_run, args.k, args.ef_search, subset)
         (run_dir / "assign.json").write_text(json.dumps(out, indent=1))

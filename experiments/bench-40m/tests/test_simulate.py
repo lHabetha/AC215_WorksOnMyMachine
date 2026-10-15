@@ -130,3 +130,9 @@ def test_shards_of_an_older_format_are_refused(tmp_path, monkeypatch):
         simulate.simulate(
             layer, q, ex["ids"], VARIANTS, basis, ranges, c_max=50, workers=1, shard_dir=tmp_path / "s", chunk=1000
         )
+
+
+def test_sim_shards_are_kept_per_exact_run_and_basis(tmp_path):
+    a = simulate.sim_work_dir(tmp_path, "RUN", "0123456789abcdef")
+    assert a == tmp_path / "work" / "sim-RUN-01234567"
+    assert a != simulate.sim_work_dir(tmp_path, "RUN", "fedcba9876543210")

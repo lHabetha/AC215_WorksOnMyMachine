@@ -320,6 +320,11 @@ def recall_table(
     return out
 
 
+def sim_work_dir(data_dir: Path, exact_run: str, basis_hash: str) -> Path:
+    """Shards of one simulation: per exact run (level, queries) and PCA basis (--basis-level)."""
+    return Path(data_dir) / "work" / f"sim-{exact_run}-{basis_hash[:8]}"
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--exact-run", required=True)
@@ -352,7 +357,7 @@ def main() -> None:
         print(json.dumps({"run_id": run_id, "ranges_s": round(t1 - t0, 1)} | proj))
         return
     c_max = min(C_MAX, layer.n_valid)
-    fp_dir = args.data_dir / "work" / f"sim-{args.exact_run}"
+    fp_dir = sim_work_dir(args.data_dir, args.exact_run, bh)
     sim = simulate(layer, ex["q"], ex["ids"], VARIANTS, basis, ranges, c_max, args.workers, fp_dir)
     t2 = time.time()
     np.savez(run_dir / "sim.npz", **sim, variants=np.array([v["name"] for v in VARIANTS]), query_ids=ex["query_ids"])

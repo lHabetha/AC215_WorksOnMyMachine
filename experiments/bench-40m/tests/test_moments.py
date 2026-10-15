@@ -95,3 +95,21 @@ def test_basis_energy_on_own_moments_equals_spectrum():
     kept = moments.basis_energy(m, vec, [16, 32])
     cum = np.cumsum(eig[::-1]) / eig.sum()
     np.testing.assert_allclose(kept, [cum[15], cum[31]], rtol=1e-12)
+
+
+def test_a_failed_or_unfinished_ingest_is_refused(tmp_path):
+    exit_file = tmp_path / "ingest.exit"
+    exit_file.write_text("0\n")
+    moments.require_success(exit_file)
+    exit_file.write_text("1\n")
+    with pytest.raises(RuntimeError, match="exit code 1"):
+        moments.require_success(exit_file)
+    exit_file.write_text("")
+    with pytest.raises(RuntimeError, match="exit code"):
+        moments.require_success(exit_file)
+
+
+def test_total_of_an_empty_layer_raises(tmp_path):
+    (tmp_path / "l20").mkdir()
+    with pytest.raises(FileNotFoundError, match="no tiles"):
+        moments.total(tmp_path / "l20", tmp_path / "work")

@@ -179,11 +179,11 @@ def main() -> None:
     p.add_argument("--visual-check", type=Path, help="seeds/seeds-vN-visual-check.json: also report ok seeds only")
     args = p.parse_args()
     basis, eig, bh = basis_for(*basis_files(args.basis_level, args.year))
+    runinfo.check_run(args.data_dir, args.exact_run, args.level)
     params = {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()}
     run_id, run_dir = runinfo.start(params, args.data_dir, "pca")
     layer = LayerView(args.data_dir / "layers" / str(args.year) / f"l{args.level}")
     seeds = load_seeds(args.seeds)
-    runinfo.check_run(args.data_dir, args.exact_run, args.level)
     ex = dict(np.load(args.data_dir / "runs" / args.exact_run / "exact.npz"))
     check_exact_run(ex, layer, *query_vectors(seeds, layer))
     qrow = {q: i for i, q in enumerate(ex["query_ids"].tolist())}

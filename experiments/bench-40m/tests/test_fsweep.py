@@ -50,3 +50,12 @@ def test_valid_index_cache_of_a_limited_layer_is_separate(tmp_path):
     from bench40m.fsweep import valid_index_path
 
     assert valid_index_path(tmp_path, 20, subset="limit3") == tmp_path / "work" / "valid-index-l20-limit3.npz"
+
+
+def test_assignment_of_another_level_is_refused(tmp_path):
+    from bench40m.fsweep import check_assignment
+
+    (tmp_path / "assign-meta.json").write_text('{"train_run": "A", "k": 64, "level_m": 40, "n_valid": 10}')
+    check_assignment(tmp_path, "A", 64, 10, level=40)
+    with pytest.raises(ValueError, match="l40"):
+        check_assignment(tmp_path, "A", 64, 10, level=20)
