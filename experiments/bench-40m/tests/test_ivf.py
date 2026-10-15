@@ -152,9 +152,26 @@ def test_cluster_bounds_equal_a_plain_numpy_computation():
     var = {"name": "sign64", "basis": "sign", "k": 64, "bits": 1}
     codes = np.random.default_rng(4).integers(0, 256, size=(500, 8), dtype=np.uint8)
     offsets = np.array([0, 120, 120, 500])  # one empty cluster
-    mu, radius = cluster_bounds(codes, offsets, var, {}, threads=3)
+    mu, radius = cluster_bounds(codes, offsets, var, {})
     for c in (0, 2):
         x = _decoded(codes[offsets[c] : offsets[c + 1]], var, {})
         np.testing.assert_allclose(mu[c], x.mean(axis=0), atol=1e-6)
         assert abs(radius[c] - np.sqrt(((x - mu[c]) ** 2).sum(axis=1)).max()) < 1e-5
     assert radius[1] == 0
+
+
+def test_cluster_bounds_of_4bit_pca_codes_equal_a_plain_numpy_computation():
+    from bench40m.ivf import _decoded, cluster_bounds
+
+    var = {"name": "pca6-b4", "basis": "pca", "k": 6, "bits": 4}
+    ranges = {
+        "pca_lo": np.linspace(-1, -0.5, 64).astype(np.float32),
+        "pca_hi": np.linspace(0.5, 1, 64).astype(np.float32),
+    }
+    codes = np.random.default_rng(5).integers(0, 256, size=(400, 3), dtype=np.uint8)
+    offsets = np.array([0, 1, 250, 400])
+    mu, radius = cluster_bounds(codes, offsets, var, ranges)
+    for c in range(3):
+        x = _decoded(codes[offsets[c] : offsets[c + 1]], var, ranges)
+        np.testing.assert_allclose(mu[c], x.mean(axis=0), atol=1e-5)
+        assert abs(radius[c] - np.sqrt(((x - mu[c]) ** 2).sum(axis=1)).max()) < 1e-4

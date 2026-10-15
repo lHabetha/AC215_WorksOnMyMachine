@@ -123,7 +123,7 @@ def main() -> None:
             )
         share = float(np.mean([r["cells_scanned"] for r in rows]) / layer.n_valid)
         sweep.append({"nprobe": nprobe, "scanned_share": round(share, 5), "queries": rows})
-        print(json.dumps({"nprobe": nprobe, "scanned_share": round(share, 5)}))
+        print(json.dumps({"nprobe": nprobe, "scanned_share": round(share, 5)}), flush=True)
         if share > args.max_scan:
             break
     bounded = []

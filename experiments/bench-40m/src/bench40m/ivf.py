@@ -9,7 +9,6 @@ bench40m.quant's reconstruction, so scores equal simulate.approx_scores up to fl
 """
 
 import time
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numba
@@ -184,30 +183,51 @@ def _decoded(codes: np.ndarray, var: dict, ranges: dict) -> np.ndarray:
     return lev[np.arange(k), codes]
 
 
-def _bounds_of(codes: np.ndarray, a: int, b: int, var: dict, ranges: dict) -> tuple[np.ndarray, float]:
-    """Mean and radius (max distance to the mean) of the decoded rows codes[a:b] of one cluster."""
-    mu = np.zeros(64 if var["basis"] == "sign" else var["k"], np.float64)
-    for s in range(a, b, CHUNK):
-        mu += _decoded(codes[s : min(b, s + CHUNK)], var, ranges).sum(axis=0)
-    if b > a:
-        mu /= b - a
-    radius = 0.0
-    for s in range(a, b, CHUNK):
-        d = _decoded(codes[s : min(b, s + CHUNK)], var, ranges) - mu.astype(np.float32)
-        radius = max(radius, float(np.sqrt((d * d).sum(axis=1)).max()))
-    return mu.astype(np.float32), radius
+@numba.njit(inline="always")
+def _code_value(codes: np.ndarray, r: int, j: int, lev: np.ndarray, mode: int) -> np.float32:
+    """Decoded component j of stored row r: mode 0 = 4-bit PCA (even component in the low nibble), 1 = 8-bit PCA,
+    2 = sign bits (bit j of byte j // 8, little bit order), as in _decoded."""
+    if mode == 0:
+        return lev[j, (codes[r, j >> 1] >> ((j & 1) * 4)) & 15]
+    if mode == 1:
+        return lev[j, codes[r, j]]
+    return lev[j, (codes[r, j >> 3] >> (j & 7)) & 1]
 
 
-def cluster_bounds(
-    codes: np.ndarray, offsets: np.ndarray, var: dict, ranges: dict, threads: int
-) -> tuple[np.ndarray, np.ndarray]:
-    """Per cluster the decoded-space mean and radius for the radius bound, clusters spread over threads (numpy
-    decoding releases the GIL; one thread took ~20 min at l40)."""
-    n = len(offsets) - 1
-    with ThreadPoolExecutor(threads) as pool:
-        out = list(pool.map(lambda c: _bounds_of(codes, int(offsets[c]), int(offsets[c + 1]), var, ranges), range(n)))
-    mu = np.stack([m for m, _ in out]) if out else np.zeros((0, 1), np.float32)
-    return mu, np.array([r for _, r in out], np.float32)
+@numba.njit(parallel=True, cache=True)
+def _bounds_kernel(codes: np.ndarray, offsets: np.ndarray, lev: np.ndarray, mode: int) -> tuple:
+    n, dim = len(offsets) - 1, lev.shape[0]
+    mu = np.zeros((n, dim), np.float32)
+    radius = np.zeros(n, np.float32)
+    for c in numba.prange(n):
+        a, b = offsets[c], offsets[c + 1]
+        if b <= a:
+            continue
+        acc = np.zeros(dim, np.float64)
+        for r in range(a, b):
+            for j in range(dim):
+                acc[j] += _code_value(codes, r, j, lev, mode)
+        for j in range(dim):
+            mu[c, j] = np.float32(acc[j] / (b - a))
+        best = 0.0
+        for r in range(a, b):
+            s = 0.0
+            for j in range(dim):
+                d = _code_value(codes, r, j, lev, mode) - mu[c, j]
+                s += d * d
+            best = max(best, s)
+        radius[c] = np.float32(np.sqrt(best))
+    return mu, radius
+
+
+def cluster_bounds(codes: np.ndarray, offsets: np.ndarray, var: dict, ranges: dict) -> tuple[np.ndarray, np.ndarray]:
+    """Per cluster the decoded-space mean and radius (max distance to the mean) for the radius bound; a numba
+    kernel over clusters (a numpy decode per cluster held the GIL: ~20 min at l40 for 16,384 clusters)."""
+    if var["basis"] == "sign":
+        lev, mode = np.tile(np.array([-1.0, 1.0], np.float32), (64, 1)), 2
+    else:
+        lev, mode = _levels(var, ranges).astype(np.float32), 0 if var["bits"] == 4 else 1
+    return _bounds_kernel(codes, np.asarray(offsets, np.int64), lev, mode)
 
 
 def build_ivf(
@@ -236,7 +256,7 @@ def build_ivf(
     if pos != len(assignments):
         raise ValueError(f"encoded {pos} cells, {len(assignments)} are assigned")
     t1 = time.time()
-    mu, radius = cluster_bounds(codes, offsets, var, ranges, threads=32)
+    mu, radius = cluster_bounds(codes, offsets, var, ranges)
     return {
         "var": var,
         "basis": basis,
