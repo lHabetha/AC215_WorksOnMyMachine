@@ -15,6 +15,7 @@ import os
 import time
 from pathlib import Path
 
+import numba
 import numpy as np
 
 from bench40m import clusters, firstpass, ivf, layersel, rerank, runinfo
@@ -96,14 +97,15 @@ def main() -> None:
         for j, qid in enumerate(ex["query_ids"].tolist()):
             q = ex["q"][j]
             ranks, _, info = ivf.ivf_search(index, q, nprobe, c_max)
-            t0 = time.perf_counter()
-            tiles, offs = firstpass.rank_to_cell(vi, ranks)
-            map_s = time.perf_counter() - t0
+            tiles, offs = firstpass.rank_to_cell(vi, ranks)  # all candidates, for the recall at every C (untimed)
             ids = (tiles.astype(np.int64) << 32) | offs
-            timed = {}
+            timed, map_s = {}, {}
             for k in KS:
                 c = 10 * k
                 if c <= len(ids):
+                    t0 = time.perf_counter()
+                    firstpass.rank_to_cell(vi, ranks[:c])  # the mapping a search re-ranking C candidates pays
+                    map_s[str(c)] = round(time.perf_counter() - t0, 5)
                     timed[str(c)] = {
                         mode: rerank.rerank(
                             layer, tiles[:c], offs[:c], q, k=k, threads=args.threads, cold=mode == "cold"
@@ -114,7 +116,7 @@ def main() -> None:
                 {
                     "query_id": qid,
                     **info,
-                    "map_s": round(map_s, 5),
+                    "map_s": map_s,
                     "rerank_s": timed,
                     "recall": candidate_recall(ids, ex["ids"][j]),
                 }
@@ -142,6 +144,7 @@ def main() -> None:
         "order_bytes_on_ssd": int(index["order"].nbytes),
         "centroid_bytes": int(cents.nbytes),
         "build_s": index["build_s"],
+        "scan_threads": numba.get_num_threads(),
         "bound_s": index["bound_s"],
         "rss_mb_before_build": round(rss0),
         "rss_mb_after_build": round(rss1),

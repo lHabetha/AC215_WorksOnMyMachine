@@ -15,7 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
-from bench40m.report import _groups_of
+from bench40m.report import _groups_of, two_stage_latency
 
 HEAD_GROUPS = ("confirmed_rare", "confirmed_common")
 
@@ -116,8 +116,7 @@ def sweep_point(sw: dict, queries: list[dict], group: str, k: int, c: int) -> di
         pc = r["per_c"].get(str(c))
         if r["query_id"] not in ids or pc is None or str(k) not in pc["recall"]:
             continue
-        first = r["first_pass_s"]["c10000"] if c <= 10_000 else max(r["first_pass_s"].values())
-        lat.append(first + r["map_s"] + pc["cold"]["total_s"])
+        lat.append(two_stage_latency(r, str(c)))
         rec.append(pc["recall"][str(k)])
     return {"lat": lat, "rec": rec}
 
@@ -129,6 +128,9 @@ def baseline_point(b: dict, queries: list[dict], group: str, k: int) -> dict:
 
 
 def phase_e_section(sweeps: list[dict], baseline: dict | None, queries: list[dict]) -> str:
+    runs = {x["exact_run"] for x in [*sweeps, *([baseline] if baseline else [])]}
+    if len(runs) > 1:
+        raise ValueError(f"Phase E results from different exact runs in one table: {sorted(runs)}")
     cells = ((100, 1_000), (1_000, 10_000))
     head = ["first pass", "RAM GB", "build s"]
     for k, c in cells:
@@ -146,7 +148,11 @@ def phase_e_section(sweeps: list[dict], baseline: dict | None, queries: list[dic
             row += [_ms(r["lat"] + c_["lat"]), _ms(r["lat"] + c_["lat"], 90), _mean(r["rec"]), _mean(c_["rec"])]
         rows.append(row)
     for sw in sweeps:
-        row = [f"{sw['variant']['name']} (`{sw['run_id']}`)", f"{sw['code_bytes'] / 1e9:.1f}", sw["build_s"]]
+        row = [
+            f"{sw['variant']['name']}, {sw['first_pass_threads']} threads (`{sw['run_id']}`)",
+            f"{sw['code_bytes'] / 1e9:.1f}",
+            sw["build_s"],
+        ]
         for k, c in cells:
             r, c_ = (sweep_point(sw, queries, g, k, c) for g in HEAD_GROUPS)
             row += [_ms(r["lat"] + c_["lat"]), _ms(r["lat"] + c_["lat"], 90), _mean(r["rec"]), _mean(c_["rec"])]
@@ -170,11 +176,11 @@ def phase_f_section(fsweeps: list[dict], queries: list[dict], k: int = 100) -> s
                 if rs is None or rec is None:
                     continue
                 if q["query_id"] in rare | common:
-                    lat.append(q["centroid_s"] + q["scan_s"] + q["lookup_s"] + q["map_s"] + rs["cold"])
+                    lat.append(q["centroid_s"] + q["scan_s"] + q["lookup_s"] + q["map_s"][str(10 * k)] + rs["cold"])
                 (rr if q["query_id"] in rare else rc if q["query_id"] in common else []).append(rec)
             rows.append(
                 [
-                    f"k={f['k']} m={f['m']} {f['variant']['name']} (`{f['run_id']}`)",
+                    f"k={f['k']} m={f['m']} {f['variant']['name']}, {f['scan_threads']} threads (`{f['run_id']}`)",
                     s["nprobe"],
                     f"{s['scanned_share'] * 100:.2f}",
                     _ms(lat),

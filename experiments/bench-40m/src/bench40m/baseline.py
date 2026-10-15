@@ -4,8 +4,9 @@
 
 The comparison point for every compressed first pass: no candidates and no re-rank, the exact score of all cells
 (sign(v) v^2 / 127.5^2 de-quantisation, dataset README https://developers.google.com/earth-engine/guides/aef_on_gcs_readme,
-folded into the query). A scan is two passes over the rows: a per-block score histogram finds the bin of the c-th
-score, then every row in or above that bin is collected and exactly ordered (score descending, rank ascending).
+folded into the query). A scan is one pass over the int8 rows that stores every score (float32, reused buffer) and a
+per-block score histogram; the bin of the c-th score then selects the candidates from the stored scores (4 B per
+row read, not 64), which are exactly ordered (score descending, rank ascending).
 The int8 scan is bound by memory bandwidth from ~16 threads on c4d-highmem-64 (results/phaseA-machinefit-*), so
 32 threads is the default. Run on an otherwise idle machine: the load average is recorded.
 """
@@ -30,8 +31,7 @@ LO, HI = -1.05, 1.05  # scores of unit vectors lie in [-1, 1]; the margin absorb
 BLOCK = 1 << 18
 
 
-# fastmath vectorises the 64-term reduction. Both passes use this one inlined function, so a row gets the same
-# score (and bin) in each; int8_top still checks that every block collected exactly what its histogram counted.
+# fastmath vectorises the 64-term reduction over the row.
 @numba.njit(inline="always", fastmath=True)
 def _score(rows: np.ndarray, r: int, qs: np.ndarray) -> np.float32:
     s = np.float32(0.0)
@@ -47,18 +47,7 @@ def _bin(s: np.float32, lo: float, width: float, nbins: int) -> int:
 
 
 @numba.njit(parallel=True, fastmath=True, cache=True)
-def _block_hist(
-    rows: np.ndarray, starts: np.ndarray, ends: np.ndarray, qs: np.ndarray, lo: float, width: float, nbins: int
-) -> np.ndarray:
-    h = np.zeros((len(starts), nbins), np.int32)
-    for i in numba.prange(len(starts)):
-        for r in range(starts[i], ends[i]):
-            h[i, _bin(_score(rows, r, qs), lo, width, nbins)] += 1
-    return h
-
-
-@numba.njit(parallel=True, fastmath=True, cache=True)
-def _collect(
+def _score_hist(
     rows: np.ndarray,
     starts: np.ndarray,
     ends: np.ndarray,
@@ -66,42 +55,67 @@ def _collect(
     lo: float,
     width: float,
     nbins: int,
+    scores: np.ndarray,
+) -> np.ndarray:
+    """The one pass over the int8 rows: every score into `scores`, and a score histogram per block."""
+    h = np.zeros((len(starts), nbins), np.int32)
+    for i in numba.prange(len(starts)):
+        for r in range(starts[i], ends[i]):
+            s = _score(rows, r, qs)
+            scores[r] = s
+            h[i, _bin(s, lo, width, nbins)] += 1
+    return h
+
+
+@numba.njit(parallel=True, cache=True)
+def _collect(
+    scores: np.ndarray,
+    starts: np.ndarray,
+    ends: np.ndarray,
+    lo: float,
+    width: float,
+    nbins: int,
     b: int,
     base: np.ndarray,
     pos: np.ndarray,
-    scores: np.ndarray,
+    out: np.ndarray,
     written: np.ndarray,
 ) -> None:
+    """Rows whose stored score falls in bin b or above, into each block's slots (4 B per row read, not 64)."""
     for i in numba.prange(len(starts)):
         w, end = base[i], base[i + 1]
         for r in range(starts[i], ends[i]):
-            s = _score(rows, r, qs)
+            s = scores[r]
             if _bin(s, lo, width, nbins) >= b:
                 if w < end:
                     pos[w] = r
-                    scores[w] = s
+                    out[w] = s
                 w += 1
         written[i] = w - base[i]
 
 
-def int8_top(rows: np.ndarray, qs: np.ndarray, c: int, block: int = BLOCK) -> tuple[np.ndarray, np.ndarray]:
-    """Top-c (row ranks, exact scores) of q . x over int8 rows; qs = q / 127.5^2."""
+def int8_top(
+    rows: np.ndarray, qs: np.ndarray, c: int, block: int = BLOCK, scores: np.ndarray | None = None
+) -> tuple[np.ndarray, np.ndarray]:
+    """Top-c (row ranks, exact scores) of q . x over int8 rows; qs = q / 127.5^2. `scores` is a float32 buffer of
+    len(rows), reused across queries so its pages are not faulted in again for every query."""
     n = len(rows)
+    buf = np.empty(n, np.float32) if scores is None else scores
     starts, ends = blocks(n, block)
     width = (HI - LO) / NBINS
-    h = _block_hist(rows, starts, ends, qs, LO, width, NBINS)
+    h = _score_hist(rows, starts, ends, qs, LO, width, NBINS, buf)
     above = np.cumsum(h.sum(axis=0)[::-1])
     b = NBINS - 1 - int(np.searchsorted(above, min(c, n)))
     counts = h[:, b:].sum(axis=1).astype(np.int64)
     base = np.concatenate([[0], np.cumsum(counts)])
     pos = np.empty(int(base[-1]), np.int64)
-    scores = np.empty(int(base[-1]), np.float32)
+    got = np.empty(int(base[-1]), np.float32)
     written = np.zeros(len(starts), np.int64)
-    _collect(rows, starts, ends, qs, LO, width, NBINS, b, base, pos, scores, written)
+    _collect(buf, starts, ends, LO, width, NBINS, b, base, pos, got, written)
     if not np.array_equal(written, counts):
         raise AssertionError("the collect pass binned rows differently from the histogram pass")
-    best = np.lexsort((pos, -scores))[:c]
-    return pos[best], scores[best]
+    best = np.lexsort((pos, -got))[:c]
+    return pos[best], got[best]
 
 
 def main() -> None:
@@ -131,6 +145,7 @@ def main() -> None:
     load_s = time.time() - t0
     rss1 = rss_mb()
     numba.set_num_threads(args.threads)
+    scores = np.zeros(len(rows), np.float32)  # allocated and touched once, outside every timing
     int8_top(rows[:10_000], (ex["q"][0] * SCALE).astype(np.float32), 10, block=1000)  # compile, untimed
     queries = []
     for j, qid in enumerate(ex["query_ids"].tolist()):
@@ -138,7 +153,7 @@ def main() -> None:
         per_k = {}
         for k in KS:
             t1 = time.perf_counter()
-            ranks, _ = int8_top(rows, qs, k)
+            ranks, _ = int8_top(rows, qs, k, scores=scores)
             secs = time.perf_counter() - t1
             tiles, offs = firstpass.rank_to_cell(vi, ranks)
             ids = (tiles.astype(np.int64) << 32) | offs

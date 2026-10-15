@@ -39,3 +39,19 @@ def test_int8_top_on_identical_rows_breaks_ties_by_rank():
     q = np.ones(64, np.float32) * SCALE
     ranks, _ = baseline.int8_top(rows, q, 10, block=50)
     assert ranks.tolist() == list(range(10))
+
+
+def test_int8_top_on_unit_vectors_selects_an_interior_bin():
+    # real AEF cells are quantised unit vectors: scores lie in [-1, 1], so the c-th score falls inside the histogram
+    from earthgrep.aef import quantise
+
+    rng = np.random.default_rng(3)
+    rows = quantise(unit(rng.normal(size=(30_000, 64))))
+    q = unit(rng.normal(size=64)).astype(np.float32)
+    scores = dequantise_rows(rows) @ q
+    c = _gap_c(scores, 500)
+    assert -1.0 < np.sort(scores)[::-1][c - 1] < 1.0
+    for block in (77, 4096, 1 << 18):
+        buf = np.empty(len(rows), np.float32)
+        ranks, _ = baseline.int8_top(rows, (q * SCALE).astype(np.float32), c, block=block, scores=buf)
+        assert set(ranks.tolist()) == set(np.argsort(-scores, kind="stable")[:c].tolist())

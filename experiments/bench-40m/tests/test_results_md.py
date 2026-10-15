@@ -11,8 +11,9 @@ def _sweep_row(qid, first, rerank, recall):
     return {
         "query_id": qid,
         "first_pass_s": {"c1": 0.01, "c10000": first, "c500000": 9.0},
-        "map_s": 0.001,
-        "per_c": {"1000": {"cold": {"total_s": rerank}, "warm": {"total_s": 0.0}, "recall": {"100": recall}}},
+        "per_c": {
+            "1000": {"map_s": 0.001, "cold": {"total_s": rerank}, "warm": {"total_s": 0.0}, "recall": {"100": recall}}
+        },
     }
 
 
@@ -26,6 +27,8 @@ def test_sweep_point_uses_the_10k_first_pass_and_cold_rerank_and_the_group():
 def test_phase_e_table_has_the_baseline_and_each_variant():
     sw = {
         "run_id": "S",
+        "exact_run": "E",
+        "first_pass_threads": 64,
         "variant": {"name": "pca32-b4"},
         "code_bytes": 86e9,
         "build_s": 100,
@@ -33,6 +36,7 @@ def test_phase_e_table_has_the_baseline_and_each_variant():
     }
     base = {
         "run_id": "B",
+        "exact_run": "E",
         "threads": 32,
         "bytes_in_ram": 344e9,
         "load_s": 120,
@@ -53,6 +57,7 @@ def test_phase_e_table_has_the_baseline_and_each_variant():
 def test_phase_f_rows_per_nprobe():
     f = {
         "run_id": "F",
+        "scan_threads": 64,
         "k": 16384,
         "m": 1,
         "variant": {"name": "pca32-b4"},
@@ -67,7 +72,7 @@ def test_phase_f_rows_per_nprobe():
                         "centroid_s": 0.001,
                         "scan_s": 0.01,
                         "lookup_s": 0.002,
-                        "map_s": 0.001,
+                        "map_s": {"1000": 0.001},
                         "rerank_s": {"1000": {"cold": 0.02, "warm": 0.01}},
                         "recall": {"100": {"1000": 0.8}},
                     },
@@ -78,3 +83,11 @@ def test_phase_f_rows_per_nprobe():
     md = results_md.phase_f_section([f], QUERIES)
     row = next(line for line in md.splitlines() if "k=16384" in line)
     assert "| 4 | 1.23 | 34 | 0.800 | n/a | 86.0 |" in row
+
+
+def test_phase_e_refuses_results_of_different_exact_runs():
+    import pytest
+
+    sw = {"exact_run": "E1", "queries": []}
+    with pytest.raises(ValueError, match="different exact runs"):
+        results_md.phase_e_section([sw], {"exact_run": "E2", "queries": []}, QUERIES)

@@ -15,7 +15,9 @@ import hashlib
 import json
 import multiprocessing
 import time
+from collections.abc import Iterator
 from concurrent.futures import Executor, ProcessPoolExecutor, ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
@@ -185,6 +187,16 @@ def _simulate_shard(
 _FORK_JOB: dict = {}
 
 
+@contextmanager
+def _fork_job(job: dict) -> Iterator[None]:
+    """Publish the job before the pool exists (workers fork from this state), and clear it afterwards."""
+    _FORK_JOB.update(job)
+    try:
+        yield
+    finally:
+        _FORK_JOB.clear()
+
+
 def _pool(workers: int, processes: bool) -> Executor:
     if processes:
         return ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("fork"))
@@ -290,10 +302,8 @@ def simulate(
         "chunk": chunk,
         "shard_dir": shard_dir,
     }
-    with _pool(workers, processes) as pool:
+    with _fork_job(job), _pool(workers, processes) as pool:
         if processes:
-            _FORK_JOB.clear()
-            _FORK_JOB.update(job)
             list(pool.map(_run_shard_forked, range(len(groups))))
         else:
             list(pool.map(lambda i: _run_shard(i, job), range(len(groups))))
@@ -343,10 +353,8 @@ def project(
     groups = [picks[i::workers].tolist() for i in range(workers)]
     job = {"layer": layer, "q": q, "exact_ids": exact_ids, "variants": variants, "basis": basis, "ranges": ranges}
     t0 = time.time()
-    with _pool(workers, processes) as pool:
+    with _fork_job(job), _pool(workers, processes) as pool:
         if processes:
-            _FORK_JOB.clear()
-            _FORK_JOB.update(job)
             cells = sum(pool.map(_time_group_forked, groups))
         else:
             cells = sum(

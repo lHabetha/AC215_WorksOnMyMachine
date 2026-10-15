@@ -71,7 +71,10 @@ def valid_index_cached(layer: LayerView, path: Path) -> dict:
             raise ValueError(f"{path} belongs to another layer")
         return vi
     vi = valid_index(layer)
-    np.savez(path, **vi)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp.npz")  # a crash, or a second run building it at the same time, never leaves half
+    np.savez(tmp, **vi)
+    tmp.replace(path)
     return vi
 
 

@@ -98,9 +98,16 @@ def plot_recall_vs_c(recall: dict, queries: list[dict], names: list[str], path: 
     plt.close(fig)
 
 
+def two_stage_latency(row: dict, c: str) -> float:
+    """Latency of one query of a bench40m.sweep result at C = c: the first pass timed at the nearest measured C at or
+    above c (10,000 or C_max), mapping the C candidates to cells, and their cold re-rank."""
+    first = row["first_pass_s"]["c10000"] if int(c) <= 10_000 else max(row["first_pass_s"].values())
+    pc = row["per_c"][c]
+    return first + pc["map_s"] + pc["cold"]["total_s"]
+
+
 def latency_points(sweep: dict, queries: list[dict], group: str, k: str = "100") -> list[tuple[float, float]]:
-    """(median total latency in s, mean recall@k) per C over a group's queries. Total = first pass timed at the
-    nearest measured C at or above this C (10,000 or C_max) + rank -> cell mapping + cold re-rank of C cells."""
+    """(median latency in s (two_stage_latency), mean recall@k) per C over a group's queries."""
     ids = {q["query_id"] for q in queries if group in _groups_of(q)}
     rows = [r for r in sweep["queries"] if r["query_id"] in ids]
     out = []
@@ -110,8 +117,7 @@ def latency_points(sweep: dict, queries: list[dict], group: str, k: str = "100")
             pc = r["per_c"].get(c)
             if pc is None or k not in pc["recall"]:
                 continue
-            first = r["first_pass_s"]["c10000"] if int(c) <= 10_000 else max(r["first_pass_s"].values())
-            lat.append(first + r["map_s"] + pc["cold"]["total_s"])
+            lat.append(two_stage_latency(r, c))
             rec.append(pc["recall"][k])
         if rec:
             out.append((float(np.median(lat)), float(np.mean(rec))))

@@ -17,6 +17,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import faiss
+import numba
 import numpy as np
 
 from bench40m import firstpass, layersel, rerank, runinfo
@@ -113,11 +114,11 @@ def main() -> None:
         (_, _), t_scan = _timed(first_pass, q, 1)
         (_, _), t_10k = _timed(first_pass, q, min(10_000, c_max))
         (ranks, _), t_full = _timed(first_pass, q, c_max)
-        (cells, t_map) = _timed(firstpass.rank_to_cell, vi, ranks)
-        tiles, offs = cells
         per_c = {}
         for c in [c for c in C_VALUES if c <= len(ranks)]:
-            out = {}
+            # the C candidates are mapped to cells on their own: mapping all c_max ranks costs ~0.5 s at l40
+            (tiles, offs), t_map = _timed(firstpass.rank_to_cell, vi, ranks[:c])
+            out = {"map_s": round(t_map, 5)}
             for mode in ("cold", "warm"):
                 ids, _, info = rerank.rerank(
                     layer,
@@ -135,7 +136,6 @@ def main() -> None:
             {
                 "query_id": qid,
                 "first_pass_s": {"c1": round(t_scan, 4), "c10000": round(t_10k, 4), f"c{c_max}": round(t_full, 4)},
-                "map_s": round(t_map, 4),
                 "per_c": per_c,
             }
         )
@@ -159,8 +159,10 @@ def main() -> None:
         "sim_run": args.sim_run,
         "basis_hash": bh,
         "n_valid": layer.n_valid,
-        "valid_index_s": round(t1 - t0, 1),
+        "valid_index_load_s": round(t1 - t0, 1),
         "build_s": round(t2 - t1, 1),
+        # sign64 scans with numba's threads, the SQ variants with one FAISS thread per shard (BLAS/OpenMP pinned to 1)
+        "first_pass_threads": numba.get_num_threads() if var["basis"] == "sign" else args.shards,
         "code_bytes": code_bytes,
         "rss_mb_before_build": round(rss0),
         "rss_mb_after_build": round(rss1),
