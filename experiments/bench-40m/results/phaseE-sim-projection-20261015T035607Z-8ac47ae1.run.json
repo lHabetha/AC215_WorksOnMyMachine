@@ -1,0 +1,56 @@
+{
+ "run_id": "20261015T035607Z-8ac47ae1",
+ "component": "simulate",
+ "git_commit": "c597bbcb021a2ce7c549520cb4881837d2955ac6",
+ "host": "earthgrep-bench",
+ "started": "2026-10-15T03:56:07+00:00",
+ "params": {
+  "exact_run": "20261015T010021Z-55ca56cd",
+  "data_dir": "/mnt/data",
+  "year": 2024,
+  "level": 40,
+  "workers": 12,
+  "limit": null,
+  "project": 6,
+  "seed": 0,
+  "variants": [
+   "pca16-b4",
+   "pca16-b5",
+   "pca16-b6",
+   "pca16-b8",
+   "pca24-b4",
+   "pca24-b5",
+   "pca24-b6",
+   "pca24-b8",
+   "pca32-b4",
+   "pca32-b5",
+   "pca32-b6",
+   "pca32-b8",
+   "pca48-b4",
+   "pca48-b5",
+   "pca48-b6",
+   "pca48-b8",
+   "pca16-float",
+   "pca24-float",
+   "pca32-float",
+   "pca48-float",
+   "raw64-b4",
+   "raw64-b5",
+   "raw64-b6",
+   "raw64-b8",
+   "sign64"
+  ],
+  "c_max": 500000
+ },
+ "finished": "2026-10-15T04:39:20+00:00",
+ "timings": {
+  "ranges_s": 738.1
+ },
+ "projection": {
+  "tiles_timed": 72,
+  "cells_timed": 267964868,
+  "seconds": 1854.9,
+  "cells_per_s": 144463,
+  "projected_pass_h": 10.33
+ }
+}
