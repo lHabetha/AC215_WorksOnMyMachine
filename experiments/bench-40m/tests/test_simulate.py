@@ -113,3 +113,16 @@ def test_recall_table_shape():
     table = simulate.recall_table(approx_top, extra, at_exact, ["v"], ["q"], n_valid=10**6, ks=(10, 100), ys=(1, 2))
     assert table["v"]["q"]["10"]["1"] == 1.0
     assert set(table["v"]["q"]["100"]) == {"1", "2"}
+
+
+def test_shards_of_an_older_format_are_refused(tmp_path, monkeypatch):
+    layer, q, ex, basis, ranges = _setup(tmp_path, n_q=2)
+    monkeypatch.setattr(simulate, "SHARD_FORMAT", simulate.SHARD_FORMAT - 1)
+    simulate.simulate(
+        layer, q, ex["ids"], VARIANTS, basis, ranges, c_max=50, workers=1, shard_dir=tmp_path / "s", chunk=1000
+    )
+    monkeypatch.setattr(simulate, "SHARD_FORMAT", simulate.SHARD_FORMAT + 1)
+    with pytest.raises(ValueError, match="different"):
+        simulate.simulate(
+            layer, q, ex["ids"], VARIANTS, basis, ranges, c_max=50, workers=1, shard_dir=tmp_path / "s", chunk=1000
+        )

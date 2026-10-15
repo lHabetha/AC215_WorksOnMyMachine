@@ -37,6 +37,9 @@ VARIANTS = (
     + [{"name": f"raw64-b{b}", "basis": "raw", "k": 64, "bits": b} for b in BITS]
     + [{"name": "sign64", "basis": "sign", "k": 64, "bits": 1}]
 )
+SHARD_FORMAT = (
+    2  # bump whenever a shard's contents change meaning (2: + extra_eq tie counts), so old shards are refused
+)
 C_MAX = 500_000  # 50 x K for K = 10,000
 CHUNK = 1 << 19  # cells per block and worker: 128 MB float32 per 64-column copy
 RANGE_SAMPLE = 10_000_000
@@ -170,7 +173,7 @@ def _fingerprint(
         exact_ids.tobytes(),
         basis.astype(np.float64).tobytes(),
         *(ranges[k].tobytes() for k in sorted(ranges)),
-        json.dumps([layer.tile_ids, [v["name"] for v in variants], c_max, chunk, groups]).encode(),
+        json.dumps([SHARD_FORMAT, layer.tile_ids, [v["name"] for v in variants], c_max, chunk, groups]).encode(),
     ):
         h.update(part)
     return h.hexdigest()[:16]
