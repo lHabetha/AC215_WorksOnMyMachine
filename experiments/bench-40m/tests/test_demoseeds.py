@@ -74,3 +74,26 @@ def test_queries_are_one_mean_query_per_concept_and_region():
     assert [x["query_id"] for x in q] == ["airport-r1", "solar_farm-r2"]
     assert q[0]["seed_ids"] == ["a-r1-0", "a-r1-1"]
     assert q[0]["kind"] == "mean"
+
+
+def test_layer_cell_check_reads_the_cell_under_a_point_from_the_tile_files(tmp_path):
+    import numpy as np
+
+    from earthgrep.testing import make_layer
+    from earthgrep_index.layerview import LayerView, internal_ids
+
+    make_layer(tmp_path, level_m=40, size=16, masked_frac=0.3)
+    layer = LayerView(tmp_path)
+
+    def read(rel: str, start: int, length: int) -> bytes:
+        with open(tmp_path / rel, "rb") as f:
+            f.seek(start)
+            return f.read(length)
+
+    ok = demoseeds.layer_cell_is_valid(tmp_path, read)
+    for no in range(len(layer.tiles)):
+        vec = layer.vectors(no)
+        for off in (0, 17, 255):
+            lat, lon = layer.latlon(internal_ids(no, np.array([off])))
+            assert ok(float(lat[0]), float(lon[0])) == bool(vec[off, 0] != -128)
+    assert not ok(0.0, 0.0)  # outside every tile

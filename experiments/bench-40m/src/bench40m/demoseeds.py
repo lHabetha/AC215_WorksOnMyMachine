@@ -1,26 +1,36 @@
-"""seeds-v3-demo.json: one mean query per concept (airport, solar farm) and region, from 4 seed cells in that region.
+r"""seeds-v3-demo.json: one mean query per concept (airport, solar farm) and region, from 4 seed cells in that region.
 
-    python -m bench40m.demoseeds --osmref data/osmref [--n 4] [--out seeds/seeds-v3-demo.json]
+    gcloud storage rsync --recursive --exclude='.*\.npy$' gs://earthgrep-dev-layers/layers/2024/l40 META
+    python -m bench40m.demoseeds --osmref data/osmref --layer-meta META [--n 4] [--out seeds/seeds-v3-demo.json]
 
 Per (concept, region): first the visually confirmed seeds-v2 seeds that lie in the region, then the largest OSM
 reference polygons there (bench40m.osmref; features mapped only as a node are skipped) at their representative point
 (always inside the polygon), until n seeds. No coordinate is typed in: each comes from seeds-v2 or from OSM. Every
-seed is checked to fall on a valid (unmasked) l40 cell by reading that cell from the COG's 1/4 overview, since the
-showdown runs unattended and a masked seed would stop every method. Map data (c) OpenStreetMap contributors, ODbL.
+seed is checked to fall on a valid (unmasked) cell of the l40 layer the showdown searches (64-byte range read of the
+bucket copy), since the showdown runs unattended and a masked seed would stop every method. (Reading the cell from
+the source COGs over HTTPS failed twice on 15 Oct 2026 with truncated responses.)
+Map data (c) OpenStreetMap contributors, ODbL.
 """
 
 import argparse
+import io
 import json
+import subprocess
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
 import geopandas as gpd
+import numpy as np
+from pyproj import Transformer
 from shapely.geometry import Point
 
 from bench40m.seeds import load_seeds
-from earthgrep.aef import MASKED, find_tile, load_index
-from earthgrep.config import Settings
+from earthgrep.aef import DIM, MASKED
+from earthgrep.layers import list_tiles
+from earthgrep_index.layerview import utm_zone
+
+NPY_HEADER_MAX = 4096  # a .npy header is padded to a multiple of 64 bytes; ours are 128
 
 # (west, south, east, north), WGS84: query regions, not seed coordinates
 REGIONS = {
@@ -96,18 +106,43 @@ def make_queries(seeds: list[dict]) -> list[dict]:
     ]
 
 
-def l40_cell_is_valid(idx: gpd.GeoDataFrame) -> Callable[[float, float], bool]:
-    from bench40m.verify import _source_cell_at
+def layer_cell_is_valid(meta_dir: Path, read: Callable[[str, int, int], bytes]) -> Callable[[float, float], bool]:
+    """Is the l40 cell under a point valid in the layer the showdown searches? Tiles come from the layer's .json
+    sidecars in meta_dir (same rule as LayerView.locate); the cell's 64 bytes are read with read(zone/tile.npy,
+    start, length) (gcloud range reads of the bucket copy on the Mac; local files in the tests)."""
+    tiles = list_tiles(meta_dir)
+    data_start: dict[str, int] = {}
 
     def ok(lat: float, lon: float) -> bool:
-        try:
-            tile = find_tile(idx, lat, lon, 2024)
-        except ValueError:
-            return False
-        _, _, vec = _source_cell_at(tile.url, 40, lat, lon)
-        return bool(vec[0] != MASKED)
+        for meta in tiles:
+            x, y = Transformer.from_crs(4326, meta.epsg, always_xy=True).transform(lon, lat)
+            col, row = ~meta.affine @ (x, y)
+            c, r = int(np.floor(col)), int(np.floor(row))
+            if 0 <= r < meta.height and 0 <= c < meta.width and meta.zone[:-1] == str(utm_zone(lon)):
+                rel = f"{meta.zone}/{meta.tile_id}.npy"
+                if rel not in data_start:
+                    f = io.BytesIO(read(rel, 0, NPY_HEADER_MAX))
+                    if np.lib.format.read_magic(f) == (1, 0):
+                        np.lib.format.read_array_header_1_0(f)
+                    else:
+                        np.lib.format.read_array_header_2_0(f)
+                    data_start[rel] = f.tell()
+                vec = np.frombuffer(read(rel, data_start[rel] + (r * meta.width + c) * DIM, DIM), np.int8)
+                return bool(vec[0] != MASKED)
+        return False
 
     return ok
+
+
+def gcloud_reader(prefix: str) -> Callable[[str, int, int], bytes]:
+    def read(rel: str, start: int, length: int) -> bytes:
+        cmd = ["gcloud", "storage", "cat", "-r", f"{start}-{start + length - 1}", f"{prefix}/{rel}"]
+        out = subprocess.run(cmd, check=True, capture_output=True).stdout
+        if len(out) != length:
+            raise OSError(f"{prefix}/{rel}: {len(out)} of {length} bytes")
+        return out
+
+    return read
 
 
 def main() -> None:
@@ -117,11 +152,12 @@ def main() -> None:
     p.add_argument("--v2-check", type=Path, default=Path("seeds/seeds-v2-visual-check.json"))
     p.add_argument("--n", type=int, default=4)
     p.add_argument("--out", type=Path, default=Path("seeds/seeds-v3-demo.json"))
-    p.add_argument("--cache-dir", type=Path, default=Settings().cache_dir)
+    p.add_argument("--layer-meta", type=Path, required=True, help="local copy of the l40 layer's .json sidecars")
+    p.add_argument("--layer-url", default="gs://earthgrep-dev-layers/layers/2024/l40")
     args = p.parse_args()
     v2 = load_seeds(args.v2)
     checks = json.loads(args.v2_check.read_text())["checks"]
-    is_valid = l40_cell_is_valid(load_index(args.cache_dir))
+    is_valid = layer_cell_is_valid(args.layer_meta, gcloud_reader(args.layer_url))
     seeds = []
     for concept in CONCEPTS:
         ref = gpd.read_parquet(args.osmref / f"{concept}.parquet")
