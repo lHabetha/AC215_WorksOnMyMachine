@@ -112,3 +112,56 @@ def test_backup_with_a_runs_prefix_skips_runs_already_under_runs_in_the_bucket(e
     synced = [c for c in env["log"].read_text().splitlines() if c.startswith("storage rsync")]
     assert len(synced) == 2
     assert all("^(OLD)/" in c and c.endswith(f"{env['data']}/runs gs://bucket/runs-test") for c in synced)
+
+
+def test_showdown_pipeline_records_every_step_continues_after_a_failure_and_shuts_down_last(env, tmp_path):
+    import shutil
+
+    repo = tmp_path / "repo"
+    b = repo / "experiments" / "bench-40m"
+    (b / "scripts").mkdir(parents=True)
+    (b / "vm").mkdir()
+    for f in ("run_and_backup.sh", "backup.sh", "showdown_pipeline.sh"):
+        shutil.copy(SCRIPTS / f, b / "scripts" / f)
+    _exe(b / "vm" / "setup.sh", "echo setup\n")
+    _exe(b / "scripts" / "restore.sh", 'echo restore "$@"\n')
+    shims = Path(env["env"]["PATH"].split(":")[0])
+    events = tmp_path / "events.log"
+    _exe(shims / "sudo", f'echo "sudo $*" >> {events}\n')
+    _exe(shims / "gcloud", f'echo "gcloud $*" >> {events}\n')
+    _exe(shims / "timeout", 'shift 2\nexec "$@"\n')  # --kill-after=60 Nm CMD...
+    # uv run python -m MODULE ...: M2 fails; every method run writes a run directory and prints a JSON line
+    data = env["data"]
+    _exe(
+        shims / "uv",
+        f"""args="$*"
+if [[ $args == *"--method M2"* ]]; then echo boom >&2; exit 1; fi
+id=r$RANDOM$RANDOM; mkdir -p {data}/runs/$id; echo {{}} > {data}/runs/$id/run.json
+echo "{{\\"run_id\\": \\"$id\\"}}"
+""",
+    )
+    (data / "osmref").mkdir()
+    (data / "osmref" / "airport.parquet").write_text("")  # what the restore step's rsync of the OSM reference brings
+    e = env["env"] | {
+        "REPO": str(repo),
+        "DATA": str(data),
+        "BUCKET": "gs://bucket",
+        "PREFIX": "runs-test",
+        "HOME": str(tmp_path),
+    }
+    r = subprocess.run(["bash", b / "scripts" / "showdown_pipeline.sh"], env=e, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    status = next(data.glob("showdown-*/STATUS.md")).read_text()
+    rows = [line for line in status.splitlines() if line.startswith("| ") and not line.startswith("| step")]
+    steps = {line.split("|")[1].strip(): line.split("|")[4].strip() for line in rows}
+    assert list(steps) == ["setup", "restore", "M0", "M3", "M1", "M2", "M4", "eval", "report"]
+    assert steps["M2"].startswith("failed (1")
+    assert all(v == "ok" for k, v in steps.items() if k != "M2")
+    ev = events.read_text().splitlines()
+    assert ev[0] == "sudo shutdown -h +200"
+    assert ev[-1] == "sudo shutdown -h now"
+    assert sum("STATUS.md" in x for x in ev) == 9  # pushed after every step
+    final = max(i for i, x in enumerate(ev) if x.startswith("gcloud storage rsync --recursive") and "/showdown-" in x)
+    assert final == len(ev) - 2  # the final sync of everything comes right before the shutdown
+    # every method run reached the bucket through run_and_backup.sh
+    assert sum("gs://bucket/runs-test/r" in x for x in ev) >= 2 * 6
