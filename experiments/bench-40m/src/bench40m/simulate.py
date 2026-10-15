@@ -354,7 +354,7 @@ def main() -> None:
     t1 = time.time()
     if args.project:
         proj = project(layer, ex["q"], ex["ids"], VARIANTS, basis, ranges, args.workers, args.project)
-        runinfo.finish(run_dir, {"ranges_s": round(t1 - t0, 1)}, projection=proj)
+        runinfo.finish(run_dir, {"ranges_s": round(t1 - t0, 1)}, projection=proj, basis_hash=bh)
         print(json.dumps({"run_id": run_id, "ranges_s": round(t1 - t0, 1)} | proj))
         return
     c_max = min(C_MAX, layer.n_valid)
