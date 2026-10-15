@@ -279,11 +279,12 @@ Priority order from the owner; batch jobs may overlap, timing runs only on an ot
 
 | # | job | kind | ETA (UTC) | status |
 |---|---|---|---|---|
-| 1 | simulation projection (`--project 2`, 48 workers), then the full simulation; check sim.npz, delete its shards | batch | projection 05:31–~05:55; full ~06:00–~09:00 [calc from the old VM's 10.3 h at 12 workers] | running |
-| 3a | assignment k = 16384 (ef 16, 64 threads), backed up | batch | 05:39–~06:30 | running |
-| 2 | Phase E sweeps: int8 64-d brute force from RAM (new `bench40m.baseline`, 32 threads), pca32-b4, sign64, pca24-b4 (`--shards 64 --threads 64` for 4-bit) | timing | after 1 and 3a: ~09:00–~11:00 | code for the baseline: writing |
-| 3b | Phase F sweeps k = 16384, variants a, b, c | timing | ~11:00–~12:00 | |
-| 4 | assignments k = 65536, 4096, 262144 (two in parallel if one leaves cores idle), their F sweeps | batch, timing | k = 65536 may overlap 1; sweeps after 3b | |
+| 1 | simulation projection, then the full simulation (48 forked processes, `--processes`); check sim.npz, delete its shards | batch | projection with threads 05:31–05:55: 3.66 h (GIL: ~8.5 busy cores); with processes 05:56–06:08: 1.84 h; full run 06:09–~08:20 | running |
+| 3a | assignment k = 16384 (ef 16, 64 threads), backed up | batch | 05:39–~07:10 (one job keeps ~33 of 64 cores busy) | running |
+| 4a | assignment k = 65536, in parallel with the simulation (two jobs overlap their single-threaded chunk preparation) | batch | ~07:10–~08:40 | |
+| 2 | Phase E sweeps: int8 64-d brute force from RAM (`bench40m.baseline`, 32 threads), pca32-b4, sign64, pca24-b4 (`--shards 64 --threads 64`) | timing | idle machine after 1 and 4a: ~08:40–~10:30 | code ready, valid-index cache built |
+| 3b | Phase F sweeps k = 16384, variants a, b, c | timing | ~10:30–~11:30 | |
+| 4b | assignments k = 4096 and 262144 (in parallel), F sweeps k = 65536 | batch, timing | ~11:30– | |
 | 5 | other E variants that fit in RAM, batched queries, k = 4096 land-type map | timing, batch | if time | |
 | 6 | l20 simulation projection (number only) | batch | if time (needs l20 re-ingested, ~20 min) | |
 
