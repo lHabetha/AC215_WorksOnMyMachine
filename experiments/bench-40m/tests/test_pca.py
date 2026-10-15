@@ -112,7 +112,7 @@ def test_load_visual_check_must_belong_to_the_seeds_file(tmp_path):
     path.write_text(json.dumps(good))
     assert load_visual_check(path, seeds_path, seeds) == good["checks"]
     path.write_text(json.dumps(good | {"seeds_file": "seeds-v1.json"}))
-    with pytest.raises(ValueError, match="seeds-v1.json"):
+    with pytest.raises(ValueError, match=r"seeds-v1\.json"):
         load_visual_check(path, seeds_path, seeds)
     path.write_text(json.dumps(good | {"checks": {"a": {"status": "ok"}}}))
     with pytest.raises(ValueError, match="seed ids"):
