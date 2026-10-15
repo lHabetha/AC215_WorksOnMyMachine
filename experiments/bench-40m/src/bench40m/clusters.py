@@ -99,15 +99,23 @@ def _sample(layer: LayerView, n: int, seed: int) -> np.ndarray:
     return (f / np.linalg.norm(f, axis=1, keepdims=True)).astype(np.float32)
 
 
-def assign_layer(layer: LayerView, data_dir: Path, train_run: str, k: int, ef_search: int) -> dict:
-    """Top-2 centroids of every valid cell (rank order) -> work/clusters-k{k}/top2.npy, then the cluster orders for
+def work_dir(data_dir: Path, level: int, k: int, subset: str | None = None) -> Path:
+    """Assignments are large (172 GB at l40, k-independent) and slow to rebuild: one directory per level and k, and a
+    separate one per tile subset of a smoke run (layersel.subset_tag)."""
+    return Path(data_dir) / "work" / (f"clusters-l{level}-k{k}" + (f"-{subset}" if subset else ""))
+
+
+def assign_layer(
+    layer: LayerView, data_dir: Path, train_run: str, k: int, ef_search: int, subset: str | None = None
+) -> dict:
+    """Top-2 centroids of every valid cell (rank order) -> work_dir()/top2.npy, then the cluster orders for
     variant (a) one cluster per cell and (b) both clusters: order-1.npy / order-2.npy with offsets, on the SSD."""
     import json
     import time
 
     cents = np.load(data_dir / "runs" / train_run / f"centroids-k{k}.npy")
     index = centroid_index(cents, ef_search)
-    out_dir = data_dir / "work" / f"clusters-k{k}"
+    out_dir = work_dir(data_dir, layer.level_m, k, subset)
     out_dir.mkdir(parents=True, exist_ok=True)
     top2 = np.lib.format.open_memmap(out_dir / "top2.npy", mode="w+", dtype=np.int32, shape=(layer.n_valid, 2))
     t0, pos = time.time(), 0
@@ -142,8 +150,9 @@ def assign_layer(layer: LayerView, data_dir: Path, train_run: str, k: int, ef_se
         np.save(out_dir / f"offsets-{m}.npy", offsets)
         res["variants"]["a" if m == 1 else "b"] = size_stats(offsets) | {"order_bytes": int(order.nbytes)}
     res["layout_s"] = round(time.time() - t1, 1)
-    # the work directory is keyed by k only: record which centroids it was built from (checked by fsweep)
-    (out_dir / "assign-meta.json").write_text(json.dumps({"train_run": train_run, "k": k, "n_valid": layer.n_valid}))
+    # record which centroids and layer it was built from (checked by fsweep)
+    meta = {"train_run": train_run, "k": k, "level_m": layer.level_m, "n_valid": layer.n_valid}
+    (out_dir / "assign-meta.json").write_text(json.dumps(meta))
     return res
 
 
@@ -152,7 +161,7 @@ def main() -> None:
     import json
     import time
 
-    from bench40m import runinfo
+    from bench40m import layersel, runinfo
     from earthgrep.config import Settings
 
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -172,14 +181,17 @@ def main() -> None:
         q.add_argument("--level", type=int, default=40)
         q.add_argument("--threads", type=int, default=12, help="FAISS OpenMP threads (bench40m pins BLAS to 1)")
         q.add_argument("--seed", type=int, default=0)
+        layersel.add_args(q)
     args = p.parse_args()
     faiss.omp_set_num_threads(args.threads)
-    layer = LayerView(args.data_dir / "layers" / str(args.year) / f"l{args.level}")
+    layer = layersel.open_layer(args.data_dir / "layers" / str(args.year) / f"l{args.level}", args.limit, args.tiles)
     params = {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()}
     run_id, run_dir = runinfo.start(params, args.data_dir, f"clusters-{args.cmd}")
     t0 = time.time()
     if args.cmd == "assign":
-        out = assign_layer(layer, args.data_dir, args.train_run, args.k, args.ef_search)
+        runinfo.check_run(args.data_dir, args.train_run, args.level)
+        subset = layersel.subset_tag(args.limit, args.tiles)
+        out = assign_layer(layer, args.data_dir, args.train_run, args.k, args.ef_search, subset)
         (run_dir / "assign.json").write_text(json.dumps(out, indent=1))
         runinfo.finish(run_dir, {"total_s": round(time.time() - t0, 1)})
         print(json.dumps({k: out[k] for k in ("k", "assign_s", "cells_per_s")}))

@@ -24,7 +24,7 @@ from pathlib import Path
 import numpy as np
 
 from bench40m import runinfo
-from bench40m.pca import RESULTS
+from bench40m.pca import basis_files
 from earthgrep.aef import DIM
 from earthgrep.config import Settings
 from earthgrep.layers import TileMeta, list_tiles, masked_rows, open_vectors
@@ -202,14 +202,15 @@ def main() -> None:
     done += accumulate(layer_dir, work, args.workers, tiles())
     t1 = time.time()
     m = to_float(total(layer_dir, work, tiles()))
-    z = np.load(RESULTS / "pca_moments_l40_2024.npz")
+    moments40, basis40 = basis_files(40, args.year)
+    z = np.load(moments40)
     l40 = {"n": int(z["n"]), "s1": z["s1"], "s2": z["s2"]}
     out = {"run_id": run_id, "level_m": args.level, "year": args.year, "tiles": len(tiles()), "n_valid": m["n"]}
-    out |= compare(m, l40, np.load(RESULTS / "pca_basis_l40_2024.npz")["basis"])
+    out |= compare(m, l40, np.load(basis40)["basis"])
     np.savez(run_dir / "moments.npz", **m)
     (run_dir / "spectrum.json").write_text(json.dumps(out, indent=1))
     if not args.limit:
-        _write_moments(RESULTS / f"pca_moments_l{args.level}_{args.year}.npz", m)
+        _write_moments(basis_files(args.level, args.year)[0], m)
     runinfo.finish(run_dir, {"tiles_s": round(t1 - t0, 1), "total_s": round(time.time() - t1, 1)}, tiles_done=done)
     print(json.dumps({k: out[k] for k in ("run_id", "tiles", "n_valid", "k", "energy_kept")}))
 

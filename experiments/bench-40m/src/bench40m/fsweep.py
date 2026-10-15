@@ -16,8 +16,8 @@ from pathlib import Path
 
 import numpy as np
 
-from bench40m import firstpass, ivf, rerank, runinfo
-from bench40m.pca import RESULTS, basis_for
+from bench40m import clusters, firstpass, ivf, layersel, rerank, runinfo
+from bench40m.pca import basis_files, basis_for
 from bench40m.simulate import VARIANTS
 from bench40m.sweep import C_VALUES, KS, rss_mb
 from earthgrep.config import Settings
@@ -38,8 +38,12 @@ def valid_index_cached(layer: LayerView, path: Path) -> dict:
     return vi
 
 
+def valid_index_path(data_dir: Path, level: int, subset: str | None = None) -> Path:
+    return Path(data_dir) / "work" / (f"valid-index-l{level}" + (f"-{subset}" if subset else "") + ".npz")
+
+
 def check_assignment(work: Path, train_run: str, k: int, n_valid: int) -> None:
-    """The cluster files in work/ must come from these centroids and this layer (they are keyed by k only)."""
+    """The cluster files in work/ must come from these centroids and this layer (they are keyed by level and k)."""
     meta = json.loads((work / "assign-meta.json").read_text())
     if meta["train_run"] != train_run or meta["k"] != k:
         raise ValueError(f"{work} was assigned with train run {meta['train_run']} (k={meta['k']}), not {train_run}")
@@ -70,23 +74,29 @@ def main() -> None:
     p.add_argument("--data-dir", type=Path, default=Settings().data_dir)
     p.add_argument("--year", type=int, default=2024)
     p.add_argument("--level", type=int, default=40)
+    p.add_argument("--basis-level", type=int, default=40, help="the PCA basis of this level (results/)")
     p.add_argument("--threads", type=int, default=32)
+    layersel.add_args(p)
     args = p.parse_args()
     var = next(v for v in VARIANTS if v["name"] == args.variant)
-    layer = LayerView(args.data_dir / "layers" / str(args.year) / f"l{args.level}")
+    layer = layersel.open_layer(args.data_dir / "layers" / str(args.year) / f"l{args.level}", args.limit, args.tiles)
+    subset = layersel.subset_tag(args.limit, args.tiles)
+    basis, _, bh = basis_for(*basis_files(args.basis_level, args.year))
+    runinfo.check_run(args.data_dir, args.exact_run, args.level)
+    runinfo.check_run(args.data_dir, args.sim_run, args.level, basis_hash=bh)  # its ranges are in this basis
+    runinfo.check_run(args.data_dir, args.train_run, args.level)
     ex = dict(np.load(args.data_dir / "runs" / args.exact_run / "exact.npz"))
     if list(ex["tile_ids"]) != layer.tile_ids:
         raise ValueError("exact run was computed on other tiles than this layer")
     ranges = dict(np.load(args.data_dir / "runs" / args.sim_run / "ranges.npz"))
-    basis, _, bh = basis_for(RESULTS / "pca_moments_l40_2024.npz", RESULTS / "pca_basis_l40_2024.npz")
     params = {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()}
     run_id, run_dir = runinfo.start(params, args.data_dir, "fsweep")
-    work = args.data_dir / "work" / f"clusters-k{args.k}"
+    work = clusters.work_dir(args.data_dir, args.level, args.k, subset)
     check_assignment(work, args.train_run, args.k, layer.n_valid)
     cents = np.load(args.data_dir / "runs" / args.train_run / f"centroids-k{args.k}.npy")
     top2 = np.load(work / "top2.npy", mmap_mode="r")[:, : args.m]
     offsets = np.load(work / f"offsets-{args.m}.npy")
-    vi = valid_index_cached(layer, args.data_dir / "work" / "valid-index.npz")
+    vi = valid_index_cached(layer, valid_index_path(args.data_dir, args.level, subset))
     rss0 = rss_mb()
     index = ivf.build_ivf(layer, var, basis, ranges, cents, top2, offsets, work / f"order-{args.m}.npy")
     rss1 = rss_mb()

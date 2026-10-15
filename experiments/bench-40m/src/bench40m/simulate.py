@@ -18,8 +18,8 @@ from pathlib import Path
 
 import numpy as np
 
-from bench40m import runinfo
-from bench40m.pca import RESULTS, basis_for, sample_valid_rows
+from bench40m import layersel, runinfo
+from bench40m.pca import basis_files, basis_for, sample_valid_rows
 from bench40m.quant import decode, encode, fit_ranges
 from bench40m.topk import expected_recall, merge_top_scores_ties
 from earthgrep.aef import MASKED
@@ -326,20 +326,19 @@ def main() -> None:
     p.add_argument("--data-dir", type=Path, default=Settings().data_dir)
     p.add_argument("--year", type=int, default=2024)
     p.add_argument("--level", type=int, default=40)
+    p.add_argument("--basis-level", type=int, default=40, help="the PCA basis of this level (results/)")
     p.add_argument("--workers", type=int, default=12)
-    p.add_argument("--limit", type=int, help="only the first N tiles (the exact run must use the same tiles)")
+    layersel.add_args(p)
     p.add_argument("--project", type=int, help="time N evenly spaced tiles per worker, print the projected pass, exit")
     p.add_argument("--seed", type=int, default=0)
     args = p.parse_args()
     params = {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()}
-    layer_dir = args.data_dir / "layers" / str(args.year) / f"l{args.level}"
-    layer = LayerView(layer_dir)
-    if args.limit:
-        layer = LayerView(layer_dir, tile_ids=layer.tile_ids[: args.limit])
+    layer = layersel.open_layer(args.data_dir / "layers" / str(args.year) / f"l{args.level}", args.limit, args.tiles)
+    runinfo.check_run(args.data_dir, args.exact_run, args.level)
     ex = dict(np.load(args.data_dir / "runs" / args.exact_run / "exact.npz"))
     if list(ex["tile_ids"]) != layer.tile_ids:
         raise ValueError("exact run was computed on other tiles than this layer")
-    basis, _, bh = basis_for(RESULTS / "pca_moments_l40_2024.npz", RESULTS / "pca_basis_l40_2024.npz")
+    basis, _, bh = basis_for(*basis_files(args.basis_level, args.year))
     run_id, run_dir = runinfo.start(
         params | {"variants": [v["name"] for v in VARIANTS], "c_max": C_MAX}, args.data_dir, "simulate"
     )

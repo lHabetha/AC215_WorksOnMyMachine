@@ -17,7 +17,7 @@ from pathlib import Path
 
 import numpy as np
 
-from bench40m import runinfo
+from bench40m import layersel, runinfo
 from bench40m.seeds import load_seeds, query_vectors
 from bench40m.topk import merge_top
 from earthgrep.aef import MASKED
@@ -136,7 +136,7 @@ KS = (100, 1_000, 10_000)
 
 
 def queries_in_layer(seeds: dict, layer: LayerView) -> dict:
-    """--limit mode keeps only the queries whose seeds all fall in the limited layer (and fails if none do)."""
+    """--limit / --tiles keep only the queries whose seeds all fall in the smaller layer (and fail if none do)."""
     inside = set()
     for s in seeds["seeds"]:
         try:
@@ -182,14 +182,11 @@ def main() -> None:
     p.add_argument("--level", type=int, default=40)
     p.add_argument("--top-n", type=int, default=100_000)
     p.add_argument("--workers", type=int, default=12)
-    p.add_argument("--limit", type=int, help="only the first N tiles (Mac smoke runs)")
+    layersel.add_args(p)
     args = p.parse_args()
-    layer_dir = args.data_dir / "layers" / str(args.year) / f"l{args.level}"
-    layer = LayerView(layer_dir)
-    if args.limit:
-        layer = LayerView(layer_dir, tile_ids=layer.tile_ids[: args.limit])
+    layer = layersel.open_layer(args.data_dir / "layers" / str(args.year) / f"l{args.level}", args.limit, args.tiles)
     seeds = load_seeds(args.seeds)
-    if args.limit:
+    if args.limit or args.tiles:
         seeds = queries_in_layer(seeds, layer)
     query_ids, q = query_vectors(seeds, layer)
     params = vars(args) | {

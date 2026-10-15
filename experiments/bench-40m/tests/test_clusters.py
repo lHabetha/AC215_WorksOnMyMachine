@@ -71,3 +71,17 @@ def test_size_stats():
     st = size_stats(offsets)
     assert (st["min"], st["max"], st["empty"]) == (0, 96, 96)
     assert st["share_in_largest_1pct"] == 0.96
+
+
+def test_cluster_work_dir_names_the_level(tmp_path):
+    from bench40m.clusters import work_dir
+
+    assert work_dir(tmp_path, 20, 16384) == tmp_path / "work" / "clusters-l20-k16384"
+    assert work_dir(tmp_path, 40, 16384) != work_dir(tmp_path, 20, 16384)
+
+
+def test_a_limited_assignment_never_shares_the_full_layer_directory(tmp_path):
+    from bench40m.clusters import work_dir
+
+    assert work_dir(tmp_path, 20, 4096, subset="limit3") == tmp_path / "work" / "clusters-l20-k4096-limit3"
+    assert work_dir(tmp_path, 20, 4096, subset="limit3") != work_dir(tmp_path, 20, 4096)

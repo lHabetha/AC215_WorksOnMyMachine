@@ -38,12 +38,18 @@ def load_basis(moments: Path) -> tuple[np.ndarray, np.ndarray]:
     return np.ascontiguousarray(vec), eig
 
 
+def basis_files(level: int, year: int = 2024) -> tuple[Path, Path]:
+    """(moments, stored basis) of a layer level in results/: the moments come from pca_spectrum.py (l40) or
+    bench40m.moments (other levels); the basis file is written from them on first use (basis_for)."""
+    return RESULTS / f"pca_moments_l{level}_{year}.npz", RESULTS / f"pca_basis_l{level}_{year}.npz"
+
+
 def basis_hash(basis: np.ndarray) -> str:
     return hashlib.sha256(np.ascontiguousarray(basis, np.float64).tobytes()).hexdigest()[:16]
 
 
 def basis_for(moments: Path, path: Path) -> tuple[np.ndarray, np.ndarray, str]:
-    """The basis every run uses: the stored file (results/pca_basis_l40_2024.npz), written once from the moments.
+    """The basis every run uses: the stored file (basis_files), written once from the moments.
     eigh on another BLAS build (Accelerate on the Mac, OpenBLAS on the VM) gives the same basis to ~1e-13 but other
     bytes, so later runs load the file and only check it against a recomputation instead of rewriting it."""
     basis, eig = load_basis(moments)
@@ -163,7 +169,7 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--seeds", type=Path, required=True)
     p.add_argument("--exact-run", required=True, help="run_id of a bench40m.exact run")
-    p.add_argument("--moments", type=Path, default=RESULTS / "pca_moments_l40_2024.npz")
+    p.add_argument("--basis-level", type=int, default=40, help="the PCA basis of this level (results/)")
     p.add_argument("--data-dir", type=Path, default=Settings().data_dir)
     p.add_argument("--year", type=int, default=2024)
     p.add_argument("--level", type=int, default=40)
@@ -172,11 +178,12 @@ def main() -> None:
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--visual-check", type=Path, help="seeds/seeds-vN-visual-check.json: also report ok seeds only")
     args = p.parse_args()
-    basis, eig, bh = basis_for(args.moments, RESULTS / "pca_basis_l40_2024.npz")
+    basis, eig, bh = basis_for(*basis_files(args.basis_level, args.year))
     params = {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()}
     run_id, run_dir = runinfo.start(params, args.data_dir, "pca")
     layer = LayerView(args.data_dir / "layers" / str(args.year) / f"l{args.level}")
     seeds = load_seeds(args.seeds)
+    runinfo.check_run(args.data_dir, args.exact_run, args.level)
     ex = dict(np.load(args.data_dir / "runs" / args.exact_run / "exact.npz"))
     check_exact_run(ex, layer, *query_vectors(seeds, layer))
     qrow = {q: i for i, q in enumerate(ex["query_ids"].tolist())}

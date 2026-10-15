@@ -37,3 +37,16 @@ def test_assignment_must_come_from_the_given_training_run(tmp_path):
         check_assignment(tmp_path, "B", 64, 10)
     with pytest.raises(ValueError, match="n_valid"):
         check_assignment(tmp_path, "A", 64, 11)
+
+
+def test_valid_index_cache_is_per_level(tmp_path):
+    from bench40m.fsweep import valid_index_path
+
+    assert valid_index_path(tmp_path, 20) == tmp_path / "work" / "valid-index-l20.npz"
+    assert valid_index_path(tmp_path, 40) != valid_index_path(tmp_path, 20)
+
+
+def test_valid_index_cache_of_a_limited_layer_is_separate(tmp_path):
+    from bench40m.fsweep import valid_index_path
+
+    assert valid_index_path(tmp_path, 20, subset="limit3") == tmp_path / "work" / "valid-index-l20-limit3.npz"

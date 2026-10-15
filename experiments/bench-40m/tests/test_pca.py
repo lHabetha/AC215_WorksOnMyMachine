@@ -141,3 +141,10 @@ def test_sample_valid_rows_handles_almost_fully_masked_tiles(tmp_path):
     ids, rows = sample_valid_rows(layer, 4000, seed=0, threads=2)
     assert len(ids) == 4000
     assert (rows[:, 0] != -128).all()
+
+
+def test_basis_files_are_named_by_level():
+    from bench40m.pca import RESULTS, basis_files
+
+    assert basis_files(20) == (RESULTS / "pca_moments_l20_2024.npz", RESULTS / "pca_basis_l20_2024.npz")
+    assert basis_files(40, 2025) == (RESULTS / "pca_moments_l40_2025.npz", RESULTS / "pca_basis_l40_2025.npz")

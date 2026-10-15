@@ -18,11 +18,10 @@ from pathlib import Path
 import faiss
 import numpy as np
 
-from bench40m import firstpass, rerank, runinfo
-from bench40m.pca import RESULTS, basis_for
+from bench40m import firstpass, layersel, rerank, runinfo
+from bench40m.pca import basis_files, basis_for
 from bench40m.simulate import VARIANTS
 from earthgrep.config import Settings
-from earthgrep_index.layerview import LayerView
 
 KS = (100, 1_000, 10_000)
 YS = (1, 2, 5, 10, 20, 50)
@@ -61,20 +60,20 @@ def main() -> None:
     p.add_argument("--data-dir", type=Path, default=Settings().data_dir)
     p.add_argument("--year", type=int, default=2024)
     p.add_argument("--level", type=int, default=40)
-    p.add_argument("--limit", type=int, help="only the first N tiles (Mac smoke runs)")
+    p.add_argument("--basis-level", type=int, default=40, help="the PCA basis of this level (results/)")
+    layersel.add_args(p)
     p.add_argument("--shards", type=int, default=12)
     p.add_argument("--threads", type=int, default=32, help="re-rank I/O threads")
     args = p.parse_args()
     var = next(v for v in VARIANTS if v["name"] == args.variant)
-    layer_dir = args.data_dir / "layers" / str(args.year) / f"l{args.level}"
-    layer = LayerView(layer_dir)
-    if args.limit:
-        layer = LayerView(layer_dir, tile_ids=layer.tile_ids[: args.limit])
+    layer = layersel.open_layer(args.data_dir / "layers" / str(args.year) / f"l{args.level}", args.limit, args.tiles)
     ex = dict(np.load(args.data_dir / "runs" / args.exact_run / "exact.npz"))
     if list(ex["tile_ids"]) != layer.tile_ids:
         raise ValueError("exact run was computed on other tiles than this layer")
+    basis, _, bh = basis_for(*basis_files(args.basis_level, args.year))
+    runinfo.check_run(args.data_dir, args.exact_run, args.level)
+    runinfo.check_run(args.data_dir, args.sim_run, args.level, basis_hash=bh)  # its ranges are in this basis
     ranges = dict(np.load(args.data_dir / "runs" / args.sim_run / "ranges.npz"))
-    basis, _, bh = basis_for(RESULTS / "pca_moments_l40_2024.npz", RESULTS / "pca_basis_l40_2024.npz")
     params = {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()}
     run_id, run_dir = runinfo.start(params, args.data_dir, "sweep")
     load_before = os.getloadavg()
