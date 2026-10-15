@@ -16,6 +16,7 @@ from pathlib import Path
 
 import numpy as np
 
+from bench40m import runinfo
 from bench40m.showdown import KS, load_method, method_dir, method_runs
 from earthgrep.config import Settings
 
@@ -85,7 +86,7 @@ SUMMARY_HEAD = [
     "K=10k",
     "build/load s",
     "RAM GB (resident)",
-    "peak RSS GB",
+    "peak RSS GB (incl. mapped tiles)",
 ]
 
 
@@ -188,10 +189,12 @@ def main() -> None:
     ev = json.loads((args.data_dir / "runs" / (d / "eval.run").read_text().strip() / "showdown-eval.json").read_text())
     meta = {m: load_method(r)["meta"] for m, r in method_runs(args.data_dir, args.tag).items()}
     seeds = json.loads(args.seeds.read_text())
+    params = {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()}
+    run_id, run_dir = runinfo.start(params, args.data_dir, "showdown-report")
     md = [
         f"# Showdown {args.tag}",
         "",
-        f"Evaluation run `{ev['run_id']}`; method runs "
+        f"Report run `{run_id}`; evaluation run `{ev['run_id']}`; method runs "
         + ", ".join(f"{m} `{v['run_id']}`" for m, v in ev["methods"].items())
         + ". OSM reference features in CONUS: "
         + ", ".join(f"{c} {n}" for c, n in ev["osm_counts"].items())
@@ -207,7 +210,8 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     (out / "showdown-report.md").write_text("\n".join(md) + "\n")
     (out / "showdown-report.html").write_text(html_page(ev, meta, seeds, "\n".join(md[:7])))
-    print(json.dumps({"report": str(out / "showdown-report.md"), "html": str(out / "showdown-report.html")}))
+    runinfo.finish(run_dir, {}, outputs=[str(out / "showdown-report.md"), str(out / "showdown-report.html")])
+    print(json.dumps({"run_id": run_id, "report": str(out / "showdown-report.md")}))
 
 
 if __name__ == "__main__":

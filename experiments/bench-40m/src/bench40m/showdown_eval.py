@@ -27,7 +27,8 @@ from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 from shapely import STRtree, points
 
-from bench40m import runinfo
+from bench40m import layersel, runinfo
+from bench40m.showdown import load_method, method_dir, method_runs
 from earthgrep.config import Settings
 from earthgrep.links import gmaps_link
 from earthgrep_index.layerview import LayerView, split_ids
@@ -133,8 +134,6 @@ def recall_at(ids: np.ndarray, ref_ids: np.ndarray, k: int) -> float:
 
 
 def main() -> None:
-    from bench40m.showdown import load_method, method_dir, method_runs
-
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--tag", required=True)
     p.add_argument("--osmref", type=Path, required=True)
@@ -144,8 +143,6 @@ def main() -> None:
     p.add_argument("--level", type=int, default=40)
     p.add_argument("--tiles", nargs="+", help="the --tiles of the method runs (smoke)")
     args = p.parse_args()
-    from bench40m import layersel
-
     layer = layersel.open_layer(args.data_dir / "layers" / str(args.year) / f"l{args.level}", None, args.tiles)
     seeds = json.loads(args.seeds.read_text())
     concept_of = {q["query_id"]: q["concept"] for q in seeds["queries"]}

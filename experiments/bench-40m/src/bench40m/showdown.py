@@ -21,6 +21,7 @@ import argparse
 import json
 import math
 import os
+import resource
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -31,6 +32,7 @@ import numpy as np
 
 from bench40m import clusters, firstpass, ivf, layersel, rerank, runinfo
 from bench40m.baseline import _score, int8_top
+from bench40m.fsweep import check_assignment
 from bench40m.machinefit import load_valid_rows
 from bench40m.pca import basis_files, basis_for
 from bench40m.seeds import load_seeds, query_vectors
@@ -136,17 +138,38 @@ def _peak_rss_gb() -> float:
         for line in status.read_text().splitlines():
             if line.startswith("VmHWM:"):
                 return round(int(line.split()[1]) / 1024**2, 1)
-    import resource
-
     return round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024**3, 1)  # bytes on macOS
 
 
 class Run:
-    """Collects lists and timing records of one method run."""
+    """Lists and timing records of one method run, saved after every block of work (save), so a step that hits its
+    timeout still leaves what it measured: showdown.json says "complete": false until the method finished."""
 
-    def __init__(self) -> None:
+    def __init__(self, run_dir: Path, meta: dict) -> None:
+        self.run_dir, self.meta = Path(run_dir), meta
+        self.info: dict = {}  # load/build times, resident bytes, threads: filled in by the method
         self.lists: dict[str, tuple[np.ndarray, np.ndarray]] = {}
         self.records: list[dict] = []
+
+    def save(self, complete: bool = False) -> None:
+        """Write lists.npz and showdown.json, each through a temporary file and a rename (never half-written)."""
+        tmp = self.run_dir / "lists.tmp.npz"
+        np.savez(
+            tmp,
+            **{f"ids#{k}": v[0] for k, v in self.lists.items()},
+            **{f"scores#{k}": v[1] for k, v in self.lists.items()},
+        )
+        tmp.replace(self.run_dir / "lists.npz")
+        meta = self.meta | {
+            "complete": complete,
+            "load_avg": os.getloadavg(),
+            "peak_rss_gb": _peak_rss_gb(),
+            **self.info,
+            "records": self.records,
+        }
+        tmp = self.run_dir / "showdown.tmp.json"
+        tmp.write_text(json.dumps(meta))
+        tmp.replace(self.run_dir / "showdown.json")
 
     def add(
         self,
@@ -181,25 +204,25 @@ def rerank_top(layer: LayerView, vi: dict, ranks: np.ndarray, q: np.ndarray, k: 
     return ids, scores
 
 
-def run_m0(ctx: dict, run: Run) -> dict:
+def run_m0(ctx: dict, run: Run) -> None:
     t0 = time.time()
     rows = load_valid_rows(ctx["layer"], INT8_THREADS)
-    load_s = time.time() - t0
     numba.set_num_threads(threads(INT8_THREADS))
     buf = np.zeros(len(rows), np.float32)
+    run.info |= {
+        "load_s": round(time.time() - t0, 1),
+        "resident_bytes": int(rows.nbytes + buf.nbytes),
+        "threads": threads(INT8_THREADS),
+    }
     for qid, q in zip(ctx["qids"], ctx["Q"], strict=True):
         qs = (q * SCALE).astype(np.float32)
         for k in KS:
             (ranks, scores), secs = timed(lambda qs=qs, k=k: int8_top(rows, qs, k, scores=buf))
             run.add(qid, "exact", k, k, to_ids(ctx["vi"], ranks), scores, secs, [0.0] * REPS)
-    return {
-        "load_s": round(load_s, 1),
-        "resident_bytes": int(rows.nbytes + buf.nbytes),
-        "threads": threads(INT8_THREADS),
-    }
+        run.save()
 
 
-def run_m3(ctx: dict, run: Run) -> dict:
+def run_m3(ctx: dict, run: Run) -> None:
     a = ctx["args"]
     work = clusters.work_dir(a.data_dir, a.level, a.k, ctx["subset"])
     t0 = time.time()
@@ -207,8 +230,13 @@ def run_m3(ctx: dict, run: Run) -> dict:
     order = np.load(work / "order-1.npy")  # in RAM: the subset's cells are read in the timed path
     offsets = np.load(work / "offsets-1.npy")
     cents = np.load(a.data_dir / "runs" / a.train_run / f"centroids-k{a.k}.npy").astype(np.float32)
-    load_s = time.time() - t0
     numba.set_num_threads(threads(INT8_THREADS))
+    run.info |= {
+        "load_s": round(time.time() - t0, 1),
+        "resident_bytes": int(rows.nbytes + order.nbytes + cents.nbytes),
+        "threads": threads(INT8_THREADS),
+        "clusters_scanned": {str(x): max(1, math.ceil(x / 100 * a.k)) for x in X_PCT},
+    }
     for x in X_PCT:
         n_c = max(1, math.ceil(x / 100 * a.k))
         for qid, q in zip(ctx["qids"], ctx["Q"], strict=True):
@@ -218,20 +246,19 @@ def run_m3(ctx: dict, run: Run) -> dict:
                     lambda q=q, qs=qs, k=k, n_c=n_c: cluster_subset_top(rows, order, offsets, cents, q, qs, n_c, k)
                 )
                 run.add(qid, f"x{x}", k, k, to_ids(ctx["vi"], ranks), scores, secs, [0.0] * REPS)
-    return {
-        "load_s": round(load_s, 1),
-        "resident_bytes": int(rows.nbytes + order.nbytes + cents.nbytes),
-        "threads": INT8_THREADS,
-        "clusters_scanned": {str(x): max(1, math.ceil(x / 100 * a.k)) for x in X_PCT},
-    }
+        run.save()
 
 
-def run_sq(ctx: dict, run: Run, var: dict) -> dict:
+def run_sq(ctx: dict, run: Run, var: dict) -> None:
     t0 = time.time()
     index = firstpass.build_sq(ctx["layer"], ctx["basis"], var, ctx["ranges"], CODE_THREADS)
-    build_s = time.time() - t0
     subs = [faiss.downcast_index(index.at(i)) for i in range(index.count())]
-    code_bytes = int(sum(sub.sa_code_size() * sub.ntotal for sub in subs))
+    run.info |= {
+        "build_s": round(time.time() - t0, 1),
+        "resident_bytes": int(sum(sub.sa_code_size() * sub.ntotal for sub in subs)),
+        "shards": CODE_THREADS,  # FAISS IndexShards, one thread each (as in the Phase E sweeps)
+        "variant": var,
+    }
     for qid, q in zip(ctx["qids"], ctx["Q"], strict=True):
         qq = firstpass.query_for(var, ctx["basis"], q)
         for k in KS:
@@ -242,10 +269,10 @@ def run_sq(ctx: dict, run: Run, var: dict) -> dict:
                     lambda ranks=ranks, q=q, k=k: rerank_top(ctx["layer"], ctx["vi"], ranks, q, k)
                 )
                 run.add(qid, f"y{y}", k, c, ids, scores, first, second)
-    return {"build_s": round(build_s, 1), "resident_bytes": code_bytes, "threads": CODE_THREADS, "variant": var}
+        run.save()
 
 
-def run_m4(ctx: dict, run: Run) -> dict:
+def run_m4(ctx: dict, run: Run) -> None:
     a = ctx["args"]
     var = VARIANT["pca48-b4"]
     work = clusters.work_dir(a.data_dir, a.level, a.k, ctx["subset"])
@@ -254,6 +281,13 @@ def run_m4(ctx: dict, run: Run) -> dict:
     offsets = np.load(work / "offsets-1.npy")
     numba.set_num_threads(threads(CODE_THREADS))
     index = ivf.build_ivf(ctx["layer"], var, ctx["basis"], ctx["ranges"], cents, top2, offsets, work / "order-1.npy")
+    run.info |= {
+        "build_s": index["build_s"],
+        "bound_s": index["bound_s"],
+        "threads": threads(CODE_THREADS),
+        "resident_bytes": int(index["codes"].nbytes + index["centroids"].nbytes),
+        "variant": var,
+    }
     for nprobe in NPROBES:
         for qid, q in zip(ctx["qids"], ctx["Q"], strict=True):
             for k in KS:
@@ -263,14 +297,9 @@ def run_m4(ctx: dict, run: Run) -> dict:
                     (ids, scores), second = timed(
                         lambda ranks=ranks, q=q, k=k: rerank_top(ctx["layer"], ctx["vi"], ranks, q, k)
                     )
-                    run.add(qid, f"n{nprobe}-y{y}", k, c, ids, scores, first, second)
-    return {
-        "build_s": index["build_s"],
-        "bound_s": index["bound_s"],
-        "threads": CODE_THREADS,
-        "resident_bytes": int(index["codes"].nbytes + index["centroids"].nbytes),
-        "variant": var,
-    }
+                    # C as delivered: the probed clusters can hold fewer than y*K cells
+                    run.add(qid, f"n{nprobe}-y{y}", k, len(ranks), ids, scores, first, second)
+            run.save()
 
 
 def main() -> None:
@@ -304,6 +333,14 @@ def main() -> None:
     run_id, run_dir = runinfo.start(params, args.data_dir, f"showdown-{args.method}")
     subset = layersel.subset_tag(None, args.tiles)
     vi = firstpass.valid_index_cached(layer, firstpass.valid_index_path(args.data_dir, args.level, subset))
+    if args.method in ("M3", "M4"):
+        check_assignment(
+            clusters.work_dir(args.data_dir, args.level, args.k, subset),
+            args.train_run,
+            args.k,
+            layer.n_valid,
+            args.level,
+        )
     ranges = None
     if args.method in ("M1", "M2", "M4"):
         if args.sim_run:
@@ -321,34 +358,18 @@ def main() -> None:
         "ranges": ranges,
         "subset": subset,
     }
-    run = Run()
+    meta = {"run_id": run_id, "method": args.method, "tag": args.tag, "n_valid": layer.n_valid, "basis_hash": bh}
+    run = Run(run_dir, meta | {"reps": REPS})
     t0 = time.time()
     if args.method == "M0":
-        info = run_m0(ctx, run)
+        run_m0(ctx, run)
     elif args.method == "M3":
-        info = run_m3(ctx, run)
+        run_m3(ctx, run)
     elif args.method in ("M1", "M2"):
-        info = run_sq(ctx, run, VARIANT["pca48-b4" if args.method == "M1" else "pca48-b8"])
+        run_sq(ctx, run, VARIANT["pca48-b4" if args.method == "M1" else "pca48-b8"])
     else:
-        info = run_m4(ctx, run)
-    np.savez(
-        run_dir / "lists.npz",
-        **{f"ids#{k}": v[0] for k, v in run.lists.items()},
-        **{f"scores#{k}": v[1] for k, v in run.lists.items()},
-    )
-    meta = {
-        "run_id": run_id,
-        "method": args.method,
-        "tag": args.tag,
-        "n_valid": layer.n_valid,
-        "basis_hash": bh,
-        "load_avg": os.getloadavg(),
-        "peak_rss_gb": _peak_rss_gb(),
-        "reps": REPS,
-        **info,
-        "records": run.records,
-    }
-    (run_dir / "showdown.json").write_text(json.dumps(meta))
+        run_m4(ctx, run)
+    run.save(complete=True)
     runinfo.finish(run_dir, {"method_s": round(time.time() - t0, 1)}, basis_hash=bh)
     method_dir(args.data_dir, args.tag).mkdir(parents=True, exist_ok=True)
     (method_dir(args.data_dir, args.tag) / f"{args.method}.run").write_text(run_id)

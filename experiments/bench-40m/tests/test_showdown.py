@@ -45,3 +45,20 @@ def test_seeds_inside_a_smaller_layer_keep_queries_with_any_seed_inside():
     assert [q["query_id"] for q in out["queries"]] == ["q1"]
     assert out["queries"][0]["seed_ids"] == ["a"]
     assert [s["seed_id"] for s in out["seeds"]] == ["a"]
+
+
+def test_a_run_saved_midway_is_loadable_and_marked_incomplete(tmp_path):
+    run = showdown.Run(tmp_path, {"method": "M4"})
+    run.info["build_s"] = 1.5
+    run.add("q1", "n16-y10", 100, 1000, np.arange(100), np.linspace(1, 0, 100), [0.1] * 3, [0.2] * 3)
+    run.save()
+    got = showdown.load_method(tmp_path)
+    assert got["meta"]["complete"] is False
+    assert got["meta"]["build_s"] == 1.5
+    assert list(got["lists"]) == ["q1|n16-y10|100"]
+    run.add("q2", "n16-y10", 100, 1000, np.arange(100), np.linspace(1, 0, 100), [0.1] * 3, [0.2] * 3)
+    run.save(complete=True)
+    got = showdown.load_method(tmp_path)
+    assert got["meta"]["complete"] is True
+    assert len(got["lists"]) == 2
+    assert [p.name for p in tmp_path.iterdir() if "tmp" in p.name] == []
