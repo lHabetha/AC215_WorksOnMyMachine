@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Run a long job detached in tmux session NAME. Output goes to $BG_DIR/NAME.log (with start and end lines), and the
+# exit code to $BG_DIR/NAME.exit when the command ends, whether it succeeded or failed. A watcher can then tell
+# "finished" (.exit = 0), "failed" (.exit != 0) and "died" (session gone, no .exit: killed, OOM, VM preempted) apart;
+# a done-marker alone cannot. BG_DIR defaults to ~/bg on the boot disk, which survives a VM stop (the SSDs do not).
+#   scripts/bg.sh NAME -- env EARTHGREP_DATA_DIR=/mnt/data uv run python -m ...
+# Pass environment variables through `env` inside the command: a running tmux server keeps its own environment.
+set -euo pipefail
+
+BG_DIR=${BG_DIR:-$HOME/bg}
+[[ $# -ge 3 && $2 == -- ]] || { echo "usage: $0 NAME -- COMMAND [ARGS...]" >&2; exit 2; }
+name=$1
+shift 2
+mkdir -p "$BG_DIR"
+for f in "$BG_DIR/$name".{log,exit}; do
+  [[ -e $f ]] && { echo "$f exists: pick a new NAME (old runs are evidence, never overwritten)" >&2; exit 1; }
+done
+tmux has-session -t "$name" 2>/dev/null && { echo "tmux session $name already exists" >&2; exit 1; }
+
+log=$BG_DIR/$name.log
+cat >"$BG_DIR/$name.sh" <<EOF
+[[ -f \$HOME/.local/bin/env ]] && source \$HOME/.local/bin/env
+cd $(printf %q "$PWD")
+echo "bg: start \$(date -u +%FT%TZ) on \$(hostname), command in $(printf %q "$BG_DIR/$name.sh")" >$(printf %q "$log")
+$(printf '%q ' "$@") >>$(printf %q "$log") 2>&1
+rc=\$?
+echo "bg: end \$(date -u +%FT%TZ) exit \$rc" >>$(printf %q "$log")
+echo \$rc >$(printf %q "$BG_DIR/$name.exit")
+EOF
+tmux new-session -d -s "$name" bash "$BG_DIR/$name.sh"
+echo "started $name: log $log, exit code -> $BG_DIR/$name.exit"
