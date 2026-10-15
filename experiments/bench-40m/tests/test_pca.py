@@ -98,3 +98,22 @@ def test_concept_rows_split_by_visual_check():
     assert row["seed_cells_visual_ok"]["n"] == 2
     assert row["seed_cells_visual_ok"]["8"]["mean"] == 0.55
     assert concept_row("x", "rare", ["a"], e[:1], e[:1], [8, 16], None).get("seed_cells_visual_ok") is None
+
+
+def test_load_visual_check_must_belong_to_the_seeds_file(tmp_path):
+    import json
+
+    from bench40m.pca import load_visual_check
+
+    seeds_path = tmp_path / "seeds-v9.json"
+    seeds = {"seeds": [{"seed_id": "a"}, {"seed_id": "b"}]}
+    good = {"seeds_file": "seeds-v9.json", "checks": {"a": {"status": "ok"}, "b": {"status": "off_target"}}}
+    path = tmp_path / "check.json"
+    path.write_text(json.dumps(good))
+    assert load_visual_check(path, seeds_path, seeds) == good["checks"]
+    path.write_text(json.dumps(good | {"seeds_file": "seeds-v1.json"}))
+    with pytest.raises(ValueError, match="seeds-v1.json"):
+        load_visual_check(path, seeds_path, seeds)
+    path.write_text(json.dumps(good | {"checks": {"a": {"status": "ok"}}}))
+    with pytest.raises(ValueError, match="seed ids"):
+        load_visual_check(path, seeds_path, seeds)

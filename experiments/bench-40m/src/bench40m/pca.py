@@ -124,6 +124,17 @@ def concept_row(
     return row
 
 
+def load_visual_check(path: Path, seeds_path: Path, seeds: dict) -> dict:
+    """The by-eye check of a seeds file. Seed ids repeat across seeds versions (concept-index), so a check file must
+    name the seeds file it was made for and cover exactly its seeds."""
+    data = json.loads(Path(path).read_text())
+    if data["seeds_file"] != Path(seeds_path).name:
+        raise ValueError(f"{path} checks {data['seeds_file']}, not {Path(seeds_path).name}")
+    if set(data["checks"]) != {s["seed_id"] for s in seeds["seeds"]}:
+        raise ValueError(f"{path}: seed ids differ from {Path(seeds_path).name}")
+    return data["checks"]
+
+
 def check_exact_run(ex: dict, layer: LayerView, query_ids: list[str], q: np.ndarray) -> None:
     """The exact run must come from this layer and these queries, or its ids would point at other cells."""
     if list(ex["tile_ids"]) != layer.tile_ids:
@@ -155,7 +166,7 @@ def main() -> None:
     qrow = {q: i for i, q in enumerate(ex["query_ids"].tolist())}
     ks = list(KS)
     base = energy_kept(dequantise_rows(layer.gather(random_valid_cells(layer, args.baseline, args.seed))), basis, ks)
-    checks = json.loads(args.visual_check.read_text())["checks"] if args.visual_check else None
+    checks = load_visual_check(args.visual_check, args.seeds, seeds) if args.visual_check else None
     concepts = []
     for concept in dict.fromkeys(s["concept"] for s in seeds["seeds"]):
         mine = [s for s in seeds["seeds"] if s["concept"] == concept]
