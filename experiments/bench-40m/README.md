@@ -258,7 +258,8 @@ every run of a smoke chain must get the same tiles.
 
 Runs from `earthgrep-bench` (before 15 Oct) keep working: their run.json records `params.level` and, for
 simulations, `basis_hash`. Their cluster assignments were written to `work/clusters-k{k}` and their valid-index
-cache to `work/valid-index.npz`: after restoring them, move them to `work/clusters-l40-k{k}` and
+cache to `work/valid-index.npz`: restore with `restore.sh --levels "" --work clusters-k{k}` (bucket prefix
+`work/`, written by `backup.sh --work` on that machine), then move them to `work/clusters-l40-k{k}` and
 `work/valid-index-l40.npz`.
 
 Disk (2.376 TB usable): l20 1,645 GB + l40 411 GB + l320 6 GB leave 313 GB. One l40 cluster assignment
