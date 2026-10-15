@@ -53,7 +53,14 @@ def test_simulated_recall_lies_within_explicit_tie_bounds(tmp_path):
                 hit_tied = len(exact_top & set(tied.tolist()))
                 best = (hit_gt + min(hit_tied, slots)) / 50
                 worst = (hit_gt + max(0, slots - (len(tied) - hit_tied))) / 50
-                got = expected_recall(sim["approx_at_exact"][v_i, j], sim["approx_top"][v_i, j], 50, c, sim["n_valid"])
+                got = expected_recall(
+                    sim["approx_at_exact"][v_i, j],
+                    sim["approx_top"][v_i, j],
+                    50,
+                    c,
+                    sim["n_valid"],
+                    int(sim["extra_eq"][v_i, j]),
+                )
                 assert worst - 1e-9 <= got <= best + 1e-9, (var["name"], j, c, worst, got, best)
 
 
@@ -77,6 +84,20 @@ def test_simulation_resumes_from_shards(tmp_path, monkeypatch):
         layer, q, ex["ids"], VARIANTS, basis, ranges, c_max=50, workers=2, shard_dir=tmp_path / "sim", chunk=1000
     )
     np.testing.assert_array_equal(a["approx_top"], b["approx_top"])
+    np.testing.assert_array_equal(a["extra_eq"], b["extra_eq"])
+
+
+def test_extra_eq_counts_ties_beyond_c_max(tmp_path):
+    layer, q, ex, basis, ranges = _setup(tmp_path, n_q=2)
+    sign = [v for v in simulate.VARIANTS if v["name"] == "sign64"]
+    sim = simulate.simulate(
+        layer, q, ex["ids"], sign, basis, ranges, c_max=60, workers=2, shard_dir=tmp_path / "sim", chunk=500
+    )
+    _, f = _all_valid(layer)
+    for j in range(2):
+        s = np.sort(simulate.approx_scores(f, sign[0], basis, ranges, q)[:, j])[::-1]
+        np.testing.assert_array_equal(sim["approx_top"][0, j], s[:60])
+        assert sim["extra_eq"][0, j] == int((s[60:] == s[59]).sum())
 
 
 def test_variants_are_the_planned_25():
@@ -86,8 +107,9 @@ def test_variants_are_the_planned_25():
 
 
 def test_recall_table_shape():
-    approx_top = np.sort(np.random.default_rng(0).random((1, 1, 1001)), axis=2)[:, :, ::-1].astype(np.float32)
+    approx_top = np.sort(np.random.default_rng(0).random((1, 1, 1000)), axis=2)[:, :, ::-1].astype(np.float32)
     at_exact = approx_top[:, :, :200].copy()
-    table = simulate.recall_table(approx_top, at_exact, ["v"], ["q"], n_valid=10**6, ks=(10, 100), ys=(1, 2))
+    extra = np.zeros((1, 1), np.int64)
+    table = simulate.recall_table(approx_top, extra, at_exact, ["v"], ["q"], n_valid=10**6, ks=(10, 100), ys=(1, 2))
     assert table["v"]["q"]["10"]["1"] == 1.0
     assert set(table["v"]["q"]["100"]) == {"1", "2"}

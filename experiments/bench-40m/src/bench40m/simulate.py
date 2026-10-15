@@ -2,10 +2,11 @@
 
     python -m bench40m.simulate --exact-run RUN_ID [--workers 12 --limit N --data-dir /mnt/data]
 
-Per (variant, query) it keeps the top C_max + 1 approximate scores over all valid cells and the approximate scores
-of the exact top cells; topk.expected_recall turns these into recall@K after an exact re-rank of C candidates for
-every K and C <= C_max, without storing candidate ids. Approximate scores are asymmetric: the cell is compressed,
-the query is not. Codes follow FAISS's ScalarQuantizer (bench40m.quant), so b in {4, 6, 8} are what FAISS returns.
+Per (variant, query) it keeps the top C_max approximate scores over all valid cells, the number of further cells
+tied with the last of them, and the approximate scores of the exact top cells; topk.expected_recall turns these
+into recall@K after an exact re-rank of C candidates for every K and C <= C_max, without storing candidate ids.
+Approximate scores are asymmetric: the cell is compressed, the query is not. Codes follow FAISS's ScalarQuantizer
+(bench40m.quant), so b in {4, 6, 8} are what FAISS returns.
 """
 
 import argparse
@@ -20,7 +21,7 @@ import numpy as np
 from bench40m import runinfo
 from bench40m.pca import RESULTS, basis_for, random_valid_cells
 from bench40m.quant import decode, encode, fit_ranges
-from bench40m.topk import expected_recall, merge_top_scores
+from bench40m.topk import expected_recall, merge_top_scores_ties
 from earthgrep.aef import MASKED
 from earthgrep.config import Settings
 from earthgrep.runlog import get_logger
@@ -108,6 +109,7 @@ def _simulate_shard(
 ) -> dict:
     nv, nq, top_n = len(variants), len(q), exact_ids.shape[1]
     tops = [[np.empty(0, np.float32) for _ in range(nq)] for _ in range(nv)]
+    extra = np.zeros((nv, nq), np.int64)
     at_exact = np.full((nv, nq, top_n), np.nan, np.float32)
     union = np.unique(exact_ids)
     order = [np.argsort(exact_ids[j]) for j in range(nq)]
@@ -126,9 +128,9 @@ def _simulate_shard(
             pos = np.searchsorted(union, ids).clip(max=len(union) - 1)
             hit = np.flatnonzero(union[pos] == ids)  # cells that are in some query's exact top list
             for vi, s in enumerate(_chunk_scores(f, variants, basis, ranges, q)):
-                thr = np.array([tp[-1] if len(tp) > c_max else -np.inf for tp in tops[vi]], np.float32)
-                for j in np.flatnonzero((s > thr).any(axis=0)):
-                    tops[vi][j] = merge_top_scores(tops[vi][j], s[:, j], c_max + 1)
+                thr = np.array([tp[-1] if len(tp) >= c_max else -np.inf for tp in tops[vi]], np.float32)
+                for j in np.flatnonzero((s >= thr).any(axis=0)):
+                    tops[vi][j], extra[vi, j] = merge_top_scores_ties(tops[vi][j], int(extra[vi, j]), s[:, j], c_max)
                 for j in range(nq):
                     r = np.searchsorted(sorted_ids[j], ids[hit]).clip(max=top_n - 1)
                     m = sorted_ids[j][r] == ids[hit]
@@ -144,12 +146,11 @@ def _simulate_shard(
                 "cells_per_s": round(n_valid / (time.time() - t0)),
             },
         )
-    width = c_max + 1
-    top = np.full((nv, nq, width), -np.inf, np.float32)
+    top = np.full((nv, nq, c_max), -np.inf, np.float32)
     for vi in range(nv):
         for j in range(nq):
             top[vi, j, : len(tops[vi][j])] = tops[vi][j]
-    return {"approx_top": top, "approx_at_exact": at_exact, "n_valid": n_valid}
+    return {"approx_top": top, "extra_eq": extra, "approx_at_exact": at_exact, "n_valid": n_valid}
 
 
 def _fingerprint(
@@ -187,9 +188,9 @@ def simulate(
     shard_dir: Path,
     chunk: int = CHUNK,
 ) -> dict:
-    """approx_top (V, nq, c_max + 1) descending (-inf padded when fewer cells), approx_at_exact (V, nq, top_n) in
-    exact rank order, n_valid. One shard per worker (each shard file holds V x nq x (c_max + 1) floats);
-    finished shards are reused by a re-run with the same inputs."""
+    """approx_top (V, nq, c_max) descending (-inf padded when fewer cells), extra_eq (V, nq) further cells tied with
+    its last value, approx_at_exact (V, nq, top_n) in exact rank order, n_valid. One shard per worker (each shard
+    file holds V x nq x c_max floats); finished shards are reused by a re-run with the same inputs."""
     shard_dir = Path(shard_dir)
     shard_dir.mkdir(parents=True, exist_ok=True)
     # one contiguous tile range per worker: a shard file holds V x nq x (c_max + 1) floats (~3.6 GB at full size)
@@ -214,13 +215,19 @@ def simulate(
     with ThreadPoolExecutor(workers) as pool:
         parts = list(pool.map(run, range(len(groups))))
     nv, nq = len(variants), len(q)
-    top = np.full((nv, nq, c_max + 1), -np.inf, np.float32)
+    top = np.full((nv, nq, c_max), -np.inf, np.float32)
+    extra = np.zeros((nv, nq), np.int64)
     for vi in range(nv):
         for j in range(nq):
-            merged = np.empty(0, np.float32)
+            merged, ex_eq = np.empty(0, np.float32), 0
             for p in parts:
                 vals = p["approx_top"][vi, j]
-                merged = merge_top_scores(merged, vals[np.isfinite(vals)], c_max + 1)
+                vals = vals[np.isfinite(vals)]
+                merged, ex_eq = merge_top_scores_ties(merged, ex_eq, vals, c_max)
+                # a shard's uncounted ties equal its last kept value, which is never above the merged boundary
+                if len(vals) == c_max and len(merged) == c_max and vals[-1] == merged[-1]:
+                    ex_eq += int(p["extra_eq"][vi, j])
+            extra[vi, j] = ex_eq
             top[vi, j, : len(merged)] = merged
     at_exact = np.fmax.reduce([p["approx_at_exact"] for p in parts])
     n_valid = sum(p["n_valid"] for p in parts)
@@ -229,11 +236,12 @@ def simulate(
     missing = int(np.isnan(at_exact).sum())
     if missing:
         raise ValueError(f"{missing} exact top cells were not met in the pass (exact run from another layer?)")
-    return {"approx_top": top, "approx_at_exact": at_exact, "n_valid": n_valid}
+    return {"approx_top": top, "extra_eq": extra, "approx_at_exact": at_exact, "n_valid": n_valid}
 
 
 def recall_table(
     approx_top: np.ndarray,
+    extra_eq: np.ndarray,
     at_exact: np.ndarray,
     variant_names: list[str],
     query_ids: list[str],
@@ -249,9 +257,9 @@ def recall_table(
             top = approx_top[vi, j][np.isfinite(approx_top[vi, j])]
             out[v][qid] = {
                 str(k): {
-                    str(y): round(expected_recall(at_exact[vi, j], top, k, y * k, n_valid), 6)
+                    str(y): round(expected_recall(at_exact[vi, j], top, k, y * k, n_valid, int(extra_eq[vi, j])), 6)
                     for y in ys
-                    if y * k <= len(top) - 1 or y * k >= n_valid
+                    if y * k <= len(top) or y * k >= n_valid
                 }
                 for k in ks
                 if k <= at_exact.shape[2]
@@ -285,13 +293,14 @@ def main() -> None:
     ranges = fit_variant_ranges(layer, basis, min(RANGE_SAMPLE, layer.n_valid // 2), args.seed)
     np.savez(run_dir / "ranges.npz", **ranges)
     t1 = time.time()
-    c_max = min(C_MAX, layer.n_valid - 1)
+    c_max = min(C_MAX, layer.n_valid)
     fp_dir = args.data_dir / "work" / f"sim-{args.exact_run}"
     sim = simulate(layer, ex["q"], ex["ids"], VARIANTS, basis, ranges, c_max, args.workers, fp_dir)
     t2 = time.time()
     np.savez(run_dir / "sim.npz", **sim, variants=np.array([v["name"] for v in VARIANTS]), query_ids=ex["query_ids"])
     table = recall_table(
         sim["approx_top"],
+        sim["extra_eq"],
         sim["approx_at_exact"],
         [v["name"] for v in VARIANTS],
         ex["query_ids"].tolist(),

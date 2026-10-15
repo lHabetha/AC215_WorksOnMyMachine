@@ -2,8 +2,9 @@
 
 Why recall needs no candidate ids: the re-rank scores candidates exactly, so an exact top-K cell survives iff it is
 among the C candidates, i.e. iff its approximate score beats the C-th largest approximate score. Keeping the top
-C_max + 1 approximate scores of a stream (one extra to see whether a tie at rank C_max continues) and the
-approximate scores of the exact top-K cells is therefore enough for every C <= C_max (PLAN, disagreement 7).
+C_max approximate scores of a stream, the number of cells outside them that tie with the last kept score (coarse
+codes tie a lot: thousands of cells share one sign-bit score), and the approximate scores of the exact top-K cells
+is therefore enough for every C <= C_max (PLAN, disagreement 7).
 """
 
 import numpy as np
@@ -39,11 +40,36 @@ def merge_top_scores(scores: np.ndarray, new_scores: np.ndarray, c: int) -> np.n
     return np.sort(merged)[::-1]
 
 
-def expected_recall(approx_at_exact: np.ndarray, approx_top: np.ndarray, k: int, c: int, n_total: int) -> float:
+def merge_top_scores_ties(top: np.ndarray, extra: int, new_scores: np.ndarray, c: int) -> tuple[np.ndarray, int]:
+    """merge_top_scores that also counts `extra`: cells outside the kept top-c whose score equals its last value.
+    Equal scores that do not enter are counted instead of dropped, so expected_recall knows the full size of a tie
+    at the boundary however long it runs."""
+    if len(top) >= c:
+        b = top[c - 1]
+        extra += int((new_scores == b).sum())
+        new_scores = new_scores[new_scores > b]
+        if not len(new_scores):
+            return top, extra
+    else:
+        b, extra = None, 0
+    merged = np.concatenate([top, new_scores])
+    if len(merged) <= c:
+        return np.sort(merged)[::-1], 0
+    part = np.partition(merged, len(merged) - c)
+    kept, dropped = part[len(merged) - c :], part[: len(merged) - c]
+    nb = kept.min()
+    extra = (extra if nb == b else 0) + int((dropped == nb).sum())
+    return np.sort(kept)[::-1], extra
+
+
+def expected_recall(
+    approx_at_exact: np.ndarray, approx_top: np.ndarray, k: int, c: int, n_total: int, extra_eq: int = 0
+) -> float:
     """Expected recall@k after exactly re-ranking the c cells with the largest approximate scores.
 
     approx_at_exact: approximate scores of the exact top cells, in exact rank order (at least k of them).
-    approx_top: the largest approximate scores over all n_total cells, descending; len >= c + 1 unless it holds all.
+    approx_top: the largest approximate scores over all n_total cells, descending, at least c of them (or all).
+    extra_eq: cells outside approx_top whose score equals approx_top[-1] (merge_top_scores_ties).
     Ties at the threshold t = c-th largest approximate score are broken at random (a scan keeps whichever tied cells
     it meets first), so each tied cell is a candidate with probability (c - n_gt) / n_eq.
     """
@@ -53,12 +79,10 @@ def expected_recall(approx_at_exact: np.ndarray, approx_top: np.ndarray, k: int,
         raise ValueError(f"need approximate scores of the exact top {k}, got {len(approx_at_exact)}")
     if c >= n_total:
         return 1.0
-    if len(approx_top) <= c and len(approx_top) < n_total:
-        raise ValueError(f"need the top {c + 1} approximate scores, got {len(approx_top)}")
+    if len(approx_top) < c:
+        raise ValueError(f"need the top {c} approximate scores, got {len(approx_top)}")
     t = approx_top[c - 1]
-    if approx_top[-1] == t and len(approx_top) < n_total:
-        raise ValueError(f"tie run at the threshold {t} reaches the end of approx_top; keep more scores")
     n_gt = int((approx_top > t).sum())
-    n_eq = int((approx_top == t).sum())
+    n_eq = int((approx_top == t).sum()) + (extra_eq if t == approx_top[-1] else 0)
     a = approx_at_exact[:k]
     return float(((a > t).sum() + (a == t).sum() * (c - n_gt) / n_eq) / k)
