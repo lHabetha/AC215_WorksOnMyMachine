@@ -9,18 +9,14 @@ picks the same nearest centroid as brute force.
     python -m bench40m.clusters assign --train-run RUN --k 16384 --ef-search 64 [--level 40] [--limit N | --tiles T ...]
 """
 
-from collections import deque
-from collections.abc import Iterator
-from concurrent.futures import ThreadPoolExecutor
-from itertools import islice
 from pathlib import Path
 
 import faiss
 import numba
 import numpy as np
 
+from bench40m.chunks import prefetched
 from bench40m.pca import sample_valid_rows
-from earthgrep.aef import MASKED
 from earthgrep_index.layerview import LayerView, dequantise_rows
 
 CHUNK = 1 << 20
@@ -112,30 +108,6 @@ def work_dir(data_dir: Path, level: int, k: int, subset: str | None = None) -> P
     return Path(data_dir) / "work" / (f"clusters-l{level}-k{k}" + (f"-{subset}" if subset else ""))
 
 
-def _prepared(layer: LayerView, chunk: int = CHUNK, depth: int = 4, threads: int = 4) -> Iterator[np.ndarray]:
-    """Unit-length de-quantised valid rows of the layer, chunk by chunk in rank order. Up to `depth` chunks are
-    prepared ahead in `threads` threads (numpy releases the GIL), so the HNSW search does not wait for one core to
-    read and de-quantise the next chunk (a single assignment kept ~33 of 64 cores busy, 15 Oct 2026)."""
-    specs = [(t, s) for t in range(len(layer.tiles)) for s in range(0, layer.tiles[t].n_cells, chunk)]
-
-    def prep(spec: tuple[int, int]) -> np.ndarray:
-        t, s = spec
-        block = np.asarray(layer.vectors(t)[s : s + chunk])
-        f = dequantise_rows(block[block[:, 0] != MASKED])
-        return f / np.linalg.norm(f, axis=1, keepdims=True) if len(f) else f
-
-    with ThreadPoolExecutor(threads) as pool:
-        it = iter(specs)
-        pending = deque(pool.submit(prep, spec) for spec in islice(it, depth))
-        while pending:
-            f = pending.popleft().result()
-            nxt = next(it, None)
-            if nxt is not None:
-                pending.append(pool.submit(prep, nxt))
-            if len(f):
-                yield f
-
-
 def assign_layer(
     layer: LayerView, data_dir: Path, train_run: str, ks: list[int], ef_search: int, subset: str | None = None
 ) -> dict:
@@ -152,7 +124,7 @@ def assign_layer(
         dirs[k].mkdir(parents=True, exist_ok=True)
         top2[k] = np.lib.format.open_memmap(dirs[k] / "top2.npy", mode="w+", dtype=np.int32, shape=(layer.n_valid, 2))
     t0, pos = time.time(), 0
-    for f in _prepared(layer):
+    for f in prefetched(layer, lambda f: f / np.linalg.norm(f, axis=1, keepdims=True), depth=4, threads=4):
         for k in ks:
             top2[k][pos : pos + len(f)], _ = assign(indexes[k], f, 2)
         pos += len(f)

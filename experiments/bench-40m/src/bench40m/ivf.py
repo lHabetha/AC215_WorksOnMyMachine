@@ -9,14 +9,15 @@ bench40m.quant's reconstruction, so scores equal simulate.approx_scores up to fl
 """
 
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numba
 import numpy as np
 
+from bench40m.chunks import prefetched
 from bench40m.quant import encode, pack4, pack_signs, sign_luts
-from earthgrep.aef import MASKED
-from earthgrep_index.layerview import LayerView, dequantise_rows
+from earthgrep_index.layerview import LayerView
 
 CHUNK = 1 << 20
 HIST_BINS = 1 << 16
@@ -183,6 +184,32 @@ def _decoded(codes: np.ndarray, var: dict, ranges: dict) -> np.ndarray:
     return lev[np.arange(k), codes]
 
 
+def _bounds_of(codes: np.ndarray, a: int, b: int, var: dict, ranges: dict) -> tuple[np.ndarray, float]:
+    """Mean and radius (max distance to the mean) of the decoded rows codes[a:b] of one cluster."""
+    mu = np.zeros(64 if var["basis"] == "sign" else var["k"], np.float64)
+    for s in range(a, b, CHUNK):
+        mu += _decoded(codes[s : min(b, s + CHUNK)], var, ranges).sum(axis=0)
+    if b > a:
+        mu /= b - a
+    radius = 0.0
+    for s in range(a, b, CHUNK):
+        d = _decoded(codes[s : min(b, s + CHUNK)], var, ranges) - mu.astype(np.float32)
+        radius = max(radius, float(np.sqrt((d * d).sum(axis=1)).max()))
+    return mu.astype(np.float32), radius
+
+
+def cluster_bounds(
+    codes: np.ndarray, offsets: np.ndarray, var: dict, ranges: dict, threads: int
+) -> tuple[np.ndarray, np.ndarray]:
+    """Per cluster the decoded-space mean and radius for the radius bound, clusters spread over threads (numpy
+    decoding releases the GIL; one thread took ~20 min at l40)."""
+    n = len(offsets) - 1
+    with ThreadPoolExecutor(threads) as pool:
+        out = list(pool.map(lambda c: _bounds_of(codes, int(offsets[c]), int(offsets[c + 1]), var, ranges), range(n)))
+    mu = np.stack([m for m, _ in out]) if out else np.zeros((0, 1), np.float32)
+    return mu, np.array([r for _, r in out], np.float32)
+
+
 def build_ivf(
     layer: LayerView,
     var: dict,
@@ -203,31 +230,13 @@ def build_ivf(
     codes = np.empty((int(offsets[-1]), nbytes), np.uint8)
     nxt, pos = offsets[:-1].astype(np.int64).copy(), 0
     t0 = time.time()
-    for t in range(len(layer.tiles)):
-        vec = layer.vectors(t)
-        for start in range(0, len(vec), CHUNK):
-            block = np.asarray(vec[start : start + CHUNK])
-            f = dequantise_rows(block[block[:, 0] != MASKED])
-            if len(f):
-                _scatter_rows(
-                    encode_rows(f, var, basis, ranges), np.asarray(assignments[pos : pos + len(f)]), nxt, codes
-                )
-                pos += len(f)
+    for enc in prefetched(layer, lambda f: encode_rows(f, var, basis, ranges), depth=16, threads=16):
+        _scatter_rows(enc, np.asarray(assignments[pos : pos + len(enc)]), nxt, codes)
+        pos += len(enc)
     if pos != len(assignments):
         raise ValueError(f"encoded {pos} cells, {len(assignments)} are assigned")
     t1 = time.time()
-    dim = 64 if var["basis"] == "sign" else var["k"]
-    mu = np.zeros((len(offsets) - 1, dim), np.float32)
-    radius = np.zeros(len(offsets) - 1, np.float32)
-    for c in range(len(offsets) - 1):
-        a, b = int(offsets[c]), int(offsets[c + 1])
-        for s in range(a, b, CHUNK):
-            mu[c] += _decoded(codes[s : min(b, s + CHUNK)], var, ranges).sum(axis=0)
-        if b > a:
-            mu[c] /= b - a
-        for s in range(a, b, CHUNK):
-            d = _decoded(codes[s : min(b, s + CHUNK)], var, ranges) - mu[c]
-            radius[c] = max(radius[c], float(np.sqrt((d * d).sum(axis=1)).max()))
+    mu, radius = cluster_bounds(codes, offsets, var, ranges, threads=32)
     return {
         "var": var,
         "basis": basis,

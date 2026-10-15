@@ -144,3 +144,17 @@ def test_build_ivf_refuses_an_order_file_of_another_size(setup, tmp_path):
     np.save(tmp_path / "short.npy", order[:-1])
     with pytest.raises(ValueError, match="order"):
         ivf.build_ivf(layer, var, basis, ranges, cents, top2[:, :1], offsets, tmp_path / "short.npy")
+
+
+def test_cluster_bounds_equal_a_plain_numpy_computation():
+    from bench40m.ivf import _decoded, cluster_bounds
+
+    var = {"name": "sign64", "basis": "sign", "k": 64, "bits": 1}
+    codes = np.random.default_rng(4).integers(0, 256, size=(500, 8), dtype=np.uint8)
+    offsets = np.array([0, 120, 120, 500])  # one empty cluster
+    mu, radius = cluster_bounds(codes, offsets, var, {}, threads=3)
+    for c in (0, 2):
+        x = _decoded(codes[offsets[c] : offsets[c + 1]], var, {})
+        np.testing.assert_allclose(mu[c], x.mean(axis=0), atol=1e-6)
+        assert abs(radius[c] - np.sqrt(((x - mu[c]) ** 2).sum(axis=1)).max()) < 1e-5
+    assert radius[1] == 0
