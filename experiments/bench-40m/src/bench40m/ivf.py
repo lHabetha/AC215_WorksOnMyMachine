@@ -126,10 +126,13 @@ def _collect(
                 w += 1
 
 
-def scan_top(codes: np.ndarray, starts: np.ndarray, ends: np.ndarray, lut: np.ndarray, c: int) -> tuple:
+def scan_top(
+    codes: np.ndarray, starts: np.ndarray, ends: np.ndarray, lut: np.ndarray, c: int, block: int = 1 << 16
+) -> tuple:
     """Top-c (positions, scores) over the rows [starts[i], ends[i]): a score histogram finds the c-th score's bin,
-    then every row at or above that bin is collected and exactly partitioned."""
-    starts, ends = np.ascontiguousarray(starts, np.int64), np.ascontiguousarray(ends, np.int64)
+    then every row at or above that bin is collected and exactly partitioned. Ranges are cut into blocks of at most
+    `block` rows first, so one huge cluster (or nprobe = 1) still uses every thread."""
+    starts, ends = _blocks(np.asarray(starts, np.int64), np.asarray(ends, np.int64), block)
     n = int((ends - starts).sum())
     if n == 0:
         return np.empty(0, np.int64), np.empty(0, np.float32)
@@ -145,7 +148,17 @@ def scan_top(codes: np.ndarray, starts: np.ndarray, ends: np.ndarray, lut: np.nd
     scores = np.empty(int(base[-1]), np.float32)
     _collect(codes, starts, ends, lut, thr, base[:-1], pos, scores)
     best = np.lexsort((pos, -scores))[:c]
+    if len(best) != min(c, n):  # histogram and collect disagree: never return a short list silently
+        raise AssertionError(f"scan_top returned {len(best)} of {min(c, n)}")
     return pos[best], scores[best]
+
+
+def _blocks(starts: np.ndarray, ends: np.ndarray, block: int) -> tuple[np.ndarray, np.ndarray]:
+    n = np.maximum(ends - starts, 0)
+    pieces = np.maximum(-(-n // block), 1)
+    s = np.repeat(starts, pieces) + np.concatenate([np.arange(p) for p in pieces]) * block
+    e = np.minimum(s + block, np.repeat(ends, pieces))
+    return np.ascontiguousarray(s), np.ascontiguousarray(e)
 
 
 @numba.njit(cache=True)
@@ -183,6 +196,9 @@ def build_ivf(
     """Codes in cluster order (the order of clusters.cluster_order: ranks ascending inside a cluster), plus per
     cluster the mean and radius of its decoded rows for the radius bound."""
     m = assignments.shape[1]
+    order = np.load(order_path, mmap_mode="r")
+    if len(order) != int(offsets[-1]):
+        raise ValueError(f"{order_path}: order has {len(order)} entries, the offsets {int(offsets[-1])}")
     nbytes = encode_rows(np.zeros((1, 64), np.float32), var, basis, ranges).shape[1]
     codes = np.empty((int(offsets[-1]), nbytes), np.uint8)
     nxt, pos = offsets[:-1].astype(np.int64).copy(), 0
@@ -220,7 +236,7 @@ def build_ivf(
         "offsets": offsets,
         "m": m,
         "centroids": centroids.astype(np.float32),
-        "order": np.load(order_path, mmap_mode="r"),
+        "order": order,
         "mu": mu,
         "radius": radius,
         "build_s": round(t1 - t0, 1),

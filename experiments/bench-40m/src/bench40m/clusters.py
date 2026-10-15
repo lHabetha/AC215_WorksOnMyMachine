@@ -72,10 +72,11 @@ def _scatter(a: np.ndarray, starts: np.ndarray, order: np.ndarray) -> None:
 def cluster_order(assignments: np.ndarray, k: int, out: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
     """Counting sort of valid-cell ranks by cluster: offsets (k+1,) int64 and order (n*m,) int64, each rank listed
     once per assigned cluster (m = assignments.shape[1]), ascending inside a cluster. `out` may be a memmap."""
-    counts = np.bincount(assignments.ravel(), minlength=k).astype(np.int64)
+    a = np.ascontiguousarray(assignments)  # one copy at most (a column of top2 is strided); ravel is then a view
+    counts = np.bincount(a.ravel(), minlength=k).astype(np.int64)
     offsets = np.concatenate([[0], np.cumsum(counts)])
     order = np.empty(int(offsets[-1]), np.int64) if out is None else out
-    _scatter(np.ascontiguousarray(assignments), offsets[:-1].copy(), order)
+    _scatter(a, offsets[:-1].copy(), order)
     return offsets, order
 
 
@@ -101,6 +102,7 @@ def _sample(layer: LayerView, n: int, seed: int) -> np.ndarray:
 def assign_layer(layer: LayerView, data_dir: Path, train_run: str, k: int, ef_search: int) -> dict:
     """Top-2 centroids of every valid cell (rank order) -> work/clusters-k{k}/top2.npy, then the cluster orders for
     variant (a) one cluster per cell and (b) both clusters: order-1.npy / order-2.npy with offsets, on the SSD."""
+    import json
     import time
 
     cents = np.load(data_dir / "runs" / train_run / f"centroids-k{k}.npy")
@@ -140,6 +142,8 @@ def assign_layer(layer: LayerView, data_dir: Path, train_run: str, k: int, ef_se
         np.save(out_dir / f"offsets-{m}.npy", offsets)
         res["variants"]["a" if m == 1 else "b"] = size_stats(offsets) | {"order_bytes": int(order.nbytes)}
     res["layout_s"] = round(time.time() - t1, 1)
+    # the work directory is keyed by k only: record which centroids it was built from (checked by fsweep)
+    (out_dir / "assign-meta.json").write_text(json.dumps({"train_run": train_run, "k": k, "n_valid": layer.n_valid}))
     return res
 
 

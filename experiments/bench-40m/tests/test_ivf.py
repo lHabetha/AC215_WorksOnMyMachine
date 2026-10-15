@@ -81,3 +81,66 @@ def test_radius_bound_search_is_lossless(setup, name):
         _, s, info = ivf.ivf_search_bounded(index, q, c=100)
         np.testing.assert_allclose(np.sort(s), np.sort(full_s), atol=1e-6)
         assert info["clusters_scanned"] <= len(cents)
+
+
+def test_two_cluster_variant_with_all_clusters_equals_brute_force(setup):
+    _, _, f, basis, ranges, cents, _ = setup
+    var, index = _ivf(setup, "pca16-b4", 2)
+    q = unit(np.random.default_rng(4).normal(size=64)).astype(np.float32)
+    ranks, scores, _ = ivf.ivf_search(index, q, nprobe=len(cents), c=150)
+    brute = simulate.approx_scores(f, var, basis, ranges, q[None])[:, 0]
+    np.testing.assert_allclose(np.sort(scores)[::-1], np.sort(brute)[::-1][:150], atol=2e-5)
+    assert len(set(ranks.tolist())) == 150
+
+
+def test_radius_bound_stops_early_on_well_separated_clusters(tmp_path):
+    # a layer whose cells form tight, distant clusters: the bound must prune most clusters for a query near one
+    from earthgrep.aef import quantise
+    from earthgrep.layers import TileMeta, write_tile
+
+    rng = np.random.default_rng(5)
+    centres = unit(rng.normal(size=(30, 64)))
+    labels = rng.integers(30, size=64 * 64)
+    data = quantise(unit(centres[labels] + 0.02 * rng.normal(size=(64 * 64, 64)))).reshape(64, 64, 64)
+    write_tile(
+        tmp_path,
+        TileMeta("t", 2024, 40, 32611, "11N", (40.0, 0, 400_160.0, 0, 40.0, 3_920_000.0), 64, 64, 64 * 64, "x"),
+        data,
+    )
+    layer = LayerView(tmp_path)
+    basis, _ = load_basis(MOMENTS)
+    ranges = simulate.fit_variant_ranges(layer, basis, n=2000, seed=0)
+    f = dequantise_rows(np.asarray(layer.vectors(0)))
+    x = f / np.linalg.norm(f, axis=1, keepdims=True)
+    cents = clusters.train_centroids(x.astype(np.float32), k=30, niter=10, seed=0, hnsw=False)
+    top2, _ = clusters.assign(clusters.centroid_index(cents, 256), x, 2)
+    offsets, order = clusters.cluster_order(top2[:, :1], 30)
+    np.save(tmp_path / "order.npy", order)
+    var = next(v for v in simulate.VARIANTS if v["name"] == "pca32-b8")
+    index = ivf.build_ivf(layer, var, basis, ranges, cents, top2[:, :1], offsets, tmp_path / "order.npy")
+    q = unit(centres[3]).astype(np.float32)
+    full_r, full_s, _ = ivf.ivf_search(index, q, nprobe=30, c=20)
+    r, s, info = ivf.ivf_search_bounded(index, q, c=20)
+    assert info["clusters_scanned"] < 30
+    np.testing.assert_allclose(np.sort(s), np.sort(full_s), atol=1e-6)
+    assert set(r.tolist()) == set(full_r.tolist())
+
+
+def test_scan_top_splits_a_large_cluster_and_returns_exactly_c(setup):
+    basis, ranges = setup[3], setup[4]
+    var, index = _ivf(setup, "pca16-b8", 1)
+    q = unit(np.random.default_rng(6).normal(size=64)).astype(np.float32)
+    lut = ivf.byte_luts(var, q, basis, ranges)
+    n = len(index["codes"])
+    pos, sc = ivf.scan_top(index["codes"], np.array([0]), np.array([n]), lut, 77, block=100)
+    assert len(pos) == 77
+    np.testing.assert_allclose(np.sort(sc)[::-1], np.sort(ivf.lut_scores(index["codes"], lut))[::-1][:77], atol=1e-6)
+
+
+def test_build_ivf_refuses_an_order_file_of_another_size(setup, tmp_path):
+    _, layer, _, basis, ranges, cents, top2 = setup
+    var = next(v for v in simulate.VARIANTS if v["name"] == "pca16-b4")
+    offsets, order = clusters.cluster_order(top2[:, :1], len(cents))
+    np.save(tmp_path / "short.npy", order[:-1])
+    with pytest.raises(ValueError, match="order"):
+        ivf.build_ivf(layer, var, basis, ranges, cents, top2[:, :1], offsets, tmp_path / "short.npy")

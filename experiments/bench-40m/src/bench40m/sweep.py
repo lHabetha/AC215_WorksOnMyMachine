@@ -96,7 +96,10 @@ def main() -> None:
             return firstpass.sign_search(index, q, c)
         return firstpass.search(index, firstpass.query_for(var, basis, q), c)
 
-    first_pass(ex["q"][0], 1)  # warm-up: numba JIT compile / first-touch, not part of any timing
+    # warm-up: numba JIT compile / cache load of the first pass, the bit select and the re-rank pool, untimed
+    wr, _ = first_pass(ex["q"][0], 100)
+    wt, wo = firstpass.rank_to_cell(vi, wr)
+    rerank.rerank(layer, wt, wo, ex["q"][0], k=10, threads=args.threads, cold=False)
     if var["basis"] == "sign":
         code_bytes = int(index.nbytes)
     else:

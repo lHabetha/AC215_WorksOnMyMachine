@@ -16,7 +16,6 @@ from earthgrep_index.layerview import LayerView, dequantise_rows
 
 QT = {4: faiss.ScalarQuantizer.QT_4bit, 6: faiss.ScalarQuantizer.QT_6bit, 8: faiss.ScalarQuantizer.QT_8bit}
 CHUNK = 1 << 20
-HIST_BINS = 1 << 16
 
 
 def valid_index(layer: LayerView) -> dict:
@@ -130,55 +129,9 @@ def build_sign(layer: LayerView) -> np.ndarray:
     return np.concatenate(parts)
 
 
-@numba.njit(parallel=True, cache=True)
-def _sign_hist(codes: np.ndarray, lut: np.ndarray, lo: float, width: float, nbins: int, nthreads: int) -> np.ndarray:
-    hist = np.zeros((nthreads, nbins), np.int64)
-    n = codes.shape[0]
-    step = (n + nthreads - 1) // nthreads
-    for th in numba.prange(nthreads):
-        for r in range(th * step, min(n, (th + 1) * step)):
-            s = np.float32(0.0)
-            for i in range(8):
-                s += lut[i, codes[r, i]]
-            b = int((s - lo) / width)
-            hist[th, min(max(b, 0), nbins - 1)] += 1
-    return hist.sum(axis=0)
-
-
-@numba.njit(parallel=True, cache=True)
-def _sign_collect(codes: np.ndarray, lut: np.ndarray, thr: float, nthreads: int, cap: int) -> tuple:
-    n = codes.shape[0]
-    step = (n + nthreads - 1) // nthreads
-    ranks = np.empty((nthreads, cap), np.int64)
-    scores = np.empty((nthreads, cap), np.float32)
-    counts = np.zeros(nthreads, np.int64)
-    for th in numba.prange(nthreads):
-        for r in range(th * step, min(n, (th + 1) * step)):
-            s = np.float32(0.0)
-            for i in range(8):
-                s += lut[i, codes[r, i]]
-            if s >= thr:
-                c = counts[th]
-                ranks[th, c] = r
-                scores[th, c] = s
-                counts[th] = c + 1
-    return ranks, scores, counts
-
-
 def sign_search(codes: np.ndarray, q: np.ndarray, c: int) -> tuple[np.ndarray, np.ndarray]:
-    """Top-c ranks by q . sign(x): a score histogram finds the c-th score's bin, a second pass collects every cell at
-    or above that bin's lower edge (c plus the bin's occupancy), and an exact partition picks the c best."""
-    lut = sign_luts(q)
-    bound = float(np.abs(q).sum()) + 1e-3
-    width = 2 * bound / HIST_BINS
-    nthreads = numba.get_num_threads()
-    hist = _sign_hist(codes, lut, -bound, width, HIST_BINS, nthreads)
-    above = np.cumsum(hist[::-1])
-    b = HIST_BINS - 1 - int(np.searchsorted(above, min(c, len(codes))))
-    thr = -bound + b * width
-    cap = int(above[HIST_BINS - 1 - b]) + 1
-    ranks, scores, counts = _sign_collect(codes, lut, thr, nthreads, cap)
-    r = np.concatenate([ranks[t, : counts[t]] for t in range(nthreads)])
-    s = np.concatenate([scores[t, : counts[t]] for t in range(nthreads)])
-    best = np.lexsort((r, -s))[:c]
-    return r[best], s[best]
+    """Top-c ranks by q . sign(x): the clustered scanner's byte-LUT top-c (bench40m.ivf.scan_top: histogram, count,
+    collect, exact partition) over all rows."""
+    from bench40m.ivf import scan_top
+
+    return scan_top(codes, np.array([0]), np.array([len(codes)]), sign_luts(q), c)

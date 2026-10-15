@@ -26,3 +26,14 @@ def test_valid_index_cache_roundtrip_and_layer_check(tmp_path):
     assert again["width"] == 16
     with pytest.raises(ValueError, match="another layer"):
         valid_index_cached(LayerView(tmp_path / "b"), path)
+
+
+def test_assignment_must_come_from_the_given_training_run(tmp_path):
+    from bench40m.fsweep import check_assignment
+
+    (tmp_path / "assign-meta.json").write_text('{"train_run": "A", "k": 64, "n_valid": 10}')
+    check_assignment(tmp_path, "A", 64, 10)
+    with pytest.raises(ValueError, match="train"):
+        check_assignment(tmp_path, "B", 64, 10)
+    with pytest.raises(ValueError, match="n_valid"):
+        check_assignment(tmp_path, "A", 64, 11)

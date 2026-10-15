@@ -38,6 +38,15 @@ def valid_index_cached(layer: LayerView, path: Path) -> dict:
     return vi
 
 
+def check_assignment(work: Path, train_run: str, k: int, n_valid: int) -> None:
+    """The cluster files in work/ must come from these centroids and this layer (they are keyed by k only)."""
+    meta = json.loads((work / "assign-meta.json").read_text())
+    if meta["train_run"] != train_run or meta["k"] != k:
+        raise ValueError(f"{work} was assigned with train run {meta['train_run']} (k={meta['k']}), not {train_run}")
+    if meta["n_valid"] != n_valid:
+        raise ValueError(f"{work}: n_valid {meta['n_valid']} != layer's {n_valid}")
+
+
 def candidate_recall(ids: np.ndarray, exact_ids: np.ndarray) -> dict:
     """recall[K][C] = share of the exact top-K among the first C candidates."""
     out = {}
@@ -73,6 +82,7 @@ def main() -> None:
     params = {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()}
     run_id, run_dir = runinfo.start(params, args.data_dir, "fsweep")
     work = args.data_dir / "work" / f"clusters-k{args.k}"
+    check_assignment(work, args.train_run, args.k, layer.n_valid)
     cents = np.load(args.data_dir / "runs" / args.train_run / f"centroids-k{args.k}.npy")
     top2 = np.load(work / "top2.npy", mmap_mode="r")[:, : args.m]
     offsets = np.load(work / f"offsets-{args.m}.npy")
@@ -82,6 +92,10 @@ def main() -> None:
     rss1 = rss_mb()
     load_before = os.getloadavg()
     c_max = max(C_VALUES)
+    # warm-up: numba compile / cache load of the scanner, the bit select and the re-rank pool, outside every timing
+    wr, _, _ = ivf.ivf_search(index, ex["q"][0], 1, 100)
+    wt, wo = firstpass.rank_to_cell(vi, wr)
+    rerank.rerank(layer, wt, wo, ex["q"][0], k=10, threads=args.threads, cold=False)
     sweep = []
     for nprobe in sorted(args.nprobe):
         rows = []
@@ -96,14 +110,18 @@ def main() -> None:
             for k in KS:
                 c = 10 * k
                 if c <= len(ids):
-                    _, _, rr = rerank.rerank(layer, tiles[:c], offs[:c], q, k=k, threads=args.threads, cold=True)
-                    timed[str(c)] = rr["total_s"]
+                    timed[str(c)] = {
+                        mode: rerank.rerank(
+                            layer, tiles[:c], offs[:c], q, k=k, threads=args.threads, cold=mode == "cold"
+                        )[2]["total_s"]
+                        for mode in ("cold", "warm")
+                    }
             rows.append(
                 {
                     "query_id": qid,
                     **info,
                     "map_s": round(map_s, 5),
-                    "rerank_cold_s": timed,
+                    "rerank_s": timed,
                     "recall": candidate_recall(ids, ex["ids"][j]),
                 }
             )

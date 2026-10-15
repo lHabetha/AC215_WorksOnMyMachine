@@ -99,3 +99,37 @@ def test_sign_search_returns_the_top_c_sign_scores(tmp_path):
     np.testing.assert_allclose(dense[ranks], scores, atol=1e-5)
     assert len(set(ranks.tolist())) == 120
     assert vi["tile_start"][-1] == len(codes)
+
+
+def test_faiss_shard_scores_equal_approx_scores_of_the_mapped_cells(tmp_path):
+    layer = _layer(tmp_path, size=32)
+    basis, _ = load_basis(MOMENTS)
+    ranges = simulate.fit_variant_ranges(layer, basis, n=1000, seed=0)
+    var = next(v for v in simulate.VARIANTS if v["name"] == "pca24-b8")
+    index = firstpass.build_sq(layer, basis, var, ranges, shards=2)
+    vi = firstpass.valid_index(layer)
+    q = unit(np.random.default_rng(8).normal(size=64)).astype(np.float32)
+    ranks, scores = firstpass.search(index, firstpass.query_for(var, basis, q), 60)
+    t, off = firstpass.rank_to_cell(vi, ranks)
+    f = dequantise_rows(layer.gather((t.astype(np.int64) << 32) | off))
+    np.testing.assert_allclose(scores, simulate.approx_scores(f, var, basis, ranges, q[None])[:, 0], atol=1e-4)
+
+
+def test_rank_to_cell_with_a_fully_masked_tile_and_rows(tmp_path):
+    from earthgrep.layers import tile_paths
+
+    layer_dir = tmp_path / "l40"
+    make_layer(layer_dir, level_m=40, size=16, masked_frac=0.1, seed=3)
+    npy, _ = tile_paths(layer_dir, "10N", "synthetic-0")
+    arr = np.load(npy, mmap_mode="r+")
+    arr[:] = -128  # tile 0 fully masked
+    arr.flush()
+    npy1, _ = tile_paths(layer_dir, "11N", "synthetic-1")
+    arr1 = np.load(npy1, mmap_mode="r+")
+    arr1[2:5] = -128  # three fully masked rows in tile 1
+    arr1.flush()
+    layer = LayerView(layer_dir)
+    vi = firstpass.valid_index(layer)
+    ids = _valid_ids(layer)
+    t, off = firstpass.rank_to_cell(vi, np.arange(len(ids)))
+    np.testing.assert_array_equal((t.astype(np.int64) << 32) | off, ids)
