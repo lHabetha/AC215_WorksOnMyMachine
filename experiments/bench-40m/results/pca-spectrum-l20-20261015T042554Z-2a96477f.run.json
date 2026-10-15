@@ -1,0 +1,23 @@
+{
+ "run_id": "20261015T042554Z-2a96477f",
+ "component": "moments",
+ "git_commit": "7370652bd81f680f0d32af42a6b3a8c4c47a1ee3",
+ "host": "earthgrep-bench-c4d",
+ "machine": "c4d-highmem-64-lssd",
+ "started": "2026-10-15T04:25:54+00:00",
+ "params": {
+  "level": 20,
+  "year": 2024,
+  "data_dir": "/mnt/data",
+  "workers": 12,
+  "follow_exit_file": "/home/linushabetha/bg/ingest-l20.exit",
+  "poll": 20,
+  "limit": null
+ },
+ "finished": "2026-10-15T04:57:12+00:00",
+ "timings": {
+  "tiles_s": 1878.2,
+  "total_s": 0.7
+ },
+ "tiles_done": 1530
+}
