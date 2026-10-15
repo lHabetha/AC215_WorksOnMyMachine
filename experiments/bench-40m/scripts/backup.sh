@@ -10,6 +10,7 @@ BUCKET=gs://earthgrep-dev-layers
 YEAR=2024
 LEVELS="40 320"
 WORK=""
+RUNS_PREFIX=runs
 while [[ $# -gt 0 ]]; do
   case $1 in
     --data-dir) DATA=$2; shift 2 ;;
@@ -17,16 +18,21 @@ while [[ $# -gt 0 ]]; do
     --year) YEAR=$2; shift 2 ;;
     --levels) LEVELS=$2; shift 2 ;;
     --work) WORK=$2; shift 2 ;;
-    *) echo "usage: $0 [--data-dir DIR] [--bucket gs://B] [--year Y] [--levels \"40 320\"] [--work clusters-k16384]" >&2; exit 2 ;;
+    --runs-prefix) RUNS_PREFIX=$2; shift 2 ;;
+    *) echo "usage: $0 [--data-dir DIR] [--bucket gs://B] [--year Y] [--levels \"40 320\" | \"\"]" \
+         "[--work clusters-k16384] [--runs-prefix P]" >&2
+       exit 2 ;;
   esac
 done
 grep -q "Google Compute Engine" /sys/class/dmi/id/product_name 2>/dev/null || { echo "run this on the VM" >&2; exit 1; }
 
 # earthgrep.layers writes .npy first and .json last, and a .json marks a tile complete. rsync has no order, so
 # sidecars go in a second pass: an interrupted backup never holds a .json without its .npy. *.tmp are partial writes.
+# $3: extra exclude regex (optional)
 sync_tree() {
-  gcloud storage rsync --recursive --exclude='.*\.(json|tmp)$' "$1" "$2"
-  gcloud storage rsync --recursive --exclude='.*\.tmp$' "$1" "$2"
+  local x=${3:+|$3}
+  gcloud storage rsync --recursive --exclude=".*\.(json|tmp)\$$x" "$1" "$2"
+  gcloud storage rsync --recursive --exclude=".*\.tmp\$$x" "$1" "$2"
 }
 
 for lv in $LEVELS; do
@@ -36,8 +42,16 @@ for lv in $LEVELS; do
   sync_tree "$src" "$BUCKET/layers/$YEAR/l$lv"
   echo "l$lv: synced in $(( $(date +%s) - start )) s ($(du -sb "$src" | cut -f1) bytes on disk)"
 done
+# A second machine restores the shared runs/ (other runs) next to its own. With --runs-prefix P (e.g.
+# runs-c4d-highmem-64-lssd) only runs that are not already under runs/ in the bucket go to P/, so objects of other
+# machines are never rewritten.
 if [[ -d $DATA/runs ]]; then
-  sync_tree "$DATA/runs" "$BUCKET/runs"
+  skip=""
+  if [[ $RUNS_PREFIX != runs ]]; then
+    skip=$(gcloud storage ls "$BUCKET/runs/" | awk -F/ 'NF > 1 { print $(NF-1) }' | paste -sd'|' -)
+    skip=${skip:+^($skip)/}
+  fi
+  sync_tree "$DATA/runs" "$BUCKET/$RUNS_PREFIX" "$skip"
 fi
 # --work NAME: also a resume/derived directory under work/ (e.g. clusters-k16384: top2, order-*, offsets-*,
 # assign-meta.json), so another VM can use it without recomputing. Layers are skipped when only --work is wanted

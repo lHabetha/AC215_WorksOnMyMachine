@@ -10,6 +10,7 @@ YEAR=2024
 LEVELS="40 320"
 WORK=""
 UTM_ZONE=""
+RUNS_PREFIX=runs
 while [[ $# -gt 0 ]]; do
   case $1 in
     --data-dir) DATA=$2; shift 2 ;;
@@ -18,7 +19,9 @@ while [[ $# -gt 0 ]]; do
     --levels) LEVELS=$2; shift 2 ;;
     --work) WORK=$2; shift 2 ;;
     --utm-zone) UTM_ZONE=$2; shift 2 ;;
-    *) echo "usage: $0 [--data-dir DIR] [--bucket gs://B] [--year Y] [--levels \"40 320\"] [--utm-zone 14N] [--work clusters-k16384]" >&2
+    --runs-prefix) RUNS_PREFIX=$2; shift 2 ;;
+    *) echo "usage: $0 [--data-dir DIR] [--bucket gs://B] [--year Y] [--levels \"40 320\"] [--utm-zone 14N]" \
+         "[--work clusters-k16384] [--runs-prefix P]" >&2
        exit 2 ;;
   esac
 done
@@ -39,9 +42,9 @@ for lv in $LEVELS; do
   echo "$rel: synced in $(( $(date +%s) - start )) s ($(du -sb "$DATA/$rel" | cut -f1) bytes on disk)"
 done
 top=$(gcloud storage ls "$BUCKET/")  # fails loudly on auth or bucket errors
-if [[ -z $UTM_ZONE ]] && grep -q '/runs/$' <<<"$top"; then
+if [[ -z $UTM_ZONE ]] && grep -q "/$RUNS_PREFIX/\$" <<<"$top"; then
   mkdir -p "$DATA/runs"
-  sync_tree "$BUCKET/runs" "$DATA/runs"
+  sync_tree "$BUCKET/$RUNS_PREFIX" "$DATA/runs"  # every prefix restores into the one local runs/ (run ids are unique)
 fi
 if [[ -n $WORK ]]; then
   mkdir -p "$DATA/work/$WORK"
