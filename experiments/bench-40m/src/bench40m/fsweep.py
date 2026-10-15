@@ -22,25 +22,6 @@ from bench40m.pca import basis_files, basis_for
 from bench40m.simulate import VARIANTS
 from bench40m.sweep import C_VALUES, KS, rss_mb
 from earthgrep.config import Settings
-from earthgrep_index.layerview import LayerView
-
-
-def valid_index_cached(layer: LayerView, path: Path) -> dict:
-    """firstpass.valid_index, kept on disk: it reads channel 0 of every cell (~5 min on the full layer)."""
-    if path.exists():
-        z = np.load(path)
-        vi = {k: z[k] for k in z.files}
-        vi["width"] = int(vi["width"])
-        if vi["tile_start"][-1] != layer.n_valid:
-            raise ValueError(f"{path} belongs to another layer")
-        return vi
-    vi = firstpass.valid_index(layer)
-    np.savez(path, **vi)
-    return vi
-
-
-def valid_index_path(data_dir: Path, level: int, subset: str | None = None) -> Path:
-    return Path(data_dir) / "work" / (f"valid-index-l{level}" + (f"-{subset}" if subset else "") + ".npz")
 
 
 def check_assignment(work: Path, train_run: str, k: int, n_valid: int, level: int | None = None) -> None:
@@ -99,7 +80,7 @@ def main() -> None:
     cents = np.load(args.data_dir / "runs" / args.train_run / f"centroids-k{args.k}.npy")
     top2 = np.load(work / "top2.npy", mmap_mode="r")[:, : args.m]
     offsets = np.load(work / f"offsets-{args.m}.npy")
-    vi = valid_index_cached(layer, valid_index_path(args.data_dir, args.level, subset))
+    vi = firstpass.valid_index_cached(layer, firstpass.valid_index_path(args.data_dir, args.level, subset))
     rss0 = rss_mb()
     index = ivf.build_ivf(layer, var, basis, ranges, cents, top2, offsets, work / f"order-{args.m}.npy")
     rss1 = rss_mb()

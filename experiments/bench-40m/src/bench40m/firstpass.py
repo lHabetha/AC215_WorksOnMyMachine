@@ -5,6 +5,7 @@ the tile masks: one bit per cell (0.8 GB) plus the number of valid cells before 
 """
 
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import faiss
 import numba
@@ -58,6 +59,24 @@ def _cols(masks: np.ndarray, tiles: np.ndarray, rows: np.ndarray, j: np.ndarray)
                 break
             need -= n
     return out
+
+
+def valid_index_cached(layer: LayerView, path: Path) -> dict:
+    """valid_index, kept on disk: it reads channel 0 of every cell (~5 min on the full layer)."""
+    if path.exists():
+        z = np.load(path)
+        vi = {k: z[k] for k in z.files}
+        vi["width"] = int(vi["width"])
+        if vi["tile_start"][-1] != layer.n_valid:
+            raise ValueError(f"{path} belongs to another layer")
+        return vi
+    vi = valid_index(layer)
+    np.savez(path, **vi)
+    return vi
+
+
+def valid_index_path(data_dir: Path, level: int, subset: str | None = None) -> Path:
+    return Path(data_dir) / "work" / (f"valid-index-l{level}" + (f"-{subset}" if subset else "") + ".npz")
 
 
 def rank_to_cell(vi: dict, ranks: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

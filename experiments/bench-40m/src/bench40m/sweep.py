@@ -79,7 +79,9 @@ def main() -> None:
     run_id, run_dir = runinfo.start(params, args.data_dir, "sweep")
     load_before = os.getloadavg()
     t0 = time.time()
-    vi = firstpass.valid_index(layer)
+    vi = firstpass.valid_index_cached(
+        layer, firstpass.valid_index_path(args.data_dir, args.level, layersel.subset_tag(args.limit, args.tiles))
+    )
     t1 = time.time()
     rss0 = rss_mb()
     index = (

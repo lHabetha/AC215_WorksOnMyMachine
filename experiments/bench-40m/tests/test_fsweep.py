@@ -1,7 +1,8 @@
 import numpy as np
 import pytest
 
-from bench40m.fsweep import candidate_recall, valid_index_cached
+from bench40m.firstpass import valid_index_cached
+from bench40m.fsweep import candidate_recall
 from earthgrep.testing import make_layer
 from earthgrep_index.layerview import LayerView
 
@@ -40,14 +41,14 @@ def test_assignment_must_come_from_the_given_training_run(tmp_path):
 
 
 def test_valid_index_cache_is_per_level(tmp_path):
-    from bench40m.fsweep import valid_index_path
+    from bench40m.firstpass import valid_index_path
 
     assert valid_index_path(tmp_path, 20) == tmp_path / "work" / "valid-index-l20.npz"
     assert valid_index_path(tmp_path, 40) != valid_index_path(tmp_path, 20)
 
 
 def test_valid_index_cache_of_a_limited_layer_is_separate(tmp_path):
-    from bench40m.fsweep import valid_index_path
+    from bench40m.firstpass import valid_index_path
 
     assert valid_index_path(tmp_path, 20, subset="limit3") == tmp_path / "work" / "valid-index-l20-limit3.npz"
 

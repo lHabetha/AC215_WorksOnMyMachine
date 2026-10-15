@@ -20,7 +20,6 @@ import numba
 import numpy as np
 
 from bench40m import firstpass, layersel, runinfo
-from bench40m.fsweep import valid_index_cached, valid_index_path
 from bench40m.machinefit import blocks, load_valid_rows
 from bench40m.sweep import KS, recall_at, rss_mb
 from earthgrep.config import Settings
@@ -123,8 +122,8 @@ def main() -> None:
     params = {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()}
     run_id, run_dir = runinfo.start(params, args.data_dir, "baseline")
     load_before = os.getloadavg()
-    vi = valid_index_cached(
-        layer, valid_index_path(args.data_dir, args.level, layersel.subset_tag(args.limit, args.tiles))
+    vi = firstpass.valid_index_cached(
+        layer, firstpass.valid_index_path(args.data_dir, args.level, layersel.subset_tag(args.limit, args.tiles))
     )
     rss0 = rss_mb()
     t0 = time.time()
