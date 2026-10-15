@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Run a long job detached in tmux session NAME. Output goes to $BG_DIR/NAME.log (with start and end lines), and the
 # exit code to $BG_DIR/NAME.exit when the command ends, whether it succeeded or failed. A watcher can then tell
-# "finished" (.exit = 0), "failed" (.exit != 0, also a child killed by a signal, e.g. OOM: 137) and "died" (session
-# gone, no .exit: the tmux session or the VM went away) apart; a done-marker alone cannot. BG_DIR defaults to ~/bg on the boot disk, which survives a VM stop (the SSDs do not).
+# "finished" (.exit = 0), "failed" (.exit != 0, also a child killed by a signal, e.g. OOM: 137) and "died"
+# (session gone, no .exit: the tmux session or the VM went away) apart; a done-marker alone cannot.
+# BG_DIR defaults to ~/bg on the boot disk, which survives a VM stop (the SSDs do not).
 #   scripts/bg.sh NAME -- env EARTHGREP_DATA_DIR=/mnt/data uv run python -m ...
 # Pass environment variables through `env` inside the command: a running tmux server keeps its own environment.
 set -euo pipefail

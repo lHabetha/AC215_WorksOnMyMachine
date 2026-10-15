@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Smoke run of every phase on the few tiles of a layer that hold the most seeds (bench40m.layersel), each step fed
-# with the run ids of the steps before it: exact -> simulate --project -> sweep -> clusters train / assign -> fsweep.
+# Smoke run on the few tiles of a layer that hold the most seeds (bench40m.layersel), each step fed with the run
+# ids of the steps before it: exact -> simulate --project -> sweep -> clusters train / assign -> fsweep (not covered:
+# pca, a full simulate pass, --basis-level 20).
 # Small sizes everywhere (top 20k, k = 64), so it checks wiring, run pairing and level handling, not speed.
 # Smoke runs keep their own work directories (layersel.subset_tag), never those of full-layer runs.
 #   scripts/smoke.sh --level 20 [--data-dir /mnt/data] [--n-tiles 3] [--seeds seeds/seeds-v2.json]
 set -euo pipefail
+shopt -s inherit_errexit  # a failing CLI inside $(step ...) stops the script at once
 
 LEVEL=40
 DATA=/mnt/data
@@ -33,7 +35,9 @@ step() {
   tail -n 1 <<<"$out" | python3 -c 'import json, sys; print(json.loads(sys.stdin.read())["run_id"])'
 }
 
-read -ra tiles <<<"$(uv run python -m bench40m.layersel --seeds "$SEEDS" --level "$LEVEL" --n "$N" --data-dir "$DATA")"
+line=$(uv run python -m bench40m.layersel --seeds "$SEEDS" --level "$LEVEL" --n "$N" --data-dir "$DATA")
+read -ra tiles <<<"$line"
+(( ${#tiles[@]} )) || { echo "no tile of l$LEVEL holds a seed of $SEEDS" >&2; exit 1; }
 common=(--data-dir "$DATA" --level "$LEVEL" --tiles "${tiles[@]}")
 echo "level $LEVEL, tiles ${tiles[*]}" >&2
 

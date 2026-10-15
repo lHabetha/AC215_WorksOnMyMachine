@@ -6,9 +6,10 @@
 The same quantities as experiments/first-tests/pca_spectrum.py, read from the layer on disk instead of the COGs.
 With --follow-exit-file it runs next to the ingest: it handles each tile as soon as its sidecar appears (the data
 is then still in the page cache) and stops after a last pass once the ingest's exit-code file exists; a failed
-ingest stops it without a result. The result (runs/{run_id}/moments.npz, spectrum.json) stays in the data dir: it
-becomes results/pca_moments_l{level}_{year}.npz only by an explicit copy and commit (README), because
-scripts/sync_to_vm.sh replaces results/ on the VM and a basis file must be created once (pca.basis_for).
+ingest stops it without a result. If the ingest dies without an exit code (watch_bg.sh: DIED), stop this job too.
+The result (runs/{run_id}/moments.npz, spectrum.json) stays in the data dir. It becomes
+results/pca_moments_l{level}_{year}.npz only by an explicit copy and commit (README): scripts/sync_to_vm.sh replaces
+results/ on the VM, and a basis file must be created once (pca.basis_for).
 
 Exact integer arithmetic: a cell de-quantises to x = sign(v) v^2 / 127.5^2 (dataset README,
 https://developers.google.com/earth-engine/guides/aef_on_gcs_readme), so with w = sign(v) v^2, an integer with

@@ -93,9 +93,9 @@ def main() -> None:
         raise ValueError("exact run was computed on other tiles than this layer")
     ranges = dict(np.load(args.data_dir / "runs" / args.sim_run / "ranges.npz"))
     params = {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()}
-    run_id, run_dir = runinfo.start(params, args.data_dir, "fsweep")
     work = clusters.work_dir(args.data_dir, args.level, args.k, subset)
     check_assignment(work, args.train_run, args.k, layer.n_valid, args.level)
+    run_id, run_dir = runinfo.start(params, args.data_dir, "fsweep")
     cents = np.load(args.data_dir / "runs" / args.train_run / f"centroids-k{args.k}.npy")
     top2 = np.load(work / "top2.npy", mmap_mode="r")[:, : args.m]
     offsets = np.load(work / f"offsets-{args.m}.npy")

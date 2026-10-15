@@ -6,5 +6,5 @@
   "parallel=64 MB=18216 s=6.5 MB/s=2792",
   "parallel=128 MB=33797 s=59.2 MB/s=571"
  ],
- "note": "a first attempt printed MB=0 (mawk printf %d overflow at 2^31) and was discarded; the 128-way run came right after the 16- and 64-way ones (~23 GB pulled in 13 s) and was ~10x slower per connection: throttling or stragglers, not resolved [verify]"
+ "note": "a first attempt printed MB=0 (mawk printf %d overflow at 2^31) and was discarded; the 128-way run came right after the 16- and 64-way ones (~23 GB pulled in 13 s) and was ~10x slower per connection: throttling or stragglers, not resolved [verify]; the URL list held 200 tiles (the script then sliced [1200:1400]), so the 128-way line ran 120 transfers: 33,797 MB / 120 = 282 MB each"
 }

@@ -93,8 +93,8 @@ Measured: [results/phaseB-ingest-20261014T195912Z-9a4ae759.json](results/phaseB-
 
 ## 5. c4d machine (`earthgrep-bench-c4d`): all timing experiments run here
 
-Created by the owner in the Console: `c4d-highmem-64-lssd` (AMD EPYC 9B45 / Zen 5, 64 vCPU, 495 GiB visible,
-6 × 375 GiB local NVMe), zone **us-central1-b**, SPOT, termination action STOP (local SSDs discarded), full API
+Created by the owner in the Console: `c4d-highmem-64-lssd` (AMD EPYC 9B45 / Zen 5, 64 vCPU, MemTotal
+519,906,664 kB = 495.8 GiB, 6 local NVMe SSDs of 402,653,184,000 B = 375 GiB; [results/phaseA-machine-c4d-highmem-64-lssd.json](results/phaseA-machine-c4d-highmem-64-lssd.json)), zone **us-central1-b**, SPOT, termination action STOP (local SSDs discarded), full API
 scope, Debian 12. Every run on it records `"machine": "c4d-highmem-64-lssd"` in its run.json (`runinfo.machine`).
 
 ### 5.1 Setup
@@ -103,15 +103,15 @@ scope, Debian 12. Every run on it records `"machine": "c4d-highmem-64-lssd"` in 
 # from the repo root on the Mac
 experiments/bench-40m/scripts/sync_to_vm.sh --vm earthgrep-bench-c4d --zone us-central1-b
 gcloud compute ssh earthgrep-bench-c4d --zone=us-central1-b
-bash ~/repo/experiments/bench-40m/vm/setup.sh          # RAID0 over all 6 SSDs: 2.376 TB usable (idempotent)
+bash ~/repo/experiments/bench-40m/vm/setup.sh          # RAID0 over all 6 SSDs: 2,376,037,781,504 B usable
 source ~/.local/bin/env && cd ~/repo && uv sync --all-packages --frozen
 cd experiments/bench-40m && uv sync --frozen && uv run pytest -q
 bash vm/fio.sh > results/phaseA-fio-c4d-highmem-64-lssd.json   # optional: disk speed, labelled
 ```
 
-faiss-cpu 1.15.1 dispatches to its AVX512_VPOPCNT kernels here; numba targets `znver5`. OpenBLAS on Zen 5 sums
-float32 dot products in a chunk-size-dependent order (1 ULP differences between a 500-row chunk and a full
-matrix). The simulation is consistent within a run (stream and exact-hit scores come from the same matmul), but an
+faiss-cpu 1.15.1 dispatches to its AVX512_VPOPCNT kernels here; numba targets `znver5` ([results/phaseA-machine-c4d-highmem-64-lssd.json](results/phaseA-machine-c4d-highmem-64-lssd.json)). OpenBLAS on
+Zen 5 sums float32 dot products in a chunk-size-dependent order: `test_simulate.py::test_extra_eq_counts_ties_beyond_c_max`
+failed on the VM by up to 1.2e-6 (1 ULP) between a 500-row chunk and a full matrix, and was made order-independent. The simulation is consistent within a run (stream and exact-hit scores come from the same matmul), but an
 exact tie of two 4-bit/sign codes in chunks of different sizes can become a 1-ULP ordering there.
 
 Disk ([results/phaseA-fio-c4d-highmem-64-lssd.json](results/phaseA-fio-c4d-highmem-64-lssd.json), iodepth 64,
@@ -178,13 +178,14 @@ D11 re-measured; successive tile slices, finished tiles skipped):
 curl range reads of the same bucket scale linearly to 64 streams at ~43 MB/s each, 2.8 GB/s in total
 ([results/phaseB-l20-nettest-c4d-highmem-64-lssd.json](results/phaseB-l20-nettest-c4d-highmem-64-lssd.json),
 `scripts/nettest.sh`), while one GDAL tile read gets 420.5 / 24 ≈ 18 MB/s at 24 workers and 936.3 / 96 ≈ 10 MB/s
-at 96 **[calc]**. GDAL reads a tile's ~1,000 band blocks one
+at 96 **[calc]**. GDAL reads a tile's 1,024 blocks (16 per band × 64 bands, band-interleaved; [results/phaseA-machine-c4d-highmem-64-lssd.json](results/phaseA-machine-c4d-highmem-64-lssd.json)) one
 request at a time; `GDAL_NUM_THREADS` does not parallelise that path. More threads help sub-linearly, and a process
 pool would not change a latency-bound read, so no process variant was built (as in D11). A faster ingest would need
 parallel block reads inside `earthgrep.aef.read_level` (shared code; owner's decision).
 
-Re-ingest of all 1,532 tiles at the full run's rate: 1,226 s ≈ 20 min **[calc]**. l20 is 1,644,973,583,423 bytes
-on disk; a bucket copy would cost about $33/month, so it is not backed up: re-ingest after a preemption instead.
+Re-ingest of all 1,532 tiles at the full run's rate: 1,226 s ≈ 20 min **[calc]**. l20 is 1,644,974,452,873 bytes
+on disk ([results/phaseA-machine-c4d-highmem-64-lssd.json](results/phaseA-machine-c4d-highmem-64-lssd.json), incl. `manifest.json`) = 1,532 GiB, so a bucket copy would cost about $30.6/month **[calc]** at
+$0.020/GiB-month; it is not backed up: re-ingest after a preemption instead.
 
 Totals (sidecars): 1,532 tiles, 25,702,694,912 cells (exactly 4 × l40), 21,494,772,133 valid (3.9998 × l40),
 4,207,922,779 masked (4.0010 × l40): mask edges differ between overview levels.
@@ -240,19 +241,23 @@ alone cannot tell them apart). Work directories carry the level: `work/clusters-
 
 ```bash
 cd ~/repo/experiments/bench-40m; export EARTHGREP_DATA_DIR=/mnt/data; L=20   # or 40
-scripts/smoke.sh --level $L                         # every phase below on the 3 tiles holding most seeds (minutes)
+scripts/smoke.sh --level $L                 # exact, simulate --project, sweep, clusters, fsweep on 3 seed tiles
 python -m bench40m.exact --seeds seeds/seeds-v2.json --level $L --workers 64                      # Phase C
 python -m bench40m.pca --seeds seeds/seeds-v2.json --exact-run EX --level $L [--basis-level 20]  # Phase D
 python -m bench40m.simulate --exact-run EX --level $L --workers 64 --project 2   # projected time first (A2)
 python -m bench40m.simulate --exact-run EX --level $L --workers 64 [--basis-level 20]            # Phase E sim
-python -m bench40m.sweep --variant pca32-b4 --exact-run EX --sim-run SIM --level $L             # Phase E timing
+python -m bench40m.sweep --variant pca32-b4 --exact-run EX --sim-run SIM --level $L [--basis-level 20]  # E timing
 python -m bench40m.clusters train --k 4096 16384 65536 262144 --level $L                          # Phase F1
 python -m bench40m.clusters assign --train-run TR --k 16384 --ef-search 64 --level $L             # Phase F2
-python -m bench40m.fsweep --k 16384 --train-run TR --variant pca32-b4 --m 1 --exact-run EX --sim-run SIM --level $L
+python -m bench40m.fsweep --k 16384 --train-run TR --variant pca32-b4 --m 1 --exact-run EX --sim-run SIM --level $L \
+  [--basis-level 20]                                                                               # Phase F timing
 ```
 
-(prefix each `python` with `uv run`, and run anything long through `scripts/bg.sh`.) Timing runs (sweep, fsweep)
-only on an otherwise idle machine. `--limit N` keeps the first N tiles in layer order, which on the CONUS layer hold
+(prefix each `python` with `uv run`, and run anything long through `scripts/bg.sh`.) `--basis-level` of sweep and
+fsweep must equal the one of the simulation run SIM (checked). Timing runs (sweep, fsweep) only on an otherwise idle
+machine. Parallelism defaults were sized for the 12-vCPU earthgrep-bench and are not changed by the level: sweep
+`--shards 12 --threads 32`, clusters `--threads 12`, fsweep `--threads 32`; exact and simulate take `--workers`.
+On this 64-vCPU machine pass them explicitly and record the choice (pending decision 6). `--limit N` keeps the first N tiles in layer order, which on the CONUS layer hold
 no seed; `--tiles T ...` (printed by `python -m bench40m.layersel --seeds ... --level L`) names tiles instead, and
 every run of a smoke chain must get the same tiles.
 
@@ -262,20 +267,22 @@ cache to `work/valid-index.npz`: restore with `restore.sh --levels "" --work clu
 `work/`, written by `backup.sh --work` on that machine), then move them to `work/clusters-l40-k{k}` and
 `work/valid-index-l40.npz`.
 
-Disk (2.376 TB usable): l20 1,645 GB + l40 411 GB + l320 6 GB leave 313 GB. One l40 cluster assignment
+Disk: with l20, l40 and l320 on the array, 308,369,674,240 B were free ([results/phaseA-machine-c4d-highmem-64-lssd.json](results/phaseA-machine-c4d-highmem-64-lssd.json), after the smoke runs). One l40 cluster assignment
 (top2 + order-1 + order-2) is ~172 GB **[calc]**, which would leave ~141 GB, below the 150 GB floor; an l20
 assignment (~690 GB **[calc]**) does not fit next to l20 at all. Keep only the layers a phase needs on disk (a full
 l40 restore takes ~3 min, an l20 re-ingest ~20 min).
 
 ### 5.7 Pending decisions (owner)
 
-1. **Disk budget at l20.** Both layers leave 313 GB; one l40 assignment set would break the 150 GB floor (5.6).
+1. **Disk budget at l20.** Both layers leave ~308 GB; one l40 assignment set would break the 150 GB floor (5.6).
    Options: (a) keep one layer on disk per phase (restore l40 in ~3 min / re-ingest l20 in ~20 min);
    (b) skip `order-2` (variant b, 86 GB at l40) unless variant b runs; (c) a paid extra disk.
    l20 clustering (~690 GB of assignment files) only fits with l40 off the disk.
 2. **PCA basis for l20 codes.** `--basis-level 40` (default; variants comparable across levels) or 20 (the l20
    basis). The comparison in 5.5 shows how much of l20 each keeps.
-3. **l20 backup.** Not backed up (~$33/month); re-ingest is ~20 min **[calc]**.
+3. **l20 backup.** Not backed up (~$30.6/month **[calc]**); re-ingest is ~20 min **[calc]**.
 4. **Ingest speed (shared code).** A tile read is latency-bound inside GDAL (5.4); parallel block reads in
    `earthgrep.aef.read_level` could make it several times faster. Owner of `src/common`.
 5. **Runs prefix.** This machine's runs go to `gs://earthgrep-dev-layers/runs-c4d-highmem-64-lssd/` (5.3).
+6. **Parallelism of timing runs on 64 vCPU** (shards/threads/workers): the 12-vCPU defaults for comparability with
+   earthgrep-bench, or the whole machine. Set by the machine-fit scaling measurement.

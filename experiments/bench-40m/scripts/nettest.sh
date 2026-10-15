@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Aggregate HTTPS throughput from Google's AEF bucket with plain curl range reads (no GDAL): N parallel transfers of
-# the first 256 MiB of N distinct COGs. Run on 15 Oct 2026 with tiles [1200:1400] of the selection (not read by the
-# ingest tuning runs before it); VM only. Prints one line per parallelism.
+# the first 256 MiB of N distinct COGs: 16 + 64 + 128 = 208 tiles of the selection from index 1200 (the run of
+# 15 Oct 2026 listed only 200, so its 128-way line moved 120 files). VM only; one line per parallelism.
 set -euo pipefail
 cd ~/repo
 source ~/.local/bin/env
 EARTHGREP_DATA_DIR=/mnt/data uv run python - <<'PY' > /tmp/urls.txt
 from earthgrep.config import Settings
 from earthgrep_ingest.run import select_land_tiles
-for j in select_land_tiles(Settings().cache_dir, 2024, "gcs")[1200:1400]:
+for j in select_land_tiles(Settings().cache_dir, 2024, "gcs")[1200:1408]:
     print(j.url)
 PY
 echo "urls: $(wc -l < /tmp/urls.txt)"
