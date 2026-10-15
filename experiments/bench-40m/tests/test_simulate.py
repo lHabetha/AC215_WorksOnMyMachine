@@ -136,3 +136,22 @@ def test_sim_shards_are_kept_per_exact_run_and_basis(tmp_path):
     a = simulate.sim_work_dir(tmp_path, "RUN", "0123456789abcdef")
     assert a == tmp_path / "work" / "sim-RUN-01234567"
     assert a != simulate.sim_work_dir(tmp_path, "RUN", "fedcba9876543210")
+
+
+def test_processes_give_the_same_simulation_as_threads(tmp_path):
+    layer, q, ex, basis, ranges = _setup(tmp_path, n_q=2)
+    kw = dict(c_max=50, workers=2, chunk=1000)
+    a = simulate.simulate(layer, q, ex["ids"], VARIANTS, basis, ranges, shard_dir=tmp_path / "t", **kw)
+    b = simulate.simulate(layer, q, ex["ids"], VARIANTS, basis, ranges, shard_dir=tmp_path / "p", processes=True, **kw)
+    for key in ("approx_top", "extra_eq", "approx_at_exact"):
+        np.testing.assert_array_equal(a[key], b[key])
+    assert a["n_valid"] == b["n_valid"]
+
+
+def test_projection_with_processes_counts_the_timed_cells(tmp_path):
+    layer, q, ex, basis, ranges = _setup(tmp_path, n_q=2)
+    t = simulate.project(layer, q, ex["ids"], VARIANTS[:2], basis, ranges, workers=2, tiles_per_worker=1)
+    p = simulate.project(
+        layer, q, ex["ids"], VARIANTS[:2], basis, ranges, workers=2, tiles_per_worker=1, processes=True
+    )
+    assert p["cells_timed"] == t["cells_timed"] == layer.n_valid

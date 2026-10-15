@@ -13,8 +13,9 @@ Approximate scores are asymmetric: the cell is compressed, the query is not. Cod
 import argparse
 import hashlib
 import json
+import multiprocessing
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Executor, ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -177,6 +178,57 @@ def _simulate_shard(
     return {"approx_top": top, "extra_eq": extra, "approx_at_exact": at_exact, "n_valid": n_valid}
 
 
+# --processes: the per-chunk merging is Python-level work that holds the GIL, so threads stalled at ~8 busy cores on
+# 64 vCPU (15 Oct 2026). Forked workers inherit the job (layer memmaps included) through this module global instead
+# of pickling it, and leave their result in the shard file. The fork context is explicit: Python 3.14 defaults to
+# forkserver on Linux.
+_FORK_JOB: dict = {}
+
+
+def _pool(workers: int, processes: bool) -> Executor:
+    if processes:
+        return ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("fork"))
+    return ThreadPoolExecutor(workers)
+
+
+def _shard_path(shard_dir: Path, i: int) -> Path:
+    return Path(shard_dir) / f"shard-{i:04d}.npz"
+
+
+def _run_shard(i: int, job: dict) -> None:
+    """Compute shard i into its file unless a finished file is there (resume)."""
+    path = _shard_path(job["shard_dir"], i)
+    if path.exists():
+        return
+    res = _simulate_shard(
+        job["layer"],
+        job["groups"][i],
+        job["q"],
+        job["exact_ids"],
+        job["variants"],
+        job["basis"],
+        job["ranges"],
+        job["c_max"],
+        job["chunk"],
+    )
+    tmp = path.with_suffix(".tmp.npz")
+    np.savez(tmp, **res)
+    tmp.replace(path)
+
+
+def _run_shard_forked(i: int) -> None:
+    _run_shard(i, _FORK_JOB)
+
+
+def _time_group_forked(group: list[int]) -> int:
+    j = _FORK_JOB
+    return int(
+        _simulate_shard(
+            j["layer"], group, j["q"], j["exact_ids"], j["variants"], j["basis"], j["ranges"], C_MAX, CHUNK
+        )["n_valid"]
+    )
+
+
 def _fingerprint(
     layer: LayerView,
     q: np.ndarray,
@@ -211,6 +263,7 @@ def simulate(
     workers: int,
     shard_dir: Path,
     chunk: int = CHUNK,
+    processes: bool = False,
 ) -> dict:
     """approx_top (V, nq, c_max) descending (-inf padded when fewer cells), extra_eq (V, nq) further cells tied with
     its last value, approx_at_exact (V, nq, top_n) in exact rank order, n_valid. One shard per worker (each shard
@@ -225,19 +278,29 @@ def simulate(
         raise ValueError(f"{shard_dir} holds shards of a different simulation")
     fp_path.write_text(fp)
 
-    def run(i: int) -> dict:
-        path = shard_dir / f"shard-{i:04d}.npz"
-        if path.exists():
-            z = np.load(path)
-            return {k: z[k] if z[k].ndim else int(z[k]) for k in z.files}
-        res = _simulate_shard(layer, groups[i], q, exact_ids, variants, basis, ranges, c_max, chunk)
-        tmp = path.with_suffix(".tmp.npz")
-        np.savez(tmp, **res)
-        tmp.replace(path)
-        return res
-
-    with ThreadPoolExecutor(workers) as pool:
-        parts = list(pool.map(run, range(len(groups))))
+    job = {
+        "layer": layer,
+        "groups": groups,
+        "q": q,
+        "exact_ids": exact_ids,
+        "variants": variants,
+        "basis": basis,
+        "ranges": ranges,
+        "c_max": c_max,
+        "chunk": chunk,
+        "shard_dir": shard_dir,
+    }
+    with _pool(workers, processes) as pool:
+        if processes:
+            _FORK_JOB.clear()
+            _FORK_JOB.update(job)
+            list(pool.map(_run_shard_forked, range(len(groups))))
+        else:
+            list(pool.map(lambda i: _run_shard(i, job), range(len(groups))))
+    parts = []
+    for i in range(len(groups)):
+        z = np.load(_shard_path(shard_dir, i))
+        parts.append({k: z[k] if z[k].ndim else int(z[k]) for k in z.files})
     nv, nq = len(variants), len(q)
     top = np.full((nv, nq, c_max), -np.inf, np.float32)
     extra = np.zeros((nv, nq), np.int64)
@@ -272,18 +335,29 @@ def project(
     ranges: dict,
     workers: int,
     tiles_per_worker: int,
+    processes: bool = False,
 ) -> dict:
     """Run the real shard code on evenly spaced tiles, one group per worker in parallel, and scale its rate to the
     whole layer (amendment A2: report the projected full pass before launching it)."""
     picks = np.linspace(0, len(layer.tiles) - 1, workers * tiles_per_worker).round().astype(int)
     groups = [picks[i::workers].tolist() for i in range(workers)]
+    job = {"layer": layer, "q": q, "exact_ids": exact_ids, "variants": variants, "basis": basis, "ranges": ranges}
     t0 = time.time()
-    with ThreadPoolExecutor(workers) as pool:
-        parts = list(
-            pool.map(lambda g: _simulate_shard(layer, g, q, exact_ids, variants, basis, ranges, C_MAX, CHUNK), groups)
-        )
+    with _pool(workers, processes) as pool:
+        if processes:
+            _FORK_JOB.clear()
+            _FORK_JOB.update(job)
+            cells = sum(pool.map(_time_group_forked, groups))
+        else:
+            cells = sum(
+                pool.map(
+                    lambda g: int(
+                        _simulate_shard(layer, g, q, exact_ids, variants, basis, ranges, C_MAX, CHUNK)["n_valid"]
+                    ),
+                    groups,
+                )
+            )
     secs = time.time() - t0
-    cells = sum(p["n_valid"] for p in parts)
     return {
         "tiles_timed": len(picks),
         "cells_timed": cells,
@@ -337,6 +411,7 @@ def main() -> None:
     layersel.add_args(p)
     p.add_argument("--project", type=int, help="time N evenly spaced tiles per worker, print the projected pass, exit")
     p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--processes", action="store_true", help="forked worker processes instead of threads (GIL)")
     args = p.parse_args()
     params = {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()}
     layer = layersel.open_layer(args.data_dir / "layers" / str(args.year) / f"l{args.level}", args.limit, args.tiles)
@@ -353,13 +428,15 @@ def main() -> None:
     np.savez(run_dir / "ranges.npz", **ranges)
     t1 = time.time()
     if args.project:
-        proj = project(layer, ex["q"], ex["ids"], VARIANTS, basis, ranges, args.workers, args.project)
+        proj = project(layer, ex["q"], ex["ids"], VARIANTS, basis, ranges, args.workers, args.project, args.processes)
         runinfo.finish(run_dir, {"ranges_s": round(t1 - t0, 1)}, projection=proj, basis_hash=bh)
         print(json.dumps({"run_id": run_id, "ranges_s": round(t1 - t0, 1)} | proj))
         return
     c_max = min(C_MAX, layer.n_valid)
     fp_dir = sim_work_dir(args.data_dir, args.exact_run, bh)
-    sim = simulate(layer, ex["q"], ex["ids"], VARIANTS, basis, ranges, c_max, args.workers, fp_dir)
+    sim = simulate(
+        layer, ex["q"], ex["ids"], VARIANTS, basis, ranges, c_max, args.workers, fp_dir, processes=args.processes
+    )
     t2 = time.time()
     np.savez(run_dir / "sim.npz", **sim, variants=np.array([v["name"] for v in VARIANTS]), query_ids=ex["query_ids"])
     table = recall_table(
