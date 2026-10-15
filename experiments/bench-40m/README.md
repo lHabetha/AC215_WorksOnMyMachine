@@ -272,6 +272,21 @@ Disk: with l20, l40 and l320 on the array, 308,369,674,240 B were free ([results
 assignment (~690 GB **[calc]**) does not fit next to l20 at all. Keep only the layers a phase needs on disk (a full
 l40 restore takes ~3 min, an l20 re-ingest ~20 min).
 
+### 5.6b Night schedule, 15 Oct 2026 (owner asleep ~05:40–13:40 UTC; all l40; updated as runs finish)
+
+Priority order from the owner; batch jobs may overlap, timing runs only on an otherwise idle machine; disk floor
+100 GB; every finished result goes to the bucket at once (`runs-c4d-highmem-64-lssd/`, `work/`).
+
+| # | job | kind | ETA (UTC) | status |
+|---|---|---|---|---|
+| 1 | simulation projection (`--project 2`, 48 workers), then the full simulation; check sim.npz, delete its shards | batch | projection 05:31–~05:55; full ~06:00–~09:00 [calc from the old VM's 10.3 h at 12 workers] | running |
+| 3a | assignment k = 16384 (ef 16, 64 threads), backed up | batch | 05:39–~06:30 | running |
+| 2 | Phase E sweeps: int8 64-d brute force from RAM (new `bench40m.baseline`, 32 threads), pca32-b4, sign64, pca24-b4 (`--shards 64 --threads 64` for 4-bit) | timing | after 1 and 3a: ~09:00–~11:00 | code for the baseline: writing |
+| 3b | Phase F sweeps k = 16384, variants a, b, c | timing | ~11:00–~12:00 | |
+| 4 | assignments k = 65536, 4096, 262144 (two in parallel if one leaves cores idle), their F sweeps | batch, timing | k = 65536 may overlap 1; sweeps after 3b | |
+| 5 | other E variants that fit in RAM, batched queries, k = 4096 land-type map | timing, batch | if time | |
+| 6 | l20 simulation projection (number only) | batch | if time (needs l20 re-ingested, ~20 min) | |
+
 ### 5.7 Pending decisions (owner)
 
 1. **Disk budget at l20.** Both layers leave ~308 GB; one l40 assignment set would break the 150 GB floor (5.6).
