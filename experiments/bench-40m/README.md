@@ -355,3 +355,26 @@ tonight; serving needs a VM with >= ~160 GB RAM for the codes plus the int8 laye
 9. **Deferred review minors:** results_md picks the newest machine-fit / Phase D file by name, not by time;
    baseline records but does not refuse a loaded machine; no test of landtypes' rank -> lat/lon chain or of
    results_md's file selection; `rank_to_cell` costs O(tiles x C) (~0.5 s at C = 500k).
+
+### 5.8 Showdown (demo comparison, l40): airports and solar farms across the US
+
+10 queries (airport, solar_farm × 5 regions; each the mean of 3–5 seed cells from one region) search all of CONUS
+with M0 exact int8 brute force from RAM (reference), M1 PCA48 4-bit / M2 PCA48 8-bit first pass + exact re-rank,
+M3 k = 16384 clusters (top 0.1 / 0.4 / 1.5 %) scanned exactly, M4 IVF k = 16384 + PCA48 4-bit (nprobe 16 / 64 / 256)
++ re-rank; C = 10× and 100× K, K = 100 / 1,000 / 10,000; warm, median of 3 repeats.
+
+- Inputs, fixed before the run: `seeds/seeds-v3-demo.json` (`python -m bench40m.demoseeds`; v2 seeds confirmed by
+  eye first, then the largest OSM polygons in the region; every seed checked to be a valid l40 cell) and the OSM
+  reference `gs://earthgrep-dev-layers/osm/showdown-20261015/` (`python -m bench40m.osmref` from the Geofabrik US
+  extract of 14 Oct 2026 20:21 UTC, md5 recorded in summary.json; public Overpass was at capacity for CONUS-wide
+  queries on 15 Oct). At run time nothing but the bucket and the layer files is read.
+- Evaluation (`bench40m.showdown_eval`): recall@K against M0; objects = the list's top 10,000 cells linked within
+  500 m (test 5/6 rule, sparse form); hit = a cell centre within 100 m of an OSM polygon; precision@50 objects; OSM
+  recall within the top 200 objects (reasoning in the module docstring); hits by region. `bench40m.showdown_report`
+  writes the tables (md) and an HTML page with the top 20 objects per method and M0's hits each method misses.
+- Unattended run: `scripts/showdown_pipeline.sh` (header: preflight, dead-man `shutdown -h +200`, setup, restore,
+  M0 → M3 → M1 → M2 → M4 → eval → report, each under its own timeout; STATUS.md to the bucket after every step;
+  final sync to `runs-c4d-highmem-64-lssd/showdown-<tag>/`, then shutdown). Expected ~75–90 min **[calc]** from the
+  night's measurements (M0 load 149 s, 2.06 s/query; IVF pca48-b4 build 385 s).
+- Known gap in the reference: LAX has no `iata`/`icao` tag in the 14 Oct extract (no object with iata=LAX or
+  icao=KLAX), so it is not a reference airport.
