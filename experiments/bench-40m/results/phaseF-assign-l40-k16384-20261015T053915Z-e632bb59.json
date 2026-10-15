@@ -1,0 +1,30 @@
+{
+ "k": 16384,
+ "train_run": "20261015T012348Z-1c12cb23",
+ "ef_search": 16,
+ "assign_s": 6140.5,
+ "cells_per_s": 875164,
+ "variants": {
+  "a": {
+   "clusters": 16384,
+   "min": 21298,
+   "median": 313259.5,
+   "p99": 697173.9,
+   "max": 1425934,
+   "empty": 0,
+   "share_in_largest_1pct": 0.0251,
+   "order_bytes": 42991629840
+  },
+  "b": {
+   "clusters": 16384,
+   "min": 44406,
+   "median": 629827.0,
+   "p99": 1346158.0600000003,
+   "max": 2755540,
+   "empty": 0,
+   "share_in_largest_1pct": 0.0235,
+   "order_bytes": 85983259680
+  }
+ },
+ "layout_s": 256.4
+}
