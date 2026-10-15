@@ -85,3 +85,49 @@ def test_a_limited_assignment_never_shares_the_full_layer_directory(tmp_path):
 
     assert work_dir(tmp_path, 20, 4096, subset="limit3") == tmp_path / "work" / "clusters-l20-k4096-limit3"
     assert work_dir(tmp_path, 20, 4096, subset="limit3") != work_dir(tmp_path, 20, 4096)
+
+
+def _layer_and_centroids(tmp_path, ks):
+    from bench40m.clusters import _sample, train_centroids
+    from earthgrep.testing import make_layer
+    from earthgrep_index.layerview import LayerView
+
+    make_layer(tmp_path / "layers" / "2024" / "l40", level_m=40, size=40, masked_frac=0.2, seed=11)
+    layer = LayerView(tmp_path / "layers" / "2024" / "l40")
+    x = _sample(layer, 2000, 0)
+    run = tmp_path / "runs" / "TR"
+    run.mkdir(parents=True)
+    for k in ks:
+        np.save(run / f"centroids-k{k}.npy", train_centroids(x, k, 4, 0, hnsw=False))
+    return layer
+
+
+def test_prepared_chunks_equal_the_serial_loop(tmp_path):
+    from bench40m.clusters import _prepared
+    from earthgrep.aef import MASKED
+    from earthgrep_index.layerview import dequantise_rows
+
+    layer = _layer_and_centroids(tmp_path, [8])
+    want = []
+    for t in range(len(layer.tiles)):
+        v = np.asarray(layer.vectors(t))
+        for s in range(0, len(v), 300):
+            f = dequantise_rows(v[s : s + 300][v[s : s + 300, 0] != MASKED])
+            if len(f):
+                want.append(f / np.linalg.norm(f, axis=1, keepdims=True))
+    got = list(_prepared(layer, chunk=300, depth=3, threads=2))
+    assert len(got) == len(want)
+    for a, b in zip(got, want, strict=True):
+        np.testing.assert_array_equal(a, b)
+
+
+def test_several_k_in_one_pass_equal_one_k_at_a_time(tmp_path):
+    from bench40m.clusters import assign_layer, work_dir
+
+    layer = _layer_and_centroids(tmp_path, [8, 16])
+    both = assign_layer(layer, tmp_path, "TR", [8, 16], ef_search=32)
+    assert set(both["k"]) == {"8", "16"}
+    together = {k: np.load(work_dir(tmp_path, 40, k) / "top2.npy").copy() for k in (8, 16)}
+    for k in (8, 16):
+        assign_layer(layer, tmp_path, "TR", [k], ef_search=32)
+        np.testing.assert_array_equal(np.load(work_dir(tmp_path, 40, k) / "top2.npy"), together[k])

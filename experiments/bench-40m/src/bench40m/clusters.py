@@ -9,6 +9,10 @@ picks the same nearest centroid as brute force.
     python -m bench40m.clusters assign --train-run RUN --k 16384 --ef-search 64 [--level 40] [--limit N | --tiles T ...]
 """
 
+from collections import deque
+from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+from itertools import islice
 from pathlib import Path
 
 import faiss
@@ -108,54 +112,77 @@ def work_dir(data_dir: Path, level: int, k: int, subset: str | None = None) -> P
     return Path(data_dir) / "work" / (f"clusters-l{level}-k{k}" + (f"-{subset}" if subset else ""))
 
 
+def _prepared(layer: LayerView, chunk: int = CHUNK, depth: int = 4, threads: int = 4) -> Iterator[np.ndarray]:
+    """Unit-length de-quantised valid rows of the layer, chunk by chunk in rank order. Up to `depth` chunks are
+    prepared ahead in `threads` threads (numpy releases the GIL), so the HNSW search does not wait for one core to
+    read and de-quantise the next chunk (a single assignment kept ~33 of 64 cores busy, 15 Oct 2026)."""
+    specs = [(t, s) for t in range(len(layer.tiles)) for s in range(0, layer.tiles[t].n_cells, chunk)]
+
+    def prep(spec: tuple[int, int]) -> np.ndarray:
+        t, s = spec
+        block = np.asarray(layer.vectors(t)[s : s + chunk])
+        f = dequantise_rows(block[block[:, 0] != MASKED])
+        return f / np.linalg.norm(f, axis=1, keepdims=True) if len(f) else f
+
+    with ThreadPoolExecutor(threads) as pool:
+        it = iter(specs)
+        pending = deque(pool.submit(prep, spec) for spec in islice(it, depth))
+        while pending:
+            f = pending.popleft().result()
+            nxt = next(it, None)
+            if nxt is not None:
+                pending.append(pool.submit(prep, nxt))
+            if len(f):
+                yield f
+
+
 def assign_layer(
-    layer: LayerView, data_dir: Path, train_run: str, k: int, ef_search: int, subset: str | None = None
+    layer: LayerView, data_dir: Path, train_run: str, ks: list[int], ef_search: int, subset: str | None = None
 ) -> dict:
-    """Top-2 centroids of every valid cell (rank order) -> work_dir()/top2.npy, then the cluster orders for
-    variant (a) one cluster per cell and (b) both clusters: order-1.npy / order-2.npy with offsets, on the SSD."""
+    """Top-2 centroids of every valid cell (rank order) for each k in ONE pass over the layer (each chunk is read and
+    de-quantised once, then searched in every k's HNSW index) -> work_dir()/top2.npy per k, then the cluster orders
+    for variant (a) one cluster per cell and (b) both clusters: order-1.npy / order-2.npy with offsets, on the SSD."""
     import json
     import time
 
-    cents = np.load(data_dir / "runs" / train_run / f"centroids-k{k}.npy")
-    index = centroid_index(cents, ef_search)
-    out_dir = work_dir(data_dir, layer.level_m, k, subset)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    top2 = np.lib.format.open_memmap(out_dir / "top2.npy", mode="w+", dtype=np.int32, shape=(layer.n_valid, 2))
+    indexes = {k: centroid_index(np.load(data_dir / "runs" / train_run / f"centroids-k{k}.npy"), ef_search) for k in ks}
+    dirs = {k: work_dir(data_dir, layer.level_m, k, subset) for k in ks}
+    top2 = {}
+    for k in ks:
+        dirs[k].mkdir(parents=True, exist_ok=True)
+        top2[k] = np.lib.format.open_memmap(dirs[k] / "top2.npy", mode="w+", dtype=np.int32, shape=(layer.n_valid, 2))
     t0, pos = time.time(), 0
-    for t in range(len(layer.tiles)):
-        vec = layer.vectors(t)
-        for start in range(0, len(vec), CHUNK):
-            block = np.asarray(vec[start : start + CHUNK])
-            f = dequantise_rows(block[block[:, 0] != MASKED])
-            if not len(f):
-                continue
-            ids, _ = assign(index, f / np.linalg.norm(f, axis=1, keepdims=True), 2)
-            top2[pos : pos + len(f)] = ids
-            pos += len(f)
-    top2.flush()
+    for f in _prepared(layer):
+        for k in ks:
+            top2[k][pos : pos + len(f)], _ = assign(indexes[k], f, 2)
+        pos += len(f)
     if pos != layer.n_valid:
         raise ValueError(f"assigned {pos} cells, the layer has {layer.n_valid}")
     t1 = time.time()
-    res = {
-        "k": k,
+    res: dict = {
+        "ks": ks,
         "train_run": train_run,
         "ef_search": ef_search,
         "assign_s": round(t1 - t0, 1),
         "cells_per_s": round(layer.n_valid / (t1 - t0)),
-        "variants": {},
+        "k": {},
     }
-    for m in (1, 2):
-        order = np.lib.format.open_memmap(
-            out_dir / f"order-{m}.npy", mode="w+", dtype=np.int64, shape=(layer.n_valid * m,)
-        )
-        offsets, _ = cluster_order(np.asarray(top2[:, :m]), k, out=order)
-        order.flush()
-        np.save(out_dir / f"offsets-{m}.npy", offsets)
-        res["variants"]["a" if m == 1 else "b"] = size_stats(offsets) | {"order_bytes": int(order.nbytes)}
-    res["layout_s"] = round(time.time() - t1, 1)
-    # record which centroids and layer it was built from (checked by fsweep)
-    meta = {"train_run": train_run, "k": k, "level_m": layer.level_m, "n_valid": layer.n_valid}
-    (out_dir / "assign-meta.json").write_text(json.dumps(meta))
+    for k in ks:
+        top2[k].flush()
+        t2, per_k = time.time(), {"variants": {}}
+        for m in (1, 2):
+            order = np.lib.format.open_memmap(
+                dirs[k] / f"order-{m}.npy", mode="w+", dtype=np.int64, shape=(layer.n_valid * m,)
+            )
+            offsets, _ = cluster_order(np.asarray(top2[k][:, :m]), k, out=order)
+            order.flush()
+            np.save(dirs[k] / f"offsets-{m}.npy", offsets)
+            per_k["variants"]["a" if m == 1 else "b"] = size_stats(offsets) | {"order_bytes": int(order.nbytes)}
+        per_k["layout_s"] = round(time.time() - t2, 1)
+        # record which centroids and layer it was built from (checked by fsweep)
+        meta = {"train_run": train_run, "k": k, "level_m": layer.level_m, "n_valid": layer.n_valid}
+        (dirs[k] / "assign-meta.json").write_text(json.dumps(meta))
+        res["k"][str(k)] = per_k
     return res
 
 
@@ -176,7 +203,7 @@ def main() -> None:
     t.add_argument("--hnsw-from", type=int, default=65_536, help="train with HNSW assignment for k >= this")
     a = sub.add_parser("assign", help="the 2 nearest centroids of every valid cell, and the cluster-ordered layouts")
     a.add_argument("--train-run", required=True)
-    a.add_argument("--k", type=int, required=True)
+    a.add_argument("--k", type=int, nargs="+", required=True, help="several k are assigned in one pass")
     a.add_argument("--ef-search", type=int, required=True)
     for q in (t, a):  # shared options
         q.add_argument("--data-dir", type=Path, default=Settings().data_dir)
@@ -198,7 +225,7 @@ def main() -> None:
         out = assign_layer(layer, args.data_dir, args.train_run, args.k, args.ef_search, subset)
         (run_dir / "assign.json").write_text(json.dumps(out, indent=1))
         runinfo.finish(run_dir, {"total_s": round(time.time() - t0, 1)})
-        print(json.dumps({"run_id": run_id} | {k: out[k] for k in ("k", "assign_s", "cells_per_s")}))
+        print(json.dumps({"run_id": run_id} | {k: out[k] for k in ("ks", "assign_s", "cells_per_s")}))
         return
     x = _sample(layer, args.sample, args.seed)
     held_out = _sample(layer, 100_000, args.seed + 1)
