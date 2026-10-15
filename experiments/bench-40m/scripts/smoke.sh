@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Smoke run on the few tiles of a layer that hold the most seeds (bench40m.layersel), each step fed with the run
-# ids of the steps before it: exact -> simulate --project -> sweep -> clusters train / assign -> fsweep (not covered:
+# ids of the steps before it: exact -> baseline -> simulate --project -> sweep -> clusters train / assign -> fsweep
+# (not covered:
 # pca, a full simulate pass, --basis-level 20).
 # Small sizes everywhere (top 20k, k = 64), so it checks wiring, run pairing and level handling, not speed.
 # Smoke runs keep their own work directories (layersel.subset_tag), never those of full-layer runs.
@@ -42,10 +43,11 @@ common=(--data-dir "$DATA" --level "$LEVEL" --tiles "${tiles[@]}")
 echo "level $LEVEL, tiles ${tiles[*]}" >&2
 
 ex=$(step exact bench40m.exact --seeds "$SEEDS" --top-n 20000 --workers "$N" "${common[@]}")
+bl=$(step baseline bench40m.baseline --exact-run "$ex" --threads 4 "${common[@]}")
 sim=$(step simulate bench40m.simulate --exact-run "$ex" --workers "$N" --project 1 "${common[@]}")
 sw=$(step sweep bench40m.sweep --variant pca32-b4 --exact-run "$ex" --sim-run "$sim" --shards 4 "${common[@]}")
 tr=$(step clusters-train bench40m.clusters train --k 64 --sample 200000 --niter 4 "${common[@]}")
 as=$(step clusters-assign bench40m.clusters assign --train-run "$tr" --k 64 --ef-search 32 "${common[@]}")
 fs=$(step fsweep bench40m.fsweep --k 64 --train-run "$tr" --variant pca32-b4 --m 1 --exact-run "$ex" \
   --sim-run "$sim" --nprobe 1 2 4 "${common[@]}")
-echo "smoke ok at l$LEVEL: exact $ex simulate $sim sweep $sw train $tr assign $as fsweep $fs"
+echo "smoke ok at l$LEVEL: exact $ex baseline $bl simulate $sim sweep $sw train $tr assign $as fsweep $fs"
