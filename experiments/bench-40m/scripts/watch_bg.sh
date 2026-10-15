@@ -23,10 +23,10 @@ export CLOUDSDK_ACTIVE_CONFIG_NAME=earthgrep
 
 probe='d=${BG_DIR:-$HOME/bg}; n='"$name"'
 if [[ -f $d/$n.exit ]]; then echo "STATE exit $(cat $d/$n.exit)"
-elif tmux has-session -t $n 2>/dev/null; then echo STATE running
+elif tmux has-session -t "=$n" 2>/dev/null; then echo STATE running
 elif [[ -f $d/$n.log ]]; then echo STATE died
 else echo STATE unknown; fi
-tail -n 1 $d/$n.log 2>/dev/null'
+tail -n 1 $d/$n.log 2>/dev/null || true'
 
 fails=0
 while true; do
