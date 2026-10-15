@@ -80,7 +80,7 @@ def test_phase_f_rows_per_nprobe():
             }
         ],
     }
-    md = results_md.phase_f_section([f], QUERIES)
+    md = results_md.phase_f_section([f], QUERIES, 100, 1000)
     row = next(line for line in md.splitlines() if "k=16384" in line)
     assert "| 4 | 1.23 | 34 | 0.800 | n/a | 86.0 |" in row
 

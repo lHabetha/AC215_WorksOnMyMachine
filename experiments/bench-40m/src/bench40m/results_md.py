@@ -164,19 +164,21 @@ def phase_e_section(sweeps: list[dict], baseline: dict | None, queries: list[dic
     )
 
 
-def phase_f_section(fsweeps: list[dict], queries: list[dict], k: int = 100) -> str:
+def phase_f_section(fsweeps: list[dict], queries: list[dict], k: int, c: int) -> str:
+    """One row per (index, nprobe): latency (centroids + scan + lookup + mapping and cold re-rank of C candidates; the
+    re-rank is timed at C = 1,000 / 10,000 / 100,000) and recall@K among the first C candidates."""
     rows = []
     for f in fsweeps:
         rare, common = (_in_group(queries, g) for g in HEAD_GROUPS)
         for s in f["sweep"]:
             lat, rr, rc = [], [], []
             for q in s["queries"]:
-                rs = q["rerank_s"].get(str(10 * k))
-                rec = q["recall"].get(str(k), {}).get(str(10 * k))
+                rs = q["rerank_s"].get(str(c))
+                rec = q["recall"].get(str(k), {}).get(str(c))
                 if rs is None or rec is None:
                     continue
                 if q["query_id"] in rare | common:
-                    lat.append(q["centroid_s"] + q["scan_s"] + q["lookup_s"] + q["map_s"][str(10 * k)] + rs["cold"])
+                    lat.append(q["centroid_s"] + q["scan_s"] + q["lookup_s"] + q["map_s"][str(c)] + rs["cold"])
                 (rr if q["query_id"] in rare else rc if q["query_id"] in common else []).append(rec)
             rows.append(
                 [
@@ -189,7 +191,7 @@ def phase_f_section(fsweeps: list[dict], queries: list[dict], k: int = 100) -> s
                     f"{f['code_bytes'] / 1e9:.1f}",
                 ]
             )
-    return f"## Phase F: clustered first pass (IVF) + exact re-rank, K = {k}, C = {10 * k}\n\n" + table(
+    return f"## Phase F: clustered first pass (IVF) + exact re-rank, K = {k}, C = {c}\n\n" + table(
         ["index", "nprobe", "% cells scanned", "median ms", "recall rare", "recall common", "RAM GB"], rows
     )
 
@@ -231,7 +233,7 @@ def main() -> None:
         parts.append(phase_e_section(sweeps, _load(base[-1]) if base else None, queries))
     fs = [_load(s) for s in sorted(r.glob("phaseF-sweep-*[0-9a-f].json"))]
     if fs:
-        parts.append(phase_f_section(fs, queries))
+        parts += [phase_f_section(fs, queries, 100, 1_000), phase_f_section(fs, queries, 100, 10_000)]
     print("\n\n".join(parts) + "\n")
 
 
