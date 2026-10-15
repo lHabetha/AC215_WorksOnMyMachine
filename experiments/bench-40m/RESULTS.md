@@ -73,3 +73,14 @@ Simulation run `20261015T060918Z-25fcf599` (exact run `20261015T010021Z-55ca56cd
 | sign64 | 43.0 | 0.39 | 0.15 | 0.36 | 0.24 | 0.65 | 0.33 | 0.58 | 0.41 | 0.54 | 0.27 | 0.45 | 0.31 | 0.65 | 0.51 | 0.55 | 0.53 |
 
 
+## Phase E: compressed first pass + exact re-rank vs brute force (real runs, RAM-resident)
+
+Latency over the confirmed queries (rare and common together); recall per group. The baseline needs no re-rank (C = K).
+
+| first pass | RAM GB | build s | K=100 C=1000 median ms | p90 ms | recall rare | recall common | K=1000 C=10000 median ms | p90 ms | recall rare | recall common |
+|---|---|---|---|---|---|---|---|---|---|---|
+| int8 64-d brute force, 32 threads (`20261015T074854Z-4863a41e`) | 344 | 148.8 | 2058 | 2158 | 1.000 | 1.000 | 2050 | 2136 | 1.000 | 1.000 |
+| pca24-b4, 64 threads (`20261015T084405Z-e42deaf9`) | 64.5 | 96.4 | 858 | 873 | 0.070 | 0.039 | 913 | 940 | 0.199 | 0.126 |
+| pca32-b4, 64 threads (`20261015T075530Z-51a9840a`) | 86.0 | 115.3 | 804 | 828 | 0.383 | 0.089 | 865 | 890 | 0.684 | 0.204 |
+| sign64, 64 threads (`20261015T081400Z-897a8c73`) | 43.0 | 690.9 | 1417 | 1437 | 0.387 | 0.150 | 1468 | 1509 | 0.541 | 0.272 |
+
