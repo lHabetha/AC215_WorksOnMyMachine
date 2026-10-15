@@ -288,3 +288,30 @@ def test_common_concept_widens_the_sub_box_until_a_polygon_qualifies(tmp_path, m
     seed = seeds._osm_seed("forest", "texas", tmp_path)
     assert seed["osm"] == "way/3"
     assert "1.0 deg sub-box" in seed["source"]
+
+
+def test_confirmed_queries_use_only_ok_seeds_and_merge_duplicates():
+    from bench40m.seeds import confirmed_query_set
+
+    seeds = [_seed(f"q{i}", "quarry", "rare", 0, 0) for i in range(4)] + [
+        _seed(f"s{i}", "solar", "rare", 0, 0) for i in range(3)
+    ]
+    checks = {
+        "q0": {"status": "off_target"},
+        "q1": {"status": "ok"},
+        "q2": {"status": "unclear"},
+        "q3": {"status": "off_target"},
+        "s0": {"status": "ok"},
+        "s1": {"status": "ok"},
+        "s2": {"status": "ok"},
+    }
+    qs = confirmed_query_set(seeds, checks)
+    by = {(q["concept"], q["kind"], tuple(q["seed_ids"])): q["sets"] for q in qs}
+    # quarry: one ok seed -> a single cell query only (no mean of one, no leave-one-out)
+    assert by[("quarry", "cell", ("q1",))] == ["all", "confirmed"]  # q1 is also the all-seeds cell-1 query
+    assert not [k for k in by if k[0] == "quarry" and k[1] in ("mean", "mean_loo") and "confirmed" in by[k]]
+    assert by[("quarry", "mean", ("q0", "q1", "q2", "q3"))] == ["all"]
+    # solar: all ok -> the confirmed queries are the all-seeds queries, listed once with both sets
+    assert by[("solar", "mean", ("s0", "s1", "s2"))] == ["all", "confirmed"]
+    assert by[("solar", "mean_loo", ("s1", "s2"))] == ["all", "confirmed"]
+    assert len({q["query_id"] for q in qs}) == len(qs)

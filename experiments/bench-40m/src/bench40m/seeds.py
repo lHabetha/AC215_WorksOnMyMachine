@@ -1,7 +1,9 @@
 """Seeds and queries for the benchmark (PLAN Task 7): a versioned JSON of seed points, each from OpenStreetMap or an
 existing feasibility test (never typed-in coordinates), and the queries built from them.
 
-    python -m bench40m.seeds --out seeds/seeds-v1.json [--cache-dir data/cache]
+    python -m bench40m.seeds build --out seeds/seeds-v2.json [--cache-dir data/cache]
+    python -m bench40m.seeds confirm --seeds seeds/seeds-v2.json --visual-check seeds/seeds-v2-visual-check.json \
+        --out seeds/seeds-v2-queries.json
 
 Rare concepts: solar farms (the 8 Esri-verified seeds of experiments/first-tests/test4_seed_search.py), airports
 (test 6's OSM aerodrome table: polygon, IATA code, not closed, not military), data centres, quarries, greenhouses.
@@ -305,12 +307,61 @@ def query_vectors(seeds: dict, layer: LayerView) -> tuple[list[str], np.ndarray]
     return ids, np.asarray(rows, np.float32)
 
 
+def confirmed_query_set(seeds: list[dict], checks: dict) -> list[dict]:
+    """All-seeds queries (make_queries, set "all") plus the same kinds built from the visually confirmed seeds only
+    (set "confirmed"): a mean needs >= 2 ok seeds, a leave-one-out mean >= 3; single cells are the first two ok seeds.
+    A confirmed query with the same seeds as an all-seeds query is listed once, in both sets."""
+    out = [q | {"sets": ["all"]} for q in make_queries(seeds)]
+    index = {(q["concept"], q["kind"], tuple(q["seed_ids"])): q for q in out}
+    for concept in dict.fromkeys(s["concept"] for s in seeds):
+        mine = [s for s in seeds if s["concept"] == concept]
+        ok = [s["seed_id"] for s in mine if checks[s["seed_id"]]["status"] == "ok"]
+        rarity = mine[0]["rarity"]
+        wanted = [("cell", [sid], f"{concept}-ok-cell-{i}") for i, sid in enumerate(ok[:2])]
+        if len(ok) >= 2:
+            wanted.insert(0, ("mean", ok, f"{concept}-ok-mean"))
+        if rarity == "rare" and len(ok) >= 3:
+            wanted.append(("mean_loo", ok[1:], f"{concept}-ok-mean-loo"))
+        for kind, ids, qid in wanted:
+            key = (concept, kind, tuple(ids))
+            if key in index:
+                index[key]["sets"].append("confirmed")
+            else:
+                q = {
+                    "query_id": qid,
+                    "concept": concept,
+                    "rarity": rarity,
+                    "kind": kind,
+                    "seed_ids": ids,
+                    "sets": ["confirmed"],
+                }
+                index[key] = q
+                out.append(q)
+    return out
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--out", type=Path, required=True)
-    p.add_argument("--cache-dir", type=Path, default=Settings().cache_dir)
+    sub = p.add_subparsers(dest="cmd", required=True)
+    b = sub.add_parser("build", help="build a seeds file from the test seeds and OpenStreetMap")
+    b.add_argument("--out", type=Path, required=True)
+    b.add_argument("--cache-dir", type=Path, default=Settings().cache_dir)
+    c = sub.add_parser("confirm", help="derive the query file with all-seeds and visually-confirmed queries")
+    c.add_argument("--seeds", type=Path, required=True)
+    c.add_argument("--visual-check", type=Path, required=True)
+    c.add_argument("--out", type=Path, required=True)
     args = p.parse_args()
-    data = build_seeds(args.cache_dir)
+    if args.cmd == "build":
+        data = build_seeds(args.cache_dir)
+    else:
+        from bench40m.pca import load_visual_check
+
+        base = load_seeds(args.seeds)
+        checks = load_visual_check(args.visual_check, args.seeds, base)
+        data = base | {
+            "derived_from": [args.seeds.name, args.visual_check.name],
+            "queries": confirmed_query_set(base["seeds"], checks),
+        }
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(data, indent=1))
     print(f"{len(data['seeds'])} seeds, {len(data['queries'])} queries -> {args.out}")
