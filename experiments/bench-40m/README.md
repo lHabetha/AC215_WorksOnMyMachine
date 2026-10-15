@@ -285,7 +285,7 @@ Priority order from the owner; batch jobs may overlap, timing runs only on an ot
 | 3b | Phase F k = 16384: pca32-b4 and pca48-b4, m = 1 (+ bounded variant c) and m = 2 | timing | 09:29–12:16 (`night2`; a first chain was stopped to parallelise the IVF build) | **done**, backed up |
 | 4a | assignment k = 65536 + 4096 in one pass (prefetched chunks), backups | batch | 12:16–13:12 (2,592 s pass, 51.7 busy cores on average) | **done** (`20261015T121636Z-409c426f`), backed up |
 | 5a | k = 4096 land-type map | batch | 13:12–13:13 | **done** (`results/phaseF-landtypes-k4096-20261015T131300Z-bab647d9.json`) |
-| 4b | Phase F k = 65536: pca32-b4 m = 1 (+ bounded), pca48-b4 m = 1 (first pass timed per C) | timing | 13:13–~14:40 | running (`night2`) |
+| 4b | Phase F k = 65536: pca32-b4 m = 1 (+ bounded), pca48-b4 m = 1 (first pass timed per C) | timing | 13:13–13:53 | **lost**: the VM was preempted at 13:53:10 UTC (`compute.instances.preempted`, system); the first run had finished at ~13:50 but the chain backed up runs only at its end, the second was running. To redo: restore l40 + `restore.sh --levels "" --work clusters-l40-k65536`, then the two fsweep commands in `scripts/night-20261015/night2.sh` |
 | 4c | assignment k = 262144 and its F sweeps | batch, timing | not scheduled tonight (about twice the HNSW cost of k = 16384) | not run |
 | 5b | E variants that fit in RAM with high simulated recall (raw64-b6, pca48-b6, raw64-b4, pca48-b4), batched queries | timing | not reached | not run |
 | 6 | l20 simulation projection (number only) | batch | if time (needs l20 re-ingested, ~20 min) | |
