@@ -2,6 +2,7 @@
 logs its calls, a fake `tmux` that runs the job synchronously, and a fake GCE marker file."""
 
 import os
+import re
 import stat
 import subprocess
 from pathlib import Path
@@ -114,34 +115,45 @@ def test_backup_with_a_runs_prefix_skips_runs_already_under_runs_in_the_bucket(e
     assert all("^(OLD)/" in c and c.endswith(f"{env['data']}/runs gs://bucket/runs-test") for c in synced)
 
 
-def test_showdown_pipeline_records_every_step_continues_after_a_failure_and_shuts_down_last(env, tmp_path):
+def _pipeline(env, tmp_path, seeds=True):
+    """Run showdown_pipeline.sh in a fake checkout: setup, restore, uv and the bucket are shims that log to events."""
     import shutil
 
     repo = tmp_path / "repo"
     b = repo / "experiments" / "bench-40m"
     (b / "scripts").mkdir(parents=True)
     (b / "vm").mkdir()
+    (b / "seeds").mkdir()
+    if seeds:
+        (b / "seeds" / "seeds-v3-demo.json").write_text("{}")
     for f in ("run_and_backup.sh", "backup.sh", "showdown_pipeline.sh"):
         shutil.copy(SCRIPTS / f, b / "scripts" / f)
-    _exe(b / "vm" / "setup.sh", "echo setup\n")
+    events = tmp_path / "events.log"
+    _exe(b / "vm" / "setup.sh", f'echo "setup" >> {events}\n')
     _exe(b / "scripts" / "restore.sh", 'echo restore "$@"\n')
     shims = Path(env["env"]["PATH"].split(":")[0])
-    events = tmp_path / "events.log"
     _exe(shims / "sudo", f'echo "sudo $*" >> {events}\n')
     _exe(shims / "gcloud", f'echo "gcloud $*" >> {events}\n')
-    _exe(shims / "timeout", 'shift 2\nexec "$@"\n')  # --kill-after=60 Nm CMD...
-    # uv run python -m MODULE ...: M2 fails; every method run writes a run directory and prints a JSON line
+    _exe(shims / "timeout", 'while [[ $1 == -* ]]; do shift; done\nshift\nexec "$@"\n')  # [--kill-after=60] Nm CMD
+    # uv run python -m MODULE ...: every method run writes a run directory and prints a JSON line; M2 then fails, as a
+    # step killed by its timeout would, leaving a partial run
     data = env["data"]
     _exe(
         shims / "uv",
         f"""args="$*"
-if [[ $args == *"--method M2"* ]]; then echo boom >&2; exit 1; fi
 id=r$RANDOM$RANDOM; mkdir -p {data}/runs/$id; echo {{}} > {data}/runs/$id/run.json
+if [[ $args == *"--method M2"* ]]; then echo $id > {tmp_path}/m2-run; echo boom >&2; exit 1; fi
 echo "{{\\"run_id\\": \\"$id\\"}}"
 """,
     )
+    # what the restore step's rsyncs bring: the OSM reference, the train run's centroids, the simulation's ranges
     (data / "osmref").mkdir()
-    (data / "osmref" / "airport.parquet").write_text("")  # what the restore step's rsync of the OSM reference brings
+    (data / "osmref" / "airport.parquet").write_text("")
+    script = (SCRIPTS / "showdown_pipeline.sh").read_text()
+    for var, name in (("TRAIN", "centroids-k16384.npy"), ("SIM", "ranges.npz")):
+        run_id = re.search(rf"^{var}=(\S+)$", script, re.M).group(1)
+        (data / "runs" / run_id).mkdir(parents=True)
+        (data / "runs" / run_id / name).write_text("")
     e = env["env"] | {
         "REPO": str(repo),
         "DATA": str(data),
@@ -150,6 +162,11 @@ echo "{{\\"run_id\\": \\"$id\\"}}"
         "HOME": str(tmp_path),
     }
     r = subprocess.run(["bash", b / "scripts" / "showdown_pipeline.sh"], env=e, capture_output=True, text=True)
+    return r, data, events.read_text().splitlines() if events.exists() else []
+
+
+def test_showdown_pipeline_records_every_step_continues_after_a_failure_and_shuts_down_last(env, tmp_path):
+    r, data, ev = _pipeline(env, tmp_path)
     assert r.returncode == 0, r.stderr
     status = next(data.glob("showdown-*/STATUS.md")).read_text()
     rows = [line for line in status.splitlines() if line.startswith("| ") and not line.startswith("| step")]
@@ -157,11 +174,24 @@ echo "{{\\"run_id\\": \\"$id\\"}}"
     assert list(steps) == ["setup", "restore", "M0", "M3", "M1", "M2", "M4", "eval", "report"]
     assert steps["M2"].startswith("failed (1")
     assert all(v == "ok" for k, v in steps.items() if k != "M2")
-    ev = events.read_text().splitlines()
-    assert ev[0] == "sudo shutdown -h +200"
+    first_sudo = next(i for i, x in enumerate(ev) if x.startswith("sudo"))
+    assert ev[first_sudo] == "sudo shutdown -h +200"
+    # setup (which mounts the SSD array) runs before anything is written to the bucket or the data directory
+    assert ev[first_sudo + 1] == "setup"
     assert ev[-1] == "sudo shutdown -h now"
     assert sum("STATUS.md" in x for x in ev) == 9  # pushed after every step
     final = max(i for i, x in enumerate(ev) if x.startswith("gcloud storage rsync --recursive") and "/showdown-" in x)
     assert final == len(ev) - 2  # the final sync of everything comes right before the shutdown
-    # every method run reached the bucket through run_and_backup.sh
+    # every method run reached the bucket, the failed step's partial run too
     assert sum("gs://bucket/runs-test/r" in x for x in ev) >= 2 * 6
+    m2 = (tmp_path / "m2-run").read_text().strip()
+    assert any(x.endswith(f"gs://bucket/runs-test/{m2}") for x in ev)
+    # restored runs are never uploaded: the restore step does not go through run_and_backup
+    assert not any("runs-test/20261015T012348Z" in x for x in ev)
+
+
+def test_showdown_pipeline_without_seeds_stops_before_the_dead_man_switch(env, tmp_path):
+    r, _, ev = _pipeline(env, tmp_path, seeds=False)
+    assert r.returncode == 1
+    assert "preflight" in r.stderr
+    assert not any(x.startswith("sudo") for x in ev)
