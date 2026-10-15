@@ -105,8 +105,9 @@ def sample_valid_rows(layer: LayerView, n: int, seed: int, threads: int = 32) ->
         )
         rows, _ = read_cells(layer, tiles, offs, threads, cold=False)
         ok = rows[:, 0] != MASKED
-        for t in active:
-            sel = np.flatnonzero(ok & (tiles == t))[: need[t]]
+        ends = np.cumsum(draws)  # draws are grouped by tile (np.repeat), so each tile is one slice: O(draws) per round
+        for t, a, b in zip(active, ends - draws, ends, strict=True):
+            sel = a + np.flatnonzero(ok[a:b])[: need[t]]
             got_ids[t].append(internal_ids(int(t), offs[sel]))
             got_rows[t].append(rows[sel])
             need[t] -= len(sel)

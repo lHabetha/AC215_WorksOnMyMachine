@@ -9,13 +9,15 @@ DATA=/mnt/data
 BUCKET=gs://earthgrep-dev-layers
 YEAR=2024
 LEVELS="40 320"
+WORK=""
 while [[ $# -gt 0 ]]; do
   case $1 in
     --data-dir) DATA=$2; shift 2 ;;
     --bucket) BUCKET=$2; shift 2 ;;
     --year) YEAR=$2; shift 2 ;;
     --levels) LEVELS=$2; shift 2 ;;
-    *) echo "usage: $0 [--data-dir DIR] [--bucket gs://B] [--year Y] [--levels \"40 320\"]" >&2; exit 2 ;;
+    --work) WORK=$2; shift 2 ;;
+    *) echo "usage: $0 [--data-dir DIR] [--bucket gs://B] [--year Y] [--levels \"40 320\"] [--work clusters-k16384]" >&2; exit 2 ;;
   esac
 done
 grep -q "Google Compute Engine" /sys/class/dmi/id/product_name 2>/dev/null || { echo "run this on the VM" >&2; exit 1; }
@@ -36,4 +38,13 @@ for lv in $LEVELS; do
 done
 if [[ -d $DATA/runs ]]; then
   sync_tree "$DATA/runs" "$BUCKET/runs"
+fi
+# --work NAME: also a resume/derived directory under work/ (e.g. clusters-k16384: top2, order-*, offsets-*,
+# assign-meta.json), so another VM can use it without recomputing. Layers are skipped when only --work is wanted
+# by passing --levels "".
+if [[ -n $WORK ]]; then
+  [[ -d $DATA/work/$WORK ]] || { echo "missing $DATA/work/$WORK" >&2; exit 1; }
+  start=$(date +%s)
+  sync_tree "$DATA/work/$WORK" "$BUCKET/work/$WORK"
+  echo "work/$WORK: synced in $(( $(date +%s) - start )) s ($(du -sb "$DATA/work/$WORK" | cut -f1) bytes on disk)"
 fi

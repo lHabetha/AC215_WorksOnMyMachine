@@ -8,6 +8,7 @@ DATA=/mnt/data
 BUCKET=gs://earthgrep-dev-layers
 YEAR=2024
 LEVELS="40 320"
+WORK=""
 UTM_ZONE=""
 while [[ $# -gt 0 ]]; do
   case $1 in
@@ -15,8 +16,9 @@ while [[ $# -gt 0 ]]; do
     --bucket) BUCKET=$2; shift 2 ;;
     --year) YEAR=$2; shift 2 ;;
     --levels) LEVELS=$2; shift 2 ;;
+    --work) WORK=$2; shift 2 ;;
     --utm-zone) UTM_ZONE=$2; shift 2 ;;
-    *) echo "usage: $0 [--data-dir DIR] [--bucket gs://B] [--year Y] [--levels \"40 320\"] [--utm-zone 14N]" >&2
+    *) echo "usage: $0 [--data-dir DIR] [--bucket gs://B] [--year Y] [--levels \"40 320\"] [--utm-zone 14N] [--work clusters-k16384]" >&2
        exit 2 ;;
   esac
 done
@@ -40,4 +42,11 @@ top=$(gcloud storage ls "$BUCKET/")  # fails loudly on auth or bucket errors
 if [[ -z $UTM_ZONE ]] && grep -q '/runs/$' <<<"$top"; then
   mkdir -p "$DATA/runs"
   sync_tree "$BUCKET/runs" "$DATA/runs"
+fi
+if [[ -n $WORK ]]; then
+  mkdir -p "$DATA/work/$WORK"
+  start=$(date +%s)
+  sync_tree "$BUCKET/work/$WORK" "$DATA/work/$WORK"
+  [[ -n $(ls -A "$DATA/work/$WORK") ]] || { echo "nothing restored into $DATA/work/$WORK" >&2; exit 1; }
+  echo "work/$WORK: synced in $(( $(date +%s) - start )) s ($(du -sb "$DATA/work/$WORK" | cut -f1) bytes on disk)"
 fi
