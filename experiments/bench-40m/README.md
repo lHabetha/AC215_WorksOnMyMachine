@@ -287,6 +287,27 @@ Priority order from the owner; batch jobs may overlap, timing runs only on an ot
 | 5 | E variants that fit in RAM and reach high simulated recall (raw64-b6, pca48-b6, raw64-b4, pca48-b4), batched queries, k = 4096 land-type map | timing, batch | if time | |
 | 6 | l20 simulation projection (number only) | batch | if time (needs l20 re-ingested, ~20 min) | |
 
+### 5.6c Night log (15 Oct 2026): decisions taken unattended, with the measurement behind each
+
+- **Simulation in processes, not threads.** 48 threads kept ~8.5 cores busy (Python-level merging holds the GIL)
+  and projected 3.66 h (`results/phaseE-sim-projection-20261015T053632Z-7958391b.run.json`). `simulate
+  --processes` (forked workers, bit-identical results, tested) projected 1.84 h
+  (`...-20261015T055656Z-09a1a0de.run.json`); the full pass took 4,107 s (`results/phaseE-sim-*.run.json`).
+- **Timing fairness fixed before any sweep ran** (third code review): the baseline first made two passes over the
+  344 GB of int8 rows (3.47 s per query measured), now one pass plus a selection over stored scores (2.06 s); the
+  sweeps added the rank -> cell mapping of all 500k candidates to every C, now each C maps its own candidates.
+  The first E chain was stopped for this and rerun.
+- **Assignments.** One job with 64 FAISS threads kept ~33 of 64 cores busy; two jobs with 32 threads each kept
+  ~34 together (measured from /proc over 10-20 s). The cause is the single-threaded read + de-quantise of each
+  chunk between HNSW searches. `clusters assign` now prefetches chunks in threads and assigns several k in one
+  pass (`--k 65536 4096 262144`). The two parallel jobs were stopped after 8 min so that Phase E/F timing
+  (higher priority) could run on an idle machine first.
+- **Phase F code variants.** The IVF scanner stores 4/8-bit PCA codes or sign bits (not raw64). The simulation
+  puts pca32-b4 at 0.38 recall@100 (C = 1,000, confirmed rare); F therefore runs pca32-b4 (the E variant) and
+  pca48-b4 (0.67 there, 0.92 at C = 5,000), each as m = 1 (+ bounded variant c) and m = 2.
+- **RSS in sweep.json is not the index size:** building reads every tile through memory maps, and file-backed
+  pages count in RSS (~460 GB). The in-RAM size of a first pass is `code_bytes`.
+
 ### 5.7 Pending decisions (owner)
 
 1. **Disk budget at l20.** Both layers leave ~308 GB; one l40 assignment set would break the 150 GB floor (5.6).
@@ -299,5 +320,12 @@ Priority order from the owner; batch jobs may overlap, timing runs only on an ot
 4. **Ingest speed (shared code).** A tile read is latency-bound inside GDAL (5.4); parallel block reads in
    `earthgrep.aef.read_level` could make it several times faster. Owner of `src/common`.
 5. **Runs prefix.** This machine's runs go to `gs://earthgrep-dev-layers/runs-c4d-highmem-64-lssd/` (5.3).
-6. **Parallelism of timing runs on 64 vCPU** (shards/threads/workers): the 12-vCPU defaults for comparability with
-   earthgrep-bench, or the whole machine. Set by the machine-fit scaling measurement.
+6. **Parallelism of timing runs on 64 vCPU:** decided 15 Oct (owner): 16-32 threads for int8 paths (the baseline
+   runs at 32), 64 for 4-bit paths (`--shards 64`); recorded in each result (`first_pass_threads`, `threads`).
+7. **Index direction.** Simulated recall@100 at C = 1,000 for confirmed rare queries: pca16 ~0, pca24-b4 0.07,
+   pca32-b4 0.38, sign64 0.39, pca48-b4 0.67, raw64-b4 0.84, pca48-b6 / raw64-b6 0.98 (RESULTS.md). The variants
+   in the E priority list are weak; near-lossless first passes need >= 24 B per cell (pca48-b4) to 48 B.
+8. **Old VM `earthgrep-bench`:** HANDOFF.md says it is no longer needed; stopping it is the owner's decision.
+9. **Deferred review minors:** results_md picks the newest machine-fit / Phase D file by name, not by time;
+   baseline records but does not refuse a loaded machine; no test of landtypes' rank -> lat/lon chain or of
+   results_md's file selection; `rank_to_cell` costs O(tiles x C) (~0.5 s at C = 500k).
