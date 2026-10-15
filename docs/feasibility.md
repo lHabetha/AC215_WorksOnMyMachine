@@ -423,9 +423,47 @@ The exact-scan time is one pass over all 1.9 billion CONUS cells at 80 m, for th
 - **"More like this":** the ANN as it is (tests 1–2, 7).
 
 **Next**
-- Region-restricted ANN search (FAISS ID selector over the tile numbers of a region) and its recall against an exact regional scan.
+- ~~Region-restricted ANN search~~ (test 13: works at nprobe 2048, but an exact scan of a state is faster).
 - An OSM-trained MLP, which tests whether OSM labels can reach the registry probe's quality with the better model.
 - OSM outlines: fenced plant area against panel arrays (`power=plant` against `generator:source=solar`).
+
+## Test 13 — region-restricted ANN search (2024, 80 m) — 15 Oct 2026
+
+Question: test 12 found that a national top K leaves out states whose cells score low nationally (Colorado got no cell in the national top million). Does restricting the ANN search to the user's region fix that, and what does it cost?
+
+Code: `FaissIndex.search(q, k, tile_nos)` queries only the UTM zones holding those tiles. Inside each zone, a FAISS ID selector accepts only cells of the region's tiles while the inverted lists are scanned (`ann.region_selector`: one id range per run of consecutive tile numbers, OR-ed). Evaluation: `python -m earthgrep_eval registry ... --ann 100000 --ann-region --ann-nprobe N --ann-recall`, one search per state over the tiles touching it, K = 100,000 cells (enough for the deepest rank scored; NC needs about 68,000). Recall is against an exact scan of the same tiles. Index `IVF16384_HNSW32,PQ32`, re-rank 10.
+
+| query | nprobe | state (tiles) | ANN time | exact scan of the state | recall of exact top 1,000 / 100,000 | strict P@100 | strict R@3n |
+|---|---|---|---|---|---|---|---|
+| USPVDB linear | 128 | TX (153) | 9.2 s | 3.7 s | 0.96 / 0.83 | 0.29 | 0.21 |
+| | | NC (46) | 3.1 s | 1.0 s | 0.50 / 0.45 | 0.19 | 0.13 |
+| | | CO (73) | 0.1 s | 1.9 s | 0.00 / 0.00 (12 cells returned) | 0.00 | 0.00 |
+| USPVDB linear | 512 | TX | 2.7 s | 2.3 s | 1.00 / 0.97 | 0.29 | 0.21 |
+| | | NC | 1.7 s | 0.7 s | 0.83 / 0.80 | 0.30 | 0.23 |
+| | | CO | 0.4 s | 1.1 s | 0.44 / 0.31 | 0.05 | 0.06 |
+| USPVDB linear | 2048 | TX | 7.7 s | 2.2 s | 1.00 / 1.00 | 0.29 | 0.21 |
+| | | NC | 4.9 s | 0.7 s | 0.99 / 0.99 | 0.34 | 0.27 |
+| | | CO | 3.2 s | 1.1 s | 0.88 / 0.93 | 0.08 | 0.09 |
+| OSM linear, dated | 2048 | TX / NC / CO | 3.3 / 1.4 / 1.5 s | 2.2 / 0.7 / 1.0 s | ≥ 0.91 / ≥ 0.93 | 0.19 / 0.17 / 0.03 | 0.18 / 0.18 / 0.04 |
+| *exact scan, same USPVDB probe (test 11 re-evaluation)* | | | | | | 0.22 / 0.31 / 0.06 | 0.22 / 0.14 / 0.08 |
+
+At nprobe 128 and 512 the OSM probe behaves the same way: recall in TX 0.77–0.96, NC 0.28–0.82, CO 0–0.32 (236 cells returned at 128).
+
+"Exact scan of the state" is the time to score every cell of those tiles and keep the top 100,000, with 8 threads. Its tiles had been read by earlier runs, so most came from the page cache (64 GB RAM). A cold read of TX (153 tiles, about 10 GB) would add a few seconds from the SSD.
+
+**Reading**
+- **The region filter fixes the starved states.** At nprobe 2048, Colorado's search finds 93% of the exact regional top 100,000, against no cells at all in a national top million (test 12). With the registry's linear probe, strict P@100 is TX 0.29, NC 0.34 and CO 0.08. That is as good as or better than the exact scan with the D11 objects, because objects grow only from returned cells and stay small (median 70–120 ha).
+- **Filtered IVF needs a much larger nprobe, and how much depends on the region.** The lists nearest the query are chosen without regard to the region, and then most of their cells are filtered out. TX is fine at 512. CO needs 2048: its best cells lie in lists far from the query's nearest ones, and at 128 the search returns 12 cells.
+- **For a state-sized region the exact scan is faster.** It takes 0.7–2.2 s (warm) against 1.4–7.7 s for the ANN at the nprobe that gives full recall, and it is exact by definition. A state is 50–150 tiles, which an 8-thread scan reads in about a second per 50 tiles.
+
+**What this means for search (D3, still open)**
+- **Region + concept** ("solar farms in Colorado"): scan the region exactly with the probe, or read its precomputed score layer. No ANN needed.
+- **National + small K** ("the 1,000 most solar-like places in the US", "more like this anywhere"): the ANN. This is where it is 100–1000× faster than a 100 s national scan (tests 7, 12).
+- **National + whole category:** a precomputed score layer per concept. A national top K through the ANN is barely faster than a scan and still starves states (test 12).
+- **Caveats:**
+  - Timings are on one laptop, mostly warm cache, one query at a time.
+  - The region is "tiles touching the state", so it reads somewhat more than the state.
+  - Larger regions (several states) shift the balance towards the ANN; not measured.
 
 ## Still to run (from `docs/CONTEXT.md` §11)
 

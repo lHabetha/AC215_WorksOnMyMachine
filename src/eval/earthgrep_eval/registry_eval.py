@@ -120,7 +120,8 @@ def _burn(pairs: list[tuple[BaseGeometry, int]], shape: tuple[int, int], transfo
     return rasterize(pairs, out_shape=shape, transform=transform, fill=0, dtype=dtype)
 
 
-def _tiles_for(layer: LayerView, geom: BaseGeometry) -> list[int]:
+def tiles_for(layer: LayerView, geom: BaseGeometry) -> list[int]:
+    """Tiles whose WGS84 bounding box touches the outline (a state's search region)."""
     return [i for i, t in enumerate(layer.tiles) if geom.intersects(box(*t.wgs84_bounds()))]
 
 
@@ -191,13 +192,16 @@ def ann_scorer(
     return scorer, hits
 
 
-def exact_top_scores(layer: LayerView, q: np.ndarray, k: int, workers: int = 8) -> np.ndarray:
-    """The k best exact scores x . q over the whole layer, descending. Streams tiles and keeps one array of k floats,
-    so k can be in the millions (ExactIndex.search keeps k candidates per tile)."""
+def exact_top_scores(
+    layer: LayerView, q: np.ndarray, k: int, workers: int = 8, tile_nos: list[int] | None = None
+) -> np.ndarray:
+    """The k best exact scores x . q over the layer (or these tiles), descending. Streams tiles and keeps one array of
+    k floats, so k can be in the millions (ExactIndex.search keeps k candidates per tile)."""
     exact = ExactIndex(layer)
     best = np.empty(0, np.float32)
     with ThreadPoolExecutor(workers) as pool:
-        for s in pool.map(lambda t: exact.tile_scores(t, q), range(len(layer.tiles))):
+        tiles = range(len(layer.tiles)) if tile_nos is None else tile_nos
+        for s in pool.map(lambda t: exact.tile_scores(t, q), tiles):
             s = s[np.isfinite(s)]
             best = np.concatenate([best, s if len(s) <= k else np.partition(s, -k)[-k:]])
             if len(best) > k:
@@ -230,7 +234,7 @@ def evaluate_state(
     n_true = len(true)
     k_max = k_max or max(1000, 3 * n_true)
 
-    tiles = _tiles_for(layer, state_geom)
+    tiles = tiles_for(layer, state_geom)
     grids: dict[int, np.ndarray] = {}
     true_r: dict[int, np.ndarray] = {}
     dc_r: dict[int, np.ndarray] = {}

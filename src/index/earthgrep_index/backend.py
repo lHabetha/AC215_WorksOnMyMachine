@@ -1,5 +1,6 @@
 """Pick and load the search backend for one year and level."""
 
+from collections.abc import Collection
 from pathlib import Path
 from typing import Literal
 
@@ -23,8 +24,9 @@ class Backend:
     def exact(self) -> bool:
         return self.index.exact
 
-    def search(self, q: np.ndarray, k: int) -> Hits:
-        return self.index.search(q, k)
+    def search(self, q: np.ndarray, k: int, tile_nos: Collection[int] | None = None) -> Hits:
+        """tile_nos: restrict to the cells of these tiles (a region)."""
+        return self.index.search(q, k, tile_nos)
 
 
 def index_root(settings: Settings, year: int, level_m: int) -> Path:

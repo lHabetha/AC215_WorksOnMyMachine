@@ -1,6 +1,7 @@
 """Exact (brute-force) inner-product search over a memory-mapped layer: the reference every ANN is measured against,
 and the right backend whenever the layer (or the region) is small enough to scan."""
 
+from collections.abc import Collection
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -36,9 +37,11 @@ class ExactIndex:
         s = self.tile_scores(tile_no, q)
         return top_k(internal_ids(tile_no, np.arange(len(s))), s, k)
 
-    def search(self, q: np.ndarray, k: int) -> Hits:
+    def search(self, q: np.ndarray, k: int, tile_nos: Collection[int] | None = None) -> Hits:
+        """tile_nos: scan only these tiles (a region)."""
+        tiles = range(len(self.layer.tiles)) if tile_nos is None else sorted(set(tile_nos))
         with ThreadPoolExecutor(self.workers) as pool:
-            parts = list(pool.map(lambda t: self._scan_tile(t, q, k), range(len(self.layer.tiles))))
+            parts = list(pool.map(lambda t: self._scan_tile(t, q, k), tiles))
         hits = top_k(np.concatenate([p.ids for p in parts]), np.concatenate([p.scores for p in parts]), k)
         keep = np.isfinite(hits.scores)
         return Hits(hits.ids[keep], hits.scores[keep])

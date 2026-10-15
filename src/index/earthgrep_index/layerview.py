@@ -25,6 +25,11 @@ def internal_ids(tile_no: int, offsets: np.ndarray) -> np.ndarray:
     return (np.int64(tile_no) << _OFFSET_BITS) | offsets.astype(np.int64)
 
 
+def tile_id_range(tile_no: int) -> tuple[int, int]:
+    """[first, end) of the internal ids of one tile."""
+    return int(tile_no) << _OFFSET_BITS, (int(tile_no) + 1) << _OFFSET_BITS
+
+
 def split_ids(ids: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return ids >> _OFFSET_BITS, ids & _OFFSET_MASK
 

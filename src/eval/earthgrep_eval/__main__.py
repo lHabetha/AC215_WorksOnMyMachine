@@ -1,6 +1,6 @@
 """python -m earthgrep_eval ann --year 2024 --level 80 [--region california] [--factories ...] [--nprobe ...]
 python -m earthgrep_eval registry --concept solar_farm --states TX NC CO [--probe solar_farm] [--truth uspvdb|osm|union]
-    [--ann K [--ann-nprobe N] [--ann-recall]]
+    [--ann K [--ann-nprobe N] [--ann-region] [--ann-recall]]
 
 ann: recall/latency benchmark of FAISS indexes against exact search (earthgrep_eval.ann_bench, feasibility test 7).
 registry: precision@k (k = min(100, true sites)), recall by site size and counts of a solar search per state, scored on
@@ -24,7 +24,7 @@ from earthgrep.objects import DEFAULT_RULES
 from earthgrep.regions import REGIONS, state_shapes, tiles_in
 from earthgrep.runlog import get_logger, run
 from earthgrep_eval import ann_bench, registry_eval
-from earthgrep_index.backend import index_root
+from earthgrep_index.backend import Backend, index_root
 from earthgrep_index.backend import load as load_backend
 from earthgrep_index.layerview import LayerView
 
@@ -61,6 +61,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     r.add_argument("--ann-nprobe", type=int, default=s.index_nprobe, help="IVF lists searched per zone")
     r.add_argument("--ann-rerank", type=int, default=s.index_rerank, help="exact re-rank of rerank x K candidates")
+    r.add_argument("--ann-region", action="store_true", help="--ann per state, restricted to the state's tiles")
     r.add_argument(
         "--ann-recall", action="store_true", help="also scan exactly and report the ANN's recall of the top K"
     )
@@ -101,18 +102,18 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
-def _ann(args: argparse.Namespace, s: Settings, layer: LayerView, probe: Probe) -> tuple[registry_eval.Scorer, dict]:
-    """Scorer limited to the FAISS top K for a linear probe, plus timing and optionally recall against an exact scan."""
-    if not probe.is_linear or probe.features != ["l80"]:
-        raise ValueError("--ann needs a logistic probe on l80 (its weight vector is the query)")
-    backend = load_backend(s, args.year, args.level, "faiss", nprobe=args.ann_nprobe, rerank=args.ann_rerank)
+def _ann(
+    args: argparse.Namespace, backend: Backend, layer: LayerView, probe: Probe, tile_nos: list[int] | None = None
+) -> tuple[registry_eval.Scorer, dict]:
+    """Scorer limited to the FAISS top K for a linear probe (over the layer, or a region's tiles), plus timing and
+    optionally recall against an exact scan of the same cells."""
     t0 = time.time()
-    scorer, hits = registry_eval.ann_scorer(layer, backend.search, probe, args.ann)
+    scorer, hits = registry_eval.ann_scorer(layer, lambda q, k: backend.search(q, k, tile_nos), probe, args.ann)
     info: dict = {
         "k": args.ann,
         "nprobe": args.ann_nprobe,
         "rerank": args.ann_rerank,
-        "factory": s.index_factory,
+        "tiles": len(tile_nos) if tile_nos is not None else len(layer.tiles),
         "seconds": round(time.time() - t0, 1),
         "returned": len(hits.ids),
     }
@@ -122,7 +123,7 @@ def _ann(args: argparse.Namespace, s: Settings, layer: LayerView, probe: Probe) 
         w, _ = probe.linear_weights()
         q = w / np.linalg.norm(w)
         t0 = time.time()
-        top = registry_eval.exact_top_scores(layer, q, args.ann)
+        top = registry_eval.exact_top_scores(layer, q, args.ann, tile_nos=tile_nos)
         got = np.sort(layer.exact_scores(q, hits.ids))[::-1]
         info["exact_seconds"] = round(time.time() - t0, 1)
         for j in sorted({100, 1000, 10_000, 100_000, 1_000_000, args.ann}):
@@ -137,15 +138,27 @@ def _registry(args: argparse.Namespace, s: Settings, run_id: str) -> int:
     layer = LayerView(s.layer_dir(args.year, args.level))
     shapes = state_shapes(s.cache_dir)
     meta: dict = {"run_id": run_id, "args": vars(args), "truth": truth_label}
+    scorers: dict[str, registry_eval.Scorer] = {}  # per-state scorers (region-restricted ANN) override `scorer`
     if args.probe:
         path = Path(args.probe) if args.probe.endswith(".json") else latest(s.data_dir / "concepts", args.probe)
         probe = Probe.load(path)
         scorer = registry_eval.probe_scorer(layer, probe)
         if args.ann:
-            scorer, meta["ann"] = _ann(args, s, layer, probe)
+            if not probe.is_linear or probe.features != ["l80"]:
+                raise ValueError("--ann needs a logistic probe on l80 (its weight vector is the query)")
+            backend = load_backend(s, args.year, args.level, "faiss", nprobe=args.ann_nprobe, rerank=args.ann_rerank)
+            meta["ann"] = {"factory": s.index_factory, "region": args.ann_region}
+            if args.ann_region:  # one search per state, restricted to its tiles
+                for st in args.states:
+                    scorers[st], meta["ann"][st] = _ann(
+                        args, backend, layer, probe, registry_eval.tiles_for(layer, shapes[st])
+                    )
+            else:
+                scorer, meta["ann"]["national"] = _ann(args, backend, layer, probe)
         rules, seed_points, count_at = registry_eval.PROBE_RULES, [], round(probe.threshold_logit, 4)
         thresholds = tuple(sorted({0.0, 2.0, count_at}))  # logits: p = 0.5, 0.88, probe threshold
-        title = f"probe {probe.concept}@{probe.version}" + (f", ANN top {args.ann:,} cells" if args.ann else "")
+        where = "per state" if args.ann_region else "national"
+        title = f"probe {probe.concept}@{probe.version}" + (f", ANN top {args.ann:,} cells {where}" if args.ann else "")
         query = (
             "Score = probe logit (log-odds); objects = cells within 0.5 probability of the peak; "
             f"counts at the probe threshold p = {probe.threshold:.6g} (logit {count_at:g})."
@@ -161,7 +174,16 @@ def _registry(args: argparse.Namespace, s: Settings, run_id: str) -> int:
         meta |= {"seeds": used}
     results = [
         registry_eval.evaluate_state(
-            layer, scorer, st, shapes[st], registry, args.year, seed_points, args.k_max, rules, thresholds
+            layer,
+            scorers.get(st, scorer),
+            st,
+            shapes[st],
+            registry,
+            args.year,
+            seed_points,
+            args.k_max,
+            rules,
+            thresholds,
         )
         for st in args.states
     ]

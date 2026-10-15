@@ -50,6 +50,11 @@ Levels are config (`EARTHGREP_COARSE_M`, `EARTHGREP_ANN_M`, `EARTHGREP_FINE_M`; 
   - recall@100 0.989 for seed prototypes, 0.998 for seed cells, 0.993 for random cells (re-measured 13 Oct after the orientation fix);
   - 26 ms p50 with a warm page cache, against 85 s for exact search.
 - **Exact search remains the reference.** Use it for small regions (2.3 s for 123 M cells in RAM) and for full-scan scoring such as probes and counts, where top-k is not the question.
+- **Which queries use the ANN** (tests 12–13, 14–15 Oct; proposed, team to confirm):
+  - **concept in a region:** scan the region exactly or read the concept's score layer. An exact scan of a state takes 1–2 s, while a region-filtered ANN search needs nprobe 2048 for full recall and takes 1.4–7.7 s;
+  - **national, small K** ("more like this", the top 1,000): the ANN;
+  - **national, whole category:** a precomputed score layer per concept, because a national top K is barely faster than a scan and leaves out states that score low nationally.
+  `FaissIndex.search(q, k, tile_nos)` supports region filters (an ID selector over the tiles' id ranges) for cases that need them.
 - **A coarse l320 pass is not needed for kNN.** It may still serve regional statistics and the low-zoom map.
 - **Still [open]:**
   - the fine tier (l20 stored, about 1.4 TB/yr, or l10 read on demand);
