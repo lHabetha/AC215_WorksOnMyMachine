@@ -1,0 +1,91 @@
+"""Exact re-rank of first-pass candidates from the int8 layer on the local SSD (PLAN Task 12).
+
+Candidates are read with os.pread at their byte offsets in the tile .npy files, sorted by (tile, offset) so reads
+walk each file forwards, with all candidates of one 4 KiB page served by a single read; several threads keep the
+NVMe queue full. cold=True keeps the page cache out of the measurement (posix_fadvise DONTNEED on Linux, F_NOCACHE
+reads on macOS), as for a server whose cache holds other data. Scores use the exact reference's expression,
+(v * |v|) . (q / 127.5**2), so a re-ranked cell scores bit-identically to bench40m.exact.
+"""
+
+import fcntl
+import os
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+import numpy as np
+
+from earthgrep.aef import DIM
+from earthgrep.layers import tile_paths
+from earthgrep_index.layerview import SCALE, LayerView
+
+PAGE = 4096
+
+
+def _data_offset(path: str) -> int:
+    """Byte offset of the array data in a .npy file (after its header; np.save writes format 1.0 or 2.0)."""
+    with open(path, "rb") as f:
+        version = np.lib.format.read_magic(f)
+        readers = {(1, 0): np.lib.format.read_array_header_1_0, (2, 0): np.lib.format.read_array_header_2_0}
+        readers[version](f)
+        return f.tell()
+
+
+def rerank(
+    layer: LayerView, tile_no: np.ndarray, offset: np.ndarray, q: np.ndarray, k: int, threads: int, cold: bool
+) -> tuple[np.ndarray, np.ndarray, dict]:
+    """Exact top-k of the candidate cells: (internal ids, scores, info with timings and I/O counts)."""
+    t0 = time.time()
+    order = np.lexsort((offset, tile_no))
+    tile_no, offset = np.asarray(tile_no)[order], np.asarray(offset)[order]
+    vec = np.empty((len(order), DIM), np.int8)
+    groups = np.flatnonzero(np.diff(tile_no, prepend=-1)) if len(order) else np.empty(0, int)
+    bounds = list(zip(groups, [*groups[1:], len(order)], strict=True))
+    paths = [
+        str(tile_paths(layer.layer_dir, layer.tiles[int(tile_no[a])].zone, layer.tiles[int(tile_no[a])].tile_id)[0])
+        for a, _ in bounds
+    ]
+    if cold and hasattr(os, "posix_fadvise"):  # Linux (the VM): evict the files' pages before reading
+        for path in paths:
+            fd = os.open(path, os.O_RDONLY)
+            os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_DONTNEED)
+            os.close(fd)
+    t1 = time.time()
+
+    def read_tile(i: int) -> int:
+        a, b = bounds[i]
+        fd = os.open(paths[i], os.O_RDONLY)
+        if cold and not hasattr(os, "posix_fadvise"):  # macOS: no fadvise; F_NOCACHE makes this fd bypass the cache
+            fcntl.fcntl(fd, fcntl.F_NOCACHE, 1)
+        try:
+            base = _data_offset(paths[i])
+            start = base + offset[a:b].astype(np.int64) * DIM
+            page = start // PAGE
+            firsts = np.flatnonzero(np.diff(page, prepend=-1))
+            for s, e in zip(firsts, [*firsts[1:], b - a], strict=True):
+                lo, hi = int(start[s]), int(start[e - 1]) + DIM
+                buf = np.frombuffer(os.pread(fd, hi - lo, lo), np.int8)
+                rel = (start[s:e] - lo)[:, None] + np.arange(DIM)
+                vec[a + s : a + e] = buf[rel]
+            return len(firsts)
+        finally:
+            os.close(fd)
+
+    with ThreadPoolExecutor(threads) as pool:
+        pages = sum(pool.map(read_tile, range(len(bounds))))
+    t2 = time.time()
+    f = vec.astype(np.float32)
+    f *= np.abs(f)
+    scores = f @ (np.asarray(q, np.float32) * SCALE).astype(np.float32)
+    ids = (tile_no.astype(np.int64) << 32) | offset.astype(np.int64)
+    best = np.lexsort((ids, -scores))[:k]
+    t3 = time.time()
+    info = {
+        "cells": len(order),
+        "pages": int(pages),
+        "tiles": len(bounds),
+        "fadvise_s": round(t1 - t0, 4),
+        "io_s": round(t2 - t1, 4),
+        "score_s": round(t3 - t2, 4),
+        "total_s": round(t3 - t0, 4),
+    }
+    return ids[best], scores[best], info
