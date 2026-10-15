@@ -1,0 +1,638 @@
+{
+ "version": 3,
+ "created": "2026-10-15T17:32:35+00:00",
+ "attribution": "Map data (c) OpenStreetMap contributors, ODbL.",
+ "osmref": {
+  "attribution": "Map data (c) OpenStreetMap contributors, ODbL.",
+  "source": {
+   "file": "us-latest.osm.pbf",
+   "bytes": 12206447982,
+   "md5": "092d023ee7affd895f3564cb3102a296",
+   "osm_replication_timestamp": "2026-10-14T20:21:12Z",
+   "tags_filter": [
+    "nwr/aeroway=aerodrome",
+    "nwr/power=plant"
+   ]
+  },
+  "concepts": {
+   "airport": {
+    "features": 2097,
+    "in_conus": 1744,
+    "from_node": 262,
+    "node_radius_m": 1000.0
+   },
+   "solar_farm": {
+    "features": 10566,
+    "in_conus": 10479,
+    "from_node": 3,
+    "node_radius_m": 100.0
+   }
+  }
+ },
+ "regions": {
+  "desert_southwest": [
+   -117.5,
+   31.3,
+   -108.5,
+   37.0
+  ],
+  "midwest_farmland": [
+   -97.5,
+   38.0,
+   -84.0,
+   44.0
+  ],
+  "northeast": [
+   -80.5,
+   39.5,
+   -69.5,
+   45.0
+  ],
+  "humid_southeast": [
+   -88.0,
+   26.5,
+   -76.0,
+   35.0
+  ],
+  "mountain_west": [
+   -117.0,
+   38.5,
+   -104.0,
+   49.0
+  ]
+ },
+ "seeds": [
+  {
+   "seed_id": "airport-desert_southwest-0",
+   "lat": 32.11265,
+   "lon": -110.93464,
+   "source": "OpenStreetMap relation/15100310 (Tucson International Airport, IATA TUS), representative point",
+   "osm": "relation/15100310",
+   "visual_check": "unchecked",
+   "concept": "airport",
+   "rarity": "rare",
+   "region": "desert_southwest"
+  },
+  {
+   "seed_id": "airport-desert_southwest-1",
+   "lat": 32.69911,
+   "lon": -117.20528,
+   "source": "OpenStreetMap way/31929333 (Naval Air Station North Island, IATA NZY), representative point",
+   "osm": "way/31929333",
+   "visual_check": "unchecked",
+   "concept": "airport",
+   "rarity": "rare",
+   "region": "desert_southwest"
+  },
+  {
+   "seed_id": "airport-desert_southwest-2",
+   "lat": 33.53543,
+   "lon": -112.37352,
+   "source": "OpenStreetMap relation/21503487 (Luke Air Force Base, IATA LUF), representative point",
+   "osm": "relation/21503487",
+   "visual_check": "unchecked",
+   "concept": "airport",
+   "rarity": "rare",
+   "region": "desert_southwest"
+  },
+  {
+   "seed_id": "airport-desert_southwest-3",
+   "lat": 34.59973,
+   "lon": -117.37849,
+   "source": "OpenStreetMap way/787664017 (Southern California Logistics Airport, IATA VCV), representative point",
+   "osm": "way/787664017",
+   "visual_check": "unchecked",
+   "concept": "airport",
+   "rarity": "rare",
+   "region": "desert_southwest"
+  },
+  {
+   "seed_id": "airport-2",
+   "lat": 40.203395,
+   "lon": -87.5938808,
+   "source": "seeds-v2: OpenStreetMap way/879946392 (Vermilion Regional Airport, IATA DNV) via test 6's aerodromes.parquet centroid, nearest IATA airport to the midwest box centre",
+   "osm": "way/879946392",
+   "visual_check": "ok",
+   "concept": "airport",
+   "rarity": "rare",
+   "region": "midwest_farmland"
+  },
+  {
+   "seed_id": "airport-midwest_farmland-1",
+   "lat": 41.97997,
+   "lon": -87.90982,
+   "source": "OpenStreetMap relation/13423944 (O'Hare International Airport, IATA ORD), representative point",
+   "osm": "relation/13423944",
+   "visual_check": "unchecked",
+   "concept": "airport",
+   "rarity": "rare",
+   "region": "midwest_farmland"
+  },
+  {
+   "seed_id": "airport-midwest_farmland-2",
+   "lat": 38.73026,
+   "lon": -93.55449,
+   "source": "OpenStreetMap way/474894666 (Whiteman Air Force Base, IATA SZL), representative point",
+   "osm": "way/474894666",
+   "visual_check": "unchecked",
+   "concept": "airport",
+   "rarity": "rare",
+   "region": "midwest_farmland"
+  },
+  {
+   "seed_id": "airport-midwest_farmland-3",
+   "lat": 39.71625,
+   "lon": -86.29508,
+   "source": "OpenStreetMap way/209049565 (Indianapolis International Airport, IATA IND), representative point",
+   "osm": "way/209049565",
+   "visual_check": "unchecked",
+   "concept": "airport",
+   "rarity": "rare",
+   "region": "midwest_farmland"
+  },
+  {
+   "seed_id": "airport-4",
+   "lat": 41.241394,
+   "lon": -76.923028,
+   "source": "seeds-v2: OpenStreetMap way/871666194 (Williamsport Regional Airport, IATA IPT) via test 6's aerodromes.parquet centroid, nearest IATA airport to the northeast box centre",
+   "osm": "way/871666194",
+   "visual_check": "ok",
+   "concept": "airport",
+   "rarity": "rare",
+   "region": "northeast"
+  },
+  {
+   "seed_id": "airport-northeast-1",
+   "lat": 40.64295,
+   "lon": -73.77937,
+   "source": "OpenStreetMap way/158042008 (John F. Kennedy International Airport, IATA JFK), representative point",
+   "osm": "way/158042008",
+   "visual_check": "unchecked",
+   "concept": "airport",
+   "rarity": "rare",
+   "region": "northeast"
+  },
+  {
+   "seed_id": "airport-northeast-2",
+   "lat": 40.49178,
+   "lon": -80.23702,
+   "source": "OpenStreetMap way/209051849 (Pittsburgh International Airport, IATA PIT), representative point",
+   "osm": "way/209051849",
+   "visual_check": "unchecked",
+   "concept": "airport",
+   "rarity": "rare",
+   "region": "northeast"
+  },
+  {
+   "seed_id": "airport-northeast-3",
+   "lat": 39.87502,
+   "lon": -75.23521,
+   "source": "OpenStreetMap way/113482644 (Philadelphia International Airport, IATA PHL), representative point",
+   "osm": "way/113482644",
+   "visual_check": "unchecked",
+   "concept": "airport",
+   "rarity": "rare",
+   "region": "northeast"
+  },
+  {
+   "seed_id": "airport-3",
+   "lat": 30.1782793,
+   "lon": -82.5776083,
+   "source": "seeds-v2: OpenStreetMap way/253824971 (Lake City Gateway Airport, IATA LCQ) via test 6's aerodromes.parquet centroid, nearest IATA airport to the southeast box centre",
+   "osm": "way/253824971",
+   "visual_check": "ok",
+   "concept": "airport",
+   "rarity": "rare",
+   "region": "humid_southeast"
+  },
+  {
+   "seed_id": "airport-humid_southeast-1",
+   "lat": 28.4129,
+   "lon": -81.30944,
+   "source": "OpenStreetMap way/589215792 (Orlando International Airport, IATA MCO), representative point",
+   "osm": "way/589215792",
+   "visual_check": "unchecked",
+   "concept": "airport",
+   "rarity": "rare",
+   "region": "humid_southeast"
+  },
+  {
+   "seed_id": "airport-humid_southeast-2",
+   "lat": 32.61783,
+   "lon": -83.57707,
+   "source": "OpenStreetMap relation/4841794 (Robins Air Force Base, IATA WRB), representative point",
+   "osm": "relation/4841794",
+   "visual_check": "unchecked",
+   "concept": "airport",
+   "rarity": "rare",
+   "region": "humid_southeast"
+  },
+  {
+   "seed_id": "airport-humid_southeast-3",
+   "lat": 27.84364,
+   "lon": -82.50287,
+   "source": "OpenStreetMap way/506238458 (MacDill Air Force Base, IATA MCF), representative point",
+   "osm": "way/506238458",
+   "visual_check": "unchecked",
+   "concept": "airport",
+   "rarity": "rare",
+   "region": "humid_southeast"
+  },
+  {
+   "seed_id": "airport-mountain_west-0",
+   "lat": 39.86067,
+   "lon": -104.68537,
+   "source": "OpenStreetMap way/851424893 (Denver International Airport, IATA DEN), representative point",
+   "osm": "way/851424893",
+   "visual_check": "unchecked",
+   "concept": "airport",
+   "rarity": "rare",
+   "region": "mountain_west"
+  },
+  {
+   "seed_id": "airport-mountain_west-1",
+   "lat": 40.79007,
+   "lon": -111.9799,
+   "source": "OpenStreetMap way/33005585 (Salt Lake City International Airport, IATA SLC), representative point",
+   "osm": "way/33005585",
+   "visual_check": "unchecked",
+   "concept": "airport",
+   "rarity": "rare",
+   "region": "mountain_west"
+  },
+  {
+   "seed_id": "airport-mountain_west-2",
+   "lat": 38.80043,
+   "lon": -104.70328,
+   "source": "OpenStreetMap relation/13513556 (City of Colorado Springs Municipal Airport, IATA COS), representative point",
+   "osm": "relation/13513556",
+   "visual_check": "unchecked",
+   "concept": "airport",
+   "rarity": "rare",
+   "region": "mountain_west"
+  },
+  {
+   "seed_id": "airport-mountain_west-3",
+   "lat": 39.70269,
+   "lon": -104.75598,
+   "source": "OpenStreetMap relation/1753900 (Buckley Space Force Base, IATA BFK), representative point",
+   "osm": "relation/1753900",
+   "visual_check": "unchecked",
+   "concept": "airport",
+   "rarity": "rare",
+   "region": "mountain_west"
+  },
+  {
+   "seed_id": "solar_farm-4",
+   "lat": 33.82907,
+   "lon": -115.39675,
+   "source": "seeds-v2: test 4 seed (Esri-verified 24 Sep 2026): Desert Sunlight, Riverside Co. CA",
+   "osm": null,
+   "visual_check": "ok",
+   "concept": "solar_farm",
+   "rarity": "rare",
+   "region": "desert_southwest"
+  },
+  {
+   "seed_id": "solar_farm-5",
+   "lat": 35.77917,
+   "lon": -114.98947,
+   "source": "seeds-v2: test 4 seed (Esri-verified 24 Sep 2026): Copper Mountain, Boulder City NV",
+   "osm": null,
+   "visual_check": "ok",
+   "concept": "solar_farm",
+   "rarity": "rare",
+   "region": "desert_southwest"
+  },
+  {
+   "seed_id": "solar_farm-6",
+   "lat": 33.3425,
+   "lon": -112.9295,
+   "source": "seeds-v2: test 4 seed (Esri-verified 24 Sep 2026): Mesquite Solar, Arlington AZ",
+   "osm": null,
+   "visual_check": "ok",
+   "concept": "solar_farm",
+   "rarity": "rare",
+   "region": "desert_southwest"
+  },
+  {
+   "seed_id": "solar_farm-7",
+   "lat": 32.96678,
+   "lon": -113.49126,
+   "source": "seeds-v2: test 4 seed (Esri-verified 24 Sep 2026): Agua Caliente, Dateland AZ",
+   "osm": null,
+   "visual_check": "ok",
+   "concept": "solar_farm",
+   "rarity": "rare",
+   "region": "desert_southwest"
+  },
+  {
+   "seed_id": "solar_farm-midwest_farmland-0",
+   "lat": 39.52964,
+   "lon": -89.93545,
+   "source": "OpenStreetMap relation/21408373 (Double Black Diamond Solar Power), representative point",
+   "osm": "relation/21408373",
+   "visual_check": "unchecked",
+   "concept": "solar_farm",
+   "rarity": "rare",
+   "region": "midwest_farmland"
+  },
+  {
+   "seed_id": "solar_farm-midwest_farmland-1",
+   "lat": 41.1967,
+   "lon": -86.5802,
+   "source": "OpenStreetMap relation/20057411 (Mammoth North Solar), representative point",
+   "osm": "relation/20057411",
+   "visual_check": "unchecked",
+   "concept": "solar_farm",
+   "rarity": "rare",
+   "region": "midwest_farmland"
+  },
+  {
+   "seed_id": "solar_farm-midwest_farmland-2",
+   "lat": 38.74129,
+   "lon": -88.57367,
+   "source": "OpenStreetMap relation/20053575 (Maple Flats), representative point",
+   "osm": "relation/20053575",
+   "visual_check": "unchecked",
+   "concept": "solar_farm",
+   "rarity": "rare",
+   "region": "midwest_farmland"
+  },
+  {
+   "seed_id": "solar_farm-midwest_farmland-3",
+   "lat": 39.30455,
+   "lon": -91.5617,
+   "source": "OpenStreetMap relation/19755749 (Huck Finn Renewable Energy Center), representative point",
+   "osm": "relation/19755749",
+   "visual_check": "unchecked",
+   "concept": "solar_farm",
+   "rarity": "rare",
+   "region": "midwest_farmland"
+  },
+  {
+   "seed_id": "solar_farm-northeast-0",
+   "lat": 42.64099,
+   "lon": -77.91854,
+   "source": "OpenStreetMap relation/20080149 (Morris Ridge Solar), representative point",
+   "osm": "relation/20080149",
+   "visual_check": "unchecked",
+   "concept": "solar_farm",
+   "rarity": "rare",
+   "region": "northeast"
+  },
+  {
+   "seed_id": "solar_farm-northeast-1",
+   "lat": 40.35897,
+   "lon": -78.65008,
+   "source": "OpenStreetMap way/1369683701 (CPV Maple Hill Solar), representative point",
+   "osm": "way/1369683701",
+   "visual_check": "unchecked",
+   "concept": "solar_farm",
+   "rarity": "rare",
+   "region": "northeast"
+  },
+  {
+   "seed_id": "solar_farm-northeast-2",
+   "lat": 39.89289,
+   "lon": -77.85403,
+   "source": "OpenStreetMap relation/20082197 (Great Cove Solar II), representative point",
+   "osm": "relation/20082197",
+   "visual_check": "unchecked",
+   "concept": "solar_farm",
+   "rarity": "rare",
+   "region": "northeast"
+  },
+  {
+   "seed_id": "solar_farm-northeast-3",
+   "lat": 42.88735,
+   "lon": -74.14445,
+   "source": "OpenStreetMap relation/21396661 (High River Energy Center), representative point",
+   "osm": "relation/21396661",
+   "visual_check": "unchecked",
+   "concept": "solar_farm",
+   "rarity": "rare",
+   "region": "northeast"
+  },
+  {
+   "seed_id": "solar_farm-humid_southeast-0",
+   "lat": 32.30698,
+   "lon": -82.41538,
+   "source": "OpenStreetMap relation/20082084 (SR Toombs Solar), representative point",
+   "osm": "relation/20082084",
+   "visual_check": "unchecked",
+   "concept": "solar_farm",
+   "rarity": "rare",
+   "region": "humid_southeast"
+  },
+  {
+   "seed_id": "solar_farm-humid_southeast-1",
+   "lat": 34.76125,
+   "lon": -87.91756,
+   "source": "OpenStreetMap way/1089357088 (Muscle Shoals Solar), representative point",
+   "osm": "way/1089357088",
+   "visual_check": "unchecked",
+   "concept": "solar_farm",
+   "rarity": "rare",
+   "region": "humid_southeast"
+  },
+  {
+   "seed_id": "solar_farm-humid_southeast-2",
+   "lat": 30.85958,
+   "lon": -83.65722,
+   "source": "OpenStreetMap way/1082780739 (Quitman II Solar), representative point",
+   "osm": "way/1082780739",
+   "visual_check": "unchecked",
+   "concept": "solar_farm",
+   "rarity": "rare",
+   "region": "humid_southeast"
+  },
+  {
+   "seed_id": "solar_farm-humid_southeast-3",
+   "lat": 31.29309,
+   "lon": -84.13584,
+   "source": "OpenStreetMap relation/15695064 (Hickory Solar Park), representative point",
+   "osm": "relation/15695064",
+   "visual_check": "unchecked",
+   "concept": "solar_farm",
+   "rarity": "rare",
+   "region": "humid_southeast"
+  },
+  {
+   "seed_id": "solar_farm-mountain_west-0",
+   "lat": 40.09076,
+   "lon": -112.07707,
+   "source": "OpenStreetMap way/1410983871 (Faraday Solar), representative point",
+   "osm": "way/1410983871",
+   "visual_check": "unchecked",
+   "concept": "solar_farm",
+   "rarity": "rare",
+   "region": "mountain_west"
+  },
+  {
+   "seed_id": "solar_farm-mountain_west-1",
+   "lat": 39.23008,
+   "lon": -110.97009,
+   "source": "OpenStreetMap relation/21411880 (Hornshadow Solar I & II), representative point",
+   "osm": "relation/21411880",
+   "visual_check": "unchecked",
+   "concept": "solar_farm",
+   "rarity": "rare",
+   "region": "mountain_west"
+  },
+  {
+   "seed_id": "solar_farm-mountain_west-2",
+   "lat": 40.63717,
+   "lon": -104.86915,
+   "source": "OpenStreetMap relation/21363902 (Black Hollow Sun), representative point",
+   "osm": "relation/21363902",
+   "visual_check": "unchecked",
+   "concept": "solar_farm",
+   "rarity": "rare",
+   "region": "mountain_west"
+  },
+  {
+   "seed_id": "solar_farm-mountain_west-3",
+   "lat": 38.62416,
+   "lon": -104.62054,
+   "source": "OpenStreetMap relation/20028778 (Pike Solar Hybrid), representative point",
+   "osm": "relation/20028778",
+   "visual_check": "unchecked",
+   "concept": "solar_farm",
+   "rarity": "rare",
+   "region": "mountain_west"
+  }
+ ],
+ "queries": [
+  {
+   "query_id": "airport-desert_southwest",
+   "concept": "airport",
+   "rarity": "rare",
+   "region": "desert_southwest",
+   "kind": "mean",
+   "seed_ids": [
+    "airport-desert_southwest-0",
+    "airport-desert_southwest-1",
+    "airport-desert_southwest-2",
+    "airport-desert_southwest-3"
+   ]
+  },
+  {
+   "query_id": "airport-midwest_farmland",
+   "concept": "airport",
+   "rarity": "rare",
+   "region": "midwest_farmland",
+   "kind": "mean",
+   "seed_ids": [
+    "airport-2",
+    "airport-midwest_farmland-1",
+    "airport-midwest_farmland-2",
+    "airport-midwest_farmland-3"
+   ]
+  },
+  {
+   "query_id": "airport-northeast",
+   "concept": "airport",
+   "rarity": "rare",
+   "region": "northeast",
+   "kind": "mean",
+   "seed_ids": [
+    "airport-4",
+    "airport-northeast-1",
+    "airport-northeast-2",
+    "airport-northeast-3"
+   ]
+  },
+  {
+   "query_id": "airport-humid_southeast",
+   "concept": "airport",
+   "rarity": "rare",
+   "region": "humid_southeast",
+   "kind": "mean",
+   "seed_ids": [
+    "airport-3",
+    "airport-humid_southeast-1",
+    "airport-humid_southeast-2",
+    "airport-humid_southeast-3"
+   ]
+  },
+  {
+   "query_id": "airport-mountain_west",
+   "concept": "airport",
+   "rarity": "rare",
+   "region": "mountain_west",
+   "kind": "mean",
+   "seed_ids": [
+    "airport-mountain_west-0",
+    "airport-mountain_west-1",
+    "airport-mountain_west-2",
+    "airport-mountain_west-3"
+   ]
+  },
+  {
+   "query_id": "solar_farm-desert_southwest",
+   "concept": "solar_farm",
+   "rarity": "rare",
+   "region": "desert_southwest",
+   "kind": "mean",
+   "seed_ids": [
+    "solar_farm-4",
+    "solar_farm-5",
+    "solar_farm-6",
+    "solar_farm-7"
+   ]
+  },
+  {
+   "query_id": "solar_farm-midwest_farmland",
+   "concept": "solar_farm",
+   "rarity": "rare",
+   "region": "midwest_farmland",
+   "kind": "mean",
+   "seed_ids": [
+    "solar_farm-midwest_farmland-0",
+    "solar_farm-midwest_farmland-1",
+    "solar_farm-midwest_farmland-2",
+    "solar_farm-midwest_farmland-3"
+   ]
+  },
+  {
+   "query_id": "solar_farm-northeast",
+   "concept": "solar_farm",
+   "rarity": "rare",
+   "region": "northeast",
+   "kind": "mean",
+   "seed_ids": [
+    "solar_farm-northeast-0",
+    "solar_farm-northeast-1",
+    "solar_farm-northeast-2",
+    "solar_farm-northeast-3"
+   ]
+  },
+  {
+   "query_id": "solar_farm-humid_southeast",
+   "concept": "solar_farm",
+   "rarity": "rare",
+   "region": "humid_southeast",
+   "kind": "mean",
+   "seed_ids": [
+    "solar_farm-humid_southeast-0",
+    "solar_farm-humid_southeast-1",
+    "solar_farm-humid_southeast-2",
+    "solar_farm-humid_southeast-3"
+   ]
+  },
+  {
+   "query_id": "solar_farm-mountain_west",
+   "concept": "solar_farm",
+   "rarity": "rare",
+   "region": "mountain_west",
+   "kind": "mean",
+   "seed_ids": [
+    "solar_farm-mountain_west-0",
+    "solar_farm-mountain_west-1",
+    "solar_farm-mountain_west-2",
+    "solar_farm-mountain_west-3"
+   ]
+  }
+ ]
+}
