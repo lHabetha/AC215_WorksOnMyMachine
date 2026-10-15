@@ -1,0 +1,93 @@
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from bench40m import exact, simulate
+from bench40m.pca import load_basis
+from bench40m.topk import expected_recall
+from earthgrep.aef import MASKED
+from earthgrep.testing import make_layer, unit
+from earthgrep_index.layerview import LayerView, dequantise_rows, internal_ids
+
+MOMENTS = Path(__file__).resolve().parents[1] / "results" / "pca_moments_l40_2024.npz"
+VARIANTS = [v for v in simulate.VARIANTS if v["name"] in ("pca16-b4", "pca24-float", "raw64-b5", "sign64")]
+
+
+def _setup(tmp_path, n_q=3):
+    make_layer(tmp_path / "l40", level_m=40, size=48, masked_frac=0.2, seed=7)
+    layer = LayerView(tmp_path / "l40")
+    q = unit(np.random.default_rng(3).normal(size=(n_q, 64))).astype(np.float32)
+    ex = exact.exact_scan(layer, q, top_n=200, bins=exact.BINS, workers=2, shard_dir=tmp_path / "ex", chunk=500)
+    basis, _ = load_basis(MOMENTS)
+    ranges = simulate.fit_variant_ranges(layer, basis, n=2000, seed=0)
+    return layer, q, ex, basis, ranges
+
+
+def _all_valid(layer):
+    ids, f = [], []
+    for t in range(len(layer.tiles)):
+        v = np.asarray(layer.vectors(t))
+        ok = np.flatnonzero(v[:, 0] != MASKED)
+        ids.append(internal_ids(t, ok))
+        f.append(dequantise_rows(v[ok]))
+    return np.concatenate(ids), np.concatenate(f)
+
+
+def test_simulated_recall_lies_within_explicit_tie_bounds(tmp_path):
+    layer, q, ex, basis, ranges = _setup(tmp_path)
+    sim = simulate.simulate(
+        layer, q, ex["ids"], VARIANTS, basis, ranges, c_max=400, workers=2, shard_dir=tmp_path / "sim", chunk=700
+    )
+    ids, f = _all_valid(layer)
+    for v_i, var in enumerate(VARIANTS):
+        s = simulate.approx_scores(f, var, basis, ranges, q)
+        for j in range(len(q)):
+            exact_top = set(ex["ids"][j][:50].tolist())
+            for c in (50, 100, 250):
+                t = np.sort(s[:, j])[::-1][c - 1]
+                above = ids[s[:, j] > t]
+                tied = ids[s[:, j] == t]
+                slots = c - len(above)
+                hit_gt = len(exact_top & set(above.tolist()))
+                hit_tied = len(exact_top & set(tied.tolist()))
+                best = (hit_gt + min(hit_tied, slots)) / 50
+                worst = (hit_gt + max(0, slots - (len(tied) - hit_tied))) / 50
+                got = expected_recall(sim["approx_at_exact"][v_i, j], sim["approx_top"][v_i, j], 50, c, sim["n_valid"])
+                assert worst - 1e-9 <= got <= best + 1e-9, (var["name"], j, c, worst, got, best)
+
+
+def test_approx_at_exact_equals_scores_of_the_exact_cells(tmp_path):
+    layer, q, ex, basis, ranges = _setup(tmp_path, n_q=2)
+    sim = simulate.simulate(
+        layer, q, ex["ids"], VARIANTS, basis, ranges, c_max=100, workers=1, shard_dir=tmp_path / "sim", chunk=1000
+    )
+    for v_i, var in enumerate(VARIANTS):
+        direct = simulate.approx_scores(dequantise_rows(layer.gather(ex["ids"][0])), var, basis, ranges, q)[:, 0]
+        np.testing.assert_allclose(sim["approx_at_exact"][v_i, 0], direct, atol=2e-6)
+
+
+def test_simulation_resumes_from_shards(tmp_path, monkeypatch):
+    layer, q, ex, basis, ranges = _setup(tmp_path, n_q=2)
+    a = simulate.simulate(
+        layer, q, ex["ids"], VARIANTS, basis, ranges, c_max=50, workers=2, shard_dir=tmp_path / "sim", chunk=1000
+    )
+    monkeypatch.setattr(simulate, "_simulate_shard", lambda *a, **k: pytest.fail("shard recomputed"))
+    b = simulate.simulate(
+        layer, q, ex["ids"], VARIANTS, basis, ranges, c_max=50, workers=2, shard_dir=tmp_path / "sim", chunk=1000
+    )
+    np.testing.assert_array_equal(a["approx_top"], b["approx_top"])
+
+
+def test_variants_are_the_planned_25():
+    names = [v["name"] for v in simulate.VARIANTS]
+    assert len(names) == 25
+    assert {"pca16-b4", "pca48-b8", "pca32-float", "raw64-b6", "sign64"} <= set(names)
+
+
+def test_recall_table_shape():
+    approx_top = np.sort(np.random.default_rng(0).random((1, 1, 1001)), axis=2)[:, :, ::-1].astype(np.float32)
+    at_exact = approx_top[:, :, :200].copy()
+    table = simulate.recall_table(approx_top, at_exact, ["v"], ["q"], n_valid=10**6, ks=(10, 100), ys=(1, 2))
+    assert table["v"]["q"]["10"]["1"] == 1.0
+    assert set(table["v"]["q"]["100"]) == {"1", "2"}
