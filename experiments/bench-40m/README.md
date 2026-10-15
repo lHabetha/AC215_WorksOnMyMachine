@@ -279,12 +279,15 @@ Priority order from the owner; batch jobs may overlap, timing runs only on an ot
 
 | # | job | kind | ETA (UTC) | status |
 |---|---|---|---|---|
-| 1 | simulation projection, then the full simulation (48 forked processes, `--processes`); sim.npz checked, shards deleted | batch | threads 05:31–05:55: 3.66 h projected (GIL, ~8.5 busy cores); processes 05:56–06:08: 1.84 h; full run 06:09–07:22 (pass 4,107 s) | **done** (`20261015T060918Z-25fcf599`) |
-| 3a | assignment k = 16384 (ef 16, 64 threads), backed up to `work/clusters-l40-k16384/` | batch | 05:39–07:25 (6,140 s while the simulation ran) | **done** (`20261015T053915Z-e632bb59`), backup running |
-| 2 | Phase E timing: int8 64-d brute force from RAM (`bench40m.baseline`, 32 threads), pca32-b4, sign64, pca24-b4 (`--shards 64 --threads 64`) | timing | after the backup: ~07:35–~09:30 | queued (`esweeps-l40`) |
-| 3b | Phase F sweeps k = 16384, variants a, b, c | timing | ~09:30–~10:30 | |
-| 4 | assignments k = 65536 and 4096 in parallel (32 threads each), then 262144; their F sweeps | batch, timing | ~10:30– | |
-| 5 | E variants that fit in RAM and reach high simulated recall (raw64-b6, pca48-b6, raw64-b4, pca48-b4), batched queries, k = 4096 land-type map | timing, batch | if time | |
+| 1 | simulation projection, then the full simulation (48 forked processes, `--processes`); sim.npz checked, shards deleted | batch | 05:31–07:22 (pass 4,107 s) | **done** (`20261015T060918Z-25fcf599`) |
+| 3a | assignment k = 16384 (ef 16, 64 threads), backed up to `work/clusters-l40-k16384/` | batch | 05:39–07:27 | **done** (`20261015T053915Z-e632bb59`) |
+| 2 | Phase E timing: int8 brute force from RAM (32 threads), pca32-b4, sign64, pca24-b4 (`--shards 64`) | timing | 07:48–09:02 (`esweeps-l40-b`; a first chain was stopped for the review fixes) | **done**, backed up |
+| 3b | Phase F k = 16384: pca32-b4 and pca48-b4, m = 1 (+ bounded variant c) and m = 2 | timing | 09:29–12:16 (`night2`; a first chain was stopped to parallelise the IVF build) | **done**, backed up |
+| 4a | assignment k = 65536 + 4096 in one pass (prefetched chunks: 62 of 64 cores busy), backups | batch | 12:16–~13:40 | running (`night2`) |
+| 5a | k = 4096 land-type map | batch | after 4a, minutes | queued (`night2`) |
+| 4b | Phase F k = 65536: pca32-b4 m = 1 (+ bounded), pca48-b4 m = 1 | timing | ~13:45–~15:00 | queued (`night2`) |
+| 4c | assignment k = 262144 and its F sweeps | batch, timing | not scheduled tonight (about twice the HNSW cost of k = 16384) | not run |
+| 5b | E variants that fit in RAM with high simulated recall (raw64-b6, pca48-b6, raw64-b4, pca48-b4), batched queries | timing | not reached | not run |
 | 6 | l20 simulation projection (number only) | batch | if time (needs l20 re-ingested, ~20 min) | |
 
 ### 5.6c Night log (15 Oct 2026): decisions taken unattended, with the measurement behind each
