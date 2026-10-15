@@ -1,0 +1,603 @@
+{
+ "run_id": "20261015T044112Z-d2c8e820",
+ "layer": "/mnt/data/layers/2024/l20",
+ "totals": {
+  "tiles": 1532,
+  "cells": 25702694912,
+  "valid": 21494772133,
+  "masked": 4207922779
+ },
+ "spot_check": [
+  {
+   "kind": "random",
+   "tile": "xa3n77dkzcmqwyoc3-0000000000-0000008192",
+   "row": 2608,
+   "col": 4075,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "xhsxg9r8fjcn8909i-0000008192-0000000000",
+   "row": 1105,
+   "col": 189,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "x68y5tvvnanwcamnt-0000000000-0000000000",
+   "row": 162,
+   "col": 3420,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "x38vbokuuttyw7fql-0000000000-0000008192",
+   "row": 67,
+   "col": 2855,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "x22ylermmxh5wyqin-0000000000-0000000000",
+   "row": 3331,
+   "col": 634,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "xoj7ez3srgijqbfdo-0000000000-0000000000",
+   "row": 3738,
+   "col": 2649,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "xgnrjbzncazx5dp40-0000008192-0000000000",
+   "row": 2484,
+   "col": 3195,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "xxuma4ct6t6mvc7fl-0000000000-0000000000",
+   "row": 2972,
+   "col": 3865,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "xixlv1r5h06lno4c1-0000008192-0000000000",
+   "row": 2226,
+   "col": 2817,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "xzivwqjk3ukgwt278-0000000000-0000008192",
+   "row": 3830,
+   "col": 232,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "xvcppe4gu27jkb3p0-0000008192-0000008192",
+   "row": 3188,
+   "col": 283,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "xvamynmatkgg2jh3r-0000000000-0000000000",
+   "row": 10,
+   "col": 3911,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "xtyupur93h36a3on9-0000008192-0000008192",
+   "row": 3471,
+   "col": 602,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "xy40lsbt2nw2fia8i-0000000000-0000008192",
+   "row": 137,
+   "col": 2320,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "xnhu33efs3gkqjl26-0000008192-0000000000",
+   "row": 2988,
+   "col": 2739,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "x7z36eg22satqquij-0000008192-0000008192",
+   "row": 725,
+   "col": 3714,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "x5dks4vctm6q6mia4-0000008192-0000008192",
+   "row": 3535,
+   "col": 2379,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "xdb1i2tq701ktf5om-0000008192-0000008192",
+   "row": 2172,
+   "col": 444,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "x4ol1tpohtfeti71h-0000000000-0000000000",
+   "row": 1227,
+   "col": 2539,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "xap675ddfkusqr9eb-0000008192-0000000000",
+   "row": 1656,
+   "col": 3696,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "solar_farm-0",
+   "lat": 35.3795,
+   "lon": -120.0607,
+   "tile": "xdb1i2tq701ktf5om-0000008192-0000008192",
+   "row": 3442,
+   "col": 1062,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "solar_farm-1",
+   "lat": 35.36875,
+   "lon": -120.03263,
+   "tile": "xdb1i2tq701ktf5om-0000008192-0000008192",
+   "row": 3387,
+   "col": 1191,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "solar_farm-2",
+   "lat": 34.8343,
+   "lon": -118.3926,
+   "tile": "x9xlp0vscuske24ti-0000008192-0000000000",
+   "row": 265,
+   "col": 1825,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "solar_farm-3",
+   "lat": 35.02344,
+   "lon": -118.02206,
+   "tile": "x9xlp0vscuske24ti-0000008192-0000000000",
+   "row": 1293,
+   "col": 3530,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "solar_farm-4",
+   "lat": 33.82907,
+   "lon": -115.39675,
+   "tile": "xf5t0j9q2tfahem4d-0000008192-0000008192",
+   "row": 2897,
+   "col": 3321,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "solar_farm-5",
+   "lat": 35.77917,
+   "lon": -114.98947,
+   "tile": "x6l61w1psbinwkaa9-0000000000-0000000000",
+   "row": 1458,
+   "col": 894,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "solar_farm-6",
+   "lat": 33.3425,
+   "lon": -112.9295,
+   "tile": "xoaas275wa81c9q7u-0000008192-0000008192",
+   "row": 225,
+   "col": 3310,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "solar_farm-7",
+   "lat": 32.96678,
+   "lon": -113.49126,
+   "tile": "xoaas275wa81c9q7u-0000000000-0000008192",
+   "row": 2293,
+   "col": 645,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "airport-0",
+   "lat": 36.1562344,
+   "lon": -119.3267447,
+   "tile": "xz9x51e3xefeibiww-0000000000-0000008192",
+   "row": 3581,
+   "col": 1822,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "airport-1",
+   "lat": 31.6404801,
+   "lon": -97.0727237,
+   "tile": "x127aa3q667ko0fsl-0000000000-0000000000",
+   "row": 3077,
+   "col": 946,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "airport-2",
+   "lat": 40.203395,
+   "lon": -87.5938808,
+   "tile": "xlugae3sxjmvzidq5-0000000000-0000008192",
+   "row": 1341,
+   "col": 1568,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "airport-3",
+   "lat": 30.1782793,
+   "lon": -82.5776083,
+   "tile": "xu06dgi8n1s75ik92-0000000000-0000000000",
+   "row": 3139,
+   "col": 597,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "airport-4",
+   "lat": 41.241394,
+   "lon": -76.923028,
+   "tile": "xymsgi0yx2my3fa27-0000008192-0000000000",
+   "row": 3086,
+   "col": 134,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "data_center-0",
+   "lat": 37.361653,
+   "lon": -121.943861,
+   "tile": "xcyo46pot2fg6a61t-0000000000-0000008192",
+   "row": 1975,
+   "col": 580,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "data_center-1",
+   "lat": 29.416003,
+   "lon": -98.804375,
+   "tile": "xbyiesx589g1k16mp-0000008192-0000000000",
+   "row": 2960,
+   "col": 948,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "data_center-2",
+   "lat": 41.6675,
+   "lon": -86.473571,
+   "tile": "xf5su6cjq0x0f6a7x-0000000000-0000000000",
+   "row": 1273,
+   "col": 2191,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "data_center-3",
+   "lat": 33.600476,
+   "lon": -83.697068,
+   "tile": "x6iay4s6rnafi7ren-0000008192-0000000000",
+   "row": 1736,
+   "col": 3870,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "data_center-4",
+   "lat": 40.046347,
+   "lon": -74.276576,
+   "tile": "xje2x4py1oo4k1hyp-0000000000-0000000000",
+   "row": 473,
+   "col": 3085,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "quarry-0",
+   "lat": 37.769312,
+   "lon": -117.576762,
+   "tile": "x24p3y4tbrez3ggql-0000008192-0000008192",
+   "row": 122,
+   "col": 1556,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "quarry-1",
+   "lat": 29.819009,
+   "lon": -98.055031,
+   "tile": "x4htqx3lh5cdbs6mj-0000000000-0000008192",
+   "row": 1115,
+   "col": 469,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "quarry-2",
+   "lat": 39.014549,
+   "lon": -87.282878,
+   "tile": "xzvc47efs6htr8ddl-0000000000-0000008192",
+   "row": 2929,
+   "col": 2871,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "quarry-3",
+   "lat": 27.816168,
+   "lon": -81.925558,
+   "tile": "x9lvqtcsajalom2fl-0000008192-0000000000",
+   "row": 2307,
+   "col": 3634,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "quarry-4",
+   "lat": 40.987317,
+   "lon": -75.918311,
+   "tile": "xymsgi0yx2my3fa27-0000008192-0000008192",
+   "row": 1607,
+   "col": 233,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "greenhouse-0",
+   "lat": 36.736675,
+   "lon": -121.676643,
+   "tile": "xn7gmxswrdogbrv42-0000008192-0000008192",
+   "row": 2619,
+   "col": 1811,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "greenhouse-1",
+   "lat": 30.180148,
+   "lon": -97.003896,
+   "tile": "xq1fktbysreitc9b8-0000000000-0000000000",
+   "row": 3181,
+   "col": 1417,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "greenhouse-2",
+   "lat": 41.922541,
+   "lon": -85.026698,
+   "tile": "xf5su6cjq0x0f6a7x-0000000000-0000008192",
+   "row": 2776,
+   "col": 4085,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "greenhouse-3",
+   "lat": 32.555548,
+   "lon": -83.813634,
+   "tile": "x6iay4s6rnafi7ren-0000000000-0000000000",
+   "row": 51,
+   "col": 3174,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "greenhouse-4",
+   "lat": 41.758823,
+   "lon": -74.890819,
+   "tile": "xtdvwexhfyfxlqxpm-0000000000-0000000000",
+   "row": 1774,
+   "col": 453,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "cropland-0",
+   "lat": 36.146083,
+   "lon": -119.950186,
+   "tile": "xz9x51e3xefeibiww-0000000000-0000000000",
+   "row": 3601,
+   "col": 3112,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "cropland-1",
+   "lat": 31.460669,
+   "lon": -97.012597,
+   "tile": "x127aa3q667ko0fsl-0000000000-0000000000",
+   "row": 2086,
+   "col": 1249,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "cropland-2",
+   "lat": 40.368833,
+   "lon": -87.81206,
+   "tile": "xlugae3sxjmvzidq5-0000000000-0000008192",
+   "row": 2266,
+   "col": 648,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "cropland-3",
+   "lat": 30.455528,
+   "lon": -82.776114,
+   "tile": "xjaxk0l2yjah866p9-0000008192-0000008192",
+   "row": 594,
+   "col": 3761,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "cropland-4",
+   "lat": 41.065004,
+   "lon": -76.879342,
+   "tile": "xymsgi0yx2my3fa27-0000008192-0000000000",
+   "row": 2103,
+   "col": 296,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "forest-0",
+   "lat": 36.438165,
+   "lon": -119.672784,
+   "tile": "xz9x51e3xefeibiww-0000008192-0000008192",
+   "row": 1089,
+   "col": 309,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "forest-1",
+   "lat": 31.366319,
+   "lon": -97.053854,
+   "tile": "x127aa3q667ko0fsl-0000000000-0000000000",
+   "row": 1559,
+   "col": 1062,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "forest-2",
+   "lat": 40.355638,
+   "lon": -87.935666,
+   "tile": "xlugae3sxjmvzidq5-0000000000-0000008192",
+   "row": 2198,
+   "col": 123,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "forest-3",
+   "lat": 30.416622,
+   "lon": -82.97436,
+   "tile": "xjaxk0l2yjah866p9-0000008192-0000008192",
+   "row": 394,
+   "col": 2805,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "forest-4",
+   "lat": 41.191535,
+   "lon": -76.955234,
+   "tile": "xyweun929fq1z3sow-0000008192-0000008192",
+   "row": 2813,
+   "col": 4089,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "suburb-0",
+   "lat": 36.101604,
+   "lon": -119.567946,
+   "tile": "xz9x51e3xefeibiww-0000000000-0000008192",
+   "row": 3305,
+   "col": 729,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "suburb-1",
+   "lat": 31.48844,
+   "lon": -97.120294,
+   "tile": "x127aa3q667ko0fsl-0000000000-0000000000",
+   "row": 2231,
+   "col": 735,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "suburb-2",
+   "lat": 40.524735,
+   "lon": -88.094426,
+   "tile": "xlugae3sxjmvzidq5-0000000000-0000000000",
+   "row": 3144,
+   "col": 3556,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "suburb-3",
+   "lat": 30.247775,
+   "lon": -82.899837,
+   "tile": "xjaxk0l2yjah866p9-0000000000-0000008192",
+   "row": 3548,
+   "col": 3148,
+   "match": true
+  },
+  {
+   "kind": "point",
+   "id": "suburb-4",
+   "lat": 41.108709,
+   "lon": -76.876952,
+   "tile": "xymsgi0yx2my3fa27-0000008192-0000000000",
+   "row": 2346,
+   "col": 312,
+   "match": true
+  }
+ ],
+ "spot_check_all_match": true,
+ "zone_overlap": {
+  "outside_band": 6971243,
+  "tiles_crossing_band_edge": 414,
+  "tiles_with_outside_cells": 414,
+  "beyond_edge_m": {
+   "p50": 43.2,
+   "p90": 77.9,
+   "p99": 90.5,
+   "max": 97.7
+  },
+  "sample": {
+   "n": 2000,
+   "duplicated_in_correct_zone": 1988,
+   "no_tile_in_correct_zone": 12,
+   "cosine_p10": 0.9886,
+   "cosine_p50": 0.9961,
+   "cosine_min": 0.8877
+  }
+ },
+ "manifest": "/mnt/data/layers/2024/l20/manifest.json"
+}
