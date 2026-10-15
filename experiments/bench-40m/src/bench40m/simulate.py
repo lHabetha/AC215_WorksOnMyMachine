@@ -1,6 +1,7 @@
 """Recall simulation for every compressed first-pass variant in ONE streaming pass over the layer (PLAN Task 11).
 
-    python -m bench40m.simulate --exact-run RUN_ID [--workers 12 --limit N --data-dir /mnt/data]
+    python -m bench40m.simulate --exact-run RUN_ID [--level 40 --basis-level 40 --workers 12]
+                                [--limit N | --tiles T ...] [--data-dir /mnt/data]
 
 Per (variant, query) it keeps the top C_max approximate scores over all valid cells, the number of further cells
 tied with the last of them, and the approximate scores of the exact top cells; topk.expected_recall turns these

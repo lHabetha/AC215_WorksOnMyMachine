@@ -1,6 +1,7 @@
 """Speed, memory and real recall of one in-RAM first-pass layout + exact re-rank (PLAN Task 13).
 
-    python -m bench40m.sweep --variant pca32-b4 --exact-run RUN --sim-run RUN [--data-dir /mnt/data] [--limit N]
+    python -m bench40m.sweep --variant pca32-b4 --exact-run RUN --sim-run RUN [--level 40 --basis-level 40]
+                             [--limit N | --tiles T ...] [--data-dir /mnt/data]
 
 Per query: one first-pass search at C_max (its candidates' prefixes are the candidates for every smaller C, as the
 search is a top-C), timing searches at C = 1 (pure scan; amendment A3: k = C_max minus k = 1 is the heap cost) and

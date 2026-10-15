@@ -1,7 +1,8 @@
 """Phase F sweep: clustered first pass (bench40m.ivf) + exact re-rank, nprobe sweep (PLAN, Phase F addendum).
 
     python -m bench40m.fsweep --k 65536 --train-run RUN --variant pca32-b4 --m 1 --exact-run RUN --sim-run RUN
-                              [--nprobe 1 2 4 ...] [--bounded] [--data-dir /mnt/data]
+                              [--nprobe 1 2 4 ...] [--bounded] [--level 40 --basis-level 40]
+                              [--limit N | --tiles T ...] [--data-dir /mnt/data]
 
 Recall@K after an exact re-rank of C candidates equals the share of the exact top-K among the C candidates, so it
 is computed from the candidate list for every C = y*K; the re-rank itself is timed (cold) at C = 10*K. Run on an

@@ -2,7 +2,7 @@
 query and a histogram of every valid cell's score. Every recall number in the benchmark is measured against it.
 
     python -m bench40m.exact --seeds seeds/seeds-v1.json [--year 2024 --level 40 --top-n 100000 --workers 12]
-                             [--limit N] [--data-dir /mnt/data]
+                             [--limit N | --tiles T ...] [--data-dir /mnt/data]
 
 Scores are full 64-d float32 dot products with the README de-quantisation, computed as (v * |v|) . (q / 127.5**2)
 (earthgrep_index.layerview.dequantise_rows: the same values as ((v/127.5)**2) * sign(v), without a gather).

@@ -1,6 +1,7 @@
 """Phase D: does an uncentered PCA basis keep the rare targets? (PLAN Task 9)
 
-    python -m bench40m.pca --seeds seeds/seeds-v1.json --exact-run RUN_ID [--data-dir /mnt/data]
+    python -m bench40m.pca --seeds seeds/seeds-v1.json --exact-run RUN_ID [--level 40 --basis-level 40]
+                           [--data-dir /mnt/data]
 
 The basis is the eigenvectors of the UNCENTERED second-moment matrix M = sum(x x^T) / n of all 5.37 B valid l40
 cells (results/pca_moments_l40_2024.npz, from experiments/first-tests/pca_spectrum.py): search ranks by dot

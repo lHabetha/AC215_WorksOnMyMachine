@@ -4,6 +4,9 @@ its nearest centroids (PLAN, Phase F addendum). Clustering ignores geography: it
 Assignment of 5.37 B cells by brute force against 16k+ centroids costs ~11 PFLOP (k = 16,384), so it goes
 through an HNSW graph over the centroids (FAISS IndexHNSWFlat, inner product); agreement() measures how often HNSW
 picks the same nearest centroid as brute force.
+
+    python -m bench40m.clusters train --k 4096 16384 [--sample 20000000 --level 40] [--limit N | --tiles T ...]
+    python -m bench40m.clusters assign --train-run RUN --k 16384 --ef-search 64 [--level 40] [--limit N | --tiles T ...]
 """
 
 from pathlib import Path
