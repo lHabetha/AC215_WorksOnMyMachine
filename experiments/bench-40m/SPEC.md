@@ -184,3 +184,82 @@ table, storage scope, price) are right. Notes from the second reviewer, verify e
    and list the files touched at Checkpoint B so the owner can review before MS2 (20 Oct).
 6. If you're waiting on me at a checkpoint for more than an hour, remind me that the VM
    is running ($0.73/h).
+
+## Checkpoint D answers and instructions for the rest of the run (15 Oct 2026), verbatim
+
+Answers to your three questions, then instructions for the rest of the run. Points
+marked (reviewer) come from a second AI reviewer; verify them, don't take them as fact.
+
+== Answers ==
+1. Phase E: GO. Keep k = 16 and 24 in the sweep, agreed. Do the one minor fix you named
+   first (check that the visual-check file belongs to the seeds file passed in).
+2. Seeds: keep seeds-v2 as OSM gives them, with the visual-check flags. Headline numbers
+   use ONLY the visually confirmed seeds; all-seeds results go in a secondary table. No
+   hand-picking, except for concepts left with fewer than 3 confirmed seeds (probably
+   quarries): propose OSM replacements there, show me the chips, and carry on with the
+   confirmed set while you wait for my answer.
+3. VM: keep it running. There's a lot of work below.
+
+== 1. Phase D: report, then continue without waiting ==
+Message me the final Phase D table on seeds-v2: kept fraction per concept (confirmed
+seeds) vs the US average vs the random-cell baseline, for k = 8/16/24/32/48. Then go
+straight into Phase E.
+
+== 2. Phase E priorities ==
+- Phase D showed rare targets lose much more in low PCA dimensions (data centres ~52%,
+  solar ~70% at k=16, vs 82% on average). The simulation still covers all 25 variants. In
+  the real in-RAM runs, order: pca32-b4 and sign64 first, then pca24-b4, then pca16-b4 and
+  pca16-b8 (kept for comparison).
+- Report recall for rare and common queries separately everywhere; rare-query recall is
+  the headline. (reviewer) Common concepts like cropland have very flat score curves
+  (0.995 at rank 100 vs 0.971 at 10k), so recall@K there is fragile and less meaningful.
+- When E is done, message me the summary table and plots, then go straight into Phase F
+  with the best variant(s) from E. Don't wait for me.
+
+== 3. Phase F: clustering index (IVF) ==
+The idea: cluster all cells by embedding (ignoring geography), compare a query against
+the cluster centres first, scan only the closest clusters, then re-rank exactly. Write a
+short plan addendum (writing-plans) into PLAN.md first, then execute it without waiting.
+- Train spherical k-means (FAISS, inner product) on a random sample of 20–50 M valid
+  cells. k ∈ {16384, 65536, 262144} (reviewer: the FAISS rule of thumb is k ≈ 4–16·√N),
+  plus k = 4096 as a coarse baseline if time allows.
+- Assign all 5.37 B cells using an HNSW index over the centroids; brute force against
+  65k+ centroids is too slow. Measure and report assignment time.
+- Report the cluster-size distribution per k (min / median / p99 / max, and the share of
+  cells in the largest 1% of clusters). Expect very uneven sizes, since cropland and
+  forest dominate.
+- Inside the probed clusters, scan the best Phase E code variant(s), then re-rank exactly
+  as in E.
+- Sweep nprobe. For each k: recall@K (rare vs common) vs % of cells scanned vs latency,
+  against the Phase E brute-force baseline on the same queries and C values.
+- Variants:
+  (a) each cell in 1 cluster;
+  (b) each cell in its 2 nearest clusters: 2× memory, catches neighbours on cluster
+      boundaries (similar to Google ScaNN's SOAR);
+  (c) skip clusters with a centroid + radius bound: skip a cluster if even its best
+      possible score can't beat the current K-th best. This should be lossless; verify it
+      with a test.
+- Memory: grouping by cluster loses the natural cell order. Don't keep per-cell IDs in
+  RAM (43 GB). Keep them on SSD and read them only for the final candidates. Report RAM
+  per variant as in E.
+- Cheap side output: for k = 4096, per cluster the centroid, size, and 3 example cell
+  locations with Google Maps links. That's a "land-type map" we may use in the product.
+- Add a Phase F section to RESULTS.md, plus a decisions.md entry for the best index
+  configuration and why.
+
+== 4. Keep the VM busy, but measure cleanly ==
+- Batch jobs (simulation, k-means training, cluster assignment) may run in parallel with
+  each other.
+- NEVER run anything heavy during latency measurements (Phase E sweeps, Phase F nprobe
+  sweeps). Timing runs on an otherwise idle machine.
+- Same standards as before: TDD for the numeric core (quantisation, top-C, k-means
+  assignment, probing, the radius bound), systematic-debugging on anything surprising,
+  verification-before-completion, code review before each push, numbers in docs only
+  from result files.
+
+== 5. End of run ==
+- Everything backed up to the bucket, results committed, branch pushed (no merge).
+- Final message: what's done; the key numbers (best E variant and best F configuration:
+  recall for rare/common, latency, RAM); total VM hours and cost; what's in the bucket.
+- If I haven't replied within 60 minutes of that final message, and everything is backed
+  up and pushed, you may STOP (not delete) the VM. Tell me when you do.

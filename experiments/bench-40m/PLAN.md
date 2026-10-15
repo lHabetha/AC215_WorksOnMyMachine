@@ -440,10 +440,71 @@ JSON (a script prints the markdown; nothing typed in by hand).
 
 ---
 
-## Phase F (planned only after you've reviewed E)
+## Phase F — clustering index (addendum, 15 Oct 2026; the user's go of 15 Oct: execute without waiting)
 
-IVF (`IndexIVFScalarQuantizer`, nprobe sweep) and coarse-to-fine through l320, on the same queries and metrics.
-That gets its own plan addendum after Checkpoint E.
+**Goal:** compare a clustered first pass against Phase E's brute-force pass on the same queries, C values and
+re-rank. Cluster all cells by embedding (ignoring geography), score the query against the cluster centres, scan
+only the closest clusters, then re-rank exactly.
+
+**Why not FAISS IndexIVFScalarQuantizer:** FAISS's inverted lists store an 8-byte id for every vector in RAM, which
+is 43 GB at 5.37 B cells, and the spec rules out per-cell ids in RAM. So codes are stored in cluster order, with the
+cluster offsets. A cell's valid-cell rank lives in a cluster-ordered int64 file on the SSD, read only for the final
+C candidates. A numba scanner scores 4-bit PCA codes through per-query lookup tables (or sign bits, as in E). That
+is the one place a custom kernel is needed.
+
+**Projected cost [calc, checked by measurement first]:** brute-force assignment of 5.37 B cells to k = 16,384
+centroids is about 11 PFLOP, roughly 5 h at an assumed ~0.6 TFLOPS, so assignment goes through an HNSW index over
+the centroids. Its speed is measured on 10 M cells before any full run. A k runs in full only if its projected
+assignment is under 2 h; otherwise it is reported as [calc]. Training uses a sample of 20 M cells and 10 k-means
+iterations; for k >= 65,536 each iteration assigns through HNSW too.
+
+### Task F1: Centroids
+**Files:** `src/bench40m/clusters.py`, `tests/test_clusters.py`.
+- `train_centroids(x: np.ndarray, k: int, niter: int, seed: int, hnsw: bool) -> np.ndarray`: spherical k-means
+  (inner product, unit centroids); FAISS Clustering, with an HNSW assignment index when `hnsw`.
+- `assign(centroids: np.ndarray, x: np.ndarray, n_nearest: int, ef_search: int) -> tuple[np.ndarray, np.ndarray]`:
+  (ids, scores) of the n nearest centroids through IndexHNSWFlat (M = 32).
+- Tests: k-means recovers well-separated synthetic clusters; HNSW assignment agrees with brute force on >= 99 % of
+  points at the chosen efSearch; ties and empty clusters handled.
+- CLI `python -m bench40m.clusters train --k 4096 16384 65536 262144 --sample 20000000` writes
+  `runs/{run_id}/centroids-k{k}.npy` and timings. The agreement of HNSW with brute-force assignment on 100k sampled
+  cells is reported per k.
+
+### Task F2: Assign all cells, cluster-ordered layout
+- CLI `python -m bench40m.clusters assign --centroids RUN --k K`: one pass over the layer, top-2 centroids per valid
+  cell. It writes `work/clusters-k{K}/{top1,top2}.int32` (rank order), then the cluster-ordered permutation
+  `order-1.int64` (variant a) and `order-2.int64` (variant b: each cell under both of its clusters), the offsets, and
+  the size distribution (min / median / p99 / max, share of cells in the largest 1 % of clusters).
+- Measured: assignment time (cells/s), HNSW agreement on a sample, disk bytes.
+- Test: on a synthetic layer, the permutation lists every valid rank exactly once (a) or twice (b), and the offsets
+  delimit clusters.
+
+### Task F3: Probing scanner, radius bound, IVF sweep
+**Files:** `src/bench40m/ivf.py`, `tests/test_ivf.py`.
+- `build_ivf(layer, assignment, variant, ranges, basis) -> dict`: codes of the best Phase E variant(s) in cluster
+  order (in RAM), decoded-space centroid and radius per cluster for the bound.
+- `ivf_search(ivf, q, nprobe, c) -> tuple[ranks, scores, info]`: centroid scores -> top-nprobe clusters -> numba
+  scan with a running top-c -> cluster positions -> ranks (pread of `order-*.int64`) -> dedupe (variant b).
+- `ivf_search_bounded(ivf, q, c)`, variant c: clusters in descending upper bound q'.mu_c + |q'| r_c (decoded space).
+  It stops when the next bound is below the current c-th approximate score.
+  - **Lossless test:** its top-c equals a full scan of all clusters' codes, i.e. the brute-force variant's top-c.
+- Tests: nprobe = all clusters gives the brute-force top-c; variant b never returns a rank twice; the bounded search
+  is lossless on synthetic data; the scanner's scores equal `approx_scores` for the same codes.
+- Sweep CLI: for each k and variant, nprobe in {1, 2, 4, ..., until >= 30 % of cells are scanned}.
+  - **Metrics:** recall@K (confirmed rare / confirmed common / all), share of cells scanned, latency split (centroids,
+    scan, id lookup, map, re-rank cold and warm), RAM (codes + centroids + offsets) and SSD bytes.
+  - **Comparison:** against Phase E brute force at the same C = y*K.
+  - **Timing:** runs on an idle machine.
+
+### Task F4: Land-type map, results, decision
+- For k = 4096: per cluster, the centroid, its size, and 3 example cells (random members, fixed seed) with lat/lon
+  and Google Maps links → `results/phaseF-landtypes-k4096.json`.
+- RESULTS.md Phase F section (generated from result files) and a `docs/decisions.md` entry for the best index
+  configuration and why.
+
+**Order:** F1 training and the E simulation run in parallel (both batch jobs). F2 assignments start when the
+simulation is done. Phase E latency sweeps and F sweeps never overlap a batch job.
+
 
 ## End of run
 
