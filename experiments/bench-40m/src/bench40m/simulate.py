@@ -19,7 +19,7 @@ from pathlib import Path
 import numpy as np
 
 from bench40m import runinfo
-from bench40m.pca import RESULTS, basis_for, random_valid_cells
+from bench40m.pca import RESULTS, basis_for, sample_valid_rows
 from bench40m.quant import decode, encode, fit_ranges
 from bench40m.topk import expected_recall, merge_top_scores_ties
 from earthgrep.aef import MASKED
@@ -48,7 +48,7 @@ RANGE_Q = 0.001
 
 def fit_variant_ranges(layer: LayerView, basis: np.ndarray, n: int, seed: int) -> dict:
     """Per-component ranges of a fixed random sample of valid cells, in the PCA basis and in the original basis."""
-    f = dequantise_rows(layer.gather(random_valid_cells(layer, n, seed)))
+    f = dequantise_rows(sample_valid_rows(layer, n, seed)[1])
     pca_lo, pca_hi = fit_ranges(f @ basis.astype(np.float32), RANGE_Q)
     raw_lo, raw_hi = fit_ranges(f, RANGE_Q)
     return {"pca_lo": pca_lo, "pca_hi": pca_hi, "raw_lo": raw_lo, "raw_hi": raw_hi}

@@ -52,19 +52,6 @@ def test_basis_for_uses_the_stored_file_and_checks_it_against_the_moments(tmp_pa
         basis_for(MOMENTS, path)
 
 
-def test_random_valid_cells_are_valid_and_reproducible(tmp_path):
-    from bench40m.pca import random_valid_cells
-    from earthgrep.testing import make_layer
-    from earthgrep_index.layerview import LayerView
-
-    make_layer(tmp_path, level_m=40, size=16, masked_frac=0.3)
-    layer = LayerView(tmp_path)
-    ids = random_valid_cells(layer, 200, seed=0)
-    assert len(ids) == 200
-    assert (layer.gather(ids)[:, 0] != -128).all()
-    np.testing.assert_array_equal(ids, random_valid_cells(layer, 200, seed=0))
-
-
 def test_check_exact_run_rejects_other_layer_or_queries(tmp_path):
     from bench40m.pca import check_exact_run
     from earthgrep.testing import make_layer
@@ -117,3 +104,17 @@ def test_load_visual_check_must_belong_to_the_seeds_file(tmp_path):
     path.write_text(json.dumps(good | {"checks": {"a": {"status": "ok"}}}))
     with pytest.raises(ValueError, match="seed ids"):
         load_visual_check(path, seeds_path, seeds)
+
+
+def test_sample_valid_rows_matches_gather_and_is_reproducible(tmp_path):
+    from bench40m.pca import sample_valid_rows
+    from earthgrep.testing import make_layer
+    from earthgrep_index.layerview import LayerView
+
+    make_layer(tmp_path, level_m=40, size=32, masked_frac=0.4)
+    layer = LayerView(tmp_path)
+    ids, rows = sample_valid_rows(layer, 500, seed=1, threads=4)
+    assert len(ids) == 500
+    assert (rows[:, 0] != -128).all()
+    np.testing.assert_array_equal(rows, layer.gather(ids))
+    np.testing.assert_array_equal(ids, sample_valid_rows(layer, 500, seed=1, threads=2)[0])

@@ -81,24 +81,37 @@ def _stats(e: np.ndarray, ks: list[int]) -> dict:
     }
 
 
-def random_valid_cells(layer: LayerView, n: int, seed: int) -> np.ndarray:
-    """n internal ids drawn uniformly over valid cells: tiles weighted by their valid count, then random offsets in
-    the tile with masked ones redrawn (reads only the drawn cells, not whole tiles)."""
+def sample_valid_rows(layer: LayerView, n: int, seed: int, threads: int = 32) -> tuple[np.ndarray, np.ndarray]:
+    """n (internal ids, int8 rows) drawn uniformly over valid cells: tiles weighted by their valid count, then random
+    offsets in the tile with masked ones redrawn. Rows are read with parallel preads (bench40m.rerank.read_cells):
+    single-threaded memmap page faults made a 20 M sample take ~30 min on the VM."""
+    from bench40m.rerank import read_cells
+
     rng = np.random.default_rng(seed)
     w = np.array([t.valid_cells for t in layer.tiles], np.float64)
-    tiles = rng.choice(len(layer.tiles), size=n, p=w / w.sum())
-    out = []
-    for t in np.unique(tiles):
-        need, got, vec = int((tiles == t).sum()), [], layer.vectors(int(t))
-        for _ in range(1000):
-            offs = rng.integers(len(vec), size=4 * need)
-            got.extend(offs[vec[offs, 0] != MASKED].tolist())
-            if len(got) >= need:
-                break
-        else:
-            raise ValueError(f"tile {layer.tiles[int(t)].tile_id}: could not draw {need} valid cells")
-        out.append(internal_ids(int(t), np.array(got[:need])))
-    return np.concatenate(out)
+    need = np.bincount(rng.choice(len(layer.tiles), size=n, p=w / w.sum()), minlength=len(layer.tiles))
+    got_ids: list[list[np.ndarray]] = [[] for _ in layer.tiles]
+    got_rows: list[list[np.ndarray]] = [[] for _ in layer.tiles]
+    for _ in range(100):
+        active = np.flatnonzero(need > 0)
+        if not len(active):
+            break
+        draws = np.maximum(2 * need[active], 8)
+        tiles = np.repeat(active, draws)
+        offs = np.concatenate(
+            [rng.integers(layer.tiles[t].n_cells, size=d) for t, d in zip(active, draws, strict=True)]
+        )
+        rows, _ = read_cells(layer, tiles, offs, threads, cold=False)
+        ok = rows[:, 0] != MASKED
+        for t in active:
+            sel = np.flatnonzero(ok & (tiles == t))[: need[t]]
+            got_ids[t].append(internal_ids(int(t), offs[sel]))
+            got_rows[t].append(rows[sel])
+            need[t] -= len(sel)
+    if need.sum():
+        raise ValueError(f"could not draw {int(need.sum())} valid cells (tiles almost fully masked?)")
+    ids = np.concatenate([a for parts in got_ids for a in parts])
+    return ids, np.concatenate([r for parts in got_rows for r in parts])
 
 
 def concept_row(
@@ -165,7 +178,7 @@ def main() -> None:
     check_exact_run(ex, layer, *query_vectors(seeds, layer))
     qrow = {q: i for i, q in enumerate(ex["query_ids"].tolist())}
     ks = list(KS)
-    base = energy_kept(dequantise_rows(layer.gather(random_valid_cells(layer, args.baseline, args.seed))), basis, ks)
+    base = energy_kept(dequantise_rows(sample_valid_rows(layer, args.baseline, args.seed)[1]), basis, ks)
     checks = load_visual_check(args.visual_check, args.seeds, seeds) if args.visual_check else None
     concepts = []
     for concept in dict.fromkeys(s["concept"] for s in seeds["seeds"]):

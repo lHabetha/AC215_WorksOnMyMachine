@@ -12,7 +12,7 @@ import faiss
 import numba
 import numpy as np
 
-from bench40m.pca import random_valid_cells
+from bench40m.pca import sample_valid_rows
 from earthgrep.aef import MASKED
 from earthgrep_index.layerview import LayerView, dequantise_rows
 
@@ -94,7 +94,7 @@ def size_stats(offsets: np.ndarray) -> dict:
 
 
 def _sample(layer: LayerView, n: int, seed: int) -> np.ndarray:
-    f = dequantise_rows(layer.gather(random_valid_cells(layer, n, seed)))
+    f = dequantise_rows(sample_valid_rows(layer, n, seed)[1])
     return (f / np.linalg.norm(f, axis=1, keepdims=True)).astype(np.float32)
 
 

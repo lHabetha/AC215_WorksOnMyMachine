@@ -30,18 +30,17 @@ def _data_offset(path: str) -> int:
         return f.tell()
 
 
-def rerank(
-    layer: LayerView, tile_no: np.ndarray, offset: np.ndarray, q: np.ndarray, k: int, threads: int, cold: bool
-) -> tuple[np.ndarray, np.ndarray, dict]:
-    """Exact top-k of the candidate cells: (internal ids, scores, info with timings and I/O counts)."""
+def read_cells(layer: LayerView, tile_no: np.ndarray, offset: np.ndarray, threads: int, cold: bool) -> tuple:
+    """int8 (n, 64) rows of the given cells, in the given order, plus an info dict (timings, I/O counts)."""
     t0 = time.time()
+    tile_no, offset = np.asarray(tile_no), np.asarray(offset)
     order = np.lexsort((offset, tile_no))
-    tile_no, offset = np.asarray(tile_no)[order], np.asarray(offset)[order]
+    st, so = tile_no[order], offset[order]
     vec = np.empty((len(order), DIM), np.int8)
-    groups = np.flatnonzero(np.diff(tile_no, prepend=-1)) if len(order) else np.empty(0, int)
+    groups = np.flatnonzero(np.diff(st, prepend=-1)) if len(order) else np.empty(0, int)
     bounds = list(zip(groups, [*groups[1:], len(order)], strict=True))
     paths = [
-        str(tile_paths(layer.layer_dir, layer.tiles[int(tile_no[a])].zone, layer.tiles[int(tile_no[a])].tile_id)[0])
+        str(tile_paths(layer.layer_dir, layer.tiles[int(st[a])].zone, layer.tiles[int(st[a])].tile_id)[0])
         for a, _ in bounds
     ]
     if cold and hasattr(os, "posix_fadvise"):  # Linux (the VM): evict the files' pages before reading
@@ -57,35 +56,42 @@ def rerank(
         if cold and not hasattr(os, "posix_fadvise"):  # macOS: no fadvise; F_NOCACHE makes this fd bypass the cache
             fcntl.fcntl(fd, fcntl.F_NOCACHE, 1)
         try:
-            base = _data_offset(paths[i])
-            start = base + offset[a:b].astype(np.int64) * DIM
+            start = _data_offset(paths[i]) + so[a:b].astype(np.int64) * DIM
             page = start // PAGE
             firsts = np.flatnonzero(np.diff(page, prepend=-1))
-            for s, e in zip(firsts, [*firsts[1:], b - a], strict=True):
-                lo, hi = int(start[s]), int(start[e - 1]) + DIM
+            for s0, e0 in zip(firsts, [*firsts[1:], b - a], strict=True):
+                lo, hi = int(start[s0]), int(start[e0 - 1]) + DIM
                 buf = np.frombuffer(os.pread(fd, hi - lo, lo), np.int8)
-                rel = (start[s:e] - lo)[:, None] + np.arange(DIM)
-                vec[a + s : a + e] = buf[rel]
+                vec[a + s0 : a + e0] = buf[(start[s0:e0] - lo)[:, None] + np.arange(DIM)]
             return len(firsts)
         finally:
             os.close(fd)
 
-    with ThreadPoolExecutor(threads) as pool:
+    with ThreadPoolExecutor(max(1, threads)) as pool:
         pages = sum(pool.map(read_tile, range(len(bounds))))
-    t2 = time.time()
-    f = vec.astype(np.float32)
-    f *= np.abs(f)
-    scores = f @ (np.asarray(q, np.float32) * SCALE).astype(np.float32)
-    ids = (tile_no.astype(np.int64) << 32) | offset.astype(np.int64)
-    best = np.lexsort((ids, -scores))[:k]
-    t3 = time.time()
+    out = np.empty_like(vec)
+    out[order] = vec
     info = {
         "cells": len(order),
         "pages": int(pages),
         "tiles": len(bounds),
         "fadvise_s": round(t1 - t0, 4),
-        "io_s": round(t2 - t1, 4),
-        "score_s": round(t3 - t2, 4),
-        "total_s": round(t3 - t0, 4),
+        "io_s": round(time.time() - t1, 4),
     }
+    return out, info
+
+
+def rerank(
+    layer: LayerView, tile_no: np.ndarray, offset: np.ndarray, q: np.ndarray, k: int, threads: int, cold: bool
+) -> tuple[np.ndarray, np.ndarray, dict]:
+    """Exact top-k of the candidate cells: (internal ids, scores, info with timings and I/O counts)."""
+    t0 = time.time()
+    vec, info = read_cells(layer, tile_no, offset, threads, cold)
+    t2 = time.time()
+    f = vec.astype(np.float32)
+    f *= np.abs(f)
+    scores = f @ (np.asarray(q, np.float32) * SCALE).astype(np.float32)
+    ids = (np.asarray(tile_no).astype(np.int64) << 32) | np.asarray(offset).astype(np.int64)
+    best = np.lexsort((ids, -scores))[:k]
+    info |= {"score_s": round(time.time() - t2, 4), "total_s": round(time.time() - t0, 4)}
     return ids[best], scores[best], info
