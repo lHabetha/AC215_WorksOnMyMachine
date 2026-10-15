@@ -4,6 +4,7 @@ per-cell ids are stored (5.37 B x 8 B = 43 GB). rank_to_cell maps the C candidat
 the tile masks: one bit per cell (0.8 GB) plus the number of valid cells before each row.
 """
 
+import os
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -72,7 +73,7 @@ def valid_index_cached(layer: LayerView, path: Path) -> dict:
         return vi
     vi = valid_index(layer)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp.npz")  # a crash, or a second run building it at the same time, never leaves half
+    tmp = path.with_suffix(f".{os.getpid()}.tmp.npz")  # per process: a crash or a concurrent build never leaves half
     np.savez(tmp, **vi)
     tmp.replace(path)
     return vi

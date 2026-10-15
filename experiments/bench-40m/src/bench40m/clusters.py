@@ -122,6 +122,8 @@ def assign_layer(
     top2 = {}
     for k in ks:
         dirs[k].mkdir(parents=True, exist_ok=True)
+        # the meta marks a finished assignment: drop an old one before its files are rewritten
+        (dirs[k] / "assign-meta.json").unlink(missing_ok=True)
         top2[k] = np.lib.format.open_memmap(dirs[k] / "top2.npy", mode="w+", dtype=np.int32, shape=(layer.n_valid, 2))
     t0, pos = time.time(), 0
     for f in prefetched(layer, lambda f: f / np.linalg.norm(f, axis=1, keepdims=True), depth=4, threads=4):

@@ -216,7 +216,8 @@ def _bounds_kernel(codes: np.ndarray, offsets: np.ndarray, lev: np.ndarray, mode
                 d = _code_value(codes, r, j, lev, mode) - mu[c, j]
                 s += d * d
             best = max(best, s)
-        radius[c] = np.float32(np.sqrt(best))
+        # rounded outward: the bound must never fall below a row's distance (float32 can land 1 ULP short)
+        radius[c] = np.nextafter(np.float32(np.sqrt(best)), np.float32(np.inf))
     return mu, radius
 
 

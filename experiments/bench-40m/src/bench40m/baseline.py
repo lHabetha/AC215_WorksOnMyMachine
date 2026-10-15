@@ -67,7 +67,7 @@ def _score_hist(
     return h
 
 
-@numba.njit(parallel=True, cache=True)
+@numba.njit(parallel=True, fastmath=True, cache=True)  # same flags as _score_hist, so _bin is the same code
 def _collect(
     scores: np.ndarray,
     starts: np.ndarray,

@@ -175,3 +175,22 @@ def test_cluster_bounds_of_4bit_pca_codes_equal_a_plain_numpy_computation():
         x = _decoded(codes[offsets[c] : offsets[c + 1]], var, ranges)
         np.testing.assert_allclose(mu[c], x.mean(axis=0), atol=1e-5)
         assert abs(radius[c] - np.sqrt(((x - mu[c]) ** 2).sum(axis=1)).max()) < 1e-4
+
+
+@pytest.mark.parametrize(("k", "bits"), [(7, 8), (5, 4)])
+def test_cluster_bounds_cover_every_row_for_8bit_and_odd_k(k, bits):
+    from bench40m.ivf import _decoded, cluster_bounds
+
+    var = {"name": f"pca{k}-b{bits}", "basis": "pca", "k": k, "bits": bits}
+    ranges = {
+        "pca_lo": np.linspace(-1, -0.5, 64).astype(np.float32),
+        "pca_hi": np.linspace(0.5, 1, 64).astype(np.float32),
+    }
+    nbytes = k if bits == 8 else (k + 1) // 2
+    codes = np.random.default_rng(k).integers(0, 256, size=(300, nbytes), dtype=np.uint8)
+    offsets = np.array([0, 100, 300])
+    mu, radius = cluster_bounds(codes, offsets, var, ranges)
+    for c in range(2):
+        x = _decoded(codes[offsets[c] : offsets[c + 1]], var, ranges)
+        np.testing.assert_allclose(mu[c], x.mean(axis=0), atol=1e-5)
+        assert radius[c] >= np.sqrt(((x - mu[c]) ** 2).sum(axis=1)).max()  # an upper bound, never below

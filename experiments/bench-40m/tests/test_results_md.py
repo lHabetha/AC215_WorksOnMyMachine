@@ -91,3 +91,31 @@ def test_phase_e_refuses_results_of_different_exact_runs():
     sw = {"exact_run": "E1", "queries": []}
     with pytest.raises(ValueError, match="different exact runs"):
         results_md.phase_e_section([sw], {"exact_run": "E2", "queries": []}, QUERIES)
+
+
+def test_phase_f_uses_the_first_pass_timed_at_c_and_flags_rows_timed_at_c_max():
+    row = {
+        "query_id": "a",
+        "centroid_s": 0.001,
+        "scan_s": 0.03,
+        "lookup_s": 0.006,
+        "map_s": {"1000": 0.001},
+        "rerank_s": {"1000": {"cold": 0.02, "warm": 0.01}},
+        "recall": {"100": {"1000": 0.8}},
+    }
+    f = {
+        "run_id": "F",
+        "scan_threads": 64,
+        "k": 16384,
+        "m": 1,
+        "variant": {"name": "pca32-b4"},
+        "code_bytes": 86e9,
+        "sweep": [{"nprobe": 4, "scanned_share": 0.01, "queries": [row | {"first_pass_s": {"1000": 0.004}}]}],
+    }
+    md = results_md.phase_f_section([f], QUERIES, 100, 1000)
+    assert "| 25 |" in md  # 4 + 1 + 20 ms
+    assert "‡" not in md
+    old = f | {"sweep": [{"nprobe": 4, "scanned_share": 0.01, "queries": [row]}]}
+    md = results_md.phase_f_section([old], QUERIES, 100, 1000)
+    assert "| 58 |" in md  # 37 + 1 + 20 ms, first pass of C_max
+    assert "‡" in md

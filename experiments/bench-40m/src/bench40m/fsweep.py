@@ -99,10 +99,14 @@ def main() -> None:
             ranks, _, info = ivf.ivf_search(index, q, nprobe, c_max)
             tiles, offs = firstpass.rank_to_cell(vi, ranks)  # all candidates, for the recall at every C (untimed)
             ids = (tiles.astype(np.int64) << 32) | offs
-            timed, map_s = {}, {}
+            timed, map_s, first = {}, {}, {}
             for k in KS:
                 c = 10 * k
                 if c <= len(ids):
+                    # the first pass a search re-ranking C candidates pays: its top-c selection and order lookup
+                    # cost depend on c (the c_max search above serves only the recall at every C)
+                    _, _, info_c = ivf.ivf_search(index, q, nprobe, c)
+                    first[str(c)] = round(info_c["centroid_s"] + info_c["scan_s"] + info_c["lookup_s"], 5)
                     t0 = time.perf_counter()
                     firstpass.rank_to_cell(vi, ranks[:c])  # the mapping a search re-ranking C candidates pays
                     map_s[str(c)] = round(time.perf_counter() - t0, 5)
@@ -116,6 +120,7 @@ def main() -> None:
                 {
                     "query_id": qid,
                     **info,
+                    "first_pass_s": first,
                     "map_s": map_s,
                     "rerank_s": timed,
                     "recall": candidate_recall(ids, ex["ids"][j]),

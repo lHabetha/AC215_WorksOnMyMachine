@@ -178,11 +178,17 @@ def phase_f_section(fsweeps: list[dict], queries: list[dict], k: int, c: int) ->
                 if rs is None or rec is None:
                     continue
                 if q["query_id"] in rare | common:
-                    lat.append(q["centroid_s"] + q["scan_s"] + q["lookup_s"] + q["map_s"][str(c)] + rs["cold"])
+                    first = (
+                        q["first_pass_s"][str(c)]
+                        if "first_pass_s" in q
+                        else q["centroid_s"] + q["scan_s"] + q["lookup_s"]
+                    )
+                    lat.append(first + q["map_s"][str(c)] + rs["cold"])
                 (rr if q["query_id"] in rare else rc if q["query_id"] in common else []).append(rec)
             rows.append(
                 [
-                    f"k={f['k']} m={f['m']} {f['variant']['name']}, {f['scan_threads']} threads (`{f['run_id']}`)",
+                    f"k={f['k']} m={f['m']} {f['variant']['name']}, {f['scan_threads']} threads (`{f['run_id']}`)"
+                    + ("" if "first_pass_s" in s["queries"][0] else " ‡"),
                     s["nprobe"],
                     f"{s['scanned_share'] * 100:.2f}",
                     _ms(lat),
@@ -191,8 +197,15 @@ def phase_f_section(fsweeps: list[dict], queries: list[dict], k: int, c: int) ->
                     f"{f['code_bytes'] / 1e9:.1f}",
                 ]
             )
-    return f"## Phase F: clustered first pass (IVF) + exact re-rank, K = {k}, C = {c}\n\n" + table(
-        ["index", "nprobe", "% cells scanned", "median ms", "recall rare", "recall common", "RAM GB"], rows
+    return (
+        f"## Phase F: clustered first pass (IVF) + exact re-rank, K = {k}, C = {c}\n\n"
+        + table(["index", "nprobe", "% cells scanned", "median ms", "recall rare", "recall common", "RAM GB"], rows)
+        + (
+            "\n\n‡ first pass timed at C_max = 500,000 (top-c selection and order lookup of 500k candidates), not at"
+            " C: an upper bound on the latency at this C."
+            if any(r[0].endswith(" ‡") for r in rows)
+            else ""
+        )
     )
 
 
