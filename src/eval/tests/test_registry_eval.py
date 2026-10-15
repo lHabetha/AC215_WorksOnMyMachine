@@ -150,3 +150,55 @@ def test_load_truth_osm_and_union(tmp_path):
     assert u.loc[u.source == "osm", "name"].tolist() == ["only"]
     with pytest.raises(FileNotFoundError, match="labels osm"):
         registry_eval.load_truth(tmp_path, "osm", ["NC"])
+
+
+def test_ann_scorer_keeps_only_returned_cells_with_exact_logits(tmp_path):
+    from earthgrep.concepts import Probe
+    from earthgrep_index.exact import ExactIndex
+
+    layer, q, registry = _scene(tmp_path)
+    probe = Probe.logistic("solar_farm", (12 * q).tolist(), bias=-9.0, threshold=0.5)
+    scorer, hits = registry_eval.ann_scorer(layer, ExactIndex(layer).search, probe, k=40)
+    full = registry_eval.probe_scorer(layer, probe)
+    n = 0
+    for t in range(len(layer.tiles)):
+        s, ref = scorer(t), full(t)
+        ok = np.isfinite(s)
+        n += int(ok.sum())
+        np.testing.assert_allclose(s[ok], ref[ok], rtol=1e-5, atol=1e-5)
+    assert n == len(hits.ids) == 40
+    state = box(*layer.tiles[0].wgs84_bounds()).buffer(0.1)
+    r = registry_eval.evaluate_state(
+        layer,
+        scorer,
+        "TX",
+        state,
+        registry,
+        2024,
+        [],
+        k_max=5,
+        rules=registry_eval.PROBE_RULES,
+        count_thresholds=(0.0,),
+    )
+    assert r["top"][0]["facility"] == ["A"]
+
+
+def test_state_without_scored_cells_has_no_objects(tmp_path):
+    layer, _, registry = _scene(tmp_path)
+    state = box(*layer.tiles[0].wgs84_bounds()).buffer(0.1)
+    r = registry_eval.evaluate_state(
+        layer, lambda t: np.full(layer.tiles[t].height * layer.tiles[t].width, -np.inf, np.float32), "TX", state,
+        registry, 2024, [], k_max=5, rules=registry_eval.PROBE_RULES, count_thresholds=(0.0,),
+    )  # fmt: skip
+    assert r["objects_in_band"] == 0
+    assert r["precision"][10] is None
+    assert r["recall"][5] == 0
+
+
+def test_exact_top_scores_matches_full_sort(tmp_path):
+    from earthgrep_index.exact import ExactIndex
+
+    layer, q, _ = _scene(tmp_path)
+    allv = np.concatenate([ExactIndex(layer).tile_scores(t, q) for t in range(len(layer.tiles))])
+    allv = np.sort(allv[np.isfinite(allv)])[::-1]
+    np.testing.assert_allclose(registry_eval.exact_top_scores(layer, q, 50, workers=2), allv[:50])

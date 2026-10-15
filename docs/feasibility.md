@@ -371,9 +371,65 @@ Strict P@10 for the C ensemble: GA 1.0, TX 0.8, NC 1.0, CO 0.3.
 - **Regional robustness:** TX and CO are what fail. Options: more arid training sites, per-region probes, and OSM farmland or rangeland negatives.
 - **Object growing for display:** cap object size or use a fixed floor, so a hit on the map is a site and not a region (D18, open).
 
+## Test 12 — OSM-trained linear probe answered through the ANN (2024, 80 m) — 14 Oct 2026
+
+Question: can a concept be found by taking positive examples from OpenStreetMap, turning them into one query vector, and searching the FAISS index? Test 8 measured the plain version (the mean of a few seed vectors: strict P@100 0.03). Here the query vector is a linear probe's weight vector, learned from OSM sites against random and hard negatives. A linear probe ranks cells by x · w, an inner product, so `w/|w|` is an ordinary query for the index.
+
+Code: `python -m earthgrep_labels osm --states ...` (Geofabrik, 48 states, about 11 GB of extracts); `python -m earthgrep_probes train --labels osm --model logistic [--osm-undated dont-care] [--min-site-ha 2]`; `python -m earthgrep_eval registry ... --ann K --ann-nprobe N --ann-recall`. States, sampling and object protocol as in test 9; strict criterion as in D18.
+
+**OSM labels for training**
+- **Sites:** 7,160 sites in the 45 new states. Training uses 4,884 sites (USPVDB: 3,430). 31% are under 2 ha (USPVDB: 11%), and 48% have no `start_date`.
+- **Outlines:** OSM often maps every panel row (2.3 M vertices in total, 306 k for one site), and buffering them ran out of memory. Training closes gaps under 40 m and simplifies outlines to 10 m, leaving 151 k vertices. Peak memory is then 18 GB.
+- **Undated sites:** count as operating by default. A 2025–26 build mapped without a date then becomes a positive that looks like a field in 2024.
+
+**Exact scan** (strict P@100, D11 "any cell" P@100 in brackets; truth USPVDB)
+
+| probe | TX | NC | CO |
+|---|---|---|---|
+| mean of 8 seeds (test 8) | 0.03 (0.04) | 0.03 (0.04) | 0.03 (0.05) |
+| linear, OSM, all sites | 0.15 (0.22) | 0.11 (0.69) | 0.01 (0.15) |
+| linear, OSM, sites ≥ 2 ha | 0.15 (0.21) | 0.12 (0.71) | 0.00 (0.15) |
+| linear, OSM, dated sites only (2,818) | 0.15 (0.21) | 0.19 (0.79) | 0.01 (0.15) |
+| linear, USPVDB (test 9) | 0.22 (0.32) | 0.31 (0.76) | 0.06 (0.17) |
+| MLP ensemble, USPVDB (test 11) | 0.36 | 0.90 | 0.08 |
+
+Scored against OSM truth instead of USPVDB, the first OSM probe gives nearly the same strict numbers (TX 0.17, NC 0.10, CO 0.02).
+
+**Through the ANN** (the national top K cells of the FAISS index, `IVF16384_HNSW32,PQ32`; every other cell is unscored)
+
+| query | K | nprobe | ANN time | exact-scan time | recall of exact top 1,000 / 100 k / K | strict P@100 TX / NC / CO |
+|---|---|---|---|---|---|---|
+| USPVDB linear | 100 k | 128 | 15 s | 91 s | 0.96 / 0.91 / 0.91 | 0.34 / 0.21 / no cells |
+| USPVDB linear | 1 M | 128 | 83 s | 110 s | 0.96 / 0.91 / 0.78 | 0.28 / 0.19 / no cells |
+| USPVDB linear | 1 M | 512 | 91 s | 104 s | 0.99 / 0.99 / 0.92 | 0.28 / 0.30 / no cells |
+| USPVDB linear | 5 M | 512 (re-rank 2) | 107 s | 132 s | 0.99 / 0.99 / 0.85 | 0.26 / 0.30 / 0.08 |
+| OSM linear, all sites | 1 M | 512 | 85 s | 93 s | 1.00 / 0.98 / 0.95 | 0.17 / 0.04 / no cells |
+| OSM linear, dated only | 1 M | 512 | 83 s | 93 s | 1.00 / 0.98 / 0.96 | 0.20 / 0.11 / no cells |
+
+The exact-scan time is one pass over all 1.9 billion CONUS cells at 80 m, for the recall measurement.
+
+**Reading**
+- **Learning the query vector works; averaging does not.** A linear probe from OSM labels is 4–6× better than the mean of seeds in TX and NC (strict 0.15–0.19 against 0.03) and is a drop-in ANN query.
+- **OSM labels are worse than the registry's, partly because of dates.** Dropping undated sites raises NC from 0.11 to 0.19; dropping sites under 2 ha does nothing. The OSM probe's objects contain solar (D11 numbers close to test 9's), but their peaks often lie beside the panels. One untested explanation: OSM `power=plant` outlines often enclose the whole fenced plant, not the arrays.
+- **The ANN reproduces the exact ranking** at nprobe 512: 99–100% of the top 1,000 cells, 98–99% of the top 100,000, and 92–96% of the top million. At nprobe 128, recall stalls at about 0.91.
+- **For a whole-category search the ANN saves little time.** A useful national result needs about a million cells, and finding them takes 83–107 s against 93–132 s for an exact scan of every cell with a linear probe. The ANN pays off for small K: 15 s for 100 k cells, and milliseconds for k ≤ 1,000 (test 7).
+- **A national top K starves states with weak scores.** Colorado gets no cell in the national top million for any probe and appears only at K = 5 M; NC's share depends on the probe. "Solar farms in Colorado" needs the search restricted to the region (a FAISS ID selector or per-region indexes), not a bigger K.
+- **Small objects come for free.** Objects can only grow from returned cells, so they stay near site size (median 1–90 ha at K ≤ 1 M, against thousands of hectares for the exact scan), and strict precision in TX is as good as or better than the exact scan's.
+- **Caveats:** one training run per configuration (test 11 found ±0.1 between seeds); ANN results are for national queries scored per state.
+
+**What this means for search**
+- **Fixed concepts (solar, airports, …):** precompute the best probe (an MLP ensemble on USPVDB-like labels) as a score layer. That is better than any linear query (NC 0.90 against 0.31) and costs one scan per concept and year.
+- **New concepts from OSM tags:** fit a linear probe on OSM sites with dates, and query the ANN with its weights, restricted to the user's region. It takes minutes instead of an hour, at linear-probe quality. Optionally re-rank the candidates with an MLP fitted on the same labels (not tested).
+- **"More like this":** the ANN as it is (tests 1–2, 7).
+
+**Next**
+- Region-restricted ANN search (FAISS ID selector over the tile numbers of a region) and its recall against an exact regional scan.
+- An OSM-trained MLP, which tests whether OSM labels can reach the registry probe's quality with the better model.
+- OSM outlines: fenced plant area against panel arrays (`power=plant` against `generator:source=solar`).
+
 ## Still to run (from `docs/CONTEXT.md` §11)
 
-- Probe trained on OSM solar polygons in CA, tested in TX (precision@100) — the decisive test after the result of test 2.
+- ~~Probe trained on OSM solar polygons, tested in TX~~ (test 12: 43 states, tested in TX, NC, CO).
 - Data centre vs warehouse vs container terminal separation.
 - Clone and run `yagays/alphaearth-embeddings` on a small region.
 - Oxnard greenhouses (test 1 with different coordinates) and a land-rich tile to list false-positive classes.

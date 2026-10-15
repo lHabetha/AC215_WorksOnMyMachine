@@ -17,6 +17,7 @@ Protocol (solar_farm vs USPVDB, docs/decisions.md D11):
 """
 
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -34,7 +35,7 @@ from earthgrep.links import esri_chip_url, gmaps_link
 from earthgrep.objects import DEFAULT_RULES, ObjectRules, iter_objects
 from earthgrep.runlog import get_logger
 from earthgrep_index.exact import ExactIndex
-from earthgrep_index.layerview import LayerView, dequantise_rows
+from earthgrep_index.layerview import Hits, LayerView, dequantise_rows, split_ids
 
 log = get_logger("eval")
 SIZE_CLASSES_HA = [(0, 5), (5, 20), (20, 100), (100, float("inf"))]
@@ -88,11 +89,7 @@ def load_truth(labels_dir: Path, kind: str, states: list[str]) -> tuple[gpd.GeoD
     reg = gpd.read_parquet(files[-1]).assign(source="uspvdb")
     if kind == "uspvdb":
         return reg, f"USPVDB ({files[-1].stem})"
-    paths = [Path(labels_dir) / "osm" / "solar" / f"{s}.parquet" for s in states]
-    if missing := [p.stem for p in paths if not p.exists()]:
-        raise FileNotFoundError(f"no OSM solar labels for {missing}; run: python -m earthgrep_labels osm --states ...")
-    osm = gpd.GeoDataFrame(pd.concat([gpd.read_parquet(p) for p in paths], ignore_index=True), crs=4326)
-    osm = osm.assign(source="osm")
+    osm = load_osm(labels_dir, states)
     hits = gpd.sjoin(osm.to_crs(5070), reg[["year", "geometry"]].to_crs(5070), predicate="intersects", how="left")
     reg_year = hits.groupby(level=0)["year_right"].min()
     touches = hits["index_right"].notna().groupby(level=0).any()
@@ -104,6 +101,16 @@ def load_truth(labels_dir: Path, kind: str, states: list[str]) -> tuple[gpd.GeoD
         union = pd.concat([reg, extra], ignore_index=True)
         return gpd.GeoDataFrame(union, crs=4326), f"USPVDB ({files[-1].stem}) + OSM-only sites"
     raise ValueError(f"unknown truth {kind!r}; choose from {TRUTHS}")
+
+
+def load_osm(labels_dir: Path, states: list[str]) -> gpd.GeoDataFrame:
+    """OSM ground-mounted solar sites of these states as written by `labels osm` (year = OSM start_date or NaN)."""
+    paths = [Path(labels_dir) / "osm" / "solar" / f"{s}.parquet" for s in states]
+    if missing := [p.stem for p in paths if not p.exists()]:
+        raise FileNotFoundError(f"no OSM solar labels for {missing}; run: python -m earthgrep_labels osm --states ...")
+    osm = gpd.GeoDataFrame(pd.concat([gpd.read_parquet(p) for p in paths], ignore_index=True), crs=4326)
+    osm["source"] = "osm"
+    return osm
 
 
 def _burn(pairs: list[tuple[BaseGeometry, int]], shape: tuple[int, int], transform: object, dtype: str) -> np.ndarray:
@@ -160,6 +167,44 @@ def _half_probability_cut(z: float) -> float:
     return _NO_FLOOR if p <= 0.5 else float(np.log((p - 0.5) / (1.5 - p)))
 
 
+def ann_scorer(
+    layer: LayerView, search: Callable[[np.ndarray, int], Hits], probe: Probe, k: int
+) -> tuple[Scorer, Hits]:
+    """A linear probe answered by nearest-neighbour search: the probe's weight vector (normalised) is the query, the
+    k best cells over the whole layer get their exact logit and every other cell -inf. Objects can then only grow from
+    cells the ANN returned, which is what a search through the ANN tier would show (feasibility test 12).
+    Ranking by x . w/|w| equals ranking by the logit x . w + b, so the ANN's inner-product metric fits."""
+    w, b = probe.linear_weights()
+    hits = search(w / np.linalg.norm(w), k)
+    logits = layer.exact_scores(w, hits.ids) + np.float32(b)
+    tiles, offs = split_ids(hits.ids)
+    by_tile = {int(t): (offs[tiles == t], logits[tiles == t]) for t in np.unique(tiles)}
+
+    def scorer(t: int) -> np.ndarray:
+        meta = layer.tiles[t]
+        out = np.full(meta.height * meta.width, -np.inf, np.float32)
+        if t in by_tile:
+            o, v = by_tile[t]
+            out[o] = v
+        return out
+
+    return scorer, hits
+
+
+def exact_top_scores(layer: LayerView, q: np.ndarray, k: int, workers: int = 8) -> np.ndarray:
+    """The k best exact scores x . q over the whole layer, descending. Streams tiles and keeps one array of k floats,
+    so k can be in the millions (ExactIndex.search keeps k candidates per tile)."""
+    exact = ExactIndex(layer)
+    best = np.empty(0, np.float32)
+    with ThreadPoolExecutor(workers) as pool:
+        for s in pool.map(lambda t: exact.tile_scores(t, q), range(len(layer.tiles))):
+            s = s[np.isfinite(s)]
+            best = np.concatenate([best, s if len(s) <= k else np.partition(s, -k)[-k:]])
+            if len(best) > k:
+                best = np.partition(best, -k)[-k:]
+    return np.sort(best)[::-1]
+
+
 # Objects from probe logits: cells within 0.5 probability of the peak (logit >= 0 for a confident peak),
 # gaps <= 500 m bridged.
 PROBE_RULES = ObjectRules(cut=_half_probability_cut)
@@ -214,7 +259,8 @@ def evaluate_state(
     m = k_max * CELLS_PER_OBJECT
     pool = np.concatenate([np.partition(g.ravel(), -min(m, g.size))[-min(m, g.size) :] for g in grids.values()])
     pool = pool[np.isfinite(pool)]
-    t_band = float(np.partition(pool, -min(m, pool.size))[-min(m, pool.size)])
+    # no scored cell at all (e.g. an ANN top K with nothing in this state): no objects, recall 0, precision n/a
+    t_band = float(np.partition(pool, -min(m, pool.size))[-min(m, pool.size)]) if pool.size else float("inf")
 
     objs: list[Obj] = []
     level = layer.level_m
