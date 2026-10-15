@@ -1,0 +1,43 @@
+{
+ "run_id": "20261015T113454Z-6ebfbb8a",
+ "component": "fsweep",
+ "git_commit": "abe017d7c7fd8395267958602a475c55e9ed07f8",
+ "host": "earthgrep-bench-c4d",
+ "machine": "c4d-highmem-64-lssd",
+ "started": "2026-10-15T11:34:54+00:00",
+ "params": {
+  "k": 16384,
+  "train_run": "20261015T012348Z-1c12cb23",
+  "variant": "pca48-b4",
+  "m": 2,
+  "exact_run": "20261015T010021Z-55ca56cd",
+  "sim_run": "20261015T060918Z-25fcf599",
+  "nprobe": [
+   1,
+   2,
+   4,
+   8,
+   16,
+   32,
+   64,
+   128,
+   256,
+   512,
+   1024
+  ],
+  "bounded": false,
+  "max_scan": 0.3,
+  "data_dir": "/mnt/data",
+  "year": 2024,
+  "level": 40,
+  "basis_level": 40,
+  "threads": 64,
+  "limit": null,
+  "tiles": null
+ },
+ "finished": "2026-10-15T12:16:25+00:00",
+ "timings": {
+  "build_s": 711.8
+ },
+ "basis_hash": "5ff6a5fa041f4fef"
+}
