@@ -186,3 +186,28 @@ Latency over the confirmed queries (rare and common together); recall per group.
 
 ‡ first pass timed at C_max = 500,000 (top-c selection and order lookup of 500k candidates), not at C: an upper bound on the latency at this C.
 
+## Showdown: airports and solar farms across the US (`results/showdown-20261015T173607Z`)
+
+Report run `20261015T184403Z-bce87e84`; evaluation run `20261015T183949Z-6fd38371`; method runs M0 `20261015T174535Z-567278fb`, M1 `20261015T175820Z-5c8d0c7a`, M2 `20261015T180949Z-c5dbf2f2`, M3 `20261015T175407Z-d1e3672c`, M4 `20261015T182257Z-e555ac3c`. OSM reference features in CONUS: airport 1744, solar_farm 10479.
+
+Medians over the queries. Recall@K against M0 (exact). Objects from each list's top 10,000 cells.
+
+| method | config | recall@100 vs M0 | recall@1k | recall@10k | precision@50 objects | OSM recall (top 200) | ms/query K=100 | K=1k | K=10k | build/load s | RAM GB (resident) | peak RSS GB (incl. mapped tiles) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| M0 | exact | 1.000 | 1.000 | 1.000 | 0.260 | 0.0043 | 1893 | 1894 | 1893 | 162 | 365 | 487 |
+| M1 | y10 | 0.405 | 0.668 | 0.879 | 0.260 | 0.0041 | 971 | 1043 | 1669 | 120 | 129 | 485 |
+| M1 | y100 | 0.845 | 0.973 | 1.000 | 0.260 | 0.0043 | 1049 | 1670 | 7377 | 120 | 129 | 485 |
+| M2 | y10 | 1.000 | 1.000 | 1.000 | 0.260 | 0.0043 | 1251 | 1306 | 1804 | 176 | 258 | 488 |
+| M2 | y100 | 1.000 | 1.000 | 1.000 | 0.260 | 0.0043 | 1312 | 1781 | 7194 | 176 | 258 | 488 |
+| M3 | x0.1 | 1.000 | 0.994 | 0.978 | 0.260 | 0.0043 | 22 | 21 | 23 | 187 | 387 | 488 |
+| M3 | x0.4 | 1.000 | 1.000 | 1.000 | 0.260 | 0.0043 | 87 | 88 | 89 | 187 | 387 | 488 |
+| M3 | x1.5 | 1.000 | 1.000 | 1.000 | 0.260 | 0.0043 | 294 | 302 | 295 | 187 | 387 | 488 |
+| M4 | n16-y10 | 0.420 | 0.682 | 0.843 | 0.260 | 0.0041 | 20 | 81 | 529 | 376 | 129 | 488 |
+| M4 | n16-y100 | 0.855 | 0.914 | 0.971 | 0.260 | 0.0043 | 80 | 513 | 3669 | 376 | 129 | 488 |
+| M4 | n64-y10 | 0.405 | 0.668 | 0.882 | 0.260 | 0.0041 | 29 | 89 | 549 | 376 | 129 | 488 |
+| M4 | n64-y100 | 0.845 | 0.974 | 0.997 | 0.260 | 0.0043 | 89 | 550 | 3766 | 376 | 129 | 488 |
+| M4 | n256-y10 | 0.405 | 0.668 | 0.879 | 0.260 | 0.0041 | 68 | 126 | 585 | 376 | 129 | 488 |
+| M4 | n256-y100 | 0.845 | 0.973 | 1.000 | 0.260 | 0.0043 | 128 | 593 | 3851 | 376 | 129 | 488 |
+
+Per-query tables: [results/showdown-20261015T173607Z/showdown-report.md](results/showdown-20261015T173607Z/showdown-report.md); top objects with map links and the M0 hits each method misses: [results/showdown-20261015T173607Z/showdown-report.html](results/showdown-20261015T173607Z/showdown-report.html).
+
