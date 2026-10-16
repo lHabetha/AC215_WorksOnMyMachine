@@ -209,6 +209,16 @@ def phase_f_section(fsweeps: list[dict], queries: list[dict], k: int, c: int) ->
     )
 
 
+def showdown_section(report: str, dir_name: str) -> str:
+    """The summary of a showdown report (bench40m.showdown_report), up to its per-query sections."""
+    head = report.split("\n## ", 1)[0].split("\n", 1)[1].strip()
+    return (
+        f"## Showdown: airports and solar farms across the US (`{dir_name}`)\n\n{head}\n\nPer-query tables:"
+        f" [{dir_name}/showdown-report.md]({dir_name}/showdown-report.md); top objects with map links and the M0"
+        f" hits each method misses: [{dir_name}/showdown-report.html]({dir_name}/showdown-report.html)."
+    )
+
+
 def _load(p: Path) -> dict:
     return json.loads(p.read_text())
 
@@ -247,6 +257,8 @@ def main() -> None:
     fs = [_load(s) for s in sorted(r.glob("phaseF-sweep-*[0-9a-f].json"))]
     if fs:
         parts += [phase_f_section(fs, queries, 100, 1_000), phase_f_section(fs, queries, 100, 10_000)]
+    for rep in sorted(r.glob("showdown-*/showdown-report.md")):
+        parts.append(showdown_section(rep.read_text(), f"{r.name}/{rep.parent.name}"))
     print("\n\n".join(parts) + "\n")
 
 

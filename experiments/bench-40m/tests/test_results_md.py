@@ -119,3 +119,14 @@ def test_phase_f_uses_the_first_pass_timed_at_c_and_flags_rows_timed_at_c_max():
     md = results_md.phase_f_section([old], QUERIES, 100, 1000)
     assert "| 58 |" in md  # 37 + 1 + 20 ms, first pass of C_max
     assert "‡" in md
+
+
+def test_showdown_section_copies_the_summary_of_the_report_and_links_the_rest():
+    report = "# Showdown T\n\nRuns a, b.\n\nMedians.\n\n| method |\n|---|\n| M0 |\n\n## q1\n\n| per query |\n"
+    out = results_md.showdown_section(report, "showdown-T")
+    assert out.startswith("## Showdown")
+    assert "Runs a, b." in out
+    assert "| M0 |" in out
+    assert "per query" not in out
+    assert "showdown-T/showdown-report.md" in out
+    assert "showdown-T/showdown-report.html" in out
