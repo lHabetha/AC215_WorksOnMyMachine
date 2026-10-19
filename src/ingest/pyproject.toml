@@ -1,0 +1,18 @@
+[project]
+name = "earthgrep-ingest"
+version = "0.1.0"
+description = "Read AEF COG overviews and write the per-level layers (l320, l80/l40, l20) per tile and year."
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "earthgrep-common",
+]
+
+[tool.uv.sources]
+earthgrep-common = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["earthgrep_ingest"]

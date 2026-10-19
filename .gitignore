@@ -224,3 +224,14 @@ experiments/**/out/
 # Course materials (not ours to redistribute) and the superseded draft PDF
 CourseMaterials/
 /Earthgrep-MS1-Proposal.pdf
+
+# macOS
+.DS_Store
+
+# data/: only the README and DVC pointer files are committed; contents come from DVC or the jobs
+/data/*
+!/data/README.md
+!/data/sample/
+/data/sample/*
+!/data/sample/.gitkeep
+!/data/**/*.dvc

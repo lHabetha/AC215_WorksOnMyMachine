@@ -1,0 +1,69 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this repo is
+
+Earthgrep (Harvard AC215, team "Works on my Machine"): a search engine over Google's AlphaEarth Satellite Embedding dataset (64-d int8 unit vectors per 10 m pixel per year, 2017–2025). Concepts (solar farm, airport, …) are tiny logistic-regression probes or seed-vector dot products over pooled layers; no foundation model is trained and LLMs (planner, verifier) never touch the vector layers.
+
+MS1 is submitted (`MS1/Earthgrep-MS1-Submitted.pdf` is the scope reference; it differs from `MS1/proposal.html`). Component skeletons exist in `src/` as one uv workspace; most endpoints and jobs are stubs (501 / `NotImplementedError`) awaiting MS2 work. Structure and tooling decisions are D1–D10 in `docs/decisions.md`.
+
+**Read `docs/CONTEXT.md` before design work.** It is the team's shared spec for coding agents: data specs, component table, cell-id and storage-layout conventions, evaluation protocol, open decisions, and agent rules (§16). Its legend matters: **[fact] / [calc] / [decision] / [open] / [verify]** — never silently assume an [open] or [verify] item; make the assumption explicit in a comment and in `docs/decisions.md`, and bump the CONTEXT status line when a decision is made.
+
+## Layout
+
+- `src/common/` — the `earthgrep` library every component imports (never copy helpers into a component): `aef` (COG access, `read_level` for any 10·2^k m level via overviews, de-/quantise), `levels` (`SearchTiers`), `grid` (provisional cell ids), `objects`, `runlog` (JSON logs with `run_id`), `config` (`Settings`, pydantic-settings), `schemas` (pydantic API models), `links`.
+- `src/<component>/` — `ingest`, `labels`, `index`, `search`, `api`, `agents`, `mcp`, `probes`, `eval` (Python, package `earthgrep_<component>`), plus `frontend` (static MapLibre + nginx, no build step). Services expose `app.py` (FastAPI, `/health`); jobs expose `__main__.py` (argparse). Dockerfiles build from the repo root.
+- Conventions enforced by ruff (incl. `ANN`: every function in `src/` is annotated; tests exempt) and ty (`make typecheck`). Config comes from `earthgrep.config.Settings` (pydantic-settings, `EARTHGREP_*` env / `.env`); in tests build it with `Settings(_env_file=None)`. Validate LLM replies against `earthgrep.schemas` models (e.g. `QueryPlan`). Mark tests that touch the internet `@pytest.mark.network`.
+- Search is multi-tier (coarse l320 optional → ANN l80/l40 → fine l20/l10); tier levels and the ANN library are [open] (D3), so always read them from `Settings.tiers`, never hard-code.
+- `docs/CONTEXT.md` — shared spec (above). `docs/feasibility.md` — results of tests 1–6. `docs/speed-plan.md` — why country-wide runs take ~1 h (HTTPS COG download, not compute) and the plan to pool once to disk/RAM. `docs/reports/` — finished test reports as `.html` + `.pdf`.
+- `experiments/first-tests/` — tests 1–5 (solar, single tiles → 117 tiles). `aef.py` is the shared AEF helper module (tile lookup in `aef_index.parquet`, s3→HTTPS mapping, overview/window reads, de-quantisation, connected components, folium/Esri-chip/maps-link helpers).
+- `experiments/first-osm-tests/` — test 6 (50 OSM airport seeds scored over all 1,532 contiguous-US tiles). Imports `aef` via `sys.path.insert(0, "../first-tests")`, so **scripts must be run from inside their own directory**. `osm.py` = Overpass client (cached, chunked, never bulk-`bb`) + OSM API v0.6 for outlines; `objects.py` = object-growing/ranking rules from test 5.
+- `MS1/` — proposal source `proposal.html` (all styling in its `<style>` block, body uses classes only), built PDF, and `change-notes.md` explaining revisions and still-open items.
+
+## Commands
+
+The `src/` workspace runs on Python 3.14:
+
+```bash
+make sync                                    # uv sync --all-packages (workspace)
+make check                                   # ruff lint + format check, ty, uv lock --check (as in CI)
+make test                                    # pytest with coverage floor (70 %); network tests skipped
+make test-network                            # tests marked @pytest.mark.network (real Source Cooperative reads)
+uv run pytest src/search                     # one component
+make up / make smoke                         # compose stack on data/sample (:3000 map, :9000 API) / CI smoke test
+docker build -f src/api/Dockerfile .         # images build from the repo root
+```
+
+Experiments are separate uv projects on Python 3.12, outside the 3.14 workspace (`docs/decisions.md` D9):
+
+```bash
+cd experiments/first-tests && uv sync
+uv run test1_topaz_similar.py [--lat 34.20 --lon -119.18 --name oxnard]
+uv run python -u test4_seed_search.py        # long runs: use -u for live progress
+uv run report4.py                            # -> out/test4_report.html
+
+cd experiments/first-osm-tests && uv sync
+uv run python -u test6_airport_search.py [--resume]   # ~1 h, checkpoints every 50 tiles
+uv run report6.py
+```
+
+Outputs go to `out/`, downloaded/cached data (78 MB tile index, Overpass cache) to `data/`; both are git-ignored and regenerable. `report5.py` and `report6.py` merge a hand-written `out/testN_reading.html` into the generated report.
+
+Build the MS1 PDF (macOS, needs Google Chrome and `pdfinfo`): `MS1/build.sh`. Report PDFs are printed the same way with headless Chrome (see `experiments/first-tests/README.md` for the flags; chips must be embedded as data URIs first).
+
+## Data conventions that are easy to get wrong
+
+- Read COGs from the Source Cooperative HTTPS mirror (`https://data.source.coop/tge-labs/aef/v1/annual/`), no login, range reads only; Google's `gs://alphaearth_foundations` bucket is requester-pays.
+- De-quantise with `((v/127.5)**2) * sign(v)`; `-128` means masked (all channels). Vectors are unit length, so dot product = cosine similarity.
+- COG internal overviews are re-normalised means of child vectors, so reading overview level k gives a valid `10·2^k` m layer with no pooling code (current tests use the 1/8 overview = 80 m).
+- Never invent data specs (band order, quantisation, file naming) — cite the dataset README in code comments, as `aef.py` does.
+- Bulk OSM goes through Geofabrik + `osmium`, not Overpass; Overpass only for small seed queries.
+- Required attribution wherever data or derived layers are shown: "The AlphaEarth Foundations Satellite Embedding dataset is produced by Google and Google DeepMind." (CC-BY 4.0); OSM data is "(c) OpenStreetMap contributors" (ODbL).
+- Feasibility results tie every number to a coordinate with a satellite chip and Google Maps link so it can be checked by hand; keep that property in new tests. Coordinates recalled from memory are marked `[verify]`.
+
+## Workflow
+
+- `main` is protected: feature branches + PRs. `milestoneN` branches are cut at each submission (MS2 20 Oct, MS3 12 Nov, MS4 1 Dec, MS5 11 Dec 2026).
+- Feasibility results go in `docs/feasibility.md`; decisions in `docs/CONTEXT.md` / `docs/decisions.md`.
+- `CourseMaterials/` is git-ignored (course PDFs, not ours to redistribute) but may exist locally and is cited by `MS1/change-notes.md`.

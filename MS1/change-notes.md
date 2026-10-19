@@ -8,6 +8,8 @@ Sources used below:
 - Review = `MS1/review-and-alternatives.md` (line numbers)
 - Feas = `docs/feasibility.md`, Context = `docs/CONTEXT.md`
 
+> Note (9 Oct 2026): the PDF submitted on Canvas is `Earthgrep-MS1-Submitted.pdf`. It was edited after v2 and differs from `proposal.html`: 320 m / 80 m layers, an LLM seed check, MCP in core scope, precision@k ≥ 0.8 targets. The submitted PDF is the scope reference (`docs/decisions.md` D8).
+
 ## Still open (the team must fill in or confirm)
 
 | Item | Where in the PDF | Status |

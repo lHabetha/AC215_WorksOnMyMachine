@@ -1,0 +1,8 @@
+# Images are built from the repo root; only pyproject.toml, uv.lock and src/ are needed.
+*
+!pyproject.toml
+!uv.lock
+!src/
+**/__pycache__
+**/.pytest_cache
+**/tests/
