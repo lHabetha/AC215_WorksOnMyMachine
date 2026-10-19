@@ -1,6 +1,6 @@
 # EARTHGREP — shared context for the team's AI agents
 
-Status: draft v3, 11 Oct 2026. ANN tier decided: l80, FAISS IVF-HNSW-PQ32 per UTM zone with exact re-rank (D3, feasibility test 7); layer format (D4) and cell grid (D6) decided. v2 was 9 Oct 2026. MS1 submitted (`MS1/Earthgrep-MS1-Submitted.pdf`, the scope reference, `docs/decisions.md` D8). Repo structure in place (`src/` uv workspace, D1); component set (§5.1, D2), multi-tier search with an ANN tier (§5.4, D3) and `l{metres}` levels (D5) decided. v1 was 22 Sep 2026.
+Status: draft v3.1, 14 Oct 2026: UTM zones overlap at cell level (§5.2, D14). v3 was 11 Oct 2026. ANN tier decided: l80, FAISS IVF-HNSW-PQ32 per UTM zone with exact re-rank (D3, feasibility test 7); layer format (D4) and cell grid (D6) decided. v2 was 9 Oct 2026. MS1 submitted (`MS1/Earthgrep-MS1-Submitted.pdf`, the scope reference, `docs/decisions.md` D8). Repo structure in place (`src/` uv workspace, D1); component set (§5.1, D2), multi-tier search with an ANN tier (§5.4, D3) and `l{metres}` levels (D5) decided. v1 was 22 Sep 2026.
 Purpose of this file: give every teammate's coding/LLM agent (Claude Code, Cursor, ChatGPT, etc.) the same picture of what Earthgrep is, what is fixed, what is open, and how we work. Paste it into the agent's context or keep it as `docs/CONTEXT.md` in the repo.
 
 Legend used throughout: **[fact]** verified from a primary source · **[calc]** our own arithmetic from facts · **[decision]** something the team has chosen · **[open]** not yet decided · **[verify]** believed true but must be checked before relying on it.
@@ -127,7 +127,7 @@ Single-command bring-up (`docker compose up` / `make run`) with small sample dat
 ### 5.2 Grid and cell identity **[decision, details open]**
 
 - Levels are 10 m × 2^k (l10, l20, l40, l80, l160, l320), so every cell nests exactly in its parent one level up (D5). Cell id = `(zone, level, row, col)` packed into a 64-bit integer, grid anchored at easting 160 m (`earthgrep.grid`, D6); tile origins measured to align at every level up to l640 for CONUS.
-- UTM zones do not overlap in the source tiles: no CONUS tile reaches outside its zone's 6° band (measured, D6), so no de-duplication rule is needed.
+- UTM zones overlap: the tile index footprints stay inside each zone's 6° band, but the tile rasters reach past it, and out-of-band cell centres sit up to 108 m (l40) / 247 m (l320) beyond the edge. So 0.036 % of CONUS l40 cells are duplicates of a cell in the neighbouring zone (measured, D14). Rule: a cell belongs to the zone whose band contains its centre; drop the other copy (`LayerView.locate` does this for points; for results **[open]**, D14).
 - H3 (resolution 6–8) only for frontend aggregation and per-region statistics, never as the primary key.
 - Adaptive resolution (quadtree by child-vector variance) is a **stretch**; v1 uses the fixed tiers of §5.4.
 

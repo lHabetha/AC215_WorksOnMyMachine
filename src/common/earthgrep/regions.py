@@ -1,12 +1,14 @@
 """Named regions and AEF tile selection.
 
-A region is a rough WGS84 box, not a boundary: every tile touching it counts."""
+A region is a rough WGS84 box, not a boundary: every tile touching it counts. `conus_land` is the one exception:
+US land inside the CONUS box (Natural Earth 1:110m), the selection of test 6 and pca_spectrum.py
+(1,532 tiles in 2024)."""
 
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from earthgrep.aef import load_index, s3_to_https
+from earthgrep.aef import load_index, tile_url
 
 if TYPE_CHECKING:
     from shapely.geometry.base import BaseGeometry
@@ -27,13 +29,21 @@ class TileRef:
     url: str
 
 
-def tiles_in(cache_dir: Path, year: int, bbox: BBox) -> list[TileRef]:
+NATURAL_EARTH_URL = "https://naturalearth.s3.amazonaws.com/110m_cultural/ne_110m_admin_0_countries.zip"
+
+
+def tiles_in(cache_dir: Path, year: int, bbox: BBox, source: str = "sourcecoop") -> list[TileRef]:
     from shapely.geometry import box
 
-    idx = load_index(cache_dir)
-    hit = idx[(idx.year == year) & idx.intersects(box(*bbox))]
+    return tiles_in_shape(cache_dir, year, box(*bbox), source)
+
+
+def tiles_in_shape(cache_dir: Path, year: int, shape: BaseGeometry, source: str = "sourcecoop") -> list[TileRef]:
+    """Tiles of `year` whose footprint intersects `shape` (WGS84), with HTTPS URLs for the index's mirror."""
+    idx = load_index(cache_dir, source)
+    hit = idx[(idx.year == year) & idx.intersects(shape)]
     return sorted(
-        (TileRef(Path(p).stem, z, s3_to_https(p)) for p, z in zip(hit.path, hit.utm_zone, strict=True)),
+        (TileRef(Path(p).stem, z, tile_url(p)) for p, z in zip(hit.path, hit.utm_zone, strict=True)),
         key=lambda t: (t.zone, t.tile_id),
     )
 
@@ -55,3 +65,16 @@ def state_shapes(cache_dir: Path) -> dict[str, BaseGeometry]:
         path.write_bytes(r.content)
     states = gpd.read_file(f"zip://{path}").to_crs(4326)
     return dict(zip(states.STUSPS, states.geometry, strict=True))
+
+
+def conus_land(cache_dir: Path) -> BaseGeometry:
+    """US land (Natural Earth 1:110m admin-0 "United States of America") clipped to the CONUS box."""
+    import geopandas as gpd
+    from shapely.geometry import box
+
+    path = Path(cache_dir) / "ne_110m_usa.parquet"
+    if not path.exists():
+        ne = gpd.read_file(NATURAL_EARTH_URL)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        ne[ne.ADMIN == "United States of America"][["geometry"]].to_parquet(path)
+    return gpd.read_parquet(path).geometry.iloc[0].intersection(box(*REGIONS["conus"]))

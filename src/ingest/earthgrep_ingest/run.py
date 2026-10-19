@@ -7,10 +7,11 @@ from pathlib import Path
 
 import numpy as np
 from pyproj import CRS
+from rasterio.errors import RasterioIOError
 
-from earthgrep.aef import read_level
+from earthgrep.aef import RawLayer, read_level
 from earthgrep.layers import TileMeta, is_complete, masked_rows, write_tile
-from earthgrep.regions import BBox, TileRef, tiles_in
+from earthgrep.regions import BBox, TileRef, conus_land, tiles_in, tiles_in_shape
 from earthgrep.runlog import get_logger
 
 log = get_logger("ingest")
@@ -18,12 +19,31 @@ log = get_logger("ingest")
 TileJob = TileRef  # one tile to fetch: id, UTM zone, HTTPS URL
 
 
-def select_tiles(cache_dir: Path, year: int, bbox: BBox) -> list[TileJob]:
-    return tiles_in(cache_dir, year, bbox)
+def select_tiles(cache_dir: Path, year: int, bbox: BBox, source: str = "sourcecoop") -> list[TileJob]:
+    return tiles_in(cache_dir, year, bbox, source)
+
+
+def select_land_tiles(cache_dir: Path, year: int, source: str = "sourcecoop") -> list[TileJob]:
+    """Tiles touching US land in the CONUS box (1,532 in 2024), as in test 6 and pca_spectrum.py."""
+    return tiles_in_shape(cache_dir, year, conus_land(cache_dir), source)
+
+
+def read_level_retrying(url: str, level_m: int, tries: int = 4) -> RawLayer:
+    """read_level with bounded retries for transient HTTP errors (GDAL raises RasterioIOError for those).
+    Every retry is logged; the last error is raised."""
+    for attempt in range(1, tries + 1):
+        try:
+            return read_level(url, level_m)
+        except RasterioIOError as e:
+            if attempt == tries:
+                raise
+            log.warning("read retry", extra={"url": url, "level_m": level_m, "attempt": attempt, "error": repr(e)})
+            time.sleep(5 * attempt)
+    raise AssertionError("unreachable")
 
 
 def ingest_tile(job: TileJob, year: int, level_m: int, layer_dir: Path) -> TileMeta:
-    raw = read_level(job.url, level_m)
+    raw = read_level_retrying(job.url, level_m)
     data = np.moveaxis(raw.data, 0, -1)  # (64, H, W) -> (H, W, 64)
     epsg = CRS.from_string(raw.crs).to_epsg()
     if epsg is None:

@@ -137,3 +137,25 @@ Plain HTML + JS with MapLibre GL from a CDN, served by nginx. nginx passes `/api
 - **Held out:** seeds or training sites come from other states than the ones scored. The test-4 seeds are in CA, NV and AZ, so TX, NC and CO are held-out states; CA is reported as a non-held-out reference.
 - **Registry gaps:** USPVDB misses sites under 1 MW and rooftop arrays, so some false positives are real panels. Reports list the first false positives with chips and map links, and the registry miss rate is estimated from a hand-checked sample.
 - **Known limitation:** an object cut by a tile edge counts as two objects.
+
+## D13. Benchmark layers l40 + l320 on local SSD, ingested from Google's bucket [decision, 14 Oct 2026]
+
+- For the vector-search benchmark (`experiments/bench-40m`, PLAN.md) the 1,532 tiles touching US land in the CONUS box (`earthgrep.regions.conus_land`, the selection of test 6 and `pca_spectrum.py`) are ingested at l40 and l320 in the D4 format to the bench VM's local NVMe RAID0, with `gs://earthgrep-dev-layers/layers/2024/l{40,320}` as the backup.
+- Source: Google's `alphaearth_foundations` bucket over anonymous HTTPS (`--source gcs`). Its README says requester-pays, but anonymous reads work and are the fast path from us-central1 **[fact, measured]**. Source Cooperative stays the default everywhere else.
+- Executor: the ingest job's existing threads with 48 workers; no process pool. Threads reached 112.7 tiles/min at 24 workers and 127.0 at 48, with a CPU load of 2.7 of 12 at 24 workers, against 81 tiles/min for `pca_spectrum.py`'s processes (`experiments/bench-40m/results/phaseB-executor.json`).
+- **Measured:**
+  - whole layer: 3 runs, 636 s wall, 0 failures; the main run (1,436 tiles) logged 0 retries (`results/phaseB-ingest-20261014T195912Z-9a4ae759.json`);
+  - on disk: l40 411 GB, l320 6.4 GB;
+  - totals equal the PCA run: 5,373,953,730 valid and 1,051,719,998 masked l40 cells;
+  - 20 random cells per level are byte-identical to the COG overviews (`results/phaseB-verify-*.json`).
+
+## D14. UTM zones overlap by about 100 m: tile rasters reach past their zone band [fact, measured 14 Oct 2026]
+
+- **Measurement** (`experiments/bench-40m/results/phaseB-verify-l40-20261014T202456Z-9266e8b7.json`): 1,946,447 valid l40 cells (0.036 % of 5.37 B) have their centre outside their zone's 6° band.
+  - They sit in all 414 tiles that cross a band edge, up to 107.8 m beyond it (median 48 m).
+  - 1,986 of 2,000 sampled are duplicated: the tile of the zone that contains the point also has a valid cell there (cosine median 0.995). The other 14 have no such tile in the selection.
+- D6's alignment results stand. Its "no tile reaches outside its band" holds for the tile index footprints only. The tile rasters themselves reach past the band: 414 tiles have corners outside it, measured from each tile's own transform, and all 414 hold valid cells there. So "no overlap rule is needed" is wrong. Out-of-band cell centres reach 108 m (l40) and 247 m (l320) past the edge.
+- **Rule** (CONTEXT §5.2, re-instated): a cell belongs to the zone whose band contains its centre, and the other copy is dropped.
+  - `LayerView.locate` already applies this to point lookups.
+  - Search results and counts should drop out-of-band cells. That is cheap at result time (K cells), or done once by marking them masked at index build. **[open]** which one; owner of `src/index`.
+- The benchmark keeps both copies. The exact reference and every compressed variant see the same cells, so recall is unaffected. How often a duplicate lands in a top-K list is reported with the exact pass (Phase C).
