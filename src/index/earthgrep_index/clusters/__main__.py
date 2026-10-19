@@ -67,6 +67,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         q.add_argument("--sample-frac", type=float, default=0.25 if sample else 0.005, help="pass-1 Bernoulli rate")
         q.add_argument("--seed", type=int, default=0)
         q.add_argument("--max-iter", type=int, default=25)
+        q.add_argument(
+            "--hnsw-from", type=int, default=32_768, help="k at which training and assignment go through HNSW"
+        )
+        q.add_argument("--train-ef", type=int, default=32, help="HNSW efSearch in k-means training (Experiment 3)")
         q.add_argument("--workers", type=int, default=min(48, os.cpu_count() or 4), help="tile reader processes")
         q.add_argument("--threads", type=int, default=os.cpu_count() or 4, help="FAISS / numpy threads")
         q.add_argument("--shard-workers", type=int, default=4)
@@ -196,7 +200,10 @@ class Build:
             x = km.unit_rows(x8)
             t_sample = time.time() - t0
             log.info("kmeans sample", extra={"n": len(x), "k": a.k, "s": round(t_sample, 1)})
-            cents, hist = km.train(x, a.k, a.seed, max_iter=a.max_iter, on_iter=lambda r: log.info("kmeans", extra=r))
+            train_ef = a.train_ef if a.k >= a.hnsw_from else None
+            cents, hist = km.train(
+                x, a.k, a.seed, max_iter=a.max_iter, on_iter=lambda r: log.info("kmeans", extra=r), train_ef=train_ef
+            )
             cpath.parent.mkdir(parents=True, exist_ok=True)
             cents.astype("<f4").tofile(cpath)
             sha = file_sha256(cpath)
@@ -210,7 +217,9 @@ class Build:
                 "sample_pool_frac": a.sample_frac,
                 "sample_s": round(t_sample, 1),
                 "init": "k distinct sample points drawn with the seed",
-                "assignment": "exact inner product (FAISS IndexFlatIP)",
+                "assignment": "exact inner product (FAISS IndexFlatIP)"
+                if train_ef is None
+                else f"HNSW over the centroids, M {km.HNSW_M}, efSearch {train_ef}; final objective exact",
                 "history": hist,
             }
 
@@ -223,7 +232,17 @@ class Build:
 
     def assign(self, records: list[dict], cents: np.ndarray) -> None:
         ids = [r["tile_id"] for r in records]
-        self.step("assign", lambda: assign_all(self.paths, ids, cents, self.a.threads))
+
+        def go() -> dict:
+            a = self.a
+            if a.k < a.hnsw_from:
+                return {"method": "exact"} | assign_all(self.paths, ids, cents, a.threads, None)
+            check = km.unit_rows(gather_sample(self.paths, ids, 1_000_000, a.seed + 1))
+            ef, table = km.choose_ef(cents, check)
+            log.info("assign ef", extra={"ef": ef, "table": table})
+            return {"method": "hnsw", "ef": ef, "ef_table": table} | assign_all(self.paths, ids, cents, a.threads, ef)
+
+        self.step("assign", go)
 
     def shard(self, records: list[dict]) -> dict:
         from earthgrep_index.clusters.tiles import fetch_chunks
@@ -276,6 +295,7 @@ class Build:
             },
             "kmeans": {k2: v for k2, v in steps["kmeans"].items() if k2 != "history"}
             | {"objective": steps["kmeans"]["history"]},
+            "assignment": {k2: v for k2, v in steps["assign"].items() if k2 != "finished_utc"},
             "timings_s": {n: s.get("seconds") for n, s in steps.items()},
             "sha256": files,
             "format": {
@@ -363,7 +383,7 @@ def verify(a: argparse.Namespace) -> dict:
             region_rows += [(r, cid) for _, cid in vf.random_rows(shards[r], min(200, shards[r].n), rng)]
     out["region_check"] = vf.check_regions(region_rows, b.states)
     log.info("region check", extra=out["region_check"])
-    fracs = (0.002, 0.004)
+    fracs = (0.001, 0.002, 0.004)
     out["recall"] = []
     for r in a.recall_regions:
         if r in shards and shards[r].n:

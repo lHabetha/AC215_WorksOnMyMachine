@@ -13,6 +13,7 @@ Initial centroids: k distinct training points drawn with `seed`.
 
 import time
 from collections.abc import Callable
+from typing import Any
 
 import numpy as np
 
@@ -27,12 +28,50 @@ def unit_rows(v: np.ndarray) -> np.ndarray:
     return f
 
 
-def _nearest(cents: np.ndarray, x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+HNSW_M = 32
+EFS = (16, 24, 32, 48, 64, 96)
+MIN_AGREEMENT = 0.999  # Experiment 3's rule for picking efSearch
+
+
+def centroid_index(cents: np.ndarray, ef: int | None) -> Any:
+    """Inner-product index over the centroids: exact (FAISS IndexFlatIP) when ef is None, else an HNSW graph (M 32,
+    efConstruction 200) searched with efSearch = ef. At k = 65,536 exact search costs ~45 PFLOP for 5.4 B cells
+    (~4 h on 64 vCPU), HNSW ~2.3 M cells/s (Experiment 3)."""
     import faiss
 
-    index = faiss.IndexFlatIP(x.shape[1])
-    index.add(np.ascontiguousarray(cents, np.float32))
-    sims, lab = index.search(x, 1)
+    c = np.ascontiguousarray(cents, np.float32)
+    if ef is None:
+        index = faiss.IndexFlatIP(c.shape[1])
+    else:
+        index = faiss.IndexHNSWFlat(c.shape[1], HNSW_M, faiss.METRIC_INNER_PRODUCT)
+        index.hnsw.efConstruction = 200
+    index.add(c)
+    if ef is not None:
+        index.hnsw.efSearch = ef
+    return index
+
+
+def choose_ef(cents: np.ndarray, x: np.ndarray) -> tuple[int, dict]:
+    """Smallest efSearch in EFS whose top-1 agreement with brute force on x is >= MIN_AGREEMENT (else the largest),
+    with the measured agreement and speed of every value."""
+    t0 = time.time()
+    _, exact = centroid_index(cents, None).search(x, 1)
+    table: dict = {"brute_cells_per_s": round(len(x) / (time.time() - t0)), "n": len(x)}
+    chosen = None
+    for ef in EFS:
+        ix = centroid_index(cents, ef)
+        t1 = time.time()
+        _, got = ix.search(x, 1)
+        agree = float((got[:, 0] == exact[:, 0]).mean())
+        table[str(ef)] = {"agreement_top1": round(agree, 5), "cells_per_s": round(len(x) / (time.time() - t1))}
+        if agree >= MIN_AGREEMENT:
+            chosen = ef
+            break
+    return chosen or EFS[-1], table
+
+
+def _nearest(cents: np.ndarray, x: np.ndarray, ef: int | None = None) -> tuple[np.ndarray, np.ndarray]:
+    sims, lab = centroid_index(cents, ef).search(x, 1)
     return sims[:, 0], lab[:, 0]
 
 
@@ -64,8 +103,11 @@ def train(
     max_iter: int = 25,
     tol: float = 1e-4,
     on_iter: Callable[[dict], None] | None = None,
+    train_ef: int | None = None,
 ) -> tuple[np.ndarray, list[dict]]:
-    """x: unit float32 rows. Returns (k, d) unit float32 centroids and the per-iteration history."""
+    """x: unit float32 rows. Returns (k, d) unit float32 centroids and the per-iteration history.
+    train_ef: assign through an HNSW graph with this efSearch each iteration (None = exact); the final objective is
+    always measured exactly."""
     if len(x) < k:
         raise ValueError(f"{len(x)} training points for k = {k}")
     rng = np.random.default_rng(seed)
@@ -74,7 +116,7 @@ def train(
     prev, small = None, 0
     for it in range(1, max_iter + 1):
         t0 = time.time()
-        sims, lab = _nearest(cents, x)
+        sims, lab = _nearest(cents, x, train_ef)
         t1 = time.time()
         obj = float(sims.astype(np.float64).sum() / len(x))  # objective of the centroids entering this iteration
         cents, sizes, n_empty = _update(x, lab.astype(np.int64), k, rng)

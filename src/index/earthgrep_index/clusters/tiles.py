@@ -207,18 +207,19 @@ def gather_sample(paths: BuildPaths, tile_ids: list[str], size: int, seed: int) 
     return x
 
 
-def assign_all(paths: BuildPaths, tile_ids: list[str], centroids: np.ndarray, threads: int) -> dict:
-    """Pass 1b: nearest centroid (exact, FAISS IndexFlatIP over the de-quantised vectors; centroids are unit, so the
-    argmax does not need the rows normalised) -> clu.npy uint16 per tile. Resumable through clu.json."""
+def assign_all(paths: BuildPaths, tile_ids: list[str], centroids: np.ndarray, threads: int, ef: int | None) -> dict:
+    """Pass 1b: nearest centroid of every kept cell -> clu.npy uint16 per tile, resumable through clu.json.
+    ef None = exact (FAISS IndexFlatIP), else HNSW with efSearch = ef (kmeans.centroid_index). Rows are de-quantised
+    but not normalised: centroids are unit, so the argmax is the same."""
     import faiss
 
+    from earthgrep_index.clusters.kmeans import centroid_index
     from earthgrep_index.layerview import dequantise_rows
 
     if len(centroids) > 1 << 16:
         raise ValueError("cluster ids are stored as uint16")
     faiss.omp_set_num_threads(threads)
-    index = faiss.IndexFlatIP(DIM)
-    index.add(np.ascontiguousarray(centroids, np.float32))
+    index = centroid_index(centroids, ef)
     store = paths.store
     done = {p.split("/")[-2] for p in store.glob(f"tmp-build/{paths.build_id}/tiles/*/clu.json")}
     todo = [t for t in tile_ids if t not in done]

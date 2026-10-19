@@ -20,6 +20,7 @@ from earthgrep_index.clusters.shard import Shard
 from earthgrep_index.layerview import dequantise_rows
 
 TOP = 50
+GROUP = 1 << 20  # cells per matrix product in exact search
 
 
 def check_shard(shard: Shard, k: int) -> dict:
@@ -103,22 +104,30 @@ def _scores(vec: np.ndarray, q: np.ndarray) -> np.ndarray:
 def exact_top(shards: list[Shard], q: np.ndarray, threads: int = 64) -> list[tuple[np.ndarray, np.ndarray]]:
     """Exact top-50 (scores, ids) for each query row of q [m, 64] over every cell of the shards (cluster by cluster,
     in parallel threads; numpy releases the GIL in the arithmetic)."""
-    tasks = [(s, c) for s in shards for c in np.flatnonzero(s.counts)]
     m = len(q)
+    # groups of consecutive clusters of ~GROUP cells: one matrix product per group, not one per cluster
+    tasks: list[tuple[Shard, list[int]]] = []
+    for s in shards:
+        cur, n = [], 0
+        for c in np.flatnonzero(s.counts):
+            cur.append(int(c))
+            n += int(s.counts[c])
+            if n >= GROUP:
+                tasks.append((s, cur))
+                cur, n = [], 0
+        if cur:
+            tasks.append((s, cur))
 
-    def run(batch: list) -> list[tuple[np.ndarray, np.ndarray]]:
-        best = [(np.empty(0, np.float32), np.empty(0, np.uint64)) for _ in range(m)]
-        for s, c in batch:
-            vec, ids = s.cluster(c)
-            sc = _scores(vec, q)
-            for j in range(m):
-                best[j] = _merge(best[j], sc[:, j], ids)
-        return best
+    def run(task: tuple[Shard, list[int]]) -> list[tuple[np.ndarray, np.ndarray]]:
+        s, cs = task
+        parts = [s.cluster(c) for c in cs]
+        vec = np.concatenate([p[0] for p in parts])
+        ids = np.concatenate([p[1] for p in parts])
+        sc = _scores(vec, q)
+        return [_top(sc[:, j], ids) for j in range(m)]
 
-    step = max(1, len(tasks) // (threads * 4))
-    batches = [tasks[i : i + step] for i in range(0, len(tasks), step)]
     with ThreadPoolExecutor(threads) as pool:
-        parts = list(pool.map(run, batches))
+        parts = list(pool.map(run, tasks))
     final = []
     for j in range(m):
         s = np.concatenate([p[j][0] for p in parts])
@@ -133,11 +142,6 @@ def _top(scores: np.ndarray, ids: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         scores, ids = scores[part], ids[part]
     o = np.argsort(-scores, kind="stable")
     return scores[o], ids[o]
-
-
-def _merge(best: tuple[np.ndarray, np.ndarray], sc: np.ndarray, ids: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    s, i = _top(sc, ids)
-    return _top(np.concatenate([best[0], s]), np.concatenate([best[1], i]))
 
 
 def cluster_search(
