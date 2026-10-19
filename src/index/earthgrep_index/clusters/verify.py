@@ -78,6 +78,24 @@ def check_against_source(rows: list[tuple[np.ndarray, int]], records: list[dict]
     return out
 
 
+def check_regions(rows: list[tuple[str, int]], states: object) -> dict:
+    """Each (region, cell id): is the cell centre inside that state's polygon (US-NONE: inside none)?
+    A point-in-polygon cross-check of the rasterized labels on a few cells."""
+    from pyproj import Transformer
+    from shapely.geometry import Point
+
+    geoms = dict(zip(states.region, states.geometry, strict=True))  # ty: ignore[unresolved-attribute]
+    bad = []
+    for region, cid in rows:
+        cell = unpack(cid)
+        lon, lat = Transformer.from_crs(cell.epsg, 4326, always_xy=True).transform(*cell.centre_xy())
+        pt = Point(lon, lat)
+        ok = geoms[region].contains(pt) if region in geoms else not any(g.contains(pt) for g in geoms.values())
+        if not ok:
+            bad.append({"region": region, "cell_id": cid, "lon": round(lon, 5), "lat": round(lat, 5)})
+    return {"checked": len(rows), "outside_polygon": len(bad), "examples": bad[:10]}
+
+
 def _scores(vec: np.ndarray, q: np.ndarray) -> np.ndarray:
     return dequantise_rows(vec) @ q.T
 

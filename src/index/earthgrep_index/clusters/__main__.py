@@ -357,6 +357,12 @@ def verify(a: argparse.Namespace) -> dict:
     for r in rng.choice(served, size=a.source_cells):
         src_rows += vf.random_rows(shards[str(r)], 1, rng)
     out["source_check"] = vf.check_against_source(src_rows, records, m["level_m"])
+    region_rows = []
+    for r in [*served, NONE]:
+        if r in shards and shards[r].n:
+            region_rows += [(r, cid) for _, cid in vf.random_rows(shards[r], min(200, shards[r].n), rng)]
+    out["region_check"] = vf.check_regions(region_rows, b.states)
+    log.info("region check", extra=out["region_check"])
     fracs = (0.002, 0.004)
     out["recall"] = []
     for r in a.recall_regions:
