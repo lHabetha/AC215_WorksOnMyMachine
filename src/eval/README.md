@@ -1,24 +1,21 @@
 # eval
 
-**Milestone:** MS3
+**Milestone:** MS2 (ANN benchmark) / MS3 (registry evaluation)
 
-Measures the MS1 success criteria: precision@k (k = min(100, true sites)) per concept and held-out state, recall, count vs registry; ANN recall vs brute force; LLM ablations. Every number tied to coordinates, chips and map links.
+Measures what we claim.
 
-## Inputs and outputs
-
-In: search results + registry truth tables. Out: `data/runs/{run_id}/` tables and an HTML report.
+- **`ann`:** recall@k and latency of FAISS indexes against exact search on one layer, plus build time and index size (feasibility test 7, D3).
+  - **Queries:** the 8 chip-checked solar seeds from test 4 and their mean, plus random cells.
+  - **Output:** `data/runs/{run_id}/results.json` and `report.md`, including map and chip links for the top hits.
+- **`registry`** (MS3, not implemented yet): precision@k (k = min(100, true sites in the region)), recall and counts per concept and held-out state, against the registries (USPVDB, EIA-860, FAA, MSHA); LLM ablations.
 
 ## Run
 
 ```bash
-uv run python -m earthgrep_eval --concept solar_farm --state TX
-docker compose run --rm eval --concept solar_farm --state TX   # if in compose, else: docker build -f src/eval/Dockerfile -t earthgrep-eval .
+uv run python -m earthgrep_eval ann --year 2024 --level 80 --region california --factories 'IVF16384_HNSW32,PQ32' --nprobe 64 128 256 --rerank 0 10
+uv run python -m earthgrep_eval registry --concept solar_farm --state TX     # MS3
 ```
-
-## Status
-
-CLI skeleton.
 
 ## Open
 
-Buffer distance for matching; which states are held out. See `docs/decisions.md`.
+Buffer distance for matching against registries; which states are held out.

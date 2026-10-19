@@ -28,7 +28,7 @@ One entry per decision or explicitly open question, newest last. Legend as in `d
 | `frontend` | static site | MS2 | D7 |
 | `tiles` | | | dropped until needed (PMTiles) |
 
-## D3. Multi-tier search with an ANN tier [decision on the shape; levels open, 9 Oct 2026]
+## D3. Multi-tier search with an ANN tier [decision on the shape 9 Oct 2026; ANN tier and index 11 Oct 2026]
 
 Search runs coarse to fine:
 
@@ -38,9 +38,19 @@ Search runs coarse to fine:
 
 Levels are config (`EARTHGREP_COARSE_M`, `EARTHGREP_ANN_M`, `EARTHGREP_FINE_M`; `earthgrep.levels.SearchTiers`), never hard-coded. Provisional defaults: 320 / 80 / 20.
 
-**[open]** fine tier 10 m or 20 m; ANN tier 40 m or 80 m; whether the 320 m coarse pass is needed at all. Decide from measurements: recall of ANN vs brute force at each level, query latency, and RAM/disk cost.
-
-**[open]** ANN library and index type. Candidates: FAISS IVF-PQ or IVF-SQ8 (as in yagays/alphaearth-embeddings), or an on-disk graph index if RAM is the limit. HNSW in RAM is likely too large at billions of vectors. Whatever we pick, `eval` must report ANN recall@k against exact brute force on a sample region.
+**[decision, 11 Oct 2026, from feasibility test 7]**
+- **ANN tier is l80.** One FAISS index per UTM zone: `IVF16384_HNSW32,PQ32`, inner product, 10× exact re-rank from the int8 layer, nprobe 128, HNSW `efSearch` = max(128, nprobe), memory-mapped, zones searched in parallel. These are the defaults in `earthgrep.config.Settings`.
+- **Measured over CONUS 2024** (1.63 B cells):
+  - index 60.9 GB, built in 2.55 h on a laptop;
+  - recall@100 0.989 for seed prototypes, 0.998 for seed cells, 0.993 for random cells (re-measured 13 Oct after the orientation fix);
+  - 26 ms p50 with a warm page cache, against 85 s for exact search.
+- **Exact search remains the reference.** Use it for small regions (2.3 s for 123 M cells in RAM) and for full-scan scoring such as probes and counts, where top-k is not the question.
+- **A coarse l320 pass is not needed for kNN.** It may still serve regional statistics and the low-zoom map.
+- **Still [open]:**
+  - the fine tier (l20 stored, about 1.4 TB/yr, or l10 read on demand);
+  - l40 as the ANN tier: not measured, about 245 GB of PQ32 and about 10 h to build on the laptop [calc];
+  - query-time bbox filtering in the index.
+- **Serving needs one server** with ≥ 96 GB of RAM to keep the 61 GB index resident, plus about 120 GB of SSD for the l80 layer used in re-ranking.
 
 Sizes for one year, counting every cell in tiles touching CONUS (1,343,483,498 cells at 80 m from test 6, scaled by area) **[calc]**:
 
@@ -55,20 +65,30 @@ Sizes for one year, counting every cell in tiles touching CONUS (1,343,483,498 c
 
 Implications: an ANN at l80 fits in RAM on one large VM; at l40 it needs on-disk or sharded indexes. The fine tier at l20 (1.4 TB) must live on disk or in the bucket. At l10 the fine tier is best read on demand from the source COGs. Those reads are slow per window: about 15 s for one small window over HTTPS (feasibility tests), so they only work batched per tile.
 
-## D4. Layer storage format [open]
+## D4. Layer storage format [decision, provisional, 10 Oct 2026]
 
-Candidates: per-tile int8 `.npy` plus a JSON sidecar (transform, CRS) for the simplest memory-mapping; per-zone Zarr; Parquet keyed by cell id (CONTEXT §5.13 v1). Decide in `ingest` before the first full-CONUS write. Whatever is chosen, files sit under `layers/{year}/l{level}/`.
+- One int8 `.npy` per AEF tile and level, shape (H, W, 64) channel-last, plus a JSON sidecar (`earthgrep.layers.TileMeta`: tile id, EPSG, zone, the stored array's affine transform, size, valid cells, source URL): `layers/{year}/l{level}/{zone}/{tile_id}.{npy,json}`.
+- Rows are kept in the source order. **AEF tiles are stored south-up** (positive y pixel size; row 0 is the southern edge; measured on all 1,924 CONUS tiles, 12 Oct 2026), so no code may assume an orientation: everything goes through the stored transform.
+- Why: a tile memory-maps straight to an (H·W, 64) matrix for brute-force scans and FAISS builds, with no format library; tiles are the unit ingest downloads, resumes and retries; the JSON is written last, so its presence marks a complete tile.
+- Values are the source quantisation, unchanged; masked cells stay as −128.
+- Provisional: revisit (Zarr, or Parquet keyed by cell id) if the bucket/DVC workflow or partial reads need it. Other candidates were per-zone Zarr and Parquet keyed by cell id (CONTEXT §5.13 v1).
 
 ## D5. Levels are 10 m times a power of two, named `l{metres}` [decision, 9 Oct 2026]
 
 - Allowed levels: l10, l20, l40, l80, l160, l320 (and coarser). The dataset README says the COG overviews are re-normalised means of the child vectors, so every level is read from an overview with no pooling code of ours **[fact, README]**.
 - This supersedes the l300 / l100 levels (pooling factors 30 and 10) in CONTEXT §5.2, §5.3 and §5.13 v1, and matches the submitted proposal (320 m and 80 m).
 
-## D6. Cell id packing [open; provisional implementation in `earthgrep.grid`]
+## D6. Cell id packing [decision, 10 Oct 2026; [verify] outside CONUS]
 
-- Provisional: zone-wide grid per level from UTM coordinates (`col = floor(easting / level_m)`, `row = floor(northing / level_m)`, using the cell centre). Packed as hemisphere 1 bit | zone 6 | level index 4 | row 24 | col 24. Cells nest exactly across levels.
-- **[verify]** whether AEF tile origins are multiples of the coarsest stored level. If not, overview cells straddle grid cells and ingest must assign them by centre.
-- **[verify]** UTM-zone overlap rule (CONTEXT §5.2).
+- Zone-wide grid per level anchored at easting 160 m, northing 0: `col = floor((easting − 160) / level_m)`, `row = floor(northing / level_m)`. Packed as hemisphere 1 bit | zone 6 | level index 4 | row 24 | col 24 (`earthgrep.grid`).
+- Measured on the AEF tile index, all 1,924 tiles touching the CONUS bounding box, every year 2017–2025 **[fact, measured 10 Oct 2026]**:
+  - tile origins satisfy `(west − 160) % 640 == 0` and `north % 640 == 0` (the stored COG origin is the south-west corner, and `south % 640 == 0` too);
+  - tiles are 81,920 m squares on an 81,920 m step; the grid is the same in every year;
+  - no tile reaches outside its zone's 6° band.
+
+  So with the 160 m anchor, every level from l10 to l640 aligns exactly with the tiles. No cell is in two tiles or two zones, so no overlap rule is needed (this closes the CONTEXT §5.2 [verify]).
+- **Data check:** on real tiles, each l80 cell matches the normalised mean of its four l40 children under `Cell.children()` (cosine similarity median 0.99992, minimum 0.995, 1,998 cells). This confirms both the nesting and the README's statement that overviews are means.
+- **Not yet checked:** tiles outside CONUS, before we ingest other regions.
 
 ## D7. MS2 frontend is a static MapLibre page [decision, 9 Oct 2026]
 

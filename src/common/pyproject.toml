@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Shared library: AEF COG access, levels and cell ids, object growing, run logging, config"
 requires-python = ">=3.14,<3.15"
 dependencies = [
+    "affine>=2.4",
     "geopandas>=1.0",
     "numpy>=2.0",
     "pyarrow>=17.0",
