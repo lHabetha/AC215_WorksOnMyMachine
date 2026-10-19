@@ -138,7 +138,7 @@ Plain HTML + JS with MapLibre GL from a CDN, served by nginx. nginx passes `/api
 - **Registry gaps:** USPVDB misses sites under 1 MW and rooftop arrays, so some false positives are real panels. Reports list the first false positives with chips and map links, and the registry miss rate is estimated from a hand-checked sample.
 - **Known limitation:** an object cut by a tile edge counts as two objects.
 
-## D12. Benchmark layers l40 + l320 on local SSD, ingested from Google's bucket [decision, 14 Oct 2026]
+## D13. Benchmark layers l40 + l320 on local SSD, ingested from Google's bucket [decision, 14 Oct 2026]
 
 - For the vector-search benchmark (`experiments/bench-40m`, PLAN.md) the 1,532 tiles touching US land in the CONUS box (`earthgrep.regions.conus_land`, the selection of test 6 and `pca_spectrum.py`) are ingested at l40 and l320 in the D4 format to the bench VM's local NVMe RAID0, with `gs://earthgrep-dev-layers/layers/2024/l{40,320}` as the backup.
 - Source: Google's `alphaearth_foundations` bucket over anonymous HTTPS (`--source gcs`). Its README says requester-pays, but anonymous reads work and are the fast path from us-central1 **[fact, measured]**. Source Cooperative stays the default everywhere else.
@@ -149,7 +149,7 @@ Plain HTML + JS with MapLibre GL from a CDN, served by nginx. nginx passes `/api
   - totals equal the PCA run: 5,373,953,730 valid and 1,051,719,998 masked l40 cells;
   - 20 random cells per level are byte-identical to the COG overviews (`results/phaseB-verify-*.json`).
 
-## D13. UTM zones overlap by about 100 m: tile rasters reach past their zone band [fact, measured 14 Oct 2026]
+## D14. UTM zones overlap by about 100 m: tile rasters reach past their zone band [fact, measured 14 Oct 2026]
 
 - **Measurement** (`experiments/bench-40m/results/phaseB-verify-l40-20261014T202456Z-9266e8b7.json`): 1,946,447 valid l40 cells (0.036 % of 5.37 B) have their centre outside their zone's 6° band.
   - They sit in all 414 tiles that cross a band edge, up to 107.8 m beyond it (median 48 m).
