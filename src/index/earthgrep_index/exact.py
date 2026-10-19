@@ -18,24 +18,27 @@ class ExactIndex:
         self.layer = layer
         self.workers = workers
 
-    def _scan_tile(self, tile_no: int, q: np.ndarray, k: int) -> Hits:
+    def tile_scores(self, tile_no: int, q: np.ndarray) -> np.ndarray:
+        """Exact score of every cell of one tile, row-major (H*W,) float32; masked cells are -inf."""
+        qs = (np.asarray(q, np.float32) / 127.5**2).astype(np.float32)
         v = self.layer.vectors(tile_no)
-        best = Hits(np.empty(0, np.int64), np.empty(0, np.float32))
+        out = np.empty(len(v), np.float32)
         for start in range(0, len(v), CHUNK):
             block = v[start : start + CHUNK]
             f = block.astype(np.float32)
             f *= np.abs(f)  # dequantise up to the constant 1/127.5**2, applied to q instead
-            s = f @ q
+            s = f @ qs
             s[block[:, 0] == MASKED] = -np.inf
-            offsets = np.arange(start, start + len(block))
-            cand = top_k(internal_ids(tile_no, offsets), s, k)
-            best = top_k(np.concatenate([best.ids, cand.ids]), np.concatenate([best.scores, cand.scores]), k)
-        return best
+            out[start : start + len(block)] = s
+        return out
+
+    def _scan_tile(self, tile_no: int, q: np.ndarray, k: int) -> Hits:
+        s = self.tile_scores(tile_no, q)
+        return top_k(internal_ids(tile_no, np.arange(len(s))), s, k)
 
     def search(self, q: np.ndarray, k: int) -> Hits:
-        qs = (np.asarray(q, np.float32) / 127.5**2).astype(np.float32)
         with ThreadPoolExecutor(self.workers) as pool:
-            parts = list(pool.map(lambda t: self._scan_tile(t, qs, k), range(len(self.layer.tiles))))
+            parts = list(pool.map(lambda t: self._scan_tile(t, q, k), range(len(self.layer.tiles))))
         hits = top_k(np.concatenate([p.ids for p in parts]), np.concatenate([p.scores for p in parts]), k)
         keep = np.isfinite(hits.scores)
         return Hits(hits.ids[keep], hits.scores[keep])

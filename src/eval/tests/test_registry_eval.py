@@ -1,0 +1,74 @@
+import geopandas as gpd
+import numpy as np
+from affine import Affine
+from pyproj import Transformer
+from shapely.geometry import Point, box
+
+from earthgrep.aef import quantise
+from earthgrep.layers import TileMeta, write_tile
+from earthgrep.testing import unit
+from earthgrep_eval import registry_eval
+from earthgrep_index.layerview import LayerView
+
+SIZE, LEVEL, EPSG = 64, 80, 32614  # zone 14N (Texas)
+TF = (80.0, 0.0, 600_160.0, 0.0, 80.0, 3_520_000.0)  # south-up, like the AEF tiles
+
+
+def _blob_polygon(r0, c0, n):
+    """WGS84 box around the n x n block of stored cells starting at array position (r0, c0)."""
+    (xa, ya), (xb, yb) = Affine(*TF) @ (c0, r0), Affine(*TF) @ (c0 + n, r0 + n)
+    lon, lat = Transformer.from_crs(EPSG, 4326, always_xy=True).transform([xa, xb], [ya, yb])
+    return box(min(lon), min(lat), max(lon), max(lat))
+
+
+def _scene(tmp_path):
+    rng = np.random.default_rng(0)
+    target, other = unit(rng.normal(size=64)), unit(rng.normal(size=64))
+    vecs = unit(rng.normal(size=(SIZE, SIZE, 64)))
+    vecs[5:9, 5:9] = unit(target + 0.05 * rng.normal(size=(4, 4, 64)))  # registered solar site, matched
+    vecs[30:34, 30:34] = unit(target + 0.08 * rng.normal(size=(4, 4, 64)))  # look-alike on a 2024 (don't-care) site
+    vecs[40:44, 50:54] = unit(target + 0.08 * rng.normal(size=(4, 4, 64)))  # look-alike, in no registry: a FP
+    vecs[50:54, 10:14] = unit(other + 0.05 * rng.normal(size=(4, 4, 64)))  # registered, does not look like the query
+    meta = TileMeta("t", 2024, LEVEL, EPSG, "14N", TF, SIZE, SIZE, SIZE * SIZE, "synthetic")
+    write_tile(tmp_path, meta, quantise(vecs))
+    registry = gpd.GeoDataFrame(
+        {"name": ["A", "B", "New"], "state": "TX", "year": [2019, 2020, 2024], "cap_ac_mw": [5.0, 50.0, 1.0],
+         "area_ha": [10.0, 10.0, 1.0]},
+        geometry=[_blob_polygon(5, 5, 4), _blob_polygon(50, 10, 4), _blob_polygon(30, 30, 4)],
+        crs=4326,
+    )  # fmt: skip
+    return LayerView(tmp_path), target.astype(np.float32), registry
+
+
+def test_precision_recall_on_planted_sites(tmp_path):
+    layer, q, registry = _scene(tmp_path)
+    state = box(*layer.tiles[0].wgs84_bounds()).buffer(0.1)
+    r = registry_eval.evaluate_state(layer, q, "TX", state, registry, 2024, seed_points=[], k_max=5)
+    assert r["n_true"] == 2  # "New" (2024) is don't-care
+    assert r["top"][0]["tp"] is True  # site A ranks first
+    assert r["top"][0]["facility"] == ["A"]
+
+    def near(h, poly):
+        return poly.buffer(0.002).contains(Point(h["lon"], h["lat"]))
+
+    assert not any(near(h, _blob_polygon(30, 30, 4)) for h in r["top"])  # don't-care: dropped, not a FP
+    assert any(not h["tp"] and near(h, _blob_polygon(40, 50, 4)) for h in r["top"])  # unregistered look-alike: FP
+    assert r["recall"][r["n_true"]] == 0.5  # A found, B (different vectors) not
+
+
+def test_seed_facility_is_dont_care(tmp_path):
+    layer, q, registry = _scene(tmp_path)
+    state = box(*layer.tiles[0].wgs84_bounds()).buffer(0.1)
+    c = registry.geometry[0].centroid
+    r = registry_eval.evaluate_state(layer, q, "TX", state, registry, 2024, seed_points=[(c.y, c.x)], k_max=5)
+    assert r["n_true"] == 1  # only B remains
+    assert r["top"][0]["facility"] == []  # A is excluded, so no TP at rank 1
+
+
+def test_report_renders(tmp_path):
+    layer, q, registry = _scene(tmp_path)
+    state = box(*layer.tiles[0].wgs84_bounds()).buffer(0.1)
+    r = registry_eval.evaluate_state(layer, q, "TX", state, registry, 2024, seed_points=[], k_max=5)
+    md = registry_eval.report_md([r], ["s1"], 2024, 80)
+    assert "| TX | 2 |" in md
+    assert "USPVDB" in md

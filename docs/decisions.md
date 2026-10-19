@@ -121,3 +121,19 @@ Plain HTML + JS with MapLibre GL from a CDN, served by nginx. nginx passes `/api
 - **CI** (`.github/workflows/ci.yml`): checks (lock, ruff, ty), tests with coverage floor 70 % (course target for MS5; raise, never lower), gitleaks, per-component docker builds with GitHub Actions layer cache, compose smoke test. Branch protection on `main` should require these checks (GitHub repo setting).
 - **Docker**: dependencies install in their own layer from `uv.lock` only, so code changes rebuild in seconds.
 - **Tests that need the internet** are marked `@pytest.mark.network` and deselected by default (`make test-network`).
+
+## D11. Solar evaluation protocol against USPVDB [decision, 12 Oct 2026]
+
+- **Truth:** USPVDB v4.0 (USGS/LBNL, 14 Apr 2026). 6,611 facilities of ≥ 1 MW with array footprints digitised from imagery and their initial year of operation. Public domain; acknowledge USGS/LBNL. Written by `python -m earthgrep_labels registry --name uspvdb` to `data/labels/uspvdb/`.
+- **Unit:** objects grown from the score grid (`earthgrep.objects`, rules of tests 5–6), ranked by peak score. An object is correct if any of its cells falls within a true footprint buffered by one cell.
+- **What counts:**
+  - True: facilities operating before the layer year.
+  - Don't-care: facilities from the layer year on (possibly half-built in that year's image), and the seed facilities.
+  - An object touching only don't-care footprints is dropped from the ranking, not counted as wrong.
+- **Metrics, per state** (MS1 success criteria):
+  - precision@k with k = min(100, true sites), plus P@10, P@30, P@100;
+  - recall of facilities at K = n and 3n, broken down by site size, plus capacity-weighted;
+  - object counts above score thresholds, against the registry count.
+- **Held out:** seeds or training sites come from other states than the ones scored. The test-4 seeds are in CA, NV and AZ, so TX, NC and CO are held-out states; CA is reported as a non-held-out reference.
+- **Registry gaps:** USPVDB misses sites under 1 MW and rooftop arrays, so some false positives are real panels. Reports list the first false positives with chips and map links, and the registry miss rate is estimated from a hand-checked sample.
+- **Known limitation:** an object cut by a tile edge counts as two objects.
