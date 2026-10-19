@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from earthgrep.aef import MASKED, dequantise, quantise, s3_to_https, unit_vectors
+from earthgrep.aef import MASKED, dequantise, quantise, s3_to_https, tile_url, unit_vectors
 
 
 def test_dequantise_matches_readme_formula():
@@ -35,3 +35,15 @@ def test_s3_to_https():
     assert s3_to_https(p) == "https://data.source.coop/tge-labs/aef/v1/annual/2024/10N/x.tiff"
     with pytest.raises(ValueError, match="unexpected tile path"):
         s3_to_https("gs://alphaearth_foundations/x.tiff")
+
+
+def test_tile_url_maps_both_mirrors():
+    s3 = "s3://us-west-2.opendata.source.coop/tge-labs/aef/v1/annual/2024/10N/x.tiff"
+    gs = "gs://alphaearth_foundations/satellite_embedding/v1/annual/2024/10N/x.tiff"
+    assert tile_url(s3) == "https://data.source.coop/tge-labs/aef/v1/annual/2024/10N/x.tiff"
+    assert (
+        tile_url(gs)
+        == "https://storage.googleapis.com/alphaearth_foundations/satellite_embedding/v1/annual/2024/10N/x.tiff"
+    )
+    with pytest.raises(ValueError, match="unexpected tile path"):
+        tile_url("http://x/y.tiff")

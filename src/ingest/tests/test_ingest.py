@@ -52,3 +52,44 @@ def test_ingest_one_real_tile_at_l320(tmp_path):
     assert (meta.height, meta.width) == (256, 256)
     assert meta.epsg in (32610, 32611)
     assert len(meta.cell_ids()) == 256 * 256
+
+
+def _failing_reader(fail_times: int):
+    calls = []
+
+    def read(url: str, level_m: int):
+        calls.append(url)
+        if len(calls) <= fail_times:
+            raise run.RasterioIOError(f"simulated HTTP 503 #{len(calls)}")
+        return "layer"
+
+    return read, calls
+
+
+def test_read_retry_logs_and_gives_up(monkeypatch, capsys):
+    read, calls = _failing_reader(fail_times=99)
+    monkeypatch.setattr(run, "read_level", read)
+    sleeps = []
+    monkeypatch.setattr(run.time, "sleep", sleeps.append)
+    with pytest.raises(run.RasterioIOError, match="#4"):
+        run.read_level_retrying("u", 40, tries=4)
+    assert len(calls) == 4
+    assert sleeps == [5, 10, 15]
+    retries = [line for line in capsys.readouterr().err.splitlines() if '"read retry"' in line]
+    assert len(retries) == 3
+
+
+def test_read_retry_recovers(monkeypatch):
+    read, calls = _failing_reader(fail_times=2)
+    monkeypatch.setattr(run, "read_level", read)
+    monkeypatch.setattr(run.time, "sleep", lambda s: None)
+    assert run.read_level_retrying("u", 40, tries=4) == "layer"
+    assert len(calls) == 3
+
+
+def test_cli_conus_land_and_source():
+    args = parse_args(["--region", "conus-land", "--source", "gcs", "--levels", "40", "320"])
+    assert (args.region, args.source, args.levels) == ("conus-land", "gcs", [40, 320])
+    assert parse_args([]).source == "sourcecoop"
+    with pytest.raises(SystemExit):
+        parse_args(["--source", "ftp"])
