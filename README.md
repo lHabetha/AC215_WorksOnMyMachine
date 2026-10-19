@@ -2,7 +2,7 @@
 
 Harvard AC215 / APCOMP 215, Advanced Practical Data Science (MLOps & LLMOps), Fall 2026.
 
-> Status: MS1 submitted ([`MS1/Earthgrep-MS1-Submitted.pdf`](MS1/Earthgrep-MS1-Submitted.pdf)); feasibility tests 1–6 done ([`docs/feasibility.md`](docs/feasibility.md)); component skeletons in `src/`, working towards MS2 (20 Oct).
+> Status: MS1 submitted ([`MS1/Earthgrep-MS1-Submitted.pdf`](MS1/Earthgrep-MS1-Submitted.pdf)); feasibility tests 1–8 done ([`docs/feasibility.md`](docs/feasibility.md)); Experiments 1–5 on GCP done ([`docs/experiments.md`](docs/experiments.md)); ingest, ANN index and evaluation working in `src/`, other components are skeletons; working towards MS2 (20 Oct).
 > Everything in this repo is a starting point and open for adjustment.
 
 ## What we are building
@@ -98,7 +98,7 @@ src/
   eval/         MS3       precision/recall vs registries, ANN recall, LLM ablations
 data/                     git-ignored local data (layout in data/README.md); data/sample/ via DVC
 infra/                    GCP scripts and manifests (from MS2 on)
-docs/                     CONTEXT.md (shared spec), decisions.md, feasibility.md, speed-plan.md, reports/
+docs/                     CONTEXT.md (shared spec), decisions.md, experiments.md, feasibility.md, speed-plan.md, reports/, meetings/
 experiments/              feasibility tests 1–6 and Experiments 1–5 (separate uv projects)
 MS1/                      proposal source, built PDF, submitted PDF, change notes
 ```

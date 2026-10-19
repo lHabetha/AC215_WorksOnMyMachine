@@ -138,6 +138,27 @@ Plain HTML + JS with MapLibre GL from a CDN, served by nginx. nginx passes `/api
 - **Registry gaps:** USPVDB misses sites under 1 MW and rooftop arrays, so some false positives are real panels. Reports list the first false positives with chips and map links, and the registry miss rate is estimated from a hand-checked sample.
 - **Known limitation:** an object cut by a tile edge counts as two objects.
 
+## D12. Serve one 20 m int8 cluster index for all queries [PROPOSED, 19 Oct 2026; needs team agreement]
+
+**Status: proposed, not decided.** It conflicts with D3, which makes l80 (FAISS IVF-HNSW-PQ32) the ANN tier. If it is accepted, D3's tiers are replaced, not extended.
+
+- **Proposal:** one int8 cluster index at l20 (k-means, about 65,536 clusters, scanning 0.1–0.4 % of cells per query), used for every query. There is no separate coarse, ANN or fine tier.
+- **Evidence** (concept atlas, Experiment 5, 370 concepts, `experiments/cluster10m/atlas/ATLAS_REPORT.md`):
+  - Mean precision@50 of the best probe is 0.171 at 10 m, 0.167 at 20 m and 0.163 at 40 m. 80 m and 160 m are clearly worse.
+  - 20 m is 4× smaller than 10 m: about 1.4 TB int8 for CONUS against 5.5 TB (D3 size table).
+- **Supporting results** (`docs/experiments.md`):
+  - The cluster index costs almost nothing against exact search: recall@50 0.996 at 0.1 % scanned at 10 m (Experiment 3), and −0.002 to −0.004 precision@50 at 0.4 % (Experiment 5).
+  - Query construction matters more than resolution: a probe beats a single seed by about 1.7× (Experiments 4–5).
+- **Query pipeline:** seeds → probe → index search → spatial filters → image check → feedback.
+  - Seeds come from a concept list, from maps or registries as outlines, or from a user click.
+  - The probe is a logistic regression trained in seconds; its 64 weights are the query vector.
+  - The image check (a vision model on aerial chips) is not tested yet.
+  - Feedback is right/wrong marks that retrain the probe.
+- **Open:**
+  - the l20 CONUS build (not run yet; about $20–40);
+  - whether 40 m is enough for a first release;
+  - what happens to the l80 FAISS work in `src/index` (keep it as a fallback, or retire it).
+
 ## D13. Benchmark layers l40 + l320 on local SSD, ingested from Google's bucket [decision, 14 Oct 2026]
 
 - For the vector-search benchmark (`experiments/bench-40m`, PLAN.md) the 1,532 tiles touching US land in the CONUS box (`earthgrep.regions.conus_land`, the selection of test 6 and `pca_spectrum.py`) are ingested at l40 and l320 in the D4 format to the bench VM's local NVMe RAID0, with `gs://earthgrep-dev-layers/layers/2024/l{40,320}` as the backup.
@@ -159,3 +180,12 @@ Plain HTML + JS with MapLibre GL from a CDN, served by nginx. nginx passes `/api
   - `LayerView.locate` already applies this to point lookups.
   - Search results and counts should drop out-of-band cells. That is cheap at result time (K cells), or done once by marking them masked at index build. **[open]** which one; owner of `src/index`.
 - The benchmark keeps both copies. The exact reference and every compressed variant see the same cells, so recall is unaffected. How often a duplicate lands in a top-K list is reported with the exact pass (Phase C).
+
+## D15. CONUS tile counts: 1,924 (bounding box) vs 1,532 (US land) [fact, measured 19 Oct 2026]
+
+- Both numbers select AEF tiles whose index footprint intersects a shape. They differ only in the shape, not in years, footprint test or zone overlap. Both counts are the same for 2017, 2024 and 2025.
+  - **1,924:** tiles touching the CONUS bounding box `REGIONS["conus"]` = (−125.0, 24.4, −66.9, 49.4). These are used by test 7, the l80 ANN index, D3's size table, D6's grid check and `ingest --region conus` (the default).
+  - **1,532:** tiles touching US land (Natural Earth 1:110m) inside that box, `earthgrep.regions.conus_land`. These are used by test 6, `pca_spectrum.py`, `bench-40m`, `cluster10m` and `ingest --region conus-land`.
+  - **1,937:** all US land, including Alaska and Hawaii.
+- The 392 extra bounding-box tiles: 251 have their centre south of 32.5° N (Mexico, Gulf of Mexico), 66 north of 47° N (Canada), and 75 are coastal or lake tiles that touch no US land at 1:110m.
+- **Rule:** when quoting a CONUS number, name the selection (bbox or land). For US-only search and evaluation, use `conus-land`.
