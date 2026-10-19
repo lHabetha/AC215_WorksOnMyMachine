@@ -1,0 +1,26 @@
+{
+ "run_id": "20261015T081400Z-897a8c73",
+ "component": "sweep",
+ "git_commit": "cfac7aa46740881094218fd0ceb925fcdb991009",
+ "host": "earthgrep-bench-c4d",
+ "machine": "c4d-highmem-64-lssd",
+ "started": "2026-10-15T08:14:00+00:00",
+ "params": {
+  "variant": "sign64",
+  "exact_run": "20261015T010021Z-55ca56cd",
+  "sim_run": "20261015T060918Z-25fcf599",
+  "data_dir": "/mnt/data",
+  "year": 2024,
+  "level": 40,
+  "basis_level": 40,
+  "limit": null,
+  "tiles": null,
+  "shards": 64,
+  "threads": 64
+ },
+ "finished": "2026-10-15T08:43:53+00:00",
+ "timings": {
+  "build_s": 690.9
+ },
+ "basis_hash": "5ff6a5fa041f4fef"
+}

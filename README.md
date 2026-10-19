@@ -99,7 +99,7 @@ src/
 data/                     git-ignored local data (layout in data/README.md); data/sample/ via DVC
 infra/                    GCP scripts and manifests (from MS2 on)
 docs/                     CONTEXT.md (shared spec), decisions.md, feasibility.md, speed-plan.md, reports/
-experiments/              frozen feasibility tests 1–6 (separate uv projects)
+experiments/              feasibility tests 1–6 and Experiments 1–2 (separate uv projects)
 MS1/                      proposal source, built PDF, submitted PDF, change notes
 ```
 

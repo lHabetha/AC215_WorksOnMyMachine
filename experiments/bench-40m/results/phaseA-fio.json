@@ -1,0 +1,27 @@
+{
+ "seqwrite": {
+  "MBps": 821.5,
+  "iops": 783,
+  "clat_p50_us": 164626.4,
+  "clat_p99_us": 278921.2
+ },
+ "seqread": {
+  "MBps": 1477.9,
+  "iops": 1409,
+  "clat_p50_us": 90701.8,
+  "clat_p99_us": 139460.6
+ },
+ "randread": {
+  "MBps": 1474.4,
+  "iops": 359964,
+  "clat_p50_us": 987.1,
+  "clat_p99_us": 3817.5
+ },
+ "fio_version": "fio-3.33",
+ "params": "direct=1 libaio on /mnt/data (RAID0 2x375 GB local NVMe); fill: 64 GB bs=1M qd32; seqread: bs=1M qd32 4 jobs x 16 GB, 30 s; randread: bs=4k qd64 8 jobs over 64 GB, 30 s; seqwrite: bs=1M qd32 4 jobs, 30 s",
+ "fill_64G": {
+  "MBps": 819.2,
+  "seconds": 83.9
+ },
+ "note": "reads re-measured on a fully written 64 GB file (the first run read fallocated, unwritten extents)"
+}

@@ -1,0 +1,173 @@
+{
+ "run_id": "20261014T203319Z-7c2786e1",
+ "layer": "/mnt/data/layers/2024/l320",
+ "totals": {
+  "tiles": 1532,
+  "cells": 100401152,
+  "valid": 84025002,
+  "masked": 16376150
+ },
+ "spot_check": [
+  {
+   "kind": "random",
+   "tile": "xa3n77dkzcmqwyoc3-0000000000-0000008192",
+   "row": 163,
+   "col": 15,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "xhsxg9r8fjcn8909i-0000008192-0000000000",
+   "row": 69,
+   "col": 16,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "x68y5tvvnanwcamnt-0000000000-0000000000",
+   "row": 10,
+   "col": 162,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "x38vbokuuttyw7fql-0000000000-0000008192",
+   "row": 4,
+   "col": 59,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "x22ylermmxh5wyqin-0000000000-0000000000",
+   "row": 208,
+   "col": 50,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "xoj7ez3srgijqbfdo-0000000000-0000000000",
+   "row": 233,
+   "col": 170,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "xgnrjbzncazx5dp40-0000008192-0000000000",
+   "row": 155,
+   "col": 76,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "xxuma4ct6t6mvc7fl-0000000000-0000000000",
+   "row": 185,
+   "col": 202,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "xixlv1r5h06lno4c1-0000008192-0000000000",
+   "row": 139,
+   "col": 43,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "xzivwqjk3ukgwt278-0000000000-0000008192",
+   "row": 239,
+   "col": 96,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "xvcppe4gu27jkb3p0-0000008192-0000008192",
+   "row": 199,
+   "col": 10,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "xvamynmatkgg2jh3r-0000000000-0000000000",
+   "row": 0,
+   "col": 215,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "xtyupur93h36a3on9-0000008192-0000008192",
+   "row": 217,
+   "col": 0,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "xy40lsbt2nw2fia8i-0000000000-0000008192",
+   "row": 8,
+   "col": 153,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "xnhu33efs3gkqjl26-0000008192-0000000000",
+   "row": 186,
+   "col": 202,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "x7z36eg22satqquij-0000008192-0000008192",
+   "row": 45,
+   "col": 82,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "x5dks4vctm6q6mia4-0000008192-0000008192",
+   "row": 220,
+   "col": 249,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "xdb1i2tq701ktf5om-0000008192-0000008192",
+   "row": 135,
+   "col": 68,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "x4ol1tpohtfeti71h-0000000000-0000000000",
+   "row": 76,
+   "col": 185,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "xap675ddfkusqr9eb-0000008192-0000000000",
+   "row": 103,
+   "col": 232,
+   "match": true
+  }
+ ],
+ "spot_check_all_match": true,
+ "zone_overlap": {
+  "outside_band": 75197,
+  "tiles_crossing_band_edge": 414,
+  "tiles_with_outside_cells": 414,
+  "beyond_edge_m": {
+   "p50": 119.3,
+   "p90": 214.1,
+   "p99": 237.6,
+   "max": 247.1
+  },
+  "sample": {
+   "n": 2000,
+   "duplicated_in_correct_zone": 1988,
+   "no_tile_in_correct_zone": 12,
+   "cosine_p10": 0.9497,
+   "cosine_p50": 0.9913,
+   "cosine_min": 0.4863
+  }
+ },
+ "manifest": "/mnt/data/layers/2024/l320/manifest.json"
+}

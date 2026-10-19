@@ -19,6 +19,7 @@ MS1 is submitted (`MS1/Earthgrep-MS1-Submitted.pdf` is the scope reference; it d
 - `docs/CONTEXT.md` — shared spec (above). `docs/feasibility.md` — results of tests 1–6. `docs/speed-plan.md` — why country-wide runs take ~1 h (HTTPS COG download, not compute) and the plan to pool once to disk/RAM. `docs/reports/` — finished test reports as `.html` + `.pdf`.
 - `experiments/first-tests/` — tests 1–5 (solar, single tiles → 117 tiles). `aef.py` is the shared AEF helper module (tile lookup in `aef_index.parquet`, s3→HTTPS mapping, overview/window reads, de-quantisation, connected components, folium/Esri-chip/maps-link helpers).
 - `experiments/first-osm-tests/` — test 6 (50 OSM airport seeds scored over all 1,532 contiguous-US tiles). Imports `aef` via `sys.path.insert(0, "../first-tests")`, so **scripts must be run from inside their own directory**. `osm.py` = Overpass client (cached, chunked, never bulk-`bb`) + OSM API v0.6 for outlines; `objects.py` = object-growing/ranking rules from test 5.
+- `experiments/bench-40m/` — Experiments 1–2 (14–15 Oct 2026): compressed first pass + exact re-rank over the 40 m CONUS layer, and the M0–M4 showdown with OSM evaluation. Runbook `README.md`, numbers `RESULTS.md` (each cites a `run_id`), showdown report in `results/showdown-20261015T173607Z/`. Python 3.14: imports `earthgrep` from `src/common`. Large layers and runs live in `gs://earthgrep-dev-layers/`.
 - `MS1/` — proposal source `proposal.html` (all styling in its `<style>` block, body uses classes only), built PDF, and `change-notes.md` explaining revisions and still-open items.
 
 ## Commands
@@ -35,7 +36,7 @@ make up / make smoke                         # compose stack on data/sample (:30
 docker build -f src/api/Dockerfile .         # images build from the repo root
 ```
 
-Experiments are separate uv projects on Python 3.12, outside the 3.14 workspace (`docs/decisions.md` D9):
+Experiments are separate uv projects outside the workspace: `first-tests` and `first-osm-tests` stay on Python 3.12 (`docs/decisions.md` D9); `bench-40m` is on 3.14 because it imports `earthgrep` (see its README §1 for the venv-outside-iCloud note):
 
 ```bash
 cd experiments/first-tests && uv sync

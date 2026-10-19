@@ -1,0 +1,144 @@
+{
+ "seeds_file": "seeds-v2.json",
+ "by": "Claude, by eye, on Esri World Imagery chips of 1.2 km around each seed (earthgrep.links.esri_chip_url; imagery date unknown, so not necessarily 2024), 14 Oct 2026",
+ "checks": {
+  "solar_farm-0": {
+   "status": "ok"
+  },
+  "solar_farm-1": {
+   "status": "ok"
+  },
+  "solar_farm-2": {
+   "status": "ok"
+  },
+  "solar_farm-3": {
+   "status": "ok"
+  },
+  "solar_farm-4": {
+   "status": "ok"
+  },
+  "solar_farm-5": {
+   "status": "ok"
+  },
+  "solar_farm-6": {
+   "status": "ok"
+  },
+  "solar_farm-7": {
+   "status": "ok"
+  },
+  "airport-0": {
+   "status": "ok"
+  },
+  "airport-1": {
+   "status": "ok"
+  },
+  "airport-2": {
+   "status": "ok"
+  },
+  "airport-3": {
+   "status": "ok"
+  },
+  "airport-4": {
+   "status": "ok"
+  },
+  "data_center-0": {
+   "status": "ok"
+  },
+  "data_center-1": {
+   "status": "ok"
+  },
+  "data_center-2": {
+   "status": "ok"
+  },
+  "data_center-3": {
+   "status": "ok"
+  },
+  "data_center-4": {
+   "status": "off_target",
+   "note": "cleared/sandy land, no data-centre buildings visible"
+  },
+  "quarry-0": {
+   "status": "unclear",
+   "note": "Silver Peak lithium brine evaporation ponds: an extraction site, not a quarry pit"
+  },
+  "quarry-1": {
+   "status": "off_target",
+   "note": "point on scrub/forest inside the large Hunter Cement Plant polygon, not on a pit"
+  },
+  "quarry-2": {
+   "status": "off_target",
+   "note": "reclaimed grassland of Bear Run Coal Mine, no active pit at the point"
+  },
+  "quarry-3": {
+   "status": "off_target",
+   "note": "green field / reclaimed land, no pit visible"
+  },
+  "quarry-4": {
+   "status": "ok"
+  },
+  "greenhouse-0": {
+   "status": "ok"
+  },
+  "greenhouse-1": {
+   "status": "ok"
+  },
+  "greenhouse-2": {
+   "status": "ok"
+  },
+  "greenhouse-3": {
+   "status": "ok"
+  },
+  "greenhouse-4": {
+   "status": "off_target",
+   "note": "woodland and rural lots, no greenhouse visible"
+  },
+  "cropland-0": {
+   "status": "ok"
+  },
+  "cropland-1": {
+   "status": "ok"
+  },
+  "cropland-2": {
+   "status": "ok"
+  },
+  "cropland-3": {
+   "status": "off_target",
+   "note": "bare cleared land with ponds, not a crop field"
+  },
+  "cropland-4": {
+   "status": "ok"
+  },
+  "forest-0": {
+   "status": "off_target",
+   "note": "fields and orchards, no forest at the point"
+  },
+  "forest-1": {
+   "status": "ok"
+  },
+  "forest-2": {
+   "status": "ok"
+  },
+  "forest-3": {
+   "status": "ok"
+  },
+  "forest-4": {
+   "status": "ok"
+  },
+  "suburb-0": {
+   "status": "ok"
+  },
+  "suburb-1": {
+   "status": "ok"
+  },
+  "suburb-2": {
+   "status": "unclear",
+   "note": "dark tree canopy next to water; houses not distinguishable"
+  },
+  "suburb-3": {
+   "status": "ok"
+  },
+  "suburb-4": {
+   "status": "ok"
+  }
+ }
+}

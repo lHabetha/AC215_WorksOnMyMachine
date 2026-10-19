@@ -1,0 +1,20 @@
+{
+ "run_id": "20261014T195912Z-9a4ae759",
+ "command": "python -m earthgrep_ingest --year 2024 --levels 40 320 --region conus-land --source gcs --workers 48",
+ "git_commit": "a2af305447a0ac9d2fa162bdb50cfe4f32c3d9aa",
+ "tiles": 1532,
+ "tile_levels_done": 2872,
+ "tile_levels_skipped": 192,
+ "failed": 0,
+ "ingest_job_s": 585.3,
+ "wall_s": 587.7,
+ "net_MB": 326826,
+ "net_MB_s": 556.1,
+ "tiles_per_min": 146.6,
+ "retries_logged": 0,
+ "bytes_on_disk": {
+  "l40": 411245102627,
+  "l320": 6427642482
+ },
+ "note": "the first 96 tiles were ingested by the two executor runs in phaseB-executor.json (wall 25.6 s + 22.7 s); this run did the remaining 1,436 tiles. Whole layer: 3 runs, 636.0 s wall."
+}

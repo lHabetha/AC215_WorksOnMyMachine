@@ -1,0 +1,44 @@
+{
+ "what": "scripts/restore.sh (layers l40 + l320 of 2024 and runs/) from gs://earthgrep-dev-layers onto the fresh 6-SSD RAID0 of earthgrep-bench-c4d, run in tmux via scripts/bg.sh (log ~/bg/restore-1.log); then valid cells counted from the restored bytes (channel 0 != -128, 32 threads, page cache dropped first) and compared per tile with the sidecars",
+ "machine_type": "c4d-highmem-64-lssd",
+ "log_lines": [
+  "bg: start 2026-10-15T04:06:07Z on earthgrep-bench-c4d, command in /home/linushabetha/bg/restore-1.sh",
+  "layers/2024/l40: synced in 169 s (411245119011 bytes on disk)",
+  "layers/2024/l320: synced in 8 s (6427675250 bytes on disk)",
+  "bg: end 2026-10-15T04:09:12Z exit 0"
+ ],
+ "wall_s": 185,
+ "exit_code": 0,
+ "levels": {
+  "layers/2024/l40": {
+   "seconds": 169,
+   "bytes": 411245119011,
+   "GB_s": 2.43
+  },
+  "layers/2024/l320": {
+   "seconds": 8,
+   "bytes": 6427675250,
+   "GB_s": 0.8
+  }
+ },
+ "runs_bytes": 206588069,
+ "runs_dirs": 14,
+ "from_data_check_output_verbatim": [
+  "l40: tiles 1532 valid_from_data 5,373,953,730 tiles_disagreeing_with_sidecar 0 read 101 s",
+  "l320: tiles 1532 valid_from_data 84,025,002 tiles_disagreeing_with_sidecar 0 read 2 s"
+ ],
+ "sidecar_totals": {
+  "l40": {
+   "tiles": 1532,
+   "cells": 6425673728,
+   "valid": 5373953730,
+   "masked": 1051719998
+  },
+  "l320": {
+   "tiles": 1532,
+   "cells": 100401152,
+   "valid": 84025002,
+   "masked": 16376150
+  }
+ }
+}

@@ -1,0 +1,173 @@
+{
+ "run_id": "20261014T202456Z-9266e8b7",
+ "layer": "/mnt/data/layers/2024/l40",
+ "totals": {
+  "tiles": 1532,
+  "cells": 6425673728,
+  "valid": 5373953730,
+  "masked": 1051719998
+ },
+ "spot_check": [
+  {
+   "kind": "random",
+   "tile": "xa3n77dkzcmqwyoc3-0000000000-0000008192",
+   "row": 1304,
+   "col": 1018,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "xhsxg9r8fjcn8909i-0000008192-0000000000",
+   "row": 552,
+   "col": 1071,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "x68y5tvvnanwcamnt-0000000000-0000000000",
+   "row": 81,
+   "col": 1429,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "x38vbokuuttyw7fql-0000000000-0000008192",
+   "row": 33,
+   "col": 1737,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "x22ylermmxh5wyqin-0000000000-0000000000",
+   "row": 1665,
+   "col": 1182,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "xoj7ez3srgijqbfdo-0000000000-0000000000",
+   "row": 1869,
+   "col": 662,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "xgnrjbzncazx5dp40-0000008192-0000000000",
+   "row": 1242,
+   "col": 798,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "xxuma4ct6t6mvc7fl-0000000000-0000000000",
+   "row": 1486,
+   "col": 967,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "xixlv1r5h06lno4c1-0000008192-0000000000",
+   "row": 1113,
+   "col": 704,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "xzivwqjk3ukgwt278-0000000000-0000008192",
+   "row": 1915,
+   "col": 58,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "xvcppe4gu27jkb3p0-0000008192-0000008192",
+   "row": 1594,
+   "col": 89,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "xvamynmatkgg2jh3r-0000000000-0000000000",
+   "row": 5,
+   "col": 1495,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "xtyupur93h36a3on9-0000008192-0000008192",
+   "row": 1735,
+   "col": 364,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "xy40lsbt2nw2fia8i-0000000000-0000008192",
+   "row": 68,
+   "col": 1604,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "xnhu33efs3gkqjl26-0000008192-0000000000",
+   "row": 1494,
+   "col": 684,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "x7z36eg22satqquij-0000008192-0000008192",
+   "row": 362,
+   "col": 1903,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "x5dks4vctm6q6mia4-0000008192-0000008192",
+   "row": 1767,
+   "col": 1618,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "xdb1i2tq701ktf5om-0000008192-0000008192",
+   "row": 1086,
+   "col": 114,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "x4ol1tpohtfeti71h-0000000000-0000000000",
+   "row": 613,
+   "col": 1658,
+   "match": true
+  },
+  {
+   "kind": "random",
+   "tile": "xap675ddfkusqr9eb-0000008192-0000000000",
+   "row": 828,
+   "col": 1738,
+   "match": true
+  }
+ ],
+ "spot_check_all_match": true,
+ "zone_overlap": {
+  "outside_band": 1946447,
+  "tiles_crossing_band_edge": 414,
+  "tiles_with_outside_cells": 414,
+  "beyond_edge_m": {
+   "p50": 48.3,
+   "p90": 86.9,
+   "p99": 100.3,
+   "max": 107.8
+  },
+  "sample": {
+   "n": 2000,
+   "duplicated_in_correct_zone": 1986,
+   "no_tile_in_correct_zone": 14,
+   "cosine_p10": 0.9836,
+   "cosine_p50": 0.9952,
+   "cosine_min": 0.6563
+  }
+ },
+ "manifest": "/mnt/data/layers/2024/l40/manifest.json"
+}
