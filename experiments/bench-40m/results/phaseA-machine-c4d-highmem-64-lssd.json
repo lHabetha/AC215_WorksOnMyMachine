@@ -1,0 +1,73 @@
+{
+ "machine_type": "c4d-highmem-64-lssd",
+ "host": "earthgrep-bench-c4d",
+ "cpu_model": "AMD EPYC 9B45",
+ "vcpus": 64,
+ "avx512_flags": [
+  "avx512_bf16",
+  "avx512_bitalg",
+  "avx512_vbmi2",
+  "avx512_vnni",
+  "avx512_vp2intersect",
+  "avx512_vpopcntdq",
+  "avx512bw",
+  "avx512cd",
+  "avx512dq",
+  "avx512f",
+  "avx512ifma",
+  "avx512vbmi",
+  "avx512vl"
+ ],
+ "meminfo": {
+  "MemTotal": "519906664 kB",
+  "MemFree": "4731696 kB",
+  "MemAvailable": "474026680 kB"
+ },
+ "local_ssds": 6,
+ "local_ssd_bytes": [
+  402653184000,
+  402653184000,
+  402653184000,
+  402653184000,
+  402653184000,
+  402653184000
+ ],
+ "raid_mnt_data": {
+  "total_bytes": 2376037781504,
+  "used_bytes": 2067651330048,
+  "free_bytes": 308369674240
+ },
+ "layer_bytes_on_disk": {
+  "l20": 1644974452873,
+  "l40": 411245119011,
+  "l320": 6427675250
+ },
+ "python": "3.14.8",
+ "faiss": {
+  "version": "1.15.1",
+  "compile_options": "OPTIMIZE DD AVX2 AVX512 AVX512_VPOPCNT",
+  "simd_level": "AVX512_VPOPCNT"
+ },
+ "numba": {
+  "version": "0.68.0",
+  "host_cpu": "znver5"
+ },
+ "numpy_blas": "OpenBLAS 0.3.34.106.0  USE64BITINT DYNAMIC_ARCH NO_AFFINITY Haswell MAX_THREADS=64",
+ "cog_l20_overview_blocks": {
+  "url": "https://storage.googleapis.com/alphaearth_foundations/satellite_embedding/v1/annual/2024/10N/x086q72fv2f9q1x4a-0000000000-0000000000.tiff",
+  "overview_level_0_shape": [
+   4096,
+   4096
+  ],
+  "bands": 64,
+  "block_shape": [
+   1024,
+   1024
+  ],
+  "interleave": "band",
+  "blocks_per_band": 16,
+  "blocks_total": 1024,
+  "note": "band-interleaved (one block per band and 1024^2 window): blocks_total = blocks_per_band x bands; the collecting script compared the interleave name case-sensitively and wrote 16, corrected by hand"
+ },
+ "what": "facts about earthgrep-bench-c4d cited by README section 5, collected 15 Oct 2026 ~05:05 UTC (while the exact l20 pass ran)"
+}

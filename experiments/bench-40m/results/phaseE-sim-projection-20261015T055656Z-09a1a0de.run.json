@@ -1,0 +1,61 @@
+{
+ "run_id": "20261015T055656Z-09a1a0de",
+ "component": "simulate",
+ "git_commit": "e9db0e38686342884ce8b6896f1f4390197df0ed",
+ "host": "earthgrep-bench-c4d",
+ "machine": "c4d-highmem-64-lssd",
+ "started": "2026-10-15T05:56:56+00:00",
+ "params": {
+  "exact_run": "20261015T010021Z-55ca56cd",
+  "data_dir": "/mnt/data",
+  "year": 2024,
+  "level": 40,
+  "basis_level": 40,
+  "workers": 48,
+  "limit": null,
+  "tiles": null,
+  "project": 2,
+  "seed": 0,
+  "processes": true,
+  "variants": [
+   "pca16-b4",
+   "pca16-b5",
+   "pca16-b6",
+   "pca16-b8",
+   "pca24-b4",
+   "pca24-b5",
+   "pca24-b6",
+   "pca24-b8",
+   "pca32-b4",
+   "pca32-b5",
+   "pca32-b6",
+   "pca32-b8",
+   "pca48-b4",
+   "pca48-b5",
+   "pca48-b6",
+   "pca48-b8",
+   "pca16-float",
+   "pca24-float",
+   "pca32-float",
+   "pca48-float",
+   "raw64-b4",
+   "raw64-b5",
+   "raw64-b6",
+   "raw64-b8",
+   "sign64"
+  ],
+  "c_max": 500000
+ },
+ "finished": "2026-10-15T06:08:46+00:00",
+ "timings": {
+  "ranges_s": 276.6
+ },
+ "projection": {
+  "tiles_timed": 96,
+  "cells_timed": 351040812,
+  "seconds": 433.3,
+  "cells_per_s": 810215,
+  "projected_pass_h": 1.84
+ },
+ "basis_hash": "5ff6a5fa041f4fef"
+}

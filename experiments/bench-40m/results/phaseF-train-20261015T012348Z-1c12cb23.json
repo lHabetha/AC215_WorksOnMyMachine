@@ -1,0 +1,111 @@
+{
+ "run_id": "20261015T012348Z-1c12cb23",
+ "sample": 20000000,
+ "sample_s": 1541.9,
+ "k": {
+  "4096": {
+   "train_s": 285.3,
+   "hnsw_training": false,
+   "assign_probe": {
+    "16": {
+     "agreement_top1": 0.9993,
+     "cells_per_s": 670667,
+     "projected_full_h": 2.23
+    },
+    "32": {
+     "agreement_top1": 0.9999,
+     "cells_per_s": 702032,
+     "projected_full_h": 2.13
+    },
+    "64": {
+     "agreement_top1": 1.0,
+     "cells_per_s": 385417,
+     "projected_full_h": 3.87
+    },
+    "128": {
+     "agreement_top1": 1.0,
+     "cells_per_s": 212535,
+     "projected_full_h": 7.02
+    }
+   }
+  },
+  "16384": {
+   "train_s": 871.1,
+   "hnsw_training": false,
+   "assign_probe": {
+    "16": {
+     "agreement_top1": 0.9991,
+     "cells_per_s": 1044063,
+     "projected_full_h": 1.43
+    },
+    "32": {
+     "agreement_top1": 0.9998,
+     "cells_per_s": 667675,
+     "projected_full_h": 2.24
+    },
+    "64": {
+     "agreement_top1": 1.0,
+     "cells_per_s": 399972,
+     "projected_full_h": 3.73
+    },
+    "128": {
+     "agreement_top1": 1.0,
+     "cells_per_s": 215666,
+     "projected_full_h": 6.92
+    }
+   }
+  },
+  "65536": {
+   "train_s": 224.7,
+   "hnsw_training": true,
+   "assign_probe": {
+    "16": {
+     "agreement_top1": 0.9986,
+     "cells_per_s": 773117,
+     "projected_full_h": 1.93
+    },
+    "32": {
+     "agreement_top1": 0.9997,
+     "cells_per_s": 509128,
+     "projected_full_h": 2.93
+    },
+    "64": {
+     "agreement_top1": 1.0,
+     "cells_per_s": 321464,
+     "projected_full_h": 4.64
+    },
+    "128": {
+     "agreement_top1": 1.0,
+     "cells_per_s": 157859,
+     "projected_full_h": 9.46
+    }
+   }
+  },
+  "262144": {
+   "train_s": 320.1,
+   "hnsw_training": true,
+   "assign_probe": {
+    "16": {
+     "agreement_top1": 0.997,
+     "cells_per_s": 512120,
+     "projected_full_h": 2.91
+    },
+    "32": {
+     "agreement_top1": 0.9993,
+     "cells_per_s": 344484,
+     "projected_full_h": 4.33
+    },
+    "64": {
+     "agreement_top1": 0.9998,
+     "cells_per_s": 186138,
+     "projected_full_h": 8.02
+    },
+    "128": {
+     "agreement_top1": 0.9999,
+     "cells_per_s": 110111,
+     "projected_full_h": 13.56
+    }
+   }
+  }
+ }
+}
