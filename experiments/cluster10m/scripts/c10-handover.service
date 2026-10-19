@@ -1,0 +1,15 @@
+[Unit]
+Description=cluster10m: at shutdown, resume the auto-restart job when the study is done and the atlas is not
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=linushabetha
+ExecStart=/bin/true
+ExecStop=/bin/bash /home/linushabetha/c10/handover.sh
+TimeoutStopSec=90
+
+[Install]
+WantedBy=multi-user.target
