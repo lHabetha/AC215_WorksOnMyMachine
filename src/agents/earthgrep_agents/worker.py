@@ -8,6 +8,7 @@
 import os
 from typing import Any
 
+from arq import Retry
 from arq.connections import RedisSettings
 
 from earthgrep import jobs as store
@@ -46,6 +47,9 @@ async def startup(ctx: dict[str, Any]) -> None:
     )
 
 
+PREFER_IDLE_DEFER_S = 1.5
+
+
 async def run_job(ctx: dict[str, Any], job_id: str) -> str:
     redis = ctx["redis"]
     meta = await store.get_meta(redis, job_id)
@@ -53,6 +57,21 @@ async def run_job(ctx: dict[str, Any], job_id: str) -> str:
         return "expired"
     if meta["status"] != "queued":
         return f"skipped ({meta['status']})"  # never run a job twice
+    # Prefer an idle worker: every worker polls the same queue and the first to poll takes every job it sees, so
+    # jobs sent together all landed on one VM. A busy worker hands a job back once (arq Retry), so an idle worker on
+    # another VM gets it; if none takes it, the busy worker runs it on the next try. (Each VM also has its own
+    # imagery rate limit, which is per IP.)
+    if ctx.get("running", 0) > 0 and ctx.get("job_try", 1) == 1:
+        raise Retry(defer=PREFER_IDLE_DEFER_S)
+    ctx["running"] = ctx.get("running", 0) + 1
+    try:
+        return await _run(ctx, job_id, meta)
+    finally:
+        ctx["running"] -= 1
+
+
+async def _run(ctx: dict[str, Any], job_id: str, meta: dict[str, Any]) -> str:
+    redis = ctx["redis"]
     missing = [k for k in ("llm", "tools") if ctx.get(k) is None]
     if missing:
         await store.set_status(redis, job_id, "running")
@@ -74,11 +93,9 @@ class WorkerSettings:
     queue_name = store.QUEUE_NAME
     redis_settings = RedisSettings.from_dsn(SETTINGS.redis_url)
     max_jobs = SETTINGS.worker_jobs
-    # Take one job per poll (every 0.5 s), so jobs queued together spread over the App VMs instead of all landing on
-    # the worker that polled first (each VM also has its own imagery rate limit, which is per IP).
-    queue_read_limit = 1
     job_timeout = int(SETTINGS.timeout_s + 90)  # the harness stops itself at timeout_s; this is the hard backstop
-    max_tries = 1  # a job costs money: never retry it automatically
+    # A job runs at most once (run_job skips anything not "queued"); the extra tries only serve prefer_idle_worker.
+    max_tries = 3
     keep_result = 3600
     health_check_interval = 20
     on_startup = startup

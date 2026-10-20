@@ -38,3 +38,16 @@ async def test_startup_with_fakes(monkeypatch):
     ctx = {"redis": fakeredis.FakeAsyncRedis()}
     await worker.startup(ctx)
     assert isinstance(ctx["llm"], ScriptedLLM)
+
+
+async def test_busy_worker_hands_a_fresh_job_back_once(ctx):
+    from arq import Retry
+
+    ctx["running"] = 1
+    ctx["job_try"] = 1
+    with pytest.raises(Retry):
+        await worker.run_job(ctx, "j")
+    assert (await store.get_meta(ctx["redis"], "j"))["status"] == "queued"
+    ctx["job_try"] = 2  # nobody else took it: run it here
+    assert (await worker.run_job(ctx, "j")).startswith("done")
+    assert ctx["running"] == 1
