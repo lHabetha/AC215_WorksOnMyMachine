@@ -213,13 +213,13 @@ export interface components {
             last_seq: number;
             events: components["schemas"]["Event"][];
         };
-        /** @description Append-only job event. Known types: status, plan, message, results, error. Clients must ignore unknown types. */
+        /** @description Append-only job event. Known types: status, plan, message, results, error, tool, seeds, check. Clients must ignore unknown types. */
         Event: {
             seq: number;
             type: string;
             /** Format: date-time */
             at: string;
-            data: components["schemas"]["StatusData"] | components["schemas"]["PlanData"] | components["schemas"]["MessageData"] | components["schemas"]["ResultsData"] | components["schemas"]["ErrorBody"] | {
+            data: components["schemas"]["StatusData"] | components["schemas"]["PlanData"] | components["schemas"]["MessageData"] | components["schemas"]["ResultsData"] | components["schemas"]["ErrorBody"] | components["schemas"]["ToolData"] | components["schemas"]["SeedsData"] | components["schemas"]["CheckData"] | {
                 [key: string]: unknown;
             };
         };
@@ -244,6 +244,36 @@ export interface components {
              * @enum {string}
              */
             format: "plain" | "markdown";
+        };
+        /** @description One step of the agent, as a progress line ("Found 37 golf courses in OSM"). */
+        ToolData: {
+            name: string;
+            summary: string;
+            ms?: number | null;
+        };
+        Seed: {
+            id: string;
+            name?: string | null;
+            lon: number;
+            lat: number;
+            /** @description osm | wikidata | web | ... (more may be added) */
+            source: string;
+            kept: boolean;
+            reason?: string | null;
+            chip_id?: string | null;
+        };
+        /** @description The example places the agent picked (kept) or rejected, with why. */
+        SeedsData: {
+            seeds: components["schemas"]["Seed"][];
+        };
+        /** @description The agent's verdict on one result after looking at its aerial image. */
+        CheckData: {
+            site_id: string;
+            /** @description confirmed | rejected | uncertain (more may be added) */
+            status: string;
+            confidence?: number | null;
+            reason?: string | null;
+            chip_id?: string | null;
         };
         ResultsData: {
             result_id: string;
@@ -302,6 +332,9 @@ export interface components {
                 [key: string]: string;
             };
             details?: {
+                /** @description the aerial image the agent checked (GET /chips/{chip_id}) */
+                chip_id?: string | null;
+            } & {
                 [key: string]: unknown;
             };
         };
