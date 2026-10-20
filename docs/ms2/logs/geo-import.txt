@@ -1,0 +1,142 @@
+# eg-geo US OpenStreetMap import, 20 Oct 2026 (UTC). From /mnt/geo/logs/ on eg-geo: import-phases.jsonl, import.log, osm2pgsql.log.
+# The first osm2pgsql attempt (07:09, --cache 0) was stopped at 07:17 after its way phase ran at 3.3k ways/s (IOPS-bound); see docs/ms2/geo.md.
+
+{"phase": "download", "start": "2026-10-20T06:52:07Z", "seconds": 37, "rc": 0, "disk": {"size": 527295578112, "used": 13287567360, "avail": 513991233536, "used_pct": 2.5}}
+{"phase": "upload", "start": "2026-10-20T06:52:44Z", "seconds": 320, "rc": 255, "disk": {"size": 527295578112, "used": 13287575552, "avail": 513991225344, "used_pct": 2.5}}
+{"phase": "upload", "start": "2026-10-20T07:05:20Z", "seconds": 0, "rc": 255, "disk": {"size": 527295578112, "used": 13287084032, "avail": 513991716864, "used_pct": 2.5}}
+{"phase": "upload", "start": "2026-10-20T07:06:43Z", "seconds": 0, "rc": 255, "disk": {"size": 527295578112, "used": 13287575552, "avail": 513991225344, "used_pct": 2.5}}
+{"phase": "upload", "start": "2026-10-20T07:07:02Z", "seconds": 119, "rc": 0, "disk": {"size": 527295578112, "used": 13287579648, "avail": 513991221248, "used_pct": 2.5}}
+{"phase": "tune-import", "start": "2026-10-20T07:09:01Z", "seconds": 1, "rc": 0, "disk": {"size": 527295578112, "used": 13287092224, "avail": 513991708672, "used_pct": 2.5}}
+{"phase": "osm2pgsql", "start": "2026-10-20T07:18:19Z", "seconds": 6897, "rc": 0, "disk": {"size": 527295578112, "used": 286309883904, "avail": 240968916992, "used_pct": 54.3}}
+{"phase": "indexes", "start": "2026-10-20T09:13:16Z", "seconds": 229, "rc": 0, "disk": {"size": 527295578112, "used": 289776009216, "avail": 237502791680, "used_pct": 55.0}}
+{"phase": "regions", "start": "2026-10-20T09:17:05Z", "seconds": 2, "rc": 0, "disk": {"size": 527295578112, "used": 289778917376, "avail": 237499883520, "used_pct": 55.0}}
+{"phase": "analyze", "start": "2026-10-20T09:17:07Z", "seconds": 561, "rc": 0, "disk": {"size": 527295578112, "used": 289779134464, "avail": 237499666432, "used_pct": 55.0}}
+{"phase": "tune-serving", "start": "2026-10-20T09:26:28Z", "seconds": 11, "rc": 0, "disk": {"size": 527295578112, "used": 289778647040, "avail": 237500153856, "used_pct": 55.0}}
+2026-10-20T07:18:18Z [import] import.sh cafa067 geo: osm2pgsql with a RAM node cache (70 % of RAM) on top of the flat-node file phases: download upload tune-import osm2pgsql indexes regions analyze tune-serving sizes
+2026-10-20T07:18:19Z [import] skip download (done 2026-10-20T06:52:44Z)
+2026-10-20T07:18:19Z [import] skip upload (done 2026-10-20T07:09:01Z)
+2026-10-20T07:18:19Z [import] skip tune-import (done 2026-10-20T07:09:02Z)
+2026-10-20T07:18:19Z [import] phase osm2pgsql: start
+2026-10-20T07:18:19Z [import] osm2pgsql --cache 22461 (MB)
+2026-10-20T09:13:16Z [import] phase osm2pgsql: done in 6897 s; disk {"size": 527295578112, "used": 286309888000, "avail": 240968912896, "used_pct": 54.3}
+2026-10-20T09:13:16Z [import] phase indexes: start
+Timing is on.
+SET
+Time: 0.156 ms
+SET
+Time: 0.077 ms
+CREATE INDEX
+Time: 114854.380 ms (01:54.854)
+CREATE INDEX
+Time: 35115.365 ms (00:35.115)
+CREATE INDEX
+Time: 78725.270 ms (01:18.725)
+2026-10-20T09:17:05Z [import] phase indexes: done in 229 s; disk {"size": 527295578112, "used": 289776013312, "avail": 237502787584, "used_pct": 55.0}
+2026-10-20T09:17:05Z [import] phase regions: start
+BEGIN
+DROP TABLE
+psql:<stdin>:4: NOTICE:  table "regions" does not exist, skipping
+CREATE TABLE
+INSERT 0 56
+CREATE INDEX
+DROP TABLE
+COMMIT
+ regions | searchable 
+---------+------------
+      56 |         49
+(1 row)
+2026-10-20T09:17:07Z [import] phase regions: done in 2 s; disk {"size": 527295578112, "used": 289778921472, "avail": 237499879424, "used_pct": 55.0}
+2026-10-20T09:17:07Z [import] phase analyze: start
+VACUUM
+2026-10-20T09:26:28Z [import] phase analyze: done in 561 s; disk {"size": 527295578112, "used": 289779138560, "avail": 237499662336, "used_pct": 55.0}
+2026-10-20T09:26:28Z [import] phase tune-serving: start
+effective_cache_size=22GB effective_io_concurrency=200 jit=off maintenance_work_mem=2GB max_connections=100 max_parallel_maintenance_workers=4 max_parallel_workers=8 max_parallel_workers_per_gather=4 max_worker_processes=8 random_page_cost=1.1 shared_buffers=8GB work_mem=64MB
+2026-10-20T09:26:39Z [import] phase tune-serving: done in 11 s; disk {"size": 527295578112, "used": 289778651136, "avail": 237500149760, "used_pct": 55.0}
+          table           | rows_estimate |    data    |  indexes   |   total    
+--------------------------+---------------+------------+------------+------------
+ planet_osm_ways          |     162299189 | 38 GB      | 9464 MB    | 47 GB
+ osm_polygons             |      98667853 | 36 GB      | 8504 MB    | 45 GB
+ osm_lines                |      62513193 | 22 GB      | 5638 MB    | 28 GB
+ osm_points               |      47985245 | 7442 MB    | 4088 MB    | 11 GB
+ planet_osm_rels          |       1623456 | 654 MB     | 547 MB     | 1201 MB
+ spatial_ref_sys          |          8500 | 6936 kB    | 208 kB     | 7144 kB
+ regions                  |            56 | 1616 kB    | 24 kB      | 1640 kB
+ pagc_rules               |          4354 | 640 kB     | 216 kB     | 856 kB
+ pagc_lex                 |          2938 | 224 kB     | 112 kB     | 336 kB
+ pagc_gaz                 |           835 | 96 kB      | 40 kB      | 136 kB
+ street_type_lookup       |           609 | 64 kB      | 72 kB      | 136 kB
+ state_lookup             |            59 | 40 kB      | 64 kB      | 104 kB
+ loader_lookuptables      |            13 | 56 kB      | 16 kB      | 72 kB
+ direction_lookup         |            28 | 40 kB      | 32 kB      | 72 kB
+ secondary_unit_lookup    |            39 | 40 kB      | 32 kB      | 72 kB
+ osm2pgsql_properties     |            13 | 48 kB      | 16 kB      | 64 kB
+ loader_variables         |             1 | 48 kB      | 16 kB      | 64 kB
+ loader_platform          |             2 | 48 kB      | 16 kB      | 64 kB
+ geocode_settings_default |             7 | 48 kB      | 16 kB      | 64 kB
+ addrfeat                 |             0 | 8192 bytes | 40 kB      | 48 kB
+ edges                    |             0 | 8192 bytes | 32 kB      | 40 kB
+ metadata                 |             0 | 24 kB      | 16 kB      | 40 kB
+ faces                    |             0 | 8192 bytes | 32 kB      | 40 kB
+ state                    |             0 | 8192 bytes | 32 kB      | 40 kB
+ place                    |             0 | 8192 bytes | 24 kB      | 32 kB
+ county                   |             0 | 8192 bytes | 24 kB      | 32 kB
+ cousub                   |             0 | 8192 bytes | 24 kB      | 32 kB
+ featnames                |             0 | 0 bytes    | 32 kB      | 32 kB
+ place_lookup             |             0 | 0 bytes    | 24 kB      | 24 kB
+ county_lookup            |             0 | 0 bytes    | 24 kB      | 24 kB
+ layer                    |             0 | 8192 bytes | 16 kB      | 24 kB
+ topology                 |             0 | 8192 bytes | 16 kB      | 24 kB
+ addr                     |             0 | 0 bytes    | 24 kB      | 24 kB
+ countysub_lookup         |             0 | 0 bytes    | 24 kB      | 24 kB
+ tabblock                 |             0 | 8192 bytes | 8192 bytes | 16 kB
+ zcta5                    |             0 | 8192 bytes | 8192 bytes | 16 kB
+ tabblock20               |             0 | 8192 bytes | 8192 bytes | 16 kB
+ tract                    |             0 | 8192 bytes | 8192 bytes | 16 kB
+ geocode_settings         |             0 | 8192 bytes | 8192 bytes | 16 kB
+ bg                       |             0 | 8192 bytes | 8192 bytes | 16 kB
+ zip_lookup_base          |             0 | 0 bytes    | 8192 bytes | 8192 bytes
+ zip_state_loc            |             0 | 0 bytes    | 8192 bytes | 8192 bytes
+ zip_state                |             0 | 0 bytes    | 8192 bytes | 8192 bytes
+ zip_lookup               |             0 | 0 bytes    | 8192 bytes | 8192 bytes
+ zip_lookup_all           |             0 | 0 bytes    | 0 bytes    | 0 bytes
+(45 rows)
+ database 
+----------
+ 132 GB
+(1 row)
+2026-10-20T09:26:39Z [import] all phases done
+----
+ Container repo-osm-tools-run-c8bd54666962 Creating 
+ Container repo-osm-tools-run-c8bd54666962 Created 
+2026-10-20 07:18:20  osm2pgsql version 2.1.1
+2026-10-20 07:18:20  Database version: 18.6 (Debian 18.6-1.pgdg13+2)
+2026-10-20 07:18:20  PostGIS version: 3.6
+2026-10-20 07:18:20  Initializing properties table '"public"."osm2pgsql_properties"'.
+2026-10-20 07:18:20  Storing properties to table '"public"."osm2pgsql_properties"'.
+2026-10-20 08:39:33    Processed 1604043452 nodes in 1917s (31m 57s) - 837k/s
+2026-10-20 08:39:33    Processed 162494297 ways in 1872s (31m 12s) - 87k/s
+2026-10-20 08:39:33    Processed 1621739 relations in 1084s (18m 4s) - 1k/s
+2026-10-20 08:39:33  No marked nodes or ways (Skipping stage 2).
+2026-10-20 08:39:34  Clustering table 'osm_lines' by geometry...
+2026-10-20 08:39:34  Clustering table 'osm_points' by geometry...
+2026-10-20 08:39:34  Clustering table 'osm_polygons' by geometry...
+2026-10-20 08:39:34  Building index on middle ways table
+2026-10-20 08:39:34  Building indexes on middle rels table
+2026-10-20 08:39:34  Done postprocessing on table 'planet_osm_nodes' in 0s
+2026-10-20 08:44:42  Creating index on table 'osm_points' ("geom")...
+2026-10-20 08:46:52  Creating id index on table 'osm_points'...
+2026-10-20 08:47:38  Analyzing table 'osm_points'...
+2026-10-20 08:53:24  Creating index on table 'osm_lines' ("geom")...
+2026-10-20 08:57:20  Creating id index on table 'osm_lines'...
+2026-10-20 08:58:48  Analyzing table 'osm_lines'...
+2026-10-20 09:00:21  Creating index on table 'osm_polygons' ("geom")...
+2026-10-20 09:06:09  Creating id index on table 'osm_polygons'...
+2026-10-20 09:08:19  Analyzing table 'osm_polygons'...
+2026-10-20 09:13:15  Done postprocessing on table 'planet_osm_ways' in 2021s (33m 41s)
+2026-10-20 09:13:15  Done postprocessing on table 'planet_osm_rels' in 67s (1m 7s)
+2026-10-20 09:13:15  All postprocessing on table 'osm_polygons' done in 1730s (28m 50s).
+2026-10-20 09:13:15  All postprocessing on table 'osm_points' done in 488s (8m 8s).
+2026-10-20 09:13:15  All postprocessing on table 'osm_lines' done in 1160s (19m 20s).
+2026-10-20 09:13:15  Storing properties to table '"public"."osm2pgsql_properties"'.
+2026-10-20 09:13:15  osm2pgsql took 6895s (1h 54m 55s) overall.
+Processing: Node(1604043k 836.7k/s) Way(162494k 86.80k/s) Relation(1620610 1500.6/s)

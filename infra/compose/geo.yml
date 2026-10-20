@@ -1,0 +1,31 @@
+# Geo VM (eg-geo) overlay on docker-compose.yml. Selected by COMPOSE_FILE in /opt/earthgrep/.env:
+#   COMPOSE_FILE=docker-compose.yml:infra/compose/geo.yml   COMPOSE_PROFILES=geo
+# PostGIS publishes 5432 on the VM's internal IP (GEO_INTERNAL_IP, set by deploy-vm.sh) and on 127.0.0.1 only.
+# The GCP firewall admits 5432 from tag eg-app only; pg_hba.conf (generated from APP_VM_IPS in infra/gcp/config.sh)
+# admits the read-only role osm_reader from those IPs and osm_admin only from this VM. Data: /mnt/geo/pg on the
+# persistent data disk eg-geo-data. Postgres settings: infra/geo/pg-tune.sh (serving | import), stored with ALTER SYSTEM.
+
+services:
+  postgis:
+    restart: unless-stopped
+    environment: { POSTGRES_PASSWORD: "${OSM_ADMIN_PASSWORD:?OSM_ADMIN_PASSWORD missing in /opt/earthgrep/.env}" }
+    command: ["postgres", "-c", "hba_file=/etc/postgresql/pg_hba.conf"]
+    shm_size: 8gb
+    volumes: !override
+      # create_host_path false: if the data disk is not mounted, PostGIS fails to start instead of initialising an
+      # empty cluster on the boot disk (/mnt/geo/pg exists only on eg-geo-data).
+      - { type: bind, source: /mnt/geo/pg, target: /var/lib/postgresql, bind: { create_host_path: false } }
+      - /opt/earthgrep/geo_pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+    ports: !override ["${GEO_INTERNAL_IP:?}:5432:5432", "127.0.0.1:5432:5432"]
+
+  osm-tools:
+    environment: { PGPASSWORD: "${OSM_ADMIN_PASSWORD:?}" }
+    volumes: !override
+      - ./infra/geo:/geo:ro
+      - /mnt/geo:/mnt/geo
+
+  # Not on this VM.
+  index: { profiles: [search] }
+  search: { profiles: [search] }
+  api: { profiles: [app] }
+  frontend: { profiles: [frontend] }

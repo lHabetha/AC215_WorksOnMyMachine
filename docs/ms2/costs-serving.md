@@ -14,6 +14,16 @@ somewhat; E2 gets none.
 | 3 ephemeral external IPv4 | outbound only (no inbound rule) | with the VMs | 3 × 0.005 = **0.015** | |
 | **Total** | | | **≈ 0.59/h ≈ $14.2/day** | cap: $15/day |
 
+Geo VM (PostGIS with US OpenStreetMap, [geo.md](geo.md)), approved separately with a cap of $15/day:
+
+| VM | Type | Created / started (UTC) | $/h | Notes |
+|---|---|---|---|---|
+| `eg-geo` | n2d-standard-8 + 50 GB pd-balanced boot + external IPv4 | 2026-10-20 06:29:58 / 06:30:06 | 0.338 + 0.007 + 0.005 = **0.350** | on-demand |
+| `eg-geo-data` | 500 GB pd-ssd, persistent (`auto-delete=no`) | 2026-10-20 06:29:55 | **0.116** | $0.17/GiB-month |
+| **Total eg-geo** | | | **≈ 0.466/h ≈ $11.2/day** | stopped: disks only, ≈ $2.95/day |
+
+GCS: `gs://earthgrep-dev-layers/osm/us-20261018/` holds the 11.4 GiB extract and its manifest (≈ $0.23/month).
+
 Not counted above, all small at MS2 traffic:
 
 - **Egress** to Cloudflare (tunnel) and Anthropic: internet egress ~$0.12/GB.

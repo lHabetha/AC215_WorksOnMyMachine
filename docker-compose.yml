@@ -23,6 +23,7 @@ volumes:
   redis-data:
   pg-data:
   search-cache:   # /v1/vectors: AEF tile index + COG block cache (EARTHGREP_BLOCK_CACHE_DISK_GB, default 20 GB)
+  geo-data:   # laptop only; on the Geo VM PostGIS lives on the data disk (/mnt/geo/pg, infra/compose/geo.yml)
 
 services:
   # --- MS2 serving infrastructure (infra/README.md). Not started by a plain `docker compose up`.
@@ -84,6 +85,37 @@ services:
     command: ["tunnel", "--no-autoupdate", "run"]
     environment: { TUNNEL_TOKEN: "${CLOUDFLARE_TUNNEL_TOKEN:-}" }
     restart: unless-stopped
+
+  # --- Geo VM (eg-geo, profile geo): PostGIS with US OpenStreetMap, read by earthgrep_tools.osm_find
+  # (EARTHGREP_OSM_BACKEND=postgis). Design and runbook: docs/ms2/geo.md; the VM layout is infra/compose/geo.yml.
+  # On a laptop: `docker compose --profile geo up -d postgis` (port 5433) for the Rhode Island test database.
+  postgis:
+    image: postgis/postgis:18-3.6
+    platform: linux/amd64   # the image has no arm64 build; Apple-silicon laptops run it under emulation
+    profiles: [geo]
+    environment:
+      POSTGRES_USER: osm_admin
+      POSTGRES_DB: osm
+      POSTGRES_PASSWORD: "${OSM_ADMIN_PASSWORD:-dev-only-osm}"
+    shm_size: 2gb   # parallel query workers use /dev/shm; Docker's default 64 MB fails them
+    volumes: [geo-data:/var/lib/postgresql]
+    ports: ["127.0.0.1:5433:5432"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "osm_admin", "-d", "osm"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  # osm2pgsql 2.x, osmium, ogr2ogr and psql for the import (infra/geo/import.sh). Batch only: `run --rm osm-tools ...`.
+  osm-tools:
+    build: { context: infra/geo }
+    profiles: [geo-jobs]
+    environment:
+      PGHOST: postgis
+      PGDATABASE: osm
+      PGUSER: osm_admin
+      PGPASSWORD: "${OSM_ADMIN_PASSWORD:-dev-only-osm}"
+    volumes: ["./infra/geo:/geo:ro"]
 
   # TEMPORARY (MS2 routing proof): answers with the VM name, so /whoami shows which App VM served a request.
   whoami:

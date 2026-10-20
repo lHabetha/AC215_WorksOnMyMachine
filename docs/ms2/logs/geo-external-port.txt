@@ -1,0 +1,17 @@
+# eg-geo from outside the VPC: a laptop (Cambridge, MA) to the VM's external IP, 2026-10-20T07:21:09Z
+external IP: 136.114.214.112
+$ nc -4 -vz -w 8 136.114.214.112 5432
+nc: connectx to 136.114.214.112 port 5432 (tcp) failed: Operation timed out
+exit=1
+$ nc -4 -vz -w 8 136.114.214.112 22
+nc: connectx to 136.114.214.112 port 22 (tcp) failed: Operation timed out
+exit=1
+$ psql-style TLS/startup probe: python socket connect to 136.114.214.112:5432
+TimeoutError: timed out after 8.0 s
+
+Firewall rules (ingress) at the time:
+NAME                    SOURCE_RANGES    SOURCE_TAGS  ALLOW                         TARGET_TAGS
+default-allow-internal  10.128.0.0/9                  tcp:0-65535,udp:0-65535,icmp
+eg-allow-app-to-core                     eg-app       tcp:6379,tcp:5432,tcp:9200    eg-core
+eg-allow-app-to-geo                      eg-app       tcp:5432                      eg-geo
+eg-allow-iap-ssh        35.235.240.0/20               tcp:22
