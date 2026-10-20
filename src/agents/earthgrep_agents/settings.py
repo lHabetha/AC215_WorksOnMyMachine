@@ -20,17 +20,20 @@ class AgentSettings(Settings):
     agent_fallbacks: Literal["default", "off"] = Field("default", validation_alias="AGENT_FALLBACKS")
 
     # Budgets per job, enforced in code (harness.Budget)
-    max_steps: int = Field(30, ge=3, validation_alias="AGENT_MAX_STEPS")  # orchestrator Messages API calls
-    max_images: int = Field(150, ge=0, validation_alias="AGENT_MAX_IMAGES")  # chips sent to any model
-    max_usd: float = Field(0.75, gt=0, validation_alias="AGENT_MAX_USD")
-    timeout_s: float = Field(300, gt=30, validation_alias="AGENT_TIMEOUT_S")
+    max_steps: int = Field(40, ge=3, validation_alias="AGENT_MAX_STEPS")  # orchestrator Messages API calls
+    max_images: int = Field(300, ge=0, validation_alias="AGENT_MAX_IMAGES")  # chips sent to any model
+    max_usd: float = Field(1.0, gt=0, validation_alias="AGENT_MAX_USD")
+    timeout_s: float = Field(420, gt=30, validation_alias="AGENT_TIMEOUT_S")
     result_cap: int = Field(100, ge=1, le=100, validation_alias="RESULT_CAP")
 
-    inflight_limit: int = Field(20, ge=1, validation_alias="CLAUDE_INFLIGHT_LIMIT")  # Redis claude:inflight, all VMs
+    inflight_limit: int = Field(40, ge=1, validation_alias="CLAUDE_INFLIGHT_LIMIT")  # Redis claude:inflight, all VMs
     worker_jobs: int = Field(4, ge=1, validation_alias="AGENT_WORKER_JOBS")  # jobs in parallel per worker process
-    # chips + vision checks at once per job. 8 since direct NAIP reads (no per-IP limit; 4.3-4.7 chips/s at 8 in
+    # chips fetched at once per job. 8 since direct NAIP reads (no per-IP limit; 4.3-4.7 chips/s at 8 in
     # parallel on an App VM vs 3.1-3.8 at 4, docs/ms2/imagery.md). With EARTHGREP_IMAGERY_BACKEND=pc_tiler use 4.
     vision_concurrency: int = Field(8, ge=1, validation_alias="AGENT_VISION_CONCURRENCY")
+    # vision model calls at once per job, separate from the chip limit: a chip slot is freed as soon as its image is
+    # read, so chips keep flowing while Haiku answers (100 result checks + 20-40 seed checks per job since 20 Oct).
+    vision_llm_concurrency: int = Field(16, ge=1, validation_alias="AGENT_VISION_LLM_CONCURRENCY")
     web_max_uses: int = Field(4, ge=0)  # per orchestrator request, for web_search and web_fetch each
     chip_px: int = Field(512, ge=128, le=1024)
     worker_name: str = Field(default_factory=socket.gethostname, validation_alias="EG_VM_NAME")  # in query_runs

@@ -54,8 +54,8 @@ Browser ──HTTPS──> Cloudflare tunnel ──> api (FastAPI, :9000, on eg-
    the orchestrator only sees verdicts. `seed_vector` refuses candidates that were not inspected and drops rejected ones. Chips are stored in Redis and served at `GET /api/v1/chips/{chip_id}`.
 4. **Seed vector**: `seed_vector` → search `/v1/vectors` (polygons: mean of up to 25 cells inside); the harness averages
    and normalises them and returns only statistics (valid seeds, similarity of each seed to the mean). → `seeds` event.
-5. **Search**: `similarity_search` → `/v1/search` with the seed locations as `exclude`. → preliminary `results` event.
-6. **Inspect results**: `inspect_places` on the top 25 site ids (up to 100 if asked for). → one `check` event per site.
+5. **Search**: `similarity_search` → `/v1/search` with no `exclude` list (since 20 Oct): a result inside a seed's outline, or within 200 m of its point, is that seed and is confirmed without a new image. → preliminary `results` event.
+6. **Inspect results**: `inspect_places` on all result site ids (k_sites 100 by default, so up to 100 checks). → one `check` event per site. `finish` always shows every confirmed site of the last search, even ones the model left out.
 7. **Finish**: the model picks and orders the sites and writes the summary. → final `results` event (it `replaces` the
    preliminary one; each site carries `verification` and `details.chip_id`), `message`, `status: done`.
 
@@ -89,13 +89,13 @@ Models API lists it, so the contract's choice stands.
 
 | Setting | Default | What happens |
 |---|---|---|
-| `AGENT_MAX_STEPS` | 30 | orchestrator calls; at 28 the model is told to finish, at 30 the harness finishes |
-| `AGENT_MAX_IMAGES` | 150 | chips checked; `inspect_places` checks only what fits and reports the rest as not checked |
-| `AGENT_MAX_USD` | 0.75 | from each response's `usage` at list prices; at 85 % the model is told to finish, at 100 % the harness finishes |
-| `AGENT_TIMEOUT_S` | 300 | told to finish after 240 s; harness finishes at 290 s; hard cancel at 320 s; arq kills at 390 s |
+| `AGENT_MAX_STEPS` | 40 | orchestrator calls; at 38 the model is told to finish, at 40 the harness finishes |
+| `AGENT_MAX_IMAGES` | 300 | chips checked; `inspect_places` checks only what fits and reports the rest as not checked |
+| `AGENT_MAX_USD` | 1.00 | from each response's `usage` at list prices; at 85 % the model is told to finish, at 100 % the harness finishes |
+| `AGENT_TIMEOUT_S` | 420 | told to finish after 360 s; harness finishes at 410 s; hard cancel at 440 s; arq kills at 510 s (the frontend polls for 10 min, the sweeper fails silent jobs after 10 min) |
 | `RESULT_CAP` | 100 | sites per result set |
-| `claude:inflight` | 20 | Redis counter shared by every worker: at most 20 Anthropic calls in flight in total |
-| chips | 8 at a time (`AGENT_VISION_CONCURRENCY`) | direct NAIP reads since 20 Oct ([`imagery.md`](imagery.md)); with the `pc_tiler` backend rate-limited chips are retried with a shared backoff (~2–16 s); no chip waits past `timeout − 75 s` |
+| `claude:inflight` | 40 | Redis counter shared by every worker: at most 40 Anthropic calls in flight in total |
+| chips / vision | 8 chips at a time (`AGENT_VISION_CONCURRENCY`), 16 vision calls at a time (`AGENT_VISION_LLM_CONCURRENCY`) | separate limits, so chips keep flowing while Haiku answers; direct NAIP reads since 20 Oct ([`imagery.md`](imagery.md)); with the `pc_tiler` backend rate-limited chips are retried with a shared backoff (~2–16 s); no chip waits past `timeout − 75 s` |
 | OSM | 60 s per call | a slower Overpass answer becomes a tool error with advice (narrower tags or a bbox) |
 
 When the harness finishes by itself, it returns the last search's sites without the rejected ones (confirmed, then

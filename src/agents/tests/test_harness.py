@@ -83,9 +83,9 @@ async def test_full_pipeline_with_scripted_llm():
     assert all(f["properties"]["details"]["chip_id"] for f in final)
     assert results[1]["stats"]["build_id"] == "fake-build"
 
-    # seeds are excluded from the search, and the chips are served from Redis
+    # seeds are not excluded from the search (they may be results), and the chips are served from Redis
     search_call = next(c for name, c in h.search.calls if name == "search")
-    assert len(search_call["exclude"]) == len(h.seed_ids)
+    assert search_call["exclude"] == []
     assert await store.get_chip(r, final[0]["properties"]["details"]["chip_id"])
 
     # caching + effort on every orchestrator call; vision calls are separate and cheap
@@ -145,7 +145,7 @@ async def test_step_budget_wraps_up_then_auto_finishes():
 async def test_cost_budget_stops():
     llm = LoopingLLM(usage={"input_tokens": 200_000, "output_tokens": 1000})  # $0.41 per step at Sonnet 5.5 rates
     _, row, job, _ = await run(llm)
-    assert len(llm.calls) == 2
+    assert len(llm.calls) == 3  # $1.23 >= the $1.00 budget after the third step
     assert row["budget"]["hit"] == "cost"
     assert job["status"] == "done"
 
@@ -474,3 +474,102 @@ def test_set_plan_schema_asks_for_the_typical_size():
     plan = next(t for t in prompts.CLIENT_TOOLS if t["name"] == "set_plan")
     assert "typical_size_m" in plan["input_schema"]["required"]
     assert "typical_size_m" in prompts.SYSTEM
+
+
+# ---- seeds among the results, every confirmed site shown (20 Oct) ---------------------------------------------------
+
+
+def test_is_seed_site():
+    from earthgrep_agents.harness import Place, is_seed_site
+
+    square = {"type": "Polygon", "coordinates": [[[-71.0, 42.0], [-70.99, 42.0], [-70.99, 42.01], [-71.0, 42.01]]]}
+    seed = Place("osm:way/1", "Club", -70.995, 42.005, "osm", geometry=square)
+    inside = _site([-70.9921, 42.0071, -70.9919, 42.0072])  # ~400 m from the seed's point, inside its outline
+    assert is_seed_site(inside, seed)
+    far = _site([-70.97, 42.03, -70.969, 42.031])
+    assert not is_seed_site(far, seed)
+    point_seed = Place("osm:node/2", "x", -70.9700, 42.0300, "osm")
+    near = _site([-70.9681, 42.0301, -70.9679, 42.0302])  # ~160 m east
+    assert is_seed_site(near, point_seed)
+    covering = _site([-70.975, 42.025, -70.968, 42.033])  # the seed's point lies in the site's bbox
+    covering.lon, covering.lat = -70.9685, 42.0325
+    assert is_seed_site(covering, point_seed)
+
+
+class SeedHitSearch(FakeSearch):
+    """The first result sits on the first seed, the rest are elsewhere."""
+
+    def __init__(self, seed_point):
+        super().__init__()
+        self.seed_point = seed_point
+
+    async def search(self, vector, regions, k_sites, exclude, merge_m=None):
+        res = await super().search(vector, regions, k_sites, exclude, merge_m)
+        lon, lat = self.seed_point
+        res["sites"][0] |= {"lon": lon + 0.0005, "lat": lat, "bbox": [lon, lat - 0.0005, lon + 0.001, lat + 0.0005]}
+        return res
+
+
+async def test_seed_in_results_is_confirmed_without_a_new_check():
+    r = fakeredis.FakeAsyncRedis()
+    h = Harness(
+        "j1", await make_job(r), llm=ScriptedLLM(), tools=FakeTools(), search=FakeSearch(), redis=r, settings=settings()
+    )
+    await h.tool_set_plan(
+        {
+            "concept": "golf_course",
+            "concept_label": "Golf course",
+            "regions": ["US-MA"],
+            "approach": "osm",
+            "typical_size_m": 1000,
+        }
+    )
+    res, _ = await h.tool_find_osm_places({"tags": ["leisure=golf_course"], "region": "US-MA", "limit": 5})
+    ids = [p["id"] for p in res["places"]]
+    await h.tool_inspect_places({"places": ids, "question": "golf?"})
+    for pid in ids:
+        h.places[pid].verdict = {"verdict": "yes", "confidence": 0.9, "reason": "fairways"}
+    await h.tool_seed_vector({"seed_ids": ids})
+    first = h.places[h.seed_ids[0]]
+    h.search = SeedHitSearch((first.lon, first.lat))
+    out, summary = await h.tool_similarity_search({"k_sites": 10})
+    assert out["sites"][0]["seed"] == first.id
+    assert "seeds" in summary
+    hit = h.sites[out["sites"][0]["id"]]
+    assert hit.verdict["verdict"] == "yes"
+    assert hit.chip_id == first.chip_id
+
+    images_before = h.images
+    checked, summary = await h.tool_inspect_places({"places": [s["id"] for s in out["sites"]], "question": "golf?"})
+    assert h.images == images_before + 9  # the seed result costs no image
+    assert checked["seed_results"] == [{"id": hit.id, "seed": first.id, "verdict": "yes"}]
+    assert all(v["id"] != hit.id for v in checked["verdicts"])
+    assert "+1 seeds" in summary
+
+    job = await store.get_job(r, "j1")
+    seed_checks = [c for c in of_type(job, "check") if c["site_id"] == hit.id]
+    assert [c["status"] for c in seed_checks] == ["confirmed"]
+
+
+async def test_finish_shows_every_confirmed_site():
+    r = fakeredis.FakeAsyncRedis()
+    h = Harness(
+        "j1", await make_job(r), llm=ScriptedLLM(), tools=FakeTools(), search=FakeSearch(), redis=r, settings=settings()
+    )
+    h.query_vector = [1.0] + [0.0] * 63
+    out, _ = await h.tool_similarity_search({"regions": ["US-MA"], "k_sites": 6})
+    ids = [s["id"] for s in out["sites"]]
+    verdicts = ["yes", "no", "yes", "unsure", "yes", "no"]
+    for sid, v in zip(ids, verdicts, strict=True):
+        h.sites[sid].verdict = {"verdict": v, "confidence": 0.8, "reason": "t"}
+    # the model lists one confirmed and the uncertain one
+    await h.tool_finish({"sites": [{"site_id": ids[3]}, {"site_id": ids[2]}], "summary": "done"})
+    shown = [f["id"] for f in h.final_features or []]
+    assert shown == [ids[2], ids[0], ids[4], ids[3]]  # confirmed first (model's pick, then by rank), then uncertain
+
+
+def test_prompt_asks_for_20_to_30_seeds_and_all_100_checks():
+    assert "20-30" in prompts.SYSTEM
+    assert "ALL result site ids (up to 100)" in prompts.SYSTEM
+    assert "never a fence" in prompts.SYSTEM
+    assert "0.75" in prompts.SYSTEM

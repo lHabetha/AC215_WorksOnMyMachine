@@ -47,7 +47,7 @@ async def test_trace_file_has_header_steps_and_footer(tmp_path):
     assert head["type"] == "header"
     assert head["prompt_version"] == trace_mod.prompt_version()
     assert head["models"]["agent"] == "claude-sonnet-5-5"
-    assert head["budgets"]["usd"] == 0.75
+    assert head["budgets"]["usd"] == 1.0
     assert head["text"] == "golf courses in Massachusetts"
     kinds = [line["type"] for line in lines]
     assert kinds[-1] == "footer"

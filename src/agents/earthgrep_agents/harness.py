@@ -45,6 +45,9 @@ CHIP_MIN_M, CHIP_MAX_M = 200, 2000  # imagery_chip's limits
 # Search merges best cells closer than merge_m into one site. 120 m (3 cells at 40 m) is the search service's default;
 # for large objects a third of their typical size, so the fragments of one airport become one site.
 MERGE_MIN_M, MERGE_MAX_M = 120.0, 1000.0
+# Seeds are no longer excluded from the search (20 Oct): a result this close to a seed (or inside its outline) is
+# that seed, and since every seed was checked with imagery it is confirmed without a second check.
+SEED_MATCH_M = 200.0
 _RATE_LIMITED = re.compile(r"rate limit|\b429\b|\b403\b", re.I)
 
 
@@ -146,6 +149,7 @@ class Site:
     verdict: dict | None = None
     chip_id: str | None = None
     note: str | None = None
+    seed_id: str | None = None  # this result is one of the seeds (already checked), so it is confirmed without a check
 
 
 @dataclass
@@ -198,6 +202,40 @@ def merge_distance(typical_m: float | None) -> float:
     if not typical_m:
         return MERGE_MIN_M
     return float(min(max(typical_m / 3, MERGE_MIN_M), MERGE_MAX_M))
+
+
+def _metres(lon1: float, lat1: float, lon2: float, lat2: float) -> float:
+    dx = (lon2 - lon1) * 111_320 * math.cos(math.radians((lat1 + lat2) / 2))
+    return math.hypot(dx, (lat2 - lat1) * 110_540)
+
+
+def _in_ring(lon: float, lat: float, ring: list) -> bool:
+    inside = False
+    for (x1, y1), (x2, y2) in zip(ring, ring[1:] + ring[:1], strict=True):
+        if (y1 > lat) != (y2 > lat) and lon < x1 + (lat - y1) * (x2 - x1) / (y2 - y1):
+            inside = not inside
+    return inside
+
+
+def _in_geometry(lon: float, lat: float, geom: dict | None) -> bool:
+    """Point in a GeoJSON Polygon/MultiPolygon (outer rings minus holes)."""
+    if not geom:
+        return False
+    polys = [geom.get("coordinates") or []] if geom.get("type") == "Polygon" else geom.get("coordinates") or []
+    for rings in polys:
+        if rings and _in_ring(lon, lat, rings[0]) and not any(_in_ring(lon, lat, h) for h in rings[1:]):
+            return True
+    return False
+
+
+def is_seed_site(site: Site, seed: Place) -> bool:
+    """A result site is one of the seeds when its point lies inside the seed's outline, the seed's point inside the
+    site's bbox, or the two points are within SEED_MATCH_M of each other."""
+    if _in_geometry(site.lon, site.lat, seed.geometry):
+        return True
+    if site.bbox and site.bbox[0] <= seed.lon <= site.bbox[2] and site.bbox[1] <= seed.lat <= site.bbox[3]:
+        return True
+    return _metres(site.lon, site.lat, seed.lon, seed.lat) <= SEED_MATCH_M
 
 
 def _region_label(regions: list[str]) -> str:
@@ -775,7 +813,10 @@ class Harness:
 
     async def tool_inspect_places(self, inp: dict) -> tuple[Any, str]:
         q = InspectIn.model_validate(inp)
-        targets = [self._resolve(ref) for ref in q.places]
+        targets = list({t.id: t for t in (self._resolve(ref) for ref in q.places)}.values())
+        # Results that are seeds were confirmed when the search ran: no image, no budget.
+        known = [t for t in targets if isinstance(t, Site) and t.seed_id and t.verdict]
+        targets = [t for t in targets if not (isinstance(t, Site) and t.seed_id and t.verdict)]
         allowed = self._images_allowed(len(targets))
         skipped = targets[allowed:]
         targets = targets[:allowed]
@@ -783,20 +824,22 @@ class Harness:
         sites = [t for t in targets if isinstance(t, Site)]
         if sites:
             await self.status_event("verifying", f"Checking {len(sites)} results with aerial imagery")
-        sem = asyncio.Semaphore(self.s.vision_concurrency)
+        chip_sem = asyncio.Semaphore(self.s.vision_concurrency)
+        llm_sem = asyncio.Semaphore(self.s.vision_llm_concurrency)
 
         async def one(t: Place | Site) -> dict[str, Any]:
-            async with sem:
-                try:
+            try:
+                async with chip_sem:  # released before the vision call, so the next chip starts at once
                     chip_id, png = await self._chip(t, q.size_m)
-                except Exception as e:
-                    known = isinstance(e, ChipUnavailable | ToolError)
-                    if not known:
-                        log.warning("chip failed", extra={"job_id": self.job_id, "id": t.id, "error": repr(e)})
-                    why = str(e)[:200] if known else "no aerial image available here"
-                    v: dict[str, Any] = {"verdict": "unsure", "confidence": 0.0, "reason": why}
-                    chip_id = None
-                else:
+            except Exception as e:
+                known_err = isinstance(e, ChipUnavailable | ToolError)
+                if not known_err:
+                    log.warning("chip failed", extra={"job_id": self.job_id, "id": t.id, "error": repr(e)})
+                why = str(e)[:200] if known_err else "no aerial image available here"
+                v: dict[str, Any] = {"verdict": "unsure", "confidence": 0.0, "reason": why}
+                chip_id = None
+            else:
+                async with llm_sem:
                     v = await self._vision(png, q.question, t, chip_id)
             t.verdict, t.chip_id = v, chip_id
             self.verdicts.append({"id": t.id, "question": q.question, **v, "chip_id": chip_id})
@@ -816,12 +859,17 @@ class Harness:
         results = await asyncio.gather(*(one(t) for t in targets))
         counts = {k: sum(r["verdict"] == k for r in results) for k in ("yes", "no", "unsure")}
         out: dict[str, Any] = {"verdicts": results}
+        if known:
+            out["seed_results"] = [{"id": t.id, "seed": t.seed_id, "verdict": "yes"} for t in known]
+            out["seed_note"] = "these results are your seeds, confirmed earlier: not checked again"
         if skipped:
             out["not_checked"] = [t.id for t in skipped]
             out["note"] = "image or cost budget reached: these were not checked"
             self.budget_hit = self.budget_hit or "images"
-        what = "results" if sites else "candidates"
+        what = "results" if sites or known else "candidates"
         summary = f"Checked {len(results)} {what}: {counts['yes']} yes, {counts['no']} no, {counts['unsure']} unsure"
+        if known:
+            summary += f" (+{len(known)} seeds, confirmed earlier)"
         if skipped:
             summary += f" ({len(skipped)} skipped: budget)"
         return out, summary
@@ -934,10 +982,11 @@ class Harness:
         if self.build_id is None:
             self.build_id = (await self.search.health()).get("build_id")
         await self.status_event("searching", f"Searching {_region_label(regions)}")
-        exclude = [[p.lon, p.lat] for p in (self.places[i] for i in self.seed_ids)]
+        seeds = [self.places[i] for i in self.seed_ids]
         merge_m = merge_distance(self._typical_m())
         t = time.monotonic()
-        resp = await self.search.search(self.query_vector, regions, k, exclude, merge_m=merge_m)
+        # No exclude list (20 Oct): seeds may be among the results, and are confirmed below without a new check.
+        resp = await self.search.search(self.query_vector, regions, k, [], merge_m=merge_m)
         n = len(self.searches) + 1
         stats = resp.get("stats", {}) | {"ms_roundtrip": _ms(t), "regions": regions, "k_sites": k, "merge_m": merge_m}
         self.searches.append(stats)
@@ -955,11 +1004,31 @@ class Harness:
                 search_rank=i,
                 search_site_id=s.get("site_id"),
             )
+            seed = next((p for p in seeds if is_seed_site(site, p)), None)
+            if seed is not None and seed.verdict:
+                site.seed_id, site.chip_id = seed.id, seed.chip_id
+                site.verdict = {
+                    "verdict": "yes",
+                    "confidence": seed.verdict.get("confidence", 1.0),
+                    "reason": f"one of the example places ({seed.name}), checked with imagery before the search",
+                }
             self.sites[site.id] = site
             found.append(site)
         self.last_search = found
-        # Show the unverified list at once; the final results event replaces it.
+        # Show the list (unverified except seeds) at once; the final results event replaces it.
         await self._emit_results(found, preliminary=True)
+        for site in found:
+            if site.seed_id and site.verdict:
+                await self.emit(
+                    "check",
+                    {
+                        "site_id": site.id,
+                        "status": "confirmed",
+                        "confidence": site.verdict["confidence"],
+                        "reason": site.verdict["reason"],
+                        "chip_id": site.chip_id,
+                    },
+                )
         if self.first_results_ms is None:
             self.first_results_ms = _ms(self.t0)
         out = {
@@ -972,12 +1041,17 @@ class Harness:
                     "ha": round(s.area_m2 / 1e4, 1),
                     "region": s.region,
                 }
+                | ({"seed": s.seed_id} if s.seed_id else {})
                 for s in found
             ],
             "stats": {k2: stats.get(k2) for k2 in ("mode", "cells_scanned", "clusters_probed", "ms")},
         }
+        n_seed = sum(1 for s in found if s.seed_id)
+        if n_seed:
+            out["seed_note"] = f"{n_seed} results are your seeds (field 'seed'): already confirmed, no check needed"
         best = f", best similarity {found[0].similarity:.2f}" if found else ""
-        return out, f"Found {len(found)} sites in {_region_label(regions)}{best}"
+        seeds_txt = f", {n_seed} of them seeds" if n_seed else ""
+        return out, f"Found {len(found)} sites in {_region_label(regions)}{best}{seeds_txt}"
 
     def _feature(self, s: Site, rank: int) -> dict[str, Any]:
         v = s.verdict
@@ -1058,12 +1132,24 @@ class Harness:
             if s is None:
                 unknown.append(fs.site_id)
                 continue
-            if s not in chosen:
+            if all(c.id != s.id for c in chosen):
                 s.note = fs.note
                 chosen.append(s)
+        chosen = self._with_all_confirmed(chosen)
         await self._finalize(chosen[: self.s.result_cap], q.summary)
         note = f" (ignored unknown ids {unknown})" if unknown else ""
         return {"ok": True}, f"Finished with {len(chosen)} sites{note}"
+
+    def _with_all_confirmed(self, chosen: list[Site]) -> list[Site]:
+        """Every confirmed site of the last search is shown, even when the model listed fewer: confirmed ones first
+        (the model's order, then the missing ones by rank), then the model's other picks."""
+        ids = {s.id for s in chosen}
+
+        def ok(s: Site) -> bool:
+            return bool(s.verdict and s.verdict["verdict"] == "yes")
+
+        missing = [s for s in self.last_search if ok(s) and s.id not in ids]
+        return [s for s in chosen if ok(s)] + missing + [s for s in chosen if not ok(s)]
 
     async def _finalize(self, sites: list[Site], summary: str) -> None:
         if self.finished:
