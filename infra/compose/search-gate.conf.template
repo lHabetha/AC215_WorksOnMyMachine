@@ -1,0 +1,39 @@
+# nginx in front of search on the Core VM (infra/compose/core.yml). ${SEARCH_INTERNAL_TOKEN} is filled in by the
+# nginx image's envsubst at start; nginx's own $variables are left alone.
+map_hash_bucket_size 128;   # the 64-character token does not fit the default bucket (64)
+map $http_x_internal_token $eg_token_ok {
+    default 0;
+    "${SEARCH_INTERNAL_TOKEN}" 1;
+}
+
+server {
+    listen 9200;
+    resolver 127.0.0.11 valid=10s;   # Docker DNS: search may start after the gate (index copy at boot)
+    set $search_upstream http://search:9200;
+    default_type application/json;
+
+    if ($eg_token_ok = 0) {
+        return 401 '{"detail": "missing or wrong X-Internal-Token"}\n';
+    }
+
+    location = /health {
+        if (!-f /mnt/index/READY) {
+            return 200 '{"status": "degraded", "search": "loading", "component": "search"}\n';
+        }
+        proxy_pass $search_upstream;
+        error_page 502 503 504 = @down;
+    }
+
+    location / {
+        if (!-f /mnt/index/READY) {
+            return 503 '{"detail": "index loading", "search": "loading"}\n';
+        }
+        proxy_pass $search_upstream;   # the token is passed through, so search may check it too
+        proxy_read_timeout 180s;
+        error_page 502 503 504 = @down;
+    }
+
+    location @down {
+        return 503 '{"status": "down", "search": "down", "component": "search"}\n';
+    }
+}

@@ -47,3 +47,22 @@ def test_tile_url_maps_both_mirrors():
     )
     with pytest.raises(ValueError, match="unexpected tile path"):
         tile_url("http://x/y.tiff")
+
+
+def test_decode_is_dequantise_then_normalise():
+    from earthgrep.aef import DECODE_LUT, decode, dequantise
+
+    codes = np.arange(256, dtype=np.uint8).view(np.int8)
+    assert np.array_equal(DECODE_LUT, dequantise(codes))
+    rng = np.random.default_rng(0)
+    v = rng.integers(-127, 128, size=(50, 64), dtype=np.int8)
+    v[3] = -128  # masked
+    f = dequantise(v)
+    expected = f / np.linalg.norm(f, axis=1, keepdims=True)
+    got = decode(v)
+    assert got.dtype == np.float32
+    assert (got[3] == 0).all()
+    keep = np.arange(50) != 3
+    np.testing.assert_allclose(got[keep], expected[keep], rtol=0, atol=1e-6)
+    np.testing.assert_allclose(np.linalg.norm(got[keep], axis=1), 1, atol=1e-6)
+    assert np.array_equal(decode(v[7]), got[7])  # a single row decodes to the same numbers as in a batch

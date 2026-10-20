@@ -2,7 +2,7 @@
 
 Harvard AC215 / APCOMP 215, Advanced Practical Data Science (MLOps & LLMOps), Fall 2026.
 
-> Status: MS1 submitted ([`MS1/Earthgrep-MS1-Submitted.pdf`](MS1/Earthgrep-MS1-Submitted.pdf)); feasibility tests 1–8 done ([`docs/feasibility.md`](docs/feasibility.md)); Experiments 1–5 on GCP done ([`docs/experiments.md`](docs/experiments.md)); ingest, ANN index and evaluation working in `src/`, other components are skeletons; working towards MS2 (20 Oct).
+> Status: MS1 submitted ([`docs/milestones/ms1/Earthgrep-MS1-Submitted.pdf`](docs/milestones/ms1/Earthgrep-MS1-Submitted.pdf)); feasibility tests 1–8 done ([`docs/feasibility.md`](docs/feasibility.md)); Experiments 1–5 on GCP done ([`docs/experiments.md`](docs/experiments.md)); ingest, ANN index and evaluation working in `src/`, other components are skeletons; working towards MS2 (20 Oct).
 > Everything in this repo is a starting point and open for adjustment.
 
 ## What we are building
@@ -21,7 +21,7 @@ The heavy lifting is done by Google's **AlphaEarth Foundations Satellite Embeddi
 
 The trained model is small and the system around it is large, by design. There is no GPU in the serving path.
 
-Longer descriptions live in [`docs/project-description.md`](docs/project-description.md) (narrative) and [`docs/CONTEXT.md`](docs/CONTEXT.md) (the shared context for teammates and their coding agents: data specs, architecture, conventions, evaluation, open decisions). [`docs/ideas-shortlist.md`](docs/ideas-shortlist.md) is the shortlist we picked from.
+More background: [`docs/CONTEXT.md`](docs/CONTEXT.md) (the shared context for teammates and their coding agents: data specs, architecture, conventions, evaluation, open decisions) and [`docs/README.md`](docs/README.md) (index of all docs). The first narrative description and the idea shortlist are in [`docs/archive/`](docs/archive/).
 
 ## Team
 
@@ -32,40 +32,11 @@ Longer descriptions live in [`docs/project-description.md`](docs/project-descrip
 | Anthony Sciola | [@asciola](https://github.com/asciola) |
 | _teammates: add yourselves_ | |
 
-## Resources
+## Data and resources
 
-### Data (all public)
-
-| Resource | What | Where | Notes |
-|---|---|---|---|
-| AlphaEarth Satellite Embedding V1 | 64-d int8 embeddings, 10 m, 2017–2025 | Earth Engine `GOOGLE/SATELLITE_EMBEDDING/V1/ANNUAL` | needs a registered Cloud project |
-| same, as Cloud Optimized GeoTIFFs | 8192×8192 px tiles per year and UTM zone, with overview pyramids | `gs://alphaearth_foundations/satellite_embedding/v1/annual/{year}/{zone}/` | bucket is publicly listable; billing mode ("provider pays") to verify |
-| same, HTTPS mirror | identical COGs plus `aef_index.parquet` tile index | `https://data.source.coop/tge-labs/aef/v1/annual/` | no login, plain range reads; what the first tests use |
-| Format README | bucket layout, file naming, de-quantisation | https://developers.google.com/earth-engine/guides/aef_on_gcs_readme | de-quantise with `((v/127.5)**2) * sign(v)`, −128 = masked |
-| OpenStreetMap | polygons for solar, wind, greenhouse, quarry, port, airfield, … | Geofabrik `north-america/us-latest.osm.pbf` | ODbL; bulk via `osmium`, never Overpass |
-| EIA-860 / 860M | every US generator with coordinates and operating date | https://www.eia.gov/electricity/data/eia860/ | change-query ground truth |
-| Sentinel-2 L2A | true-colour chips for the UI and the verifier | AWS Open Data `sentinel-cogs` / Planetary Computer / Earth Engine | not used for modelling |
+All data is public; sources, compute plan, tooling and prior work are in [`docs/resources.md`](docs/resources.md).
 
 Required attribution wherever the data or derived layers are shown: *"The AlphaEarth Foundations Satellite Embedding dataset is produced by Google and Google DeepMind."* (CC-BY 4.0)
-
-### Compute and infrastructure (planned)
-
-- **Laptops + Docker** for development against `data/sample/` (course requires `docker compose up` on sample data).
-- **GCS bucket** as the shared data store and DVC remote (~300–500 GB for two years at 100 m).
-- **One shared VM** (medium CPU, 32 GB RAM, 0.5–1 TB disk) for pooling jobs and the in-RAM 300 m index; switched off when idle.
-- **Cloud Run** for API, planner, verifier, frontend; **Vertex AI** for the probe-training pipeline and Gemini; **GKE** for the final deployment.
-- **GitHub Actions** for CI/CD, **Weights & Biases** for experiment tracking.
-- Estimated semester cost: $300–700 on GCP, within course credits. Which GCP project/account we use is still open.
-
-### Tooling
-
-Python 3.14 (experiments: 3.12), [uv](https://docs.astral.sh/uv/), rasterio/GDAL, numpy/scipy, geopandas, DuckDB, FastAPI, MapLibre GL, DVC, Docker.
-
-### Prior work we build on (and must beat)
-
-- Google Earth Engine tutorials and the BigQuery vector-search tutorial for this dataset.
-- [`yagays/alphaearth-embeddings`](https://github.com/yagays/alphaearth-embeddings): FAISS similarity search with a web UI over one region. Click-to-find-similar is table stakes, not our contribution.
-- Full reference list in [`docs/CONTEXT.md`](docs/CONTEXT.md#15-references).
 
 ## Milestones
 
@@ -77,33 +48,20 @@ Python 3.14 (experiments: 3.12), [uv](https://docs.astral.sh/uv/), rasterio/GDAL
 | MS4 Design & development | 1 Dec 2026 | `milestone4` |
 | MS5 Deployment & final delivery | 11 Dec 2026 | `main` |
 
-## Repository layout
+## Where things live
 
-```
-pyproject.toml, uv.lock   uv workspace root: one lock file, shared ruff/pytest config
-Makefile                  make sync | lint | fmt | test | up | down | build
-docker-compose.yml        local stack on data/sample: map :3000, API :9000
-.env.example              EARTHGREP_* settings (copy to .env, never commit values)
-src/
-  common/                 `earthgrep` library: AEF access, levels, cell ids, objects, run logging, config, schemas
-  ingest/       MS2       COG overviews -> per-level layers (l320, l80/l40, l20)
-  labels/       MS2       OSM seeds (Geofabrik + osmium) and registry truth tables
-  index/        MS2/MS3   ANN index build + kNN service (brute force first)
-  search/       MS2       search phases: coarse -> ANN -> fine -> objects
-  api/          MS2/MS3   public FastAPI (the only thing frontend and MCP talk to)
-  frontend/     MS2       static MapLibre page behind nginx
-  agents/       MS3       LLM planner, seed check, verifier
-  mcp/          MS3       MCP server over the API
-  probes/       MS3       concept probes (W&B, Vertex AI)
-  eval/         MS3       precision/recall vs registries, ANN recall, LLM ablations
-data/                     git-ignored local data (layout in data/README.md); data/sample/ via DVC
-infra/                    GCP scripts and manifests (from MS2 on)
-docs/                     CONTEXT.md (shared spec), decisions.md, experiments.md, feasibility.md, speed-plan.md, reports/, meetings/
-experiments/              feasibility tests 1–6 and Experiments 1–5 (separate uv projects)
-MS1/                      proposal source, built PDF, submitted PDF, change notes
-```
+| folder | what is in it |
+|---|---|
+| [`src/`](src/) | the application: one uv workspace, one folder per component, and what runs in MS2 ([`src/README.md`](src/README.md)) |
+| [`experiments/`](experiments/) | frozen research (feasibility tests 1–6, Experiments 1–5); not imported by `src/` ([`experiments/README.md`](experiments/README.md)) |
+| [`docs/`](docs/) | write-ups, decisions, meeting notes, the MS1 proposal and the MS2 runbook ([`docs/README.md`](docs/README.md)) |
+| [`data/`](data/) | git-ignored local data; layout in [`data/README.md`](data/README.md). Large data lives in `gs://earthgrep-dev-layers/` |
+| [`infra/`](infra/) | GCP scripts and manifests |
+| [`scripts/`](scripts/) | repo scripts (`smoke.sh`, the CI compose smoke test) |
 
-Each `src/<component>/` has `pyproject.toml`, `Dockerfile`, `README.md`, `earthgrep_<component>/` and `tests/`. Why it looks like this: [`docs/decisions.md`](docs/decisions.md) D1–D8.
+At the root: `pyproject.toml` + `uv.lock` (workspace and shared lint/test config), `Makefile`, `docker-compose.yml` (local stack on `data/sample`), `.env.example` (copy to `.env`, never commit values).
+
+**Run MS2:** see [`docs/ms2/README.md`](docs/ms2/README.md).
 
 ### Getting started
 

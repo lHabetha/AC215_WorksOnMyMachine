@@ -1,0 +1,17 @@
+# Before/after on app.earthgrep.com, 20 Oct 2026 (from query_runs; scripts/e2e_query.py, one query at a time)
+# before = 66f3f72 (pc_tiler; both App VM IPs blocked by Planetary Computer at the time)
+# after1 = mixed: eg-app-1 on b235560 (direct), eg-app-2 still 66f3f72 (pc_tiler, IP no longer blocked from ~08:15)
+# after2 = b235560 on eg-app-1 (eg-app-2's worker paused for the 3 runs so eg-app-1 took them)
+# chk = result sites sent to a check; notchk = checks without an image (rate limit / time ran short); unver = returned sites shown unverified
+label   query                            job      worker    code     status time_s    usd sites chk yes  no unsure notchk unver retries merge_m typ_m
+before  golf courses in Massachusetts    2107976b eg-app-1  66f3f72  done      216  0.083    32  25  10   2      0     13     9      52       -     -
+before  quarries in Pennsylvania         11025410 eg-app-1  66f3f72  done      179  0.077    27  25  13   3      1      8     5      32       -     -
+before  airports in Colorado             66fa3a04 eg-app-1  66f3f72  done      233  0.100     3  40   2  24      1     13     0      67       -     -
+before  solar farms in Arizona           757f2e38 eg-app-1  66f3f72  done      223  0.087    21  33   1   4      2     26     0      41       -     -
+after1  golf courses in Massachusetts    4b668bcc eg-app-2  66f3f72  done      124  0.079    23  25  19   2      0      4     0      27       -     -
+after1  quarries in Pennsylvania         bffb869a eg-app-1  b235560  done       32  0.074    23  25  21   2      2      0     0       0 266.6666666666667   800
+after1  airports in Colorado             0fca0c2b eg-app-2  66f3f72  done      182  0.074    10  25   5  15      0      5     0      41       -     -
+after1  solar farms in Arizona           1a658cab eg-app-2  66f3f72  done      228  0.083    23  25   1   2      0     22     0      55       -     -
+after2  golf courses in Massachusetts    924130bf eg-app-1  b235560  done       32  0.079    23  25  21   2      2      0     0       0 333.3333333333333  1000
+after2  airports in Colorado             652b71dd eg-app-1  b235560  done       32  0.073     2  25   2  23      0      0     0       0 666.6666666666666  2000
+after2  solar farms in Arizona           4a9f6114 eg-app-1  b235560  done       34  0.075     6  25   5  19      1      0     0       0 266.6666666666667   800

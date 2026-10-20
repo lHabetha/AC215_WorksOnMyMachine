@@ -16,6 +16,7 @@ COPY pyproject.toml uv.lock ./
 COPY src/ src/
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --package earthgrep-agents
 
-ENV PATH="/app/.venv/bin:$PATH" EARTHGREP_DATA_DIR=/data
-EXPOSE 9300
-CMD ["uvicorn", "earthgrep_agents.app:app", "--host", "0.0.0.0", "--port", "9300"]
+ARG GIT_SHA=dev
+ENV PATH="/app/.venv/bin:$PATH" EARTHGREP_DATA_DIR=/data EARTHGREP_VERSION=$GIT_SHA
+# arq worker on the Redis queue earthgrep:jobs (no HTTP port); `python -m earthgrep_agents --check` = healthcheck
+CMD ["python", "-m", "earthgrep_agents"]

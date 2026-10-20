@@ -1,0 +1,53 @@
+{
+  "layer": "l40-2024",
+  "concepts": [
+    {
+      "id": "golf_course",
+      "label": "Golf course",
+      "description": "Golf courses and driving ranges",
+      "example_prompts": ["golf courses in Massachusetts", "golf courses near Denver"]
+    },
+    {
+      "id": "solar_plant",
+      "label": "Solar plant",
+      "description": "Ground-mounted solar farms",
+      "example_prompts": ["solar plants in Arizona", "solar plants in North Carolina"]
+    },
+    {
+      "id": "parking",
+      "label": "Parking",
+      "description": "Large surface parking lots",
+      "example_prompts": ["parking lots in Rhode Island"]
+    },
+    {
+      "id": "retail",
+      "label": "Retail",
+      "description": "Shopping centres and big-box stores",
+      "example_prompts": ["retail parks in Ohio"]
+    },
+    {
+      "id": "farmland",
+      "label": "Farmland",
+      "description": "Cultivated fields",
+      "example_prompts": ["farmland in Iowa"]
+    },
+    {
+      "id": "wood",
+      "label": "Wood",
+      "description": "Forest and woodland",
+      "example_prompts": ["woods in Vermont"]
+    },
+    {
+      "id": "park",
+      "label": "Park",
+      "description": "Urban parks",
+      "example_prompts": ["parks in New York"]
+    },
+    {
+      "id": "quarry",
+      "label": "Quarry",
+      "description": "Open-pit quarries and mines",
+      "example_prompts": ["quarries in Nevada"]
+    }
+  ]
+}

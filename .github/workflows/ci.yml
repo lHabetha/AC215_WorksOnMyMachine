@@ -37,6 +37,36 @@ jobs:
         if: always()
         with: { name: coverage, path: coverage.xml }
 
+  postgis:
+    name: osm_find on PostGIS (Rhode Island)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with: { version: "0.12.24", enable-cache: true }
+      - run: uv sync --all-packages --frozen
+      # Local PostGIS built like the Geo VM (docs/ms2/geo.md) from the Geofabrik Rhode Island extract.
+      - run: src/tools/tests/postgis_ri.sh
+      - run: uv run pytest src/tools -m postgis
+        env: { EARTHGREP_TEST_OSM_DSN: "postgresql://osm_reader:dev-only-reader@127.0.0.1:5433/osm" }
+
+  frontend:
+    name: frontend (schema, types, lint, tests, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run: { working-directory: src/frontend }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: src/frontend/package-lock.json }
+      - run: npm ci
+      # Fails when docs/ms2/api/openapi.yaml changed without regenerating the types (frontend-contract 6.3).
+      - run: npm run gen:api && git diff --exit-code src/api/schema.d.ts
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
   secrets:
     name: gitleaks (full history)
     runs-on: ubuntu-latest
@@ -62,6 +92,24 @@ jobs:
           push: false
           cache-from: type=gha,scope=${{ matrix.component }}
           cache-to: type=gha,mode=max,scope=${{ matrix.component }}
+
+  openapi:
+    name: API contract (oasdiff)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with: { version: "0.12.24", enable-cache: true }
+      - run: uv sync --all-packages --frozen
+      - run: scripts/check_openapi.sh
+
+  e2e:
+    name: end-to-end (fake agent)
+    runs-on: ubuntu-latest
+    needs: [checks, test]
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/e2e_laptop.sh
 
   smoke:
     name: compose smoke test

@@ -1,4 +1,14 @@
 # Build from the repo root: docker build -f src/api/Dockerfile .
+
+# Stage 1: the frontend (src/frontend, Vite) -> dist/, served by the API for MS2 (frontend contract 7). Until the SPA is
+# merged, src/frontend has no package.json: the stage leaves dist/ empty and the API serves its placeholder page.
+FROM node:22-slim AS web
+WORKDIR /web
+COPY src/frontend/ ./
+RUN mkdir -p dist && if [ -f package.json ]; then \
+      npm ci --no-audit --no-fund && (npm run build || npx vite build); \
+    fi
+
 FROM ghcr.io/astral-sh/uv:0.12.24-python3.14-trixie-slim
 WORKDIR /app
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
@@ -15,7 +25,10 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 COPY pyproject.toml uv.lock ./
 COPY src/ src/
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --package earthgrep-api
+COPY --from=web /web/dist /app/frontend/dist
 
-ENV PATH="/app/.venv/bin:$PATH" EARTHGREP_DATA_DIR=/data
+ARG GIT_SHA=dev
+ENV PATH="/app/.venv/bin:$PATH" EARTHGREP_DATA_DIR=/data EARTHGREP_VERSION=$GIT_SHA \
+    EARTHGREP_FRONTEND_DIST=/app/frontend/dist
 EXPOSE 9000
-CMD ["uvicorn", "earthgrep_api.app:app", "--host", "0.0.0.0", "--port", "9000"]
+CMD ["uvicorn", "earthgrep_api.app:app", "--host", "0.0.0.0", "--port", "9000", "--no-server-header"]

@@ -1,0 +1,125 @@
+// The only way the app talks to the backend: relative /api/v1 URLs on the page's own origin (the HttpOnly session
+// cookie rides along), typed from docs/ms2/api/openapi.yaml. Every request carries X-Earthgrep-Client. A reply that
+// is not JSON (an HTML page from a redirect) or a redirect itself means the session is gone (frontend-contract 4.7).
+import createClient, { type ClientOptions, type Middleware } from "openapi-fetch";
+import type { components, paths } from "./schema";
+
+export type Schemas = components["schemas"];
+export type Job = Schemas["Job"];
+export type JobEvent = Schemas["Event"];
+export type JobStatus = Schemas["JobStatus"];
+export type ErrorBody = Schemas["ErrorBody"];
+export type Site = Schemas["Site"];
+export type ResultsData = Schemas["ResultsData"];
+export type PlanData = Schemas["PlanData"];
+export type MessageData = Schemas["MessageData"];
+export type StatusData = Schemas["StatusData"];
+export type Concept = Schemas["Concept"];
+export type Region = Schemas["Region"];
+export type Health = Schemas["Health"];
+
+// The agent's own events, as docs/ms2/agent-contracts.md ("Events") defines them. openapi.yaml 1.0.0 lets their data
+// be any object; these types stand in until the contract names them (the 1.1.0 proposal adds the same four schemas).
+export interface ToolData {
+  name: string;
+  summary: string;
+  ms?: number | null;
+}
+export interface Seed {
+  id: string;
+  name?: string | null;
+  lon: number;
+  lat: number;
+  source: string; // osm | wikidata | web | ... (more may be added)
+  kept: boolean;
+  reason?: string | null;
+  chip_id?: string | null;
+}
+export interface SeedsData {
+  seeds: Seed[];
+}
+export interface CheckData {
+  site_id: string;
+  status: string; // confirmed | rejected | uncertain (more may be added)
+  confidence?: number | null;
+  reason?: string | null;
+  chip_id?: string | null;
+}
+
+const CLIENT = { "X-Earthgrep-Client": "web/1" } as const;
+const BASE = "/api/v1";
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+    readonly retryAfterS: number | null = null,
+    readonly details: Record<string, unknown> = {},
+  ) {
+    super(message);
+  }
+}
+
+/** No valid session: go to /try (keeping the draft). */
+export class SessionExpired extends ApiError {
+  constructor(message = "Your session has ended. Sign in again.") {
+    super(401, "unauthenticated", message);
+  }
+}
+
+/** The request did not reach the API (offline, DNS, the server down hard). */
+export class NetworkError extends Error {}
+
+const sessionCheck: Middleware = {
+  onResponse({ response }) {
+    if (response.type === "opaqueredirect" || response.status === 0) throw new SessionExpired();
+    const json = (response.headers.get("content-type") ?? "").includes("application/json");
+    if (response.status !== 204 && !json) throw new SessionExpired();
+    return response;
+  },
+};
+
+type Result<T> = { data?: T; error?: unknown; response: Response };
+
+async function call<T>(request: Promise<Result<T>>): Promise<T> {
+  let r: Result<T>;
+  try {
+    r = await request;
+  } catch (e) {
+    if (e instanceof ApiError) throw e;
+    throw new NetworkError(e instanceof Error ? e.message : String(e));
+  }
+  if (r.response.ok) return r.data as T;
+  const body = (r.error as { error?: ErrorBody } | undefined)?.error;
+  if (r.response.status === 401 && body?.code !== "invalid_password") throw new SessionExpired(body?.message);
+  throw new ApiError(
+    r.response.status,
+    body?.code ?? "internal",
+    body?.message ?? `The server answered ${r.response.status}.`,
+    body?.retry_after_s ?? null,
+    body?.details ?? {},
+  );
+}
+
+/** Every call the app makes; `baseUrl` and `fetch` differ only in tests. */
+export function apiClient(baseUrl = BASE, fetch?: ClientOptions["fetch"]) {
+  const api = createClient<paths>({ baseUrl, credentials: "same-origin", redirect: "manual", headers: CLIENT, fetch });
+  api.use(sessionCheck);
+  return {
+    getHealth: () => call(api.GET("/health")),
+    getSession: () => call(api.GET("/session")),
+    signIn: (password: string) => call(api.POST("/session", { body: { password }, params: { header: CLIENT } })),
+    signOut: () => call(api.DELETE("/session", { params: { header: CLIENT } })),
+    listConcepts: () => call(api.GET("/concepts")),
+    listRegions: () => call(api.GET("/regions")),
+    createJob: (body: Schemas["JobCreate"]) => call(api.POST("/jobs", { body, params: { header: CLIENT } })),
+    getJob: (jobId: string, after: number, signal?: AbortSignal) =>
+      call(api.GET("/jobs/{job_id}", { params: { path: { job_id: jobId }, query: { after } }, signal })),
+  };
+}
+
+export const { getHealth, getSession, signIn, signOut, listConcepts, listRegions, createJob, getJob } = apiClient();
+
+/** The aerial image the agent looked at; an <img> fetches it with the session cookie. */
+export const chipUrl = (chipId: string) => `${BASE}/chips/${encodeURIComponent(chipId)}`;

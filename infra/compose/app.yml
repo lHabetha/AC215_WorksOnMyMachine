@@ -1,0 +1,34 @@
+# App VM (eg-app-N) overlay on docker-compose.yml. Selected by COMPOSE_FILE in /opt/earthgrep/.env:
+#   COMPOSE_FILE=docker-compose.yml:infra/compose/app.yml   COMPOSE_PROFILES=app   (worker-only copies: worker)
+# Nothing here is reachable from outside: cloudflared dials out to Cloudflare, and the dashboard routes
+# app.earthgrep.com to http://api:9000 (and /whoami to http://whoami:80) over this compose network.
+# Services find the Core VM only through these settings, never localhost (EG_CORE_HOST defaults to eg-core).
+
+x-app-env: &app-env
+  DATABASE_URL: "postgresql://earthgrep:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD missing in /opt/earthgrep/.env}@${EG_CORE_HOST:-eg-core}:5432/earthgrep"
+  REDIS_URL: "redis://:${REDIS_PASSWORD:?REDIS_PASSWORD missing in /opt/earthgrep/.env}@${EG_CORE_HOST:-eg-core}:6379/0"
+  EARTHGREP_SHARD_MAP: '{"US-*": "http://${EG_CORE_HOST:-eg-core}:9200"}'
+  EARTHGREP_SEARCH_URL: "http://${EG_CORE_HOST:-eg-core}:9200"
+  EARTHGREP_STORE: gs://earthgrep-dev-layers
+  EARTHGREP_LAYER: l40-2024
+  # From /opt/earthgrep/.env via env_file (docker-compose.yml x-service): SEARCH_INTERNAL_TOKEN,
+  # EARTHGREP_SESSION_SECRET, EARTHGREP_APP_PASSWORD_HASH, ANTHROPIC_API_KEY.
+
+services:
+  api:
+    profiles: [app]
+    restart: unless-stopped
+    depends_on: !reset {}
+    environment: *app-env
+    ports: !override ["127.0.0.1:9000:9000"]
+
+  agents:
+    restart: unless-stopped
+    environment: *app-env
+
+  # cloudflared reads CLOUDFLARE_TUNNEL_TOKEN (docker-compose.yml); deploy-vm.sh leaves it stopped while it is empty.
+
+  # Not on this VM.
+  index: { profiles: [search] }
+  search: { profiles: [search] }
+  frontend: { profiles: [frontend] }

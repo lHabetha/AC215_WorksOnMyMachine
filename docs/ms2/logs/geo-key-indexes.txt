@@ -1,0 +1,108 @@
+# infra/geo/key-index-experiment.sql on eg-geo, 20 Oct 2026 ~09:35 UTC (serving settings, warm-ish cache), as osm_admin.
+# Result: key-only filter 86.7 s -> 0.70 s with a 13 MB partial expression index; k=v unchanged (GIN). Applied for 7 keys x 3 tables (indexes.sql).
+
+
+
+Timing is on.
+SET
+Time: 0.233 ms
+--- before: key only (leisure) in the MA bbox
+                                                                                                                  QUERY PLAN                                                                                                                  
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate (actual time=86715.107..86715.109 rows=1.00 loops=1)
+   Buffers: shared hit=761809 read=238435
+   ->  Index Scan using osm_polygons_geom_idx on osm_polygons (actual time=22.081..86675.533 rows=86039.00 loops=1)
+         Index Cond: (geom && '0103000020E61000000100000005000000713D0AD7A36052C01F85EB51B89E4440713D0AD7A36052C052B81E85EB714540EC51B81E857B51C052B81E85EB714540EC51B81E857B51C01F85EB51B89E4440713D0AD7A36052C01F85EB51B89E4440'::geometry)
+         Filter: (tags ? 'leisure'::text)
+         Rows Removed by Filter: 4920266
+         Index Searches: 1
+         Buffers: shared hit=761809 read=238435
+ Planning:
+   Buffers: shared hit=155
+ Planning Time: 17.465 ms
+ Execution Time: 86715.242 ms
+(12 rows)
+
+Time: 86734.027 ms (01:26.734)
+--- before: k=v (leisure=golf_course) in the MA bbox
+                                                                                                                QUERY PLAN                                                                                                                
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate (actual time=57.500..57.502 rows=1.00 loops=1)
+   Buffers: shared hit=33152
+   ->  Bitmap Heap Scan on osm_polygons (actual time=43.003..57.462 rows=587.00 loops=1)
+         Recheck Cond: (tags @> '{"leisure": "golf_course"}'::jsonb)
+         Filter: (geom && '0103000020E61000000100000005000000713D0AD7A36052C01F85EB51B89E4440713D0AD7A36052C052B81E85EB714540EC51B81E857B51C052B81E85EB714540EC51B81E857B51C01F85EB51B89E4440713D0AD7A36052C01F85EB51B89E4440'::geometry)
+         Rows Removed by Filter: 15401
+         Heap Blocks: exact=15672
+         Buffers: shared hit=33152
+         ->  Bitmap Index Scan on osm_polygons_tags_gin (actual time=3.535..3.535 rows=15988.00 loops=1)
+               Index Cond: (tags @> '{"leisure": "golf_course"}'::jsonb)
+               Index Searches: 1
+               Buffers: shared hit=12
+ Planning:
+   Buffers: shared hit=7
+ Planning Time: 0.301 ms
+ Execution Time: 57.730 ms
+(16 rows)
+
+Time: 58.398 ms
+--- build the partial expression index
+SET
+Time: 0.089 ms
+CREATE INDEX
+Time: 70933.120 ms (01:10.933)
+ANALYZE
+Time: 2085.532 ms (00:02.086)
+ index_size 
+------------
+ 13 MB
+(1 row)
+
+Time: 0.450 ms
+--- after: key only (leisure) in the MA bbox
+                                                                                                                                  QUERY PLAN                                                                                                                                   
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate (actual time=693.242..693.245 rows=1.00 loops=1)
+   Buffers: shared hit=71928 read=1602
+   ->  Bitmap Heap Scan on osm_polygons (actual time=632.006..688.922 rows=86039.00 loops=1)
+         Recheck Cond: ((tags ? 'leisure'::text) AND (geom && '0103000020E61000000100000005000000713D0AD7A36052C01F85EB51B89E4440713D0AD7A36052C052B81E85EB714540EC51B81E857B51C052B81E85EB714540EC51B81E857B51C01F85EB51B89E4440713D0AD7A36052C01F85EB51B89E4440'::geometry))
+         Heap Blocks: exact=45576
+         Buffers: shared hit=71928 read=1602
+         ->  BitmapAnd (actual time=617.452..617.453 rows=0.00 loops=1)
+               Buffers: shared hit=26352 read=1602
+               ->  Bitmap Index Scan on osm_polygons_leisure_x (actual time=266.818..266.819 rows=1883314.00 loops=1)
+                     Index Searches: 1
+                     Buffers: shared read=1602
+               ->  Bitmap Index Scan on osm_polygons_geom_idx (actual time=324.699..324.700 rows=5006305.00 loops=1)
+                     Index Cond: (geom && '0103000020E61000000100000005000000713D0AD7A36052C01F85EB51B89E4440713D0AD7A36052C052B81E85EB714540EC51B81E857B51C052B81E85EB714540EC51B81E857B51C01F85EB51B89E4440713D0AD7A36052C01F85EB51B89E4440'::geometry)
+                     Index Searches: 1
+                     Buffers: shared hit=26352
+ Planning:
+   Buffers: shared hit=49 read=1
+ Planning Time: 0.771 ms
+ Execution Time: 700.368 ms
+(19 rows)
+
+Time: 701.552 ms
+--- after: k=v (leisure=golf_course) in the MA bbox
+                                                                                                                QUERY PLAN                                                                                                                
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate (actual time=37.196..37.197 rows=1.00 loops=1)
+   Buffers: shared hit=33152
+   ->  Bitmap Heap Scan on osm_polygons (actual time=28.137..37.158 rows=587.00 loops=1)
+         Recheck Cond: (tags @> '{"leisure": "golf_course"}'::jsonb)
+         Filter: (geom && '0103000020E61000000100000005000000713D0AD7A36052C01F85EB51B89E4440713D0AD7A36052C052B81E85EB714540EC51B81E857B51C052B81E85EB714540EC51B81E857B51C01F85EB51B89E4440713D0AD7A36052C01F85EB51B89E4440'::geometry)
+         Rows Removed by Filter: 15401
+         Heap Blocks: exact=15672
+         Buffers: shared hit=33152
+         ->  Bitmap Index Scan on osm_polygons_tags_gin (actual time=2.285..2.285 rows=15988.00 loops=1)
+               Index Cond: (tags @> '{"leisure": "golf_course"}'::jsonb)
+               Index Searches: 1
+               Buffers: shared hit=12
+ Planning:
+   Buffers: shared hit=1
+ Planning Time: 0.232 ms
+ Execution Time: 37.221 ms
+(16 rows)
+
+Time: 37.844 ms

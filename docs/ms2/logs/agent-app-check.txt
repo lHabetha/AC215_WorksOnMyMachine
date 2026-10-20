@@ -1,0 +1,10 @@
+# app.earthgrep.com check, 2026-10-20T07:18:10Z (Cloudflare Access removed; password gate in the API only)
+GET /api/v1/health: {"status":"ok","search":"up","layer":"l40-2024","build_id":"aef-v1-2024-l40-k65536-20261019T2342Z","version":"dd3809e"}
+GET /api/v1/session (no cookie): {"authenticated":false,"expires_at":null}
+GET /api/v1/regions (no cookie): 401
+POST /api/v1/session wrong password: {"error":{"code":"invalid_password","message":"That password is not right.","retry_after_s":null,"details":{}}} 401
+POST /api/v1/session right password: HTTP/2 204  set-cookie: eg_session=<redacted>; HttpOnly; Max-Age=604800; Path=/; SameSite=lax; Secure
+GET /api/v1/session (cookie): {"authenticated":true,"expires_at":"2026-10-27T07:18:13Z"}
+GET /api/v1/regions (cookie): 200
+GET / (frontend): 200 text/html; charset=utf-8
+GET /whoami: 200 

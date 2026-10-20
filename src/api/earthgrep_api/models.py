@@ -1,0 +1,267 @@
+"""Pydantic models of the public API v1. They mirror docs/ms2/api/openapi.yaml (the contract of record); CI compares
+FastAPI's generated spec with that file (scripts/check_openapi.sh). Additive changes only.
+
+Response models allow extra fields: the backend may add fields at any time (frontend contract 4.1), and validation
+must never drop what the agent put into an event."""
+
+from datetime import datetime
+from enum import StrEnum
+from typing import Annotated, Any, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, RootModel, WithJsonSchema
+
+
+class _Open(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+
+class _Closed(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class ErrorBody(_Open):
+    code: str = Field(
+        description="unauthenticated | invalid_password | not_found | validation_error | rate_limited | "
+        "search_unavailable | concept_unknown | region_unknown | llm_unavailable | internal. More may be added; "
+        "show unknown codes with their message."
+    )
+    message: str
+    retry_after_s: int | None = None
+    details: dict[str, Any] = {}
+
+
+class ErrorResponse(_Open):
+    error: ErrorBody
+
+
+class Health(_Open):
+    status: Literal["ok", "degraded", "down"]
+    search: Literal["up", "loading", "down"]
+    layer: str | None = None
+    build_id: str | None = None
+    version: str | None = None
+
+
+class Session(_Open):
+    authenticated: bool
+    expires_at: datetime | None = None
+
+
+class SessionCreate(_Closed):
+    password: str = Field(min_length=1, max_length=200)
+
+
+class Concept(_Open):
+    id: str = Field(examples=["golf_course"])
+    label: str = Field(examples=["Golf course"])
+    description: str | None = None
+    example_prompts: list[str]
+
+
+class ConceptList(_Open):
+    layer: str | None = None
+    concepts: list[Concept]
+
+
+class BBox(RootModel[list[float]]):
+    root: list[float] = Field(min_length=4, max_length=4, description="[minLon, minLat, maxLon, maxLat], WGS84")
+
+
+class Region(_Open):
+    id: str = Field(examples=["US-MA"])
+    name: str = Field(examples=["Massachusetts"])
+    country: str = Field(examples=["US"])
+    bbox: BBox
+
+
+class RegionList(_Open):
+    regions: list[Region]
+
+
+class JobOptions(_Closed):
+    regions: list[str] | None = Field(None, max_length=10)
+    k: int | None = Field(None, ge=1, le=200)
+
+
+class JobCreate(_Closed):
+    text: str = Field(min_length=1, max_length=500)
+    conversation_id: UUID
+    client_msg_id: UUID
+    # The contract writes options inline as `type: [object, "null"]`; the model validates the same thing.
+    options: Annotated[
+        JobOptions | None,
+        WithJsonSchema(
+            {
+                "type": ["object", "null"],
+                "additionalProperties": False,
+                "properties": {
+                    "regions": {"type": ["array", "null"], "maxItems": 10, "items": {"type": "string"}},
+                    "k": {"type": ["integer", "null"], "minimum": 1, "maximum": 200},
+                },
+            }
+        ),
+    ] = None
+
+
+class JobStatus(StrEnum):
+    queued = "queued"
+    running = "running"
+    done = "done"
+    failed = "failed"
+
+
+class JobCreated(_Open):
+    job_id: str
+    status: JobStatus
+    conversation_id: UUID
+    client_msg_id: UUID
+    created_at: datetime
+
+
+class StatusData(_Open):
+    phase: str = Field(description="queued | parsing | searching | verifying | done | failed (more may be added)")
+    detail: str | None = None
+
+
+class PlanData(_Open):
+    concept: str
+    concept_label: str | None = None
+    regions: list[str]
+    k: int | None = None
+    layer: str | None = None
+
+
+class MessageData(_Open):
+    role: Literal["agent", "system"]
+    text: str
+    format: Literal["plain", "markdown"] = "plain"
+
+
+# The agent's own events (docs/ms2/agent-contracts.md "Events"; emitted by earthgrep_agents.harness).
+class ToolData(_Open):
+    """One step of the agent, as a progress line ("Found 37 golf courses in OSM")."""
+
+    name: str
+    summary: str
+    ms: int | None = None
+
+
+class Seed(_Open):
+    id: str
+    name: str | None = None
+    lon: float
+    lat: float
+    source: str = Field(description="osm | wikidata | web | ... (more may be added)")
+    kept: bool
+    reason: str | None = None
+    chip_id: str | None = None
+
+
+class SeedsData(_Open):
+    """The example places the agent picked (kept) or rejected, with why."""
+
+    seeds: list[Seed]
+
+
+class CheckData(_Open):
+    """The agent's verdict on one result after looking at its aerial image."""
+
+    site_id: str
+    status: str = Field(description="confirmed | rejected | uncertain (more may be added)")
+    confidence: float | None = Field(None, ge=0, le=1)
+    reason: str | None = None
+    chip_id: str | None = None
+
+
+class PointGeometry(_Open):
+    type: Literal["Point"]
+    coordinates: list[float] = Field(min_length=2, max_length=2, description="[lon, lat], WGS84")
+
+
+class PolygonGeometry(_Open):
+    type: Literal["Polygon"]
+    coordinates: list[list[Annotated[list[float], Field(min_length=2, max_length=2)]]]
+
+
+class Verification(_Open):
+    status: str = Field(description="unverified | confirmed | rejected | uncertain (more may be added)")
+    confidence: float | None = Field(None, ge=0, le=1)
+    reason: str | None = None
+
+
+class SiteProperties(_Open):
+    site_id: str
+    rank: int = Field(ge=1)
+    similarity: float = Field(ge=-1, le=1, description="Cosine similarity to the concept vector. Not a probability.")
+    region: str
+    cell_count: int = Field(ge=1)
+    area_m2: float
+    outline: PolygonGeometry | None = None
+    verification: Verification
+    links: dict[str, str] = {}
+    details: dict[str, Any] = {}
+
+
+class Site(_Open):
+    type: Literal["Feature"]
+    id: str
+    geometry: PointGeometry
+    properties: SiteProperties
+
+
+class SiteCollection(_Open):
+    type: Literal["FeatureCollection"]
+    features: list[Site]
+
+
+class ResultStats(_Open):
+    layer: str | None = None
+    build_id: str | None = None
+    mode: str | None = Field(None, description="exact | clusters")
+    regions: list[str] = []
+    cells_scanned: int | None = None
+    bytes_read: int | None = None
+    ms_total: int | None = None
+    ms_search: int | None = None
+
+
+class ResultsData(_Open):
+    result_id: str
+    replaces: str | None = None
+    sites: SiteCollection
+    bbox: BBox | None = None
+    truncated: bool = False
+    stats: ResultStats = ResultStats()
+
+
+class Event(_Open):
+    """Append-only job event. Known types: status, plan, message, results, error (plus tool, seeds, check from the
+    agent contract). Clients must ignore unknown types."""
+
+    seq: int = Field(ge=1)
+    type: str
+    at: datetime
+    data: (
+        StatusData
+        | PlanData
+        | MessageData
+        | ResultsData
+        | ErrorBody
+        | ToolData
+        | SeedsData
+        | CheckData
+        | dict[str, Any]
+    )
+
+
+class Job(_Open):
+    job_id: str
+    conversation_id: UUID
+    client_msg_id: UUID
+    text: str
+    status: JobStatus
+    created_at: datetime
+    updated_at: datetime
+    last_seq: int = Field(ge=0)
+    events: list[Event]

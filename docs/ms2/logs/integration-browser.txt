@@ -1,0 +1,268 @@
+# Browser end-to-end test, https://app.earthgrep.com, 20 Oct 2026 ~18:03-18:07 UTC, milestone2 @ 800cc77
+# scripts/e2e_browser.mjs (Playwright, headless Chromium 1248, viewport 1440x900); password read from file, not logged.
+# Run 1 (seq): one browser session, three queries one after another, screenshots of every stage.
+# Run 2 (par): five browser contexts (five sessions, five logins) submitting at the same moment.
+# browser_s = submit to job status done as seen by the browser; first_results_s = first results event seen;
+# chip_images_loaded = /chips/ images rendered after clicking the first place (list thumbnails + place card).
+# Screenshots in the console lines were saved full size, then shrunk to <= 1 MB into docs/ms2/screenshots/.
+
+## seq: console
+[4.7s] screenshot e2e/01-landing.png 41 KB
+[5.1s] screenshot e2e/02-password.png 16 KB
+[6.9s] signed in
+[7.0s] q1 submitted: golf courses in Massachusetts
+[15.2s] screenshot e2e/03-running-q1.png 1140 KB
+[39.2s] q1 done {"tag":"q1","query":"golf courses in Massachusetts","job_id":"23f7cf5109fa40a7b2213ca6f437d208","status":"done","browser_s":29,"first_results_s":16,"progress_steps_shown":7,"title":"Golf courses in Massachusetts","places":25,"rejected_in_list":0,"events":{"status":7,"plan":1,"tool":7,"seeds":1,"results":2,"check":25,"message":2},"checks":25,"confirmed":24,"rejected":0,"uncertain":1}
+[39.3s] screenshot e2e/04-results-q1.png 1469 KB
+[43.4s] q1 site details: chip images loaded = 24
+[43.5s] screenshot e2e/05-site-q1.png 1591 KB
+[45.0s] q2 submitted: quarries in Pennsylvania
+[53.1s] screenshot e2e/03-running-q2.png 1683 KB
+[86.2s] q2 done {"tag":"q2","query":"quarries in Pennsylvania","job_id":"5ae36eeb49b149de906ca16bf0f16420","status":"done","browser_s":38,"first_results_s":20,"progress_steps_shown":6,"title":"Quarries in Pennsylvania","places":22,"rejected_in_list":0,"events":{"status":7,"plan":1,"tool":6,"seeds":1,"results":2,"check":25,"message":1},"checks":25,"confirmed":18,"rejected":3,"uncertain":4}
+[86.3s] screenshot e2e/04-results-q2.png 1742 KB
+[90.3s] q2 site details: chip images loaded = 23
+[90.5s] screenshot e2e/05-site-q2.png 1587 KB
+[91.9s] q3 submitted: solar farms in Arizona
+[100.1s] screenshot e2e/03-running-q3.png 1448 KB
+[137.1s] q3 done {"tag":"q3","query":"solar farms in Arizona","job_id":"e55e9dd0547447fdb36f900b2c36a406","status":"done","browser_s":42,"first_results_s":26,"progress_steps_shown":6,"title":"Solar farms in Arizona","places":4,"rejected_in_list":0,"events":{"status":7,"plan":1,"tool":6,"seeds":1,"results":2,"check":25,"message":1},"checks":25,"confirmed":3,"rejected":21,"uncertain":1}
+[137.3s] screenshot e2e/04-results-q3.png 1706 KB
+[141.4s] q3 site details: chip images loaded = 5
+[141.5s] screenshot e2e/05-site-q3.png 1466 KB
+[141.6s] wrote e2e/rows-seq.json
+
+[exited with code 0]
+
+## seq: rows
+[
+  {
+    "tag": "q1",
+    "query": "golf courses in Massachusetts",
+    "job_id": "23f7cf5109fa40a7b2213ca6f437d208",
+    "status": "done",
+    "browser_s": 29,
+    "first_results_s": 16,
+    "progress_steps_shown": 7,
+    "title": "Golf courses in Massachusetts",
+    "places": 25,
+    "rejected_in_list": 0,
+    "events": {
+      "status": 7,
+      "plan": 1,
+      "tool": 7,
+      "seeds": 1,
+      "results": 2,
+      "check": 25,
+      "message": 2
+    },
+    "checks": 25,
+    "confirmed": 24,
+    "rejected": 0,
+    "uncertain": 1,
+    "chip_images_loaded": 24
+  },
+  {
+    "tag": "q2",
+    "query": "quarries in Pennsylvania",
+    "job_id": "5ae36eeb49b149de906ca16bf0f16420",
+    "status": "done",
+    "browser_s": 38,
+    "first_results_s": 20,
+    "progress_steps_shown": 6,
+    "title": "Quarries in Pennsylvania",
+    "places": 22,
+    "rejected_in_list": 0,
+    "events": {
+      "status": 7,
+      "plan": 1,
+      "tool": 6,
+      "seeds": 1,
+      "results": 2,
+      "check": 25,
+      "message": 1
+    },
+    "checks": 25,
+    "confirmed": 18,
+    "rejected": 3,
+    "uncertain": 4,
+    "chip_images_loaded": 23
+  },
+  {
+    "tag": "q3",
+    "query": "solar farms in Arizona",
+    "job_id": "e55e9dd0547447fdb36f900b2c36a406",
+    "status": "done",
+    "browser_s": 42,
+    "first_results_s": 26,
+    "progress_steps_shown": 6,
+    "title": "Solar farms in Arizona",
+    "places": 4,
+    "rejected_in_list": 0,
+    "events": {
+      "status": 7,
+      "plan": 1,
+      "tool": 6,
+      "seeds": 1,
+      "results": 2,
+      "check": 25,
+      "message": 1
+    },
+    "checks": 25,
+    "confirmed": 3,
+    "rejected": 21,
+    "uncertain": 1,
+    "chip_images_loaded": 5
+  }
+]
+## par: console
+[4.5s] signed in
+[4.5s] p5 submitted: quarries in Vermont
+[4.7s] signed in
+[4.7s] p3 submitted: solar farms in North Carolina
+[5.2s] signed in
+[5.2s] p2 submitted: quarries in Ohio
+[5.3s] signed in
+[5.3s] p1 submitted: golf courses in Connecticut
+[7.0s] signed in
+[7.1s] p4 submitted: golf courses in Rhode Island
+[46.1s] p4 done {"tag":"p4","query":"golf courses in Rhode Island","job_id":"47c4f966954b4b639b9d7d6b72ecafac","status":"done","browser_s":36,"first_results_s":20,"progress_steps_shown":6,"title":"Golf courses in Rhode Island","places":21,"rejected_in_list":0,"events":{"status":7,"plan":1,"tool":6,"seeds":1,"results":2,"check":25,"message":1},"checks":25,"confirmed":18,"rejected":4,"uncertain":3}
+[46.3s] screenshot e2e/04-results-p4.png 1491 KB
+[52.4s] p1 done {"tag":"p1","query":"golf courses in Connecticut","job_id":"4295a745d7dd44fe8767c5da016b0fb6","status":"done","browser_s":44,"first_results_s":22,"progress_steps_shown":6,"title":"Golf courses in Connecticut","places":25,"rejected_in_list":0,"events":{"status":7,"plan":1,"tool":6,"seeds":1,"results":2,"check":25,"message":1},"checks":25,"confirmed":24,"rejected":0,"uncertain":1}
+[52.5s] screenshot e2e/04-results-p1.png 1620 KB
+[53.6s] p5 done {"tag":"p5","query":"quarries in Vermont","job_id":"512616a30bb94c1ca54c74e1a99ce232","status":"done","browser_s":46,"first_results_s":24,"progress_steps_shown":6,"title":"Quarries in Vermont","places":22,"rejected_in_list":0,"events":{"status":7,"plan":1,"tool":6,"seeds":1,"results":2,"check":25,"message":1},"checks":25,"confirmed":18,"rejected":3,"uncertain":4}
+[53.7s] screenshot e2e/04-results-p5.png 1608 KB
+[57.3s] p2 done {"tag":"p2","query":"quarries in Ohio","job_id":"25455536893948a987570b220823ceb5","status":"done","browser_s":49,"first_results_s":29,"progress_steps_shown":6,"title":"Quarries in Ohio","places":20,"rejected_in_list":0,"events":{"status":7,"plan":1,"tool":6,"seeds":1,"results":2,"check":25,"message":1},"checks":25,"confirmed":18,"rejected":5,"uncertain":2}
+[57.5s] screenshot e2e/04-results-p2.png 1628 KB
+[57.7s] p3 done {"tag":"p3","query":"solar farms in North Carolina","job_id":"fda1e97502cc456a94e2842b025b6d2e","status":"done","browser_s":50,"first_results_s":28,"progress_steps_shown":8,"title":"Solar farms in North Carolina","places":21,"rejected_in_list":0,"events":{"status":7,"plan":1,"tool":8,"message":2,"seeds":1,"results":2,"check":25},"checks":25,"confirmed":21,"rejected":4,"uncertain":0}
+[57.9s] screenshot e2e/04-results-p3.png 1899 KB
+[58.2s] wrote e2e/rows-par.json
+
+[exited with code 0]
+
+## par: rows
+[
+  {
+    "tag": "p1",
+    "query": "golf courses in Connecticut",
+    "job_id": "4295a745d7dd44fe8767c5da016b0fb6",
+    "status": "done",
+    "browser_s": 44,
+    "first_results_s": 22,
+    "progress_steps_shown": 6,
+    "title": "Golf courses in Connecticut",
+    "places": 25,
+    "rejected_in_list": 0,
+    "events": {
+      "status": 7,
+      "plan": 1,
+      "tool": 6,
+      "seeds": 1,
+      "results": 2,
+      "check": 25,
+      "message": 1
+    },
+    "checks": 25,
+    "confirmed": 24,
+    "rejected": 0,
+    "uncertain": 1
+  },
+  {
+    "tag": "p2",
+    "query": "quarries in Ohio",
+    "job_id": "25455536893948a987570b220823ceb5",
+    "status": "done",
+    "browser_s": 49,
+    "first_results_s": 29,
+    "progress_steps_shown": 6,
+    "title": "Quarries in Ohio",
+    "places": 20,
+    "rejected_in_list": 0,
+    "events": {
+      "status": 7,
+      "plan": 1,
+      "tool": 6,
+      "seeds": 1,
+      "results": 2,
+      "check": 25,
+      "message": 1
+    },
+    "checks": 25,
+    "confirmed": 18,
+    "rejected": 5,
+    "uncertain": 2
+  },
+  {
+    "tag": "p3",
+    "query": "solar farms in North Carolina",
+    "job_id": "fda1e97502cc456a94e2842b025b6d2e",
+    "status": "done",
+    "browser_s": 50,
+    "first_results_s": 28,
+    "progress_steps_shown": 8,
+    "title": "Solar farms in North Carolina",
+    "places": 21,
+    "rejected_in_list": 0,
+    "events": {
+      "status": 7,
+      "plan": 1,
+      "tool": 8,
+      "message": 2,
+      "seeds": 1,
+      "results": 2,
+      "check": 25
+    },
+    "checks": 25,
+    "confirmed": 21,
+    "rejected": 4,
+    "uncertain": 0
+  },
+  {
+    "tag": "p4",
+    "query": "golf courses in Rhode Island",
+    "job_id": "47c4f966954b4b639b9d7d6b72ecafac",
+    "status": "done",
+    "browser_s": 36,
+    "first_results_s": 20,
+    "progress_steps_shown": 6,
+    "title": "Golf courses in Rhode Island",
+    "places": 21,
+    "rejected_in_list": 0,
+    "events": {
+      "status": 7,
+      "plan": 1,
+      "tool": 6,
+      "seeds": 1,
+      "results": 2,
+      "check": 25,
+      "message": 1
+    },
+    "checks": 25,
+    "confirmed": 18,
+    "rejected": 4,
+    "uncertain": 3
+  },
+  {
+    "tag": "p5",
+    "query": "quarries in Vermont",
+    "job_id": "512616a30bb94c1ca54c74e1a99ce232",
+    "status": "done",
+    "browser_s": 46,
+    "first_results_s": 24,
+    "progress_steps_shown": 6,
+    "title": "Quarries in Vermont",
+    "places": 22,
+    "rejected_in_list": 0,
+    "events": {
+      "status": 7,
+      "plan": 1,
+      "tool": 6,
+      "seeds": 1,
+      "results": 2,
+      "check": 25,
+      "message": 1
+    },
+    "checks": 25,
+    "confirmed": 18,
+    "rejected": 3,
+    "uncertain": 4
+  }
+]

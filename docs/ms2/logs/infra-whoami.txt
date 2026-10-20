@@ -1,0 +1,10 @@
+# whoami through Cloudflare -> tunnel earthgrep-app -> App VMs (2026-10-20T04:23:31Z)
+# one full response:
+Name: eg-app-2
+Hostname: eg-app-2
+Host: dev.earthgrep.com
+User-Agent: curl/8.7.1
+Cf-Ray: a4d53f6a89f334a5-IAD
+
+# 60 requests, new TCP connection each, which VM answered:
+  60 eg-app-2

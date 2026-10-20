@@ -1,0 +1,22 @@
+# From the laptop (public internet) to eg-core's external IP 34.56.103.157 (2026-10-20T04:29:01Z); nc -z, 5 s timeout
+tcp/6379 not reachable
+tcp/5432 not reachable
+tcp/9200 not reachable
+tcp/9100 not reachable
+tcp/9201 not reachable
+tcp/22 not reachable
+tcp/80 not reachable
+tcp/443 not reachable
+
+# Same for the App VMs (nothing listens publicly; api is on 127.0.0.1)
+34.134.97.61 tcp/9000 not reachable
+34.134.97.61 tcp/80 not reachable
+34.134.97.61 tcp/22 not reachable
+34.28.224.84 tcp/9000 not reachable
+34.28.224.84 tcp/80 not reachable
+34.28.224.84 tcp/22 not reachable
+
+# Through the tunnel: only api and whoami are routed. The api's /search forwards to the Core search gate
+# WITHOUT the token (stub code), so the gate refuses it: proof the gate is not open via the public hostname.
+GET  https://dev.earthgrep.com/health -> {"status":"ok","component":"api","deps":{"search":"error","index":"down"}}
+POST https://dev.earthgrep.com/search -> HTTP 401 {"detail":"missing or wrong X-Internal-Token"}

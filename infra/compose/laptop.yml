@@ -1,0 +1,28 @@
+# Laptop overlay: the whole MS2 stack on one machine with data/sample (`make up`). Everything talks over the compose
+# network by service name; Redis/Postgres use the dev-only defaults from docker-compose.yml unless .env sets them.
+# The tunnel (cloudflared) and whoami are not started: they only make sense on an App VM.
+# The agent runs on FAKES (scripted LLM, fake tools, fake search: no keys, no network); the app password is "dev".
+# Set EARTHGREP_FAKES=0 and ANTHROPIC_API_KEY in .env to run the real agent locally.
+
+x-laptop-env: &laptop-env
+  DATABASE_URL: "postgresql://earthgrep:${POSTGRES_PASSWORD:-dev-only-postgres}@postgres:5432/earthgrep"
+  REDIS_URL: "redis://:${REDIS_PASSWORD:-dev-only-redis}@redis:6379/0"
+  EARTHGREP_SHARD_MAP: '{"US-*": "http://search:9200"}'
+
+services:
+  api:
+    environment:
+      <<: *laptop-env
+      EARTHGREP_COOKIE_SECURE: "false"   # plain http://localhost
+      # argon2id hash of the dev-only password "dev" ($ doubled for compose)
+      EARTHGREP_APP_PASSWORD_HASH: "$$argon2id$$v=19$$m=65536,t=3,p=4$$aoGH1Ch/CKad7mNWFB8erw$$8qykrNW8HcziLH+5RgWjFEyPCoXKefKlWSGm/Tc9ADc"
+      EARTHGREP_REQUIRE_SEARCH: "false"  # the laptop search is the MS1 stub; the fake agent brings its own
+    depends_on:
+      redis: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+  agents:
+    environment:
+      <<: *laptop-env
+      EARTHGREP_FAKES: "${EARTHGREP_FAKES:-1}"
+    depends_on:
+      redis: { condition: service_healthy }

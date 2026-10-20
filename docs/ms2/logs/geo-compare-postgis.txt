@@ -1,0 +1,6 @@
+# postgis totals, 2026-10-20T09:28:45Z
+US-RI leisure=golf_course: total=56 complete=True returned_by_type={'node': 0, 'way': 40, 'relation': 16} 1.4 s endpoint=postgis://127.0.0.1:5432/osm
+US-MA leisure=golf_course: total=359 complete=True returned_by_type={'node': 2, 'way': 292, 'relation': 65} 0.6 s endpoint=postgis://127.0.0.1:5432/osm
+US-PA landuse=quarry: total=854 complete=True returned_by_type={'node': 0, 'way': 476, 'relation': 24} 6.6 s endpoint=postgis://127.0.0.1:5432/osm
+US-TX power=plant,plant:source=solar: total=312 complete=True returned_by_type={'node': 0, 'way': 188, 'relation': 124} 0.2 s endpoint=postgis://127.0.0.1:5432/osm
+
