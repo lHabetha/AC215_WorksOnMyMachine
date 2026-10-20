@@ -96,7 +96,7 @@ Plain HTML + JS with MapLibre GL from a CDN, served by nginx. nginx passes `/api
 
 ## D8. The submitted MS1 PDF is the scope reference [decision, 9 Oct 2026]
 
-`MS1/Earthgrep-MS1-Submitted.pdf` differs from `MS1/proposal.html` (v2) and from `MS1/change-notes.md`. Where they disagree, the submitted PDF wins:
+`docs/milestones/ms1/Earthgrep-MS1-Submitted.pdf` differs from `docs/milestones/ms1/proposal.html` (v2) and from `docs/milestones/ms1/change-notes.md`. Where they disagree, the submitted PDF wins:
 - 320 m and 80 m layers;
 - an LLM seed check;
 - MCP in core scope;

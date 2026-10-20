@@ -1,11 +1,11 @@
 # MS1 proposal: change notes (v0 to v2)
 
-Why the MS1 proposal changed from the team draft to the current version, for teammates and their coding agents. v0 = the team draft as committed in 0dc6be8; v1 = 632349e; v2 = 60947c6 (current `MS1/proposal.html`, built to `Earthgrep-MS1-Proposal.pdf`). "Brief item N" refers to Luca's revision instructions, which are summarised in each row. "Review:N" refers to lines of `MS1/review-and-alternatives.md`.
+Why the MS1 proposal changed from the team draft to the current version, for teammates and their coding agents. v0 = the team draft as committed in 0dc6be8; v1 = 632349e; v2 = 60947c6 (current `docs/milestones/ms1/proposal.html`, built to `Earthgrep-MS1-Proposal.pdf`). "Brief item N" refers to Luca's revision instructions, which are summarised in each row. "Review:N" refers to lines of `docs/milestones/ms1/review-and-alternatives.md`.
 
 Sources used below:
 - Guidelines = `CourseMaterials/AC 215 Project Guidelines.pdf` (section number given)
 - MS1 page = `CourseMaterials/Milestone 1 _ AC215.pdf`
-- Review = `MS1/review-and-alternatives.md` (line numbers)
+- Review = `docs/milestones/ms1/review-and-alternatives.md` (line numbers)
 - Feas = `docs/feasibility.md`, Context = `docs/CONTEXT.md`
 
 > Note (9 Oct 2026): the PDF submitted on Canvas is `Earthgrep-MS1-Submitted.pdf`. It was edited after v2 and differs from `proposal.html`: 320 m / 80 m layers, an LLM seed check, MCP in core scope, precision@k ≥ 0.8 targets. The submitted PDF is the scope reference (`docs/decisions.md` D8).
@@ -69,7 +69,7 @@ Sources used below:
 
 # v1 to v2
 
-v2 = `MS1/proposal.html` after the "simplify and sparsify, make it human looking" request, built to `Earthgrep-MS1-Proposal.pdf` (3 pages, the third about 60% full). All v1 decisions above are kept; no number changed value, some were dropped.
+v2 = `docs/milestones/ms1/proposal.html` after the "simplify and sparsify, make it human looking" request, built to `Earthgrep-MS1-Proposal.pdf` (3 pages, the third about 60% full). All v1 decisions above are kept; no number changed value, some were dropped.
 
 Word counts (v1 to v2):
 - pdftotext, whole PDF: 2,836 to 1,946 (-31%)

@@ -1,0 +1,30 @@
+# docs
+
+## Start here
+
+| doc | what it is | read it when |
+|---|---|---|
+| [`ms2/`](ms2/) | MS2 runbook and submission material (added for the 20 Oct submission) | you want to run or grade MS2 |
+| [`experiments.md`](experiments.md) | plain-language write-up of Experiments 1–5 (14–18 Oct): what we tested on GCP and what came out | you are new and want the current state of the research |
+| [`decisions.md`](decisions.md) | numbered decisions D1–D15 with evidence; D12 (one 20 m cluster index) is still PROPOSED | before changing design, or to find out why something is the way it is |
+| [`meetings/`](meetings/) | notes from meetings with the teaching staff | before the next TF meeting |
+
+## Reference (still maintained, partly out of date)
+
+| doc | what it is | status |
+|---|---|---|
+| [`CONTEXT.md`](CONTEXT.md) | shared spec for coding agents: data specs, architecture, conventions, evaluation, open decisions | maintained; where it disagrees with `decisions.md`, the later decision wins |
+| [`feasibility.md`](feasibility.md) | feasibility tests 1–8 (22 Sep – 13 Oct), each number tied to a coordinate | maintained; tests 9–13 are in open PR #9 |
+| [`reports/`](reports/) | full write-ups of tests 4–8 (`.html` for 4–6, `.md` for 7–8) | maintained; the two large PDFs are in the bucket, see [`archive/README.md`](archive/README.md) |
+| [`resources.md`](resources.md) | data sources, planned compute, tooling and prior work (moved out of the root README) | data table current; compute plan from Sep 2026 |
+| [`milestones/ms1/`](milestones/ms1/) | MS1 proposal: submitted PDF (the scope reference, D8), HTML source, `build.sh`, change notes | submitted 29 Sep |
+
+## Historical (kept for the record, superseded)
+
+| doc | what it was | superseded by |
+|---|---|---|
+| [`speed-plan.md`](speed-plan.md) | 24 Sep plan to get from 1 h laptop runs to second-scale queries | Experiments 1–5 ([`experiments.md`](experiments.md)) and D12 |
+| [`archive/project-description.md`](archive/project-description.md) | first narrative description of Earthgrep (Sep 2026) | root `README.md`, `CONTEXT.md` and the MS1 proposal |
+| [`archive/ideas-shortlist.md`](archive/ideas-shortlist.md) | the 11 project ideas we picked from (10 Sep) | the MS1 proposal |
+
+`speed-plan.md` stays at the top level for now because frozen experiment READMEs link to it; it moves to `archive/` in a later pass.
