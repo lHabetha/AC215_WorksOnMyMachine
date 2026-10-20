@@ -38,12 +38,14 @@ class OsmFindResult(BaseModel):
     total: int  # matching elements found in the scanned area, before the limit
     sampled: bool  # total > limit: places is a random sample (polygons first)
     complete: bool  # the whole requested area was scanned (False when a CONUS-wide search was capped)
-    filters: list[str]  # the Overpass tag filters that were sent
+    filters: list[str]  # the tag filters as Overpass QL (the PostGIS backend translates the same filters to SQL)
     area: str  # "US-MA", "bbox", or "CONUS"
-    endpoint: str | None  # the Overpass server that answered the first query (None if all from cache)
+    endpoint: str | None  # Overpass server that answered the first query (None if all from cache), or postgis://host/db
     notes: list[str] = Field(default_factory=list)
     ms: int = 0
     attribution: str = OSM_ATTRIBUTION
+    backend: Literal["overpass", "postgis"] = "overpass"  # who answered
+    fallback: str | None = None  # set when the PostGIS backend was chosen but could not be used (Overpass answered)
 
     @property
     def n_polygons(self) -> int:
@@ -56,9 +58,10 @@ class OsmFindResult(BaseModel):
         s = f"Found {self.total} OSM places in {self.area}"
         if not self.complete:
             s += " (part of the area scanned)"
-        return (
-            s + f", returned {n}{' (random sample)' if self.sampled else ''}: {self.n_polygons} outlines, {pts} points"
-        )
+        s += f", returned {n}{' (random sample)' if self.sampled else ''}: {self.n_polygons} outlines, {pts} points"
+        if self.fallback:
+            s += " [PostGIS unavailable, answered by Overpass]"
+        return s
 
 
 class GeocodeResult(BaseModel):

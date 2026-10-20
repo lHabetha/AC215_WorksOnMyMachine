@@ -1,6 +1,7 @@
 # infra/: the MS2 serving machines on GCP
 
-Three VMs in `earthgrep-dev`, `us-central1-a`, created 20 Oct 2026 02:23 UTC. Everything here is scripted and
+Three VMs in `earthgrep-dev`, `us-central1-a`, created 20 Oct 2026 02:23 UTC, plus the Geo VM `eg-geo` (PostGIS with
+US OpenStreetMap, created 06:30 UTC; [docs/ms2/geo.md](../docs/ms2/geo.md)). Everything here is scripted and
 idempotent; the scripts use the gcloud configuration `earthgrep` and never the `default` one.
 
 ```
@@ -14,6 +15,9 @@ Browser ──HTTPS──> app.earthgrep.com (Cloudflare; Access e-mail PIN unti
               eg-core (n2d-standard-8, 2×375 GB local NVMe RAID0 at /mnt/index)
               profile data:   redis :6379, postgres :5432, pg-backup (nightly → gs://…/backups/postgres/)
               profile search: search-gate :9200 (X-Internal-Token) → search, index :9100 (VM-local only)
+
+   App VMs ──VPC only: tcp 5432 (firewall: tag eg-app → tag eg-geo), role osm_reader──> eg-geo (n2d-standard-8,
+   500 GB pd-ssd eg-geo-data at /mnt/geo), profile geo: postgis :5432 (osm_find; not connected yet, see geo.md)
 ```
 
 ## What runs where
@@ -23,6 +27,7 @@ Browser ──HTTPS──> app.earthgrep.com (Cloudflare; Access e-mail PIN unti
 | `eg-core` | `data`, `search` | redis 6379, postgres 5432, search-gate 9200: published on the internal IP only | App VMs (firewall + pg_hba + passwords + token) |
 | | | index 9100, search 9201 (direct, no token): `127.0.0.1` only | the VM itself |
 | `eg-app-1`, `eg-app-2` | `app` | api 9000 on `127.0.0.1`; agents, cloudflared, whoami unpublished | Cloudflare tunnel only (dashboard routes `http://api:9000`, `http://whoami:80`) |
+| `eg-geo` | `geo` | postgis 5432 on the internal IP and `127.0.0.1` | App VMs as `osm_reader` (firewall + pg_hba + password); `osm_admin` only on the VM |
 | (later) `eg-worker-N` | `worker` | agents only | n/a |
 
 Services find each other only through settings, never `localhost` across machines (`infra/compose/app.yml`):
@@ -182,6 +187,7 @@ The firewall already admits every VM tagged `eg-app`. Cloudflare spreads request
 |---|---|
 | `eg-allow-iap-ssh` | tcp:22 from `35.235.240.0/20` (IAP) to all VMs |
 | `eg-allow-app-to-core` | tcp 6379, 5432, 9200 from tag `eg-app` to tag `eg-core` |
+| `eg-allow-app-to-geo` | tcp 5432 from tag `eg-app` to tag `eg-geo` |
 | `default-allow-internal` (kept) | everything inside the VPC range `10.128.0.0/9` |
 
 `default-allow-ssh` and `default-allow-rdp` (both open to 0.0.0.0/0) were deleted on 20 Oct 2026, and
@@ -195,6 +201,8 @@ guard: the bindings to the internal IP / `127.0.0.1`, `pg_hba.conf`, the passwor
 - `eg-core-sa`: `roles/storage.objectViewer` on the bucket, plus `roles/storage.objectCreator` limited by an IAM
   condition to `backups/` (create only, no overwrite or delete). Logging and monitoring writer.
 - `eg-app-sa`: no storage role. Logging and monitoring writer.
+- `eg-geo-sa`: `roles/storage.objectViewer` on the bucket, plus `roles/storage.objectCreator` limited to `osm/` (the
+  extract + manifest). Logging and monitoring writer.
 
 ## Costs (list prices, us-central1, on-demand)
 
@@ -203,7 +211,9 @@ guard: the bindings to the internal IP / `127.0.0.1`, `pg_hba.conf`, the passwor
 | `eg-core`: n2d-standard-8 0.338, 2×375 GB local SSD 0.082, 100 GB pd-balanced 0.014 | 0.435 | 10.43 |
 | `eg-app-1`, `eg-app-2`: e2-standard-2 0.067 + 20 GB pd-balanced 0.003, each | 0.140 | 3.36 |
 | 3 ephemeral external IPv4 addresses (outbound only) | 0.015 | 0.36 |
-| **Total** | **≈ 0.59** | **≈ 14.2** |
+| **Total serving (Core + 2 App)** | **≈ 0.59** | **≈ 14.2** |
+| `eg-geo`: n2d-standard-8 0.338, 500 GB pd-ssd 0.116, 50 GB pd-balanced 0.007, external IPv4 0.005 | 0.466 | 11.2 |
+| **Total with eg-geo** | **≈ 1.06** | **≈ 25.4** |
 
 Stopping the Core VM wipes the local SSDs. The next boot copies the index again in about 10 minutes, and Redis and
 Postgres survive on the boot disk. Details and actual start times: `docs/ms2/costs-serving.md`.
@@ -225,8 +235,28 @@ infra/gcp/deploy.sh         git pull + build + up on one VM
 infra/gcp/init-secrets.sh   generate + distribute the shared random secrets
 infra/gcp/set-secret.sh     a human types one secret, it lands on every App VM
 infra/gcp/destroy.sh        PRINTS the delete commands; never runs them
+infra/gcp/connect-geo.sh    App VMs → eg-geo PostGIS (EARTHGREP_OSM_DSN/BACKEND, redeploy, smoke) and --rollback
+infra/compose/geo.yml       Geo VM overlay: PostGIS data on /mnt/geo/pg, ports on the internal IP, pg_hba
+infra/geo/                  OpenStreetMap import (import.sh, flex style, SQL, osm-tools image) and checks
 infra/gcp/vm/               scripts that run on the VMs (deploy-vm.sh, set-secret.sh, common.sh)
 ```
 
 Later milestones: Cloud Run / GKE (MS3–MS5) replace these VMs. Keep `docker-compose.yml` profiles as the source of
 truth for which service runs where.
+
+## The Geo VM (`eg-geo`)
+
+```bash
+infra/gcp/iam.sh && infra/gcp/firewall.sh      # eg-geo-sa, eg-allow-app-to-geo (idempotent)
+infra/gcp/create.sh eg-geo                     # VM + data disk eg-geo-data (pd-ssd 500 GB; EG_GEO_DISK_* to change)
+# add the printed deploy key in GitHub (read-only, title eg-geo), then
+infra/gcp/deploy.sh eg-geo ms2/geo             # PostGIS up, passwords generated on the VM, pg_hba from APP_VM_IPS
+# on the VM: the US import (~… h), then the checks
+sudo systemd-run --unit eg-osm-import --collect /opt/earthgrep/repo/infra/geo/import.sh
+sudo /opt/earthgrep/repo/infra/geo/verify.sh
+infra/gcp/connect-geo.sh <branch>              # later: App VMs read OSM from eg-geo (--rollback undoes it)
+```
+
+The data disk is formatted only when it has no filesystem and is mounted by UUID with `nofail`; it is not deleted
+with the VM (`auto-delete=no`). Stopping eg-geo keeps everything. Details, numbers and the update path:
+[docs/ms2/geo.md](../docs/ms2/geo.md).

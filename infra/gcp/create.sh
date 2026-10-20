@@ -2,7 +2,10 @@
 # Create the serving VMs (idempotent: existing VMs only get their startup script refreshed).
 #   infra/gcp/create.sh                 eg-core, eg-app-1, eg-app-2
 #   infra/gcp/create.sh eg-app-3        one more App VM (then add it to EG_APP_HOSTS on eg-core, see infra/README.md)
+#   infra/gcp/create.sh eg-geo          the Geo VM (PostGIS + OpenStreetMap) and its data disk eg-geo-data
 # Run iam.sh and firewall.sh first. On-demand (no Spot): the Core VM holds the only copy of the live index.
+# The Geo data disk is created once and never deleted with the VM (auto-delete=no); startup-geo.sh formats it only
+# when it has no filesystem.
 set -euo pipefail
 source "$(dirname "$0")/config.sh"
 
@@ -20,7 +23,8 @@ for vm in "${VMS[@]}"; do
   case "$vm" in
     eg-core) role=core ;;
     eg-app-* | eg-worker-*) role=app ;;
-    *) echo "unknown VM name $vm (eg-core, eg-app-N, eg-worker-N)" >&2; exit 2 ;;
+    "$GEO_VM") role=geo ;;
+    *) echo "unknown VM name $vm (eg-core, eg-app-N, eg-worker-N, eg-geo)" >&2; exit 2 ;;
   esac
   script=$(startup_file $role)
   if gc compute instances describe "$vm" --zone "$ZONE" >/dev/null 2>&1; then
@@ -32,7 +36,18 @@ for vm in "${VMS[@]}"; do
     --boot-disk-type pd-balanced --provisioning-model STANDARD --scopes cloud-platform
     --shielded-secure-boot --shielded-vtpm --shielded-integrity-monitoring
     --metadata-from-file startup-script="$script")
-  if [ $role = core ]; then
+  if [ $role = geo ]; then
+    if ! gc compute disks describe "$GEO_DISK" --zone "$ZONE" >/dev/null 2>&1; then
+      perf=()
+      [ "$GEO_DISK_TYPE" = hyperdisk-balanced ] &&
+        perf=(--provisioned-iops "$GEO_DISK_IOPS" --provisioned-throughput "$GEO_DISK_THROUGHPUT")
+      gc compute disks create "$GEO_DISK" --zone "$ZONE" --type "$GEO_DISK_TYPE" --size "$GEO_DISK_SIZE" \
+        "${perf[@]}" --labels earthgrep=serving,role=geo
+    fi
+    gc compute instances create "$vm" "${common[@]}" --machine-type n2d-standard-8 --boot-disk-size 50GB \
+      --disk "name=$GEO_DISK,device-name=$GEO_DISK,mode=rw,boot=no,auto-delete=no" \
+      --tags eg-geo --service-account "$GEO_SA" --labels earthgrep=serving,role=geo
+  elif [ $role = core ]; then
     gc compute instances create "$vm" "${common[@]}" --machine-type n2d-standard-8 --boot-disk-size 100GB \
       --local-ssd interface=NVME --local-ssd interface=NVME \
       --tags eg-core --service-account "$CORE_SA" --labels earthgrep=serving,role=core

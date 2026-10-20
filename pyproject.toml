@@ -56,7 +56,10 @@ rules = { not-subscriptable = "ignore", invalid-argument-type = "ignore", unreso
 #   uv run pytest -m network      (or: make test-network)
 addopts = ["--import-mode=importlib", "-m", "not network"]
 testpaths = ["src"]
-markers = ["network: needs internet access to public data sources; skipped by default"]
+markers = [
+    "network: needs internet access to public data sources; skipped by default",
+    "postgis: needs the local Rhode Island PostGIS (src/tools/tests/postgis_ri.sh, EARTHGREP_TEST_OSM_DSN); skipped without it",
+]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 

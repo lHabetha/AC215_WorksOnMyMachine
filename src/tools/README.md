@@ -2,9 +2,10 @@
 
 **Milestone:** MS2
 
-Async tools the agent workers call: OSM places (Overpass), geocoding (Nominatim), Wikidata search and SPARQL, NAIP
-aerial chips (read straight from the NAIP COGs hosted by Microsoft Planetary Computer; `docs/ms2/imagery.md`) and the
-US state regions. A library like `common`: no container of its
+Async tools the agent workers call: OSM places (Overpass, or the Geo VM's PostGIS with
+`EARTHGREP_OSM_BACKEND=postgis`, see docs/ms2/geo.md), geocoding (Nominatim), Wikidata search and SPARQL, NAIP
+aerial chips (read straight from the NAIP COGs hosted by Microsoft Planetary Computer; `docs/ms2/imagery.md`) and
+the US state regions. A library like `common`: no container of its
 own; the `agents` component depends on it.
 
 Full reference, limits, terms of use and measured latency: [`docs/ms2/tools.md`](../../docs/ms2/tools.md).

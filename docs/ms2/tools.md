@@ -76,6 +76,12 @@ queries took ~1 s per 1×2° box on 24 Sep 2026. The cache hides this for repeat
 self-hosted Overpass or a Geofabrik-extract index (CLAUDE.md: bulk OSM goes through Geofabrik + osmium) would make
 this a sub-second call.
 
+**PostGIS backend (added later on 20 Oct 2026, [geo.md](geo.md)).** `EARTHGREP_OSM_BACKEND=postgis` with
+`EARTHGREP_OSM_DSN` makes `osm_find` answer from the Geo VM's database (all of US OSM, imported from Geofabrik):
+same inputs and result, `result.backend == "postgis"`, CONUS in one query (`complete=True`). If the database is
+unreachable it falls back to Overpass and says so (`result.fallback`, `summary()`). The default stays `overpass`
+until `infra/gcp/connect-geo.sh` switches the App VMs.
+
 **Terms:** OSM data is ODbL: show "© OpenStreetMap contributors" wherever places are shown (`attribution` field).
 Overpass API usage policy (overpass-api.de): fair use, about 10,000 queries and 1 GB per day per user, two
 concurrent queries per IP; we send at most 2, 1/s, and cache 24 h.

@@ -1,4 +1,9 @@
-"""osm_find: OSM places by tag, via the Overpass API.
+"""osm_find: OSM places by tag, via the Overpass API (default) or the Geo VM's PostGIS database (osm_pg.py).
+
+Backend: EARTHGREP_OSM_BACKEND=overpass|postgis (default overpass); postgis reads EARTHGREP_OSM_DSN and falls back to
+Overpass when the database cannot be reached (the result's `fallback` and summary() say so). Both backends share the
+tag-filter syntax (parse_conditions), the area rules (resolve_area), the seeded sampling (_sample) and the outline
+simplification (simplify_to), and return the same OsmFindResult.
 
 One query per area: `out count; out geom qt GEOM_CAP;` = the number of matches plus tags and outlines of the first
 GEOM_CAP. On 20 Oct 2026 the area scan dominated (MA golf courses: 20 s for centres only, 21 s with all 360
@@ -37,14 +42,16 @@ _KEY = re.compile(r"^[A-Za-z0-9_:.\-]+$")
 _COND = re.compile(r"^\s*(?P<k>[^=!~]+?)\s*(?:(?P<op>!=|=|~|!~)\s*(?P<v>.*?))?\s*$")
 
 
-def parse_filter(text: str) -> str:
-    """One tag filter in a friendly syntax -> Overpass QL brackets. Conditions joined by ',' must all hold:
+Cond = tuple[str, str | None, str | None]  # (key, op, value); op None = the key exists
 
-    'leisure=golf_course' -> ["leisure"="golf_course"];  'leisure' or 'leisure=*' -> ["leisure"];
-    'sport=golf|tennis' -> ["sport"~"^(golf|tennis)$"];  'name~Airport' -> ["name"~"Airport"];
-    'k!=v', 'k!~re';  'power=plant,plant:source=solar' -> ["power"="plant"]["plant:source"="solar"].
+
+def parse_conditions(text: str) -> list[Cond]:
+    """One tag filter in a friendly syntax -> its conditions, all of which must hold (joined by ','):
+
+    'leisure=golf_course' -> [("leisure", "=", "golf_course")];  'leisure' or 'leisure=*' -> [("leisure", None, None)];
+    'sport=golf|tennis' (any of the values), 'name~Airport' (regex), 'k!=v', 'k!~re'.
     """
-    out = []
+    out: list[Cond] = []
     for cond in text.split(","):
         m = _COND.match(cond)
         if not m or not cond.strip():
@@ -53,10 +60,26 @@ def parse_filter(text: str) -> str:
         if not _KEY.match(k):
             raise ValueError(f"bad tag key {k!r} in {text!r}")
         if op is None or (op == "=" and v == "*"):
-            out.append(f'["{k}"]')
+            out.append((k, None, None))
             continue
         if not v:
             raise ValueError(f"empty value in {text!r}")
+        out.append((k, op, v))
+    return out
+
+
+def parse_filter(text: str) -> str:
+    """One tag filter (parse_conditions syntax) -> Overpass QL brackets:
+
+    'leisure=golf_course' -> ["leisure"="golf_course"];  'leisure' or 'leisure=*' -> ["leisure"];
+    'sport=golf|tennis' -> ["sport"~"^(golf|tennis)$"];  'name~Airport' -> ["name"~"Airport"];
+    'k!=v', 'k!~re';  'power=plant,plant:source=solar' -> ["power"="plant"]["plant:source"="solar"].
+    """
+    out = []
+    for k, op, v in parse_conditions(text):
+        if op is None or v is None:
+            out.append(f'["{k}"]')
+            continue
         v = v.replace("\\", "\\\\").replace('"', '\\"')
         if op == "=" and "|" in v:
             out.append(f'["{k}"~"^({v})$"]')
@@ -257,6 +280,33 @@ def _sample(cands: list[dict[str, Any]], limit: int, seed: str) -> list[dict[str
     return areas + rnd.sample(nodes, limit - len(areas))
 
 
+def check_tags(tags: list[str]) -> list[str]:
+    """The tag filters as Overpass QL (also the `filters` of every result); ToolError on bad input."""
+    if not tags:
+        raise ToolError("osm_find", "give at least one tag filter, e.g. 'leisure=golf_course'")
+    try:
+        return [parse_filter(t) for t in tags]
+    except ValueError as e:
+        raise ToolError("osm_find", str(e)) from e
+
+
+def resolve_area(region: str | None, bbox: list[float] | None, notes: list[str]) -> tuple[str, set[str] | None, BBox]:
+    """(area label, region ids a place's centre must lie in or None for a plain bbox, bbox to scan)."""
+    if region and region.upper() not in ("US", "CONUS"):
+        try:
+            r = rg.get_region(region)
+        except KeyError as e:
+            raise ToolError("osm_find", str(e)) from e
+        if bbox:
+            notes.append("bbox ignored: region given")
+        return r.id, {r.id}, r.bbox
+    if bbox:
+        if len(bbox) != 4 or not (bbox[0] < bbox[2] and bbox[1] < bbox[3]):
+            raise ToolError("osm_find", "bbox must be [west, south, east, north] with west < east, south < north")
+        return "bbox", None, (bbox[0], bbox[1], bbox[2], bbox[3])
+    return "CONUS", {r.id for r in rg.regions(searchable_only=True)}, rg.CONUS_BBOX
+
+
 async def osm_find(
     tags: list[str],
     region: str | None = None,
@@ -264,34 +314,40 @@ async def osm_find(
     limit: int = 50,
     ctx: ToolContext | None = None,
 ) -> OsmFindResult:
-    """Places matching ANY of the tag filters (see parse_filter) inside a state (`region`, e.g. "US-MA"), a
-    bbox [west, south, east, north], or (neither) all of CONUS. At most `limit` places (random sample)."""
+    """Places matching ANY of the tag filters (see parse_conditions) inside a state (`region`, e.g. "US-MA"), a
+    bbox [west, south, east, north], or (neither) all of CONUS. At most `limit` places (random sample).
+
+    Answered by the backend in EARTHGREP_OSM_BACKEND (overpass | postgis); see the module docstring."""
+    ctx = resolve(ctx)
+    check_tags(tags)
+    resolve_area(region, bbox, [])  # input errors are the same for both backends
+    if ctx.settings.osm_backend == "postgis":
+        from earthgrep_tools import osm_pg
+
+        try:
+            return await osm_pg.osm_find_postgis(tags, region, bbox, limit, ctx)
+        except osm_pg.PostgisUnavailable as e:
+            res = await osm_find_overpass(tags, region, bbox, limit, ctx)
+            why = f"PostGIS unavailable ({str(e)[:160]}); answered from Overpass"
+            return res.model_copy(update={"fallback": why, "notes": [why, *res.notes]})
+    return await osm_find_overpass(tags, region, bbox, limit, ctx)
+
+
+async def osm_find_overpass(
+    tags: list[str],
+    region: str | None = None,
+    bbox: list[float] | None = None,
+    limit: int = 50,
+    ctx: ToolContext | None = None,
+) -> OsmFindResult:
+    """osm_find through the Overpass API."""
     ctx = resolve(ctx)
     s = ctx.settings
     t0 = time.monotonic()
-    if not tags:
-        raise ToolError("osm_find", "give at least one tag filter, e.g. 'leisure=golf_course'")
-    try:
-        filters = [parse_filter(t) for t in tags]
-    except ValueError as e:
-        raise ToolError("osm_find", str(e)) from e
+    filters = check_tags(tags)
     limit = max(1, min(int(limit), MAX_LIMIT))
     notes: list[str] = []
-    keep: set[str] | None
-    if region and region.upper() not in ("US", "CONUS"):
-        try:
-            r = rg.get_region(region)
-        except KeyError as e:
-            raise ToolError("osm_find", str(e)) from e
-        area, keep, box_ = r.id, {r.id}, r.bbox
-        if bbox:
-            notes.append("bbox ignored: region given")
-    elif bbox:
-        if len(bbox) != 4 or not (bbox[0] < bbox[2] and bbox[1] < bbox[3]):
-            raise ToolError("osm_find", "bbox must be [west, south, east, north] with west < east, south < north")
-        area, keep, box_ = "bbox", None, (bbox[0], bbox[1], bbox[2], bbox[3])
-    else:
-        area, keep, box_ = "CONUS", {r.id for r in rg.regions(searchable_only=True)}, rg.CONUS_BBOX
+    area, keep, box_ = resolve_area(region, bbox, notes)
 
     seed = key_hash(filters, area, box_)
     deg2 = (box_[2] - box_[0]) * (box_[3] - box_[1])

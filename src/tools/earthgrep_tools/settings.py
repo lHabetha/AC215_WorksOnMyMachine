@@ -6,15 +6,16 @@ Endpoints and limits measured on 20 Oct 2026 are in docs/ms2/tools.md.
 from pathlib import Path
 from typing import Literal
 
-from pydantic import AliasChoices, Field
+from pydantic import AliasChoices, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 USER_AGENT = "earthgrep/0.1 (linus@earthgrep.com)"  # docs/ms2/agent-contracts.md: on every outside request
 
 
 class ToolSettings(BaseSettings):
+    # validate_by_name: tests and callers can pass osm_backend=... although the environment names are aliases
     model_config = SettingsConfigDict(
-        env_prefix="EARTHGREP_TOOLS_", env_file=".env", extra="ignore", frozen=True, populate_by_name=True
+        env_prefix="EARTHGREP_TOOLS_", env_file=".env", extra="ignore", frozen=True, validate_by_name=True
     )
 
     user_agent: str = USER_AGENT
@@ -41,6 +42,19 @@ class ToolSettings(BaseSettings):
     # Wall clock for a chunked (CONUS-wide) search: boxes not answered by then are dropped (complete=False).
     # 6 boxes took 297 s on 20 Oct 2026, more than a whole agent job (AGENT_TIMEOUT_S=300).
     overpass_budget_s: float = Field(90, gt=0)
+
+    # osm_find backend (osm.py): "overpass" (public servers) or "postgis" (the Geo VM, docs/ms2/geo.md). Unprefixed
+    # names, as written into /opt/earthgrep/.env by infra/gcp/connect-geo.sh. The DSN holds the osm_reader password.
+    osm_backend: Literal["overpass", "postgis"] = Field(
+        "overpass", validation_alias=AliasChoices("EARTHGREP_OSM_BACKEND", "EARTHGREP_TOOLS_OSM_BACKEND")
+    )
+    osm_dsn: SecretStr | None = Field(
+        None, validation_alias=AliasChoices("EARTHGREP_OSM_DSN", "EARTHGREP_TOOLS_OSM_DSN")
+    )
+    osm_pg_connect_timeout_s: int = Field(5, ge=1)
+    osm_pg_timeout_s: float = Field(20, gt=0)  # per query; the role osm_reader also has a 60 s statement_timeout
+    # Matches fetched (centres only) before sampling; beyond this the sample comes from the first ones found.
+    osm_pg_max_candidates: int = Field(20000, ge=1)
 
     # Nominatim usage policy: at most 1 request/s, a real User-Agent, cache results.
     nominatim_url: str = "https://nominatim.openstreetmap.org"
