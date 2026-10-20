@@ -5,7 +5,7 @@ US OpenStreetMap, created 06:30 UTC; [docs/ms2/geo.md](../docs/ms2/geo.md)). Eve
 idempotent; the scripts use the gcloud configuration `earthgrep` and never the `default` one.
 
 ```
-Browser ──HTTPS──> app.earthgrep.com (Cloudflare; Access e-mail PIN until the password gate works)
+Browser ──HTTPS──> app.earthgrep.com (Cloudflare; no Access, the API's shared-password gate)
                       │ Cloudflare Tunnel "earthgrep-app" (outbound connections from both App VMs)
           ┌───────────┴───────────┐
    eg-app-1 (e2-standard-2)   eg-app-2 (e2-standard-2)        profile app: cloudflared, api :9000,
@@ -17,8 +17,21 @@ Browser ──HTTPS──> app.earthgrep.com (Cloudflare; Access e-mail PIN unti
               profile search: search-gate :9200 (X-Internal-Token) → search, index :9100 (VM-local only)
 
    App VMs ──VPC only: tcp 5432 (firewall: tag eg-app → tag eg-geo), role osm_reader──> eg-geo (n2d-standard-8,
-   500 GB pd-ssd eg-geo-data at /mnt/geo), profile geo: postgis :5432 (osm_find; not connected yet, see geo.md)
+   500 GB pd-ssd eg-geo-data at /mnt/geo), profile geo: postgis :5432 (osm_find of both App VMs since 20 Oct)
 ```
+
+## Live state (20 Oct 2026, 18:02 UTC, after the MS2 integration)
+
+| VM | Branch @ commit | Health | Notes |
+|---|---|---|---|
+| `eg-core` | `milestone2` @ `800da6e` (#19; #20 changed only API/docs/frontend) | search `ok`, build `aef-v1-2024-l40-k65536-20261019T2342Z` | redis, postgres, pg-backup, search-gate, search, index |
+| `eg-app-1` | `milestone2` @ `800cc77` | `/api/v1/health` ok, version `800cc77` | serves the built web app (`src/frontend`) at `/`; `EARTHGREP_OSM_BACKEND=postgis` |
+| `eg-app-2` | `milestone2` @ `800cc77` | same | same |
+| `eg-geo` | `ms2/geo` (PostGIS, all US OSM) | answers `osm_find` from both App VMs (`connect-geo.sh` smoke: 359 golf courses in MA, 286/311 ms) | rollback: `infra/gcp/connect-geo.sh --rollback` |
+
+Imagery: direct NAIP COG reads ([docs/ms2/imagery.md](../docs/ms2/imagery.md)). Hostnames: `app.earthgrep.com` (app +
+API, password gate); `dev.earthgrep.com` is gone (no DNS); `earthgrep.com`/`www` still serve the Cloudflare Pages
+landing page until the tunnel routes below are added. Integration log: [docs/ms2/integration.md](../docs/ms2/integration.md).
 
 ## What runs where
 
@@ -73,8 +86,9 @@ application routes, in this order:
 |---|---|---|---|---|
 | 1 | `app.earthgrep.com` | `^/whoami` | `http://whoami:80` | none (open; temporary service, see step 4 below) |
 | 2 | `app.earthgrep.com` | (none) | `http://api:9000` | the API's password gate (no Cloudflare Access since 20 Oct 2026) |
-| 3 | `dev.earthgrep.com` | `^/whoami` | `http://whoami:80` | **none: TEMPORARY, to be deleted** |
-| 4 | `dev.earthgrep.com` | (none) | `http://api:9000` | **none: TEMPORARY, to be deleted** |
+| ~~3~~ | ~~`dev.earthgrep.com`~~ | `^/whoami` | `http://whoami:80` | deleted 20 Oct 2026 (no DNS answer at 18:05 UTC) |
+| ~~4~~ | ~~`dev.earthgrep.com`~~ | (none) | `http://api:9000` | deleted 20 Oct 2026 |
+| next | `earthgrep.com`, `www.earthgrep.com` | (none) | `http://api:9000` | planned (Linus, dashboard): replaces the Cloudflare Pages landing page with the app |
 
 - Cloudflare does not spread requests evenly over the replicas: it kept sending every request to one connector
   (`eg-app-2`) and fails over to the other within seconds when that one stops (`docs/ms2/logs/infra-failover.txt`).
@@ -96,7 +110,7 @@ Remaining steps (Linus, in the Cloudflare dashboard):
 
 1. ~~Access app for `app.earthgrep.com`~~: replaced by the API's password gate (Access removed, 20 Oct 2026).
 2. ~~Password and key~~: done 20 Oct 2026 (`EARTHGREP_APP_PASSWORD_HASH` and `ANTHROPIC_API_KEY` set on both App VMs).
-3. Remove `dev.earthgrep.com` (above): nothing uses it any more.
+3. ~~Remove `dev.earthgrep.com`~~: done (20 Oct 2026).
 4. Delete the temporary `whoami` service and routes 1 and 3 after MS2 (`docker-compose.yml`, label
    `com.earthgrep.temporary`).
 

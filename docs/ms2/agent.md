@@ -16,7 +16,8 @@ Browser ──HTTPS──> Cloudflare tunnel ──> api (FastAPI, :9000, on eg-
                                           ▲
                      agents (arq worker, 4 jobs at a time, on each App VM) ── one job = one harness run:
                         Claude Sonnet 5.5 (orchestrator) ── tools ── Claude Haiku 5.5 (vision checks, parallel)
-                        │ earthgrep_tools: OSM (Overpass), geocoding, Wikidata, NAIP chips
+                        │ earthgrep_tools: OSM (PostGIS on eg-geo; Overpass fallback), geocoding, Wikidata,
+                        │                  NAIP chips (direct COG reads)
                         │ Anthropic server tools: web_search, web_fetch
                         │ search service on eg-core :9200: /v1/vectors (seed embeddings), /v1/search (index)
                         └─> Postgres on eg-core: one query_runs row per job
@@ -36,9 +37,10 @@ Browser ──HTTPS──> Cloudflare tunnel ──> api (FastAPI, :9000, on eg-
 - **Rate limits** (Redis, fixed windows): 30 jobs per session per hour, 300 jobs per day in total, 10 password tries per
   IP per 10 minutes (IP from `CF-Connecting-IP`; the API is only reachable through the tunnel). Every POST/DELETE
   needs the header `X-Earthgrep-Client`.
-- **Frontend**: the API image builds `src/frontend` (if it has a `package.json`) and serves `dist/` with an
-  `index.html` fallback for client-side routes. Until the SPA is merged it serves a small test page
-  (`src/api/earthgrep_api/placeholder.html`: password, query box, raw event list with chips).
+- **Frontend**: the API image builds `src/frontend` (Alvin's web app, #21) and serves `dist/` with an
+  `index.html` fallback for client-side routes: `/` landing, `/try` password, `/app` search. Live on both App VMs since
+  20 Oct 2026 (`800cc77`). The old test page (`src/api/earthgrep_api/placeholder.html`) is only used when the image has
+  no `src/frontend`.
 - **Contract check**: `scripts/check_openapi.sh` (CI job "API contract") exports FastAPI's spec and runs
   `oasdiff breaking` against `docs/ms2/api/openapi.yaml`, and fails if a contract path or schema is missing.
 
@@ -154,6 +156,10 @@ pairwise seed similarity 0.81–0.91, most checked results confirmed ("manicured
 do not: 18–21 of the 25 checked Colorado results were rejected (runway-like flat open land is not an airport), so the
 agent returned only the 2 confirmed sites and said so.
 
+**After the integration (20 Oct 18:03–18:07 UTC, `800cc77`, PostGIS + direct imagery, through the web app):** 8 jobs,
+29–50 s each, first results after 15–28 s, $0.057–0.082; five at once ran on both App VMs. Table and screenshots:
+[`integration.md`](integration.md).
+
 ### Traces (since dd3809e)
 
 Each job writes `gs://earthgrep-dev-layers/traces/YYYY/MM/DD/<job_id>.jsonl.gz` (`src/agents/earthgrep_agents/trace.py`):
@@ -179,7 +185,7 @@ python3 scripts/e2e_query.py https://app.earthgrep.com "golf courses in Massachu
   --password-file ~/.config/earthgrep/app-password --out events.jsonl     # add --ipv4 where IPv6 is black-holed
 ```
 
-On the App VMs: `infra/gcp/deploy.sh eg-app-1 ms2/agent` (and `eg-app-2`); secrets with `infra/gcp/set-secret.sh`
+On the App VMs: `infra/gcp/deploy.sh eg-app-1 milestone2` (then `eg-app-2`); secrets with `infra/gcp/set-secret.sh`
 (README in `infra/`). Logs: `sudo egc logs -f agents`. The query log: `SELECT * FROM query_runs ORDER BY id DESC` on
 eg-core.
 
@@ -187,8 +193,8 @@ eg-core.
 
 - ~~**Imagery rate limit.**~~ Fixed 20 Oct: direct COG reads, see [`imagery.md`](imagery.md). The old Planetary
   Computer data API path (`EARTHGREP_IMAGERY_BACKEND=pc_tiler`) is still rate-limited per IP.
-- **Public Overpass is slow when cold** (30–45 s per state) and can take minutes for broad tags. The 60 s cap returns
-  advice to the model; a self-hosted Overpass or the Geofabrik extracts would fix it.
+- ~~**Public Overpass is slow when cold**~~ Fixed 20 Oct: `osm_find` reads PostGIS on `eg-geo` (all US OSM;
+  0.07–0.4 s warm, a few s cold, [`geo.md`](geo.md)); Overpass remains the fallback and the laptop default.
 - **Concepts that are not visually distinctive at 40 m** (airports: runways look like other flat land) give poor
   results; the image checks catch it, so the agent returns few sites instead of wrong ones. Checked on 20 Oct: only
   1 of 41 rejected airport results was a fragment of a real airport; the rest were other flat land
