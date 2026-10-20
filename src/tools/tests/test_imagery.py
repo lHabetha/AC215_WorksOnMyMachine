@@ -14,7 +14,7 @@ def test_chips_from_recording(replay_ctx):
     """Recorded 20 Oct 2026 at 64 px: one item, a quarter-quad corner (4 items pasted), Anchorage (no NAIP)."""
 
     async def go():
-        ctx = replay_ctx("naip")
+        ctx = replay_ctx("naip", imagery_backend="pc_tiler")
         one = await imagery_chip(-71.16051, 42.11159, size_m=400, px=64, ctx=ctx)
         corner = await imagery_chip(-71.0625, 42.375, size_m=2000, px=64, ctx=ctx)
         none = await imagery_chip(-149.9, 61.2, size_m=400, px=64, ctx=ctx)

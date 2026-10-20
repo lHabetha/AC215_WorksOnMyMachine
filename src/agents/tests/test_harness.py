@@ -392,3 +392,85 @@ async def test_slow_osm_becomes_a_tool_error(monkeypatch):
     )
     with pytest.raises(ToolError, match="more specific tags"):
         await h.tool_find_osm_places({"tags": ["power=generator"], "region": "US-AZ"})
+
+
+# ---- image size and site merging from the plan's typical_size_m (docs/ms2/imagery.md) ------------------------------
+
+
+def _site(bbox, area_m2=1600.0):
+    from earthgrep_agents.harness import Site
+
+    lon, lat = (bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2
+    return Site("s1_001", lon, lat, 0.9, "US-CO", 1, area_m2, list(bbox), 1)
+
+
+def _place(area_m2=None):
+    from earthgrep_agents.harness import Place
+
+    return Place("osm:way/1", "x", -104.9, 39.7, "osm", area_m2=area_m2)
+
+
+def test_chip_size_uses_the_typical_size_for_sites():
+    from earthgrep_agents.harness import chip_size
+
+    small = _site([-104.9, 39.7, -104.8995, 39.7004])  # one 40 m cell
+    assert chip_size(small, None) == 300  # as before: bbox x 1.6, at least 300 m
+    assert chip_size(small, 2000) == 2000  # an airport: 2,400 m clamped to 2,000
+    assert chip_size(small, 800) == 960  # a quarry: 1.2 x 800
+    assert chip_size(small, 150) == 300  # a parking lot: the bbox rule wins
+    big = _site([-104.92, 39.70, -104.90, 39.71])  # ~1.7 km wide: bbox rule, clamped
+    assert chip_size(big, 500) == 2000
+    nobox = _site([-104.9, 39.7, -104.9, 39.7], area_m2=250_000)
+    nobox.bbox = None
+    assert chip_size(nobox, None) == 800  # sqrt(area) x 1.6
+    assert chip_size(nobox, 1000) == 1200
+
+
+def test_chip_size_of_seeds_is_unchanged_by_the_plan():
+    from earthgrep_agents.harness import chip_size
+
+    assert chip_size(_place(area_m2=1_000_000), 2000) == 1600  # outline: from its own area
+    assert chip_size(_place(area_m2=10_000), 2000) == 300
+    assert chip_size(_place(), None) == 600  # a point: as before
+    assert chip_size(_place(), 2000) == 2000  # a point of a large kind of place: the typical size
+    assert chip_size(_place(), 100) == 200  # clamped to imagery_chip's minimum
+
+
+def test_chip_center_is_the_bbox_centre_when_the_image_holds_it():
+    from earthgrep_agents.harness import chip_center
+
+    s = _site([-104.92, 39.70, -104.91, 39.705])  # ~860 x 550 m
+    s.lon, s.lat = -104.9195, 39.7005  # best cell at the west end
+    assert chip_center(s, 2000) == pytest.approx((-104.915, 39.7025))
+    assert chip_center(s, 600) == (-104.9195, 39.7005)  # image smaller than the site: its best cell
+    p = _place()
+    assert chip_center(p, 2000) == (p.lon, p.lat)
+
+
+@pytest.mark.parametrize(
+    ("typical", "merge"), [(None, 120), (150, 120), (800, 800 / 3), (2000, 2000 / 3), (5000, 1000)]
+)
+def test_merge_distance(typical, merge):
+    from earthgrep_agents.harness import merge_distance
+
+    assert merge_distance(typical) == pytest.approx(merge)
+
+
+async def test_typical_size_reaches_plan_search_and_chips():
+    tools, search = FakeTools(), FakeSearch()
+    h, _row, job, _r = await run(ScriptedLLM(), tools=tools, search=search)
+    assert job["status"] == "done"
+    assert of_type(job, "plan")[0]["typical_size_m"] == 1000
+    call = next(c for name, c in search.calls if name == "search")
+    assert call["merge_m"] == pytest.approx(1000 / 3)
+    assert h.searches[0]["merge_m"] == pytest.approx(1000 / 3)
+    site_ids = {c["site_id"] for c in of_type(job, "check")}
+    sizes = [size for lon, lat, size in tools.chip_requests]
+    assert len(site_ids) == 10
+    assert sum(size >= 1200 for size in sizes) >= len(site_ids)  # every result image shows >= 1.2 x 1,000 m
+
+
+def test_set_plan_schema_asks_for_the_typical_size():
+    plan = next(t for t in prompts.CLIENT_TOOLS if t["name"] == "set_plan")
+    assert "typical_size_m" in plan["input_schema"]["required"]
+    assert "typical_size_m" in prompts.SYSTEM

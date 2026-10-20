@@ -141,3 +141,37 @@ async def store_chip(r: Redis, chip_id: str, png: bytes, ttl_s: int = JOB_TTL_S)
 
 async def get_chip(r: Redis, chip_id: str) -> bytes | None:
     return await r.get(chip_key(chip_id))
+
+
+# ---- stale jobs (a worker that died mid-job leaves it "running" forever; earthgrep_agents.sweeper fails it) ---------
+
+# Claim a stale job: only if it is still running and nothing was written since the sweeper looked (updated_at is
+# rewritten by every append_event and set_status), so a job that just moved on is never touched.
+_FAIL_IF_UNCHANGED = """
+if redis.call('HGET', KEYS[1], 'status') ~= 'running' then return 0 end
+if redis.call('HGET', KEYS[1], 'updated_at') ~= ARGV[1] then return 0 end
+redis.call('HSET', KEYS[1], 'status', 'failed', 'updated_at', ARGV[2])
+return 1
+"""
+
+
+async def stale_running_jobs(r: Redis, older_than_s: float, now: datetime | None = None) -> list[tuple[str, str]]:
+    """(job_id, updated_at) of every job that is `running` with no event or status change for older_than_s."""
+    now = now or datetime.now(UTC)
+    out = []
+    async for key in r.scan_iter(match="job:*", count=500):
+        k = _s(key) or ""
+        if k.count(":") != 1:  # job:{id}:events
+            continue
+        status, updated = (_s(v) for v in await r.hmget(k, ["status", "updated_at"]))  # ty: ignore[invalid-await]
+        if status != "running" or not updated:
+            continue
+        age = (now - datetime.fromisoformat(updated.replace("Z", "+00:00"))).total_seconds()
+        if age > older_than_s:
+            out.append((k.split(":", 1)[1], updated))
+    return out
+
+
+async def fail_if_unchanged(r: Redis, job_id: str, updated_at: str) -> bool:
+    """Set status failed if the job is still running and unchanged since `updated_at`; True if this call did it."""
+    return bool(await r.eval(_FAIL_IF_UNCHANGED, 1, job_key(job_id), updated_at, now_iso()))  # ty: ignore[invalid-await]

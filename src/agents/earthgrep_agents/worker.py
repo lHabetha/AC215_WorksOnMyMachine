@@ -8,7 +8,7 @@
 import os
 from typing import Any
 
-from arq import Retry
+from arq import Retry, cron
 from arq.connections import RedisSettings
 
 from earthgrep import jobs as store
@@ -16,6 +16,7 @@ from earthgrep.runlog import get_logger
 from earthgrep_agents.backends import AnthropicLLM, EarthgrepTools, HttpSearch
 from earthgrep_agents.harness import Harness
 from earthgrep_agents.settings import AgentSettings
+from earthgrep_agents.sweeper import sweep_stale_jobs
 
 log = get_logger("agents")
 SETTINGS = AgentSettings()
@@ -88,8 +89,15 @@ async def _run(ctx: dict[str, Any], job_id: str, meta: dict[str, Any]) -> str:
     return f"{row['status']} ${row['cost_usd']:.3f} {row['timings']['total_ms']} ms"
 
 
+async def sweep(ctx: dict[str, Any]) -> str:
+    """Cron, every minute: fail jobs left `running` by a dead worker (sweeper.py)."""
+    failed = await sweep_stale_jobs(ctx["redis"], SETTINGS.database_url, SETTINGS.version)
+    return f"swept {len(failed)}"
+
+
 class WorkerSettings:
     functions = [run_job]  # noqa: RUF012 (arq reads class attributes)
+    cron_jobs = [cron(sweep, second=0, unique=True, timeout=50)]  # noqa: RUF012
     queue_name = store.QUEUE_NAME
     redis_settings = RedisSettings.from_dsn(SETTINGS.redis_url)
     max_jobs = SETTINGS.worker_jobs
