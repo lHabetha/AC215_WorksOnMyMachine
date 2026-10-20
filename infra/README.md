@@ -53,6 +53,47 @@ Local SSD is empty after every stop, so the startup script (`startup-core.sh`) r
    `/mnt/index/READY` (= build id) and log the copy time to `/var/log/earthgrep/index-copy.jsonl`;
 5. start index and search. Search reads the build from `$EARTHGREP_INDEX_DIR/$EARTHGREP_LAYER/current/`.
 
+After an in-guest reboot the local SSD keeps its data. udev re-assembles the array (as `/dev/md/egindex_0`), the
+script mounts it, sees that `READY` matches the newest build and skips the copy. Search was healthy again about 50 s
+after boot (`docs/ms2/logs/infra-reboot.txt`). After a **stop/start** the SSDs are empty and steps 1–5 run in
+full, about 10 minutes. Docker restarts redis and postgres on its own; their data is on the boot disk.
+
+## Cloudflare tunnel and hostnames
+
+Tunnel `earthgrep-app` (ID `15f0ba19-70c9-48a6-b8f6-e5652539b19e`) is managed remotely from the Cloudflare dashboard.
+Both App VMs run a connector with the same token (2 replicas, 4 connections each to Chicago edges). Published
+application routes, in this order:
+
+| # | Hostname | Path | Service | Protection |
+|---|---|---|---|---|
+| 1 | `app.earthgrep.com` | `^/whoami` | `http://whoami:80` | Cloudflare Access (e-mail allow-list) |
+| 2 | `app.earthgrep.com` | (none) | `http://api:9000` | Cloudflare Access |
+| 3 | `dev.earthgrep.com` | `^/whoami` | `http://whoami:80` | **none: TEMPORARY, open** |
+| 4 | `dev.earthgrep.com` | (none) | `http://api:9000` | **none: TEMPORARY, open** |
+
+- Cloudflare does not spread requests evenly over the replicas: it kept sending every request to one connector
+  (`eg-app-2`) and fails over to the other within seconds when that one stops (`docs/ms2/logs/infra-failover.txt`).
+- **`dev.earthgrep.com` is a temporary open hostname** (added 20 Oct 2026, ~00:15 ET). A Cloudflare Zero Trust
+  outage blocked logging in through Access on `app.` and editing its policy. It exposes only what the tunnel routes:
+  the api and whoami on the App VMs. Search on `eg-core` still requires the internal token; the api's stub `/search`
+  gets a 401 from the gate (`docs/ms2/logs/infra-ports.txt`).
+  - **Remove it** after MS2 or once the api password gate is live: in the tunnel delete routes 3 and 4, then in
+    DNS delete the `dev` CNAME (it points at `<tunnel-id>.cfargotunnel.com`).
+  - **While `dev.` is open, do not set `ANTHROPIC_API_KEY` on the VMs** (anyone could spend the key through the
+    agents).
+- Cloudflare reported "DNS record could not be created automatically" for routes 2 and 4. Both names resolve
+  anyway, because the first route of each hostname created the CNAME.
+
+Remaining steps (Linus, in the Cloudflare dashboard, once Zero Trust works again):
+
+1. Access app for `app.earthgrep.com`: add the **One-time PIN** login method, and add `linus.habetha@icloud.com`
+   and Patrick (TA) to the allow policy.
+2. Once Alvin's `/api/v1/session` gate is deployed: `infra/gcp/set-secret.sh EARTHGREP_APP_PASSWORD` (stores the
+   argon2id hash on both App VMs). After that, `infra/gcp/set-secret.sh ANTHROPIC_API_KEY`.
+3. Remove `dev.earthgrep.com` (above).
+4. Delete the temporary `whoami` service and routes 1 and 3 after MS2 (`docker-compose.yml`, label
+   `com.earthgrep.temporary`).
+
 ## Secrets
 
 `/opt/earthgrep/.env` on each VM (root, mode 600, never in git). `.env.example` lists every name.
@@ -90,7 +131,16 @@ For Alvin (api, agents): your containers get the settings above plus the secrets
 is in both the `app` and `worker` profiles; replace its stub command with the worker.
 
 For Anthony (index, search): the index is under `/mnt/index` (read-only mount). Search sits behind the gate, which
-checks the token and passes it on, so search may check it as well. Keep `/health` on port 9200.
+checks the token and passes it on, so search may check it as well. Keep `/health` on port 9200. The VM has 32 GB RAM,
+so the 385 GB index is read from the local SSD RAID (read speed not yet measured on this VM), not held in memory.
+
+## From a laptop
+
+- The `infra/gcp` scripts are bash: run them as `infra/gcp/x.sh` or `bash infra/gcp/x.sh`. Don't `source config.sh`
+  from zsh, because it locates its directory through `BASH_SOURCE`.
+- `config.sh` makes gcloud try IPv4 first (`infra/gcp/ipv4/sitecustomize.py`). On the team's network IPv6 to Google
+  is black-holed: without this the IAP SSH tunnel fails ("Error during local connection to [stdin]") and every API
+  call stalls ~75 s. Set `EG_GCLOUD_IPV6_FIRST=1` to switch it off.
 
 ## Adding `eg-app-3`
 

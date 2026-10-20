@@ -1,0 +1,31 @@
+# VMs (2026-10-20T04:34:09Z)
+NAME      ZONE           MACHINE_TYPE    STATUS   INTERNAL_IP  EXTERNAL_IP    TAGS     SA
+eg-app-1  us-central1-a  e2-standard-2   RUNNING  10.128.0.6   34.134.97.61   eg-app   ['eg-app-sa']
+eg-app-2  us-central1-a  e2-standard-2   RUNNING  10.128.0.7   34.28.224.84   eg-app   ['eg-app-sa']
+eg-core   us-central1-a  n2d-standard-8  RUNNING  10.128.0.5   34.56.103.157  eg-core  ['eg-core-sa']
+
+# eg-core: sudo egc ps   (= docker compose ps in /opt/earthgrep/repo)
+repo: ms2/infra @ c704386; profiles: 'data,search'
+SERVICE       IMAGE                                                                     STATUS                        PORTS
+index         repo-index                                                                Up About a minute (healthy)   127.0.0.1:9100->9100/tcp
+pg-backup     sha256:f4d14b420991f0e796021417119dc6bee48506fe1985e54d90b43e650be84201   Up 2 hours                    5432/tcp
+postgres      postgres:16                                                               Up About a minute (healthy)   10.128.0.5:5432->5432/tcp
+redis         redis:7                                                                   Up 2 hours (healthy)          10.128.0.5:6379->6379/tcp
+search        repo-search                                                               Up About a minute (healthy)   127.0.0.1:9201->9200/tcp
+search-gate   nginx:1.27-alpine                                                         Up About a minute             80/tcp, 10.128.0.5:9200->9200/tcp
+
+# eg-app-1: sudo egc ps   (= docker compose ps in /opt/earthgrep/repo)
+repo: ms2/infra @ cb4c671; profiles: 'app'
+SERVICE       IMAGE                           STATUS                       PORTS
+agents        repo-agents                     Up About an hour (healthy)   9300/tcp
+api           repo-api                        Up About an hour (healthy)   127.0.0.1:9000->9000/tcp
+cloudflared   cloudflare/cloudflared:latest   Up 6 minutes                 
+whoami        traefik/whoami:latest           Up 2 hours                   80/tcp
+
+# eg-app-2: sudo egc ps   (= docker compose ps in /opt/earthgrep/repo)
+repo: ms2/infra @ cb4c671; profiles: 'app'
+SERVICE       IMAGE                           STATUS                       PORTS
+agents        repo-agents                     Up About an hour (healthy)   9300/tcp
+api           repo-api                        Up About an hour (healthy)   127.0.0.1:9000->9000/tcp
+cloudflared   cloudflare/cloudflared:latest   Up 5 minutes                 
+whoami        traefik/whoami:latest           Up 2 hours                   80/tcp
