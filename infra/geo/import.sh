@@ -74,7 +74,8 @@ do_upload() {
   local name day prefix info o2p
   name=$(extract_name); day=$(snapshot_date); prefix="gs://$BUCKET/osm/us-$day"
   info=$(tools osmium fileinfo -j "/mnt/geo/osm/$name")   # header only (-e, a full scan, failed with rc 255)
-  o2p=$(tools osm2pgsql --version 2>&1 | head -1)
+  # sed, not head: head closes the pipe early and docker compose run then dies of SIGPIPE (rc 255 under pipefail)
+  o2p=$(tools osm2pgsql --version 2>&1 | sed -n 's/.*\(osm2pgsql version [0-9.]*\).*/\1/p')
   python3 - "$name" "$day" "$(cat "$GEO/osm/$name.md5")" "$(stat -c %s "$GEO/osm/$name")" "$o2p" \
     "$(sha256sum "$STYLE" | awk '{print $1}')" "$(git rev-parse HEAD)" "$SOURCE_BASE" "$info" \
     >"$GEO/osm/manifest.json" <<'PY'
