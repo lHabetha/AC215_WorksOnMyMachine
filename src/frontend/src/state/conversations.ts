@@ -25,7 +25,7 @@ export interface Conversation {
   turns: Turn[];
 }
 
-const KEY = "eg.conversations.v1";
+const STORAGE = "eg.conversations.v1";
 const DRAFT = "eg.draft.v1";
 const KEEP = 20; // conversations kept; the oldest go first, also when storage is full
 const FULL = 4; // searches per conversation stored with their events; older ones are fetched again when shown
@@ -40,7 +40,7 @@ function storage(): Storage | null {
 
 export function loadAll(s: Storage | null = storage()): Conversation[] {
   try {
-    const raw = s?.getItem(KEY);
+    const raw = s?.getItem(STORAGE);
     const list = raw ? (JSON.parse(raw) as Conversation[]) : [];
     return Array.isArray(list) ? list : [];
   } catch {
@@ -64,7 +64,7 @@ export function saveAll(list: Conversation[], s: Storage | null = storage()): vo
     .map(compact);
   for (;;) {
     try {
-      s?.setItem(KEY, JSON.stringify(keep));
+      s?.setItem(STORAGE, JSON.stringify(keep));
       return;
     } catch {
       if (!keep.length) return;
