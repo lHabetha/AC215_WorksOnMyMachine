@@ -14,7 +14,7 @@ from earthgrep_tools import (osm_find, geocode, wikidata_search, wikidata_sparql
   await osm_find(tags: list[str], region: str | None = None, bbox: list[float] | None = None, limit: int = 50)
       -> OsmFindResult{places: [Place{osm_id "way/123", osm_type, name, tags, lon, lat, kind polygon|line|point,
                        geometry GeoJSON|None (<=200 vertices), area_m2, region}], total, sampled, complete,
-                       filters, area, endpoint, notes, ms, attribution}; .summary() -> one line for the  event
+                       filters, area, endpoint, notes, ms, attribution}; .summary() -> one line for the "tool" event
       tags: "leisure=golf_course", "sport=golf|tennis", "name~Airport", "power=plant,plant:source=solar" (AND); list = OR
       region: "US-MA" | "MA" | "Massachusetts"; neither region nor bbox = CONUS (sampled boxes, complete=False)
       latency tonight: 30-45 s per state cold (public Overpass), 65-75 s CONUS, 0.02 s cached
