@@ -1,0 +1,358 @@
+# Query analysis 20 Oct 2026 — raw evaluation output (OSM precision within 300 m, US-TX)
+
+## Live run 35 (solar farms in texas): raw results vs checks
+n raw 50 bbox [-102.574611, 30.648108999999998, -99.73212099999999, 34.391932999999995]
+1 s1_001 0.9186 221 353600 32.1143,-102.5646 confirmed Large dark rectangular panel arrays in parallel rows with access roads
+2 s1_002 0.9175 7 11200 32.8458,-99.9414 rejected Shows terraced farmland with contour strips and crop fields; no rows o
+3 s1_003 0.9157 26 41600 32.1082,-102.5326 confirmed Large dark rectangular panel arrays in regular rows with access roads,
+4 s1_004 0.9141 3680 5888000 31.6828,-101.3587 rejected Arid rangeland with dirt roads, dry lakebed and scattered small struct
+5 s1_005 0.9131 378 604800 31.3653,-100.4386 confirmed Large grid of dark rectangular solar panel arrays in rows, with mounti
+6 s1_006 0.9129 322 515200 30.9473,-100.9682 rejected Arid scrubland with dirt roads and faint trails; no rows of solar pane
+7 s1_007 0.9105 5 8000 33.2378,-99.7421 rejected Shows agricultural fields, a meandering stream, and a tree line; no so
+8 s1_008 0.9089 2 3200 32.8648,-100.1614 rejected Flat agricultural fields, a farmstead with ponds, and a road; no rows 
+9 s1_009 0.9086 31 49600 31.5160,-100.5719 rejected Arid scrubland with dirt roads and scattered brush; no rows of solar p
+10 s1_010 0.9080 49 78400 32.0693,-100.0720 rejected Shows agricultural fields, dirt roads, and natural terrain; no rows of
+11 s1_011 0.9076 23 36800 31.8088,-101.3137 rejected Arid scrubland with circular irrigation fields and a road; no solar pa
+12 s1_012 0.9075 104 166400 31.7534,-101.3068 rejected Arid scrubland with dirt roads and a long runway-like strip; no rows o
+13 s1_013 0.9070 132 211200 31.5319,-100.6303 confirmed Large grid of dark rectangular rows of solar panels across most of the
+14 s1_014 0.9070 73 116800 31.0480,-101.1689 rejected Arid scrubland with dirt tracks and a railway on the right; no solar p
+15 s1_015 0.9066 30 48000 32.7993,-99.9247 confirmed Large grid of dark rectangular panel rows with access roads, typical u
+16 s1_016 0.9064 14 22400 31.9689,-100.0827 rejected Agricultural fields, dry grassland, and tilled crop rows; no solar pan
+17 s1_017 0.9062 412 659200 31.9268,-101.3124 rejected Arid rangeland with dirt tracks and scattered shrubs; no rows of solar
+18 s1_018 0.9060 3 4800 32.2739,-100.3007 rejected Arid rangeland with a highway, bare plowed fields and scrub; no solar 
+19 s1_019 0.9059 275 440000 31.6993,-101.3063 rejected Arid scrubland with dirt roads and a few small pads; no rows of solar 
+20 s1_020 0.9057 14 22400 31.7460,-101.3404 rejected Arid scrubland with dirt roads and a single pale pad; no rows of solar
+21 s1_021 0.9053 342 547200 30.9138,-100.9420 rejected Arid scrubland with dirt tracks and a fence line; no rows of solar pan
+22 s1_022 0.9050 72 115200 31.7023,-101.3773 rejected Arid terrain with dirt roads, bare fields and a small pond; no rows of
+23 s1_023 0.9047 24 38400 32.7989,-99.9337 confirmed Large grid of dark rectangular rows of solar panels across multiple bl
+24 s1_024 0.9046 29 46400 30.9647,-100.6801 rejected Shows bare dirt fields, scrubland and tilled farmland; no rows of sola
+25 s1_025 0.9046 22 35200 32.1111,-102.5486 confirmed Large dark rectangular rows of solar panels with access roads cover mu
+26 s1_026 0.9045 17 27200 33.3285,-100.9801 - 
+27 s1_027 0.9044 1 1600 33.6040,-101.7721 - 
+28 s1_028 0.9043 6 9600 32.5672,-100.8499 - 
+29 s1_029 0.9041 70 112000 30.9368,-100.8491 - 
+30 s1_030 0.9039 8 12800 31.9973,-100.0491 - 
+31 s1_031 0.9039 175 280000 31.9603,-101.3937 - 
+32 s1_032 0.9039 242 387200 31.7141,-101.3261 - 
+33 s1_033 0.9031 26 41600 31.4609,-100.1942 - 
+34 s1_034 0.9030 70 112000 30.9208,-100.8564 - 
+35 s1_035 0.9030 3 4800 34.3819,-99.8334 - 
+36 s1_036 0.9030 19 30400 31.6406,-100.0763 - 
+37 s1_037 0.9027 9 14400 32.0459,-101.3684 - 
+38 s1_038 0.9024 118 188800 31.7455,-101.4050 - 
+39 s1_039 0.9023 25 40000 32.0721,-101.0246 - 
+40 s1_040 0.9023 13 20800 33.3283,-100.9745 - 
+41 s1_041 0.9022 5 8000 32.0836,-100.1705 - 
+42 s1_042 0.9022 223 356800 32.0106,-101.2904 - 
+43 s1_043 0.9020 222 355200 30.9118,-100.8574 - 
+44 s1_044 0.9020 24 38400 30.6581,-101.2645 - 
+45 s1_045 0.9020 19 30400 32.8167,-100.3876 - 
+46 s1_046 0.9019 23 36800 31.5801,-100.0634 - 
+47 s1_047 0.9019 6 9600 32.3260,-101.5082 - 
+48 s1_048 0.9019 1 1600 32.4636,-100.8563 - 
+49 s1_049 0.9017 140 224000 31.6200,-101.3411 - 
+50 s1_050 0.9017 27 43200 32.7344,-101.6130 - 
+MSG Need solar-specific tag.
+MSG I searched Texas for utility-scale solar farms. I used 8 image-confirmed OpenStreetMap solar plant polygons as seeds, mostly in West Texas, plus Aktina and Brazoria County. I checked the top 25 results and 7 showed solar panel arrays. The other 18 were rangeland or farmland. Several of the 7 confirmed sites are small fragments next to larger arrays, so they may be parts of the same farm. The results cluster in West Texas, which means solar farms in East and Central Texas are probably under-represented. Only the top 25 of 50 results were checked, so I left out the rest.
+
+1 confirmed 0.9186 -
+2 rejected 0.9175 -
+3 confirmed 0.9157 -
+4 rejected 0.9141 -
+5 confirmed 0.9131 R15822650 None d=0m
+6 rejected 0.9129 -
+7 rejected 0.9105 -
+8 rejected 0.9089 -
+9 rejected 0.9086 -
+10 rejected 0.9080 -
+11 rejected 0.9076 -
+12 rejected 0.9075 -
+13 confirmed 0.9070 R13523020 Rambler Solar Project d=0m
+14 rejected 0.9070 -
+15 confirmed 0.9066 R14507941 ANSON Solar Center d=0m
+16 rejected 0.9064 -
+17 rejected 0.9062 -
+18 rejected 0.9060 -
+19 rejected 0.9059 -
+20 rejected 0.9057 -
+21 rejected 0.9053 -
+22 rejected 0.9050 -
+23 confirmed 0.9047 R14507941 ANSON Solar Center d=0m
+24 rejected 0.9046 -
+25 confirmed 0.9046 -
+26 - 0.9045 W1463499132 Texas Solar Nova 2 d=0m
+27 - 0.9044 -
+28 - 0.9043 -
+29 - 0.9041 -
+30 - 0.9039 -
+31 - 0.9039 -
+32 - 0.9039 -
+33 - 0.9031 -
+34 - 0.9030 -
+35 - 0.9030 -
+36 - 0.9030 -
+37 - 0.9027 -
+38 - 0.9024 -
+39 - 0.9023 -
+40 - 0.9023 W1463499132 Texas Solar Nova 2 d=0m
+41 - 0.9022 R14118117 Holstein 1 Solar Farm d=0m
+42 - 0.9022 -
+43 - 0.9020 -
+44 - 0.9020 -
+45 - 0.9020 -
+46 - 0.9019 -
+47 - 0.9019 -
+48 - 0.9019 -
+49 - 0.9017 -
+50 - 0.9017 R14118198 ENGIE Long Draw Solar d=0m SEED
+results near OSM 8 / 50 distinct objects 6 on seeds 1 GT total 310
+
+## Live run 36 (airports, seeds outside TX)
+n raw 50 bbox [-102.19856100000001, 34.887045, -100.32499399999999, 36.442468]
+1 s1_001 0.9400 931 1489600 36.2680,-100.4876 rejected Arid grassland with dirt roads and gullies; no runways or airport infr
+2 s1_002 0.9377 443 708800 36.2516,-100.5883 rejected Arid rangeland with dirt tracks, gullies and scattered buildings; no r
+3 s1_003 0.9367 366 585600 36.3056,-100.5088 rejected Arid grassland with dirt tracks, a highway and scattered farm building
+4 s1_004 0.9362 35 56000 35.0175,-101.3071 rejected Arid badlands with dirt tracks and a paved road; no runways or airport
+5 s1_005 0.9357 769 1230400 36.1049,-100.5814 rejected Arid rangeland with eroded hills, two highways, and a farmstead; no ru
+6 s1_006 0.9356 86 137600 36.2748,-100.7553 rejected Arid rangeland with dirt tracks, gravel roads and a few buildings; no 
+7 s1_007 0.9356 58 92800 34.8987,-102.1886 rejected Rural grassland with dirt roads, a farmstead, and scattered tanks; no 
+8 s1_008 0.9355 157 251200 36.0748,-100.8424 rejected Arid rangeland with a highway, dirt tracks, a pond and gullies; no run
+9 s1_009 0.9353 85 136000 36.1282,-100.6947 rejected Arid rangeland with dirt roads, scattered buildings and fields; no run
+10 s1_010 0.9350 547 875200 35.5462,-101.1871 rejected Rural grassland with dirt roads crossing; no runways, taxiways, or air
+11 s1_011 0.9350 419 670400 36.0795,-100.6435 rejected Arid rangeland with dirt tracks, gullies and scattered structures; no 
+12 s1_012 0.9347 672 1075200 36.1408,-100.7234 rejected Arid grassland with winding dry creeks, rural roads and a farmstead; n
+13 s1_013 0.9346 28 44800 36.0615,-100.9096 rejected Arid terrain with dirt roads, scattered pads and buildings; no runways
+14 s1_014 0.9346 252 403200 36.0860,-100.7249 rejected Arid rangeland with dirt tracks, roads, and small structures; no runwa
+15 s1_015 0.9345 418 668800 36.3038,-100.4820 rejected Rural grassland with dirt roads and farm fields; no runways or airport
+16 s1_016 0.9344 528 844800 36.2381,-100.5164 rejected Arid rangeland with a dirt road, creek with trees, and scattered ranch
+17 s1_017 0.9339 53 84800 35.6737,-101.0519 rejected Arid rangeland with dirt tracks, a windmill and small ranch structures
+18 s1_018 0.9334 75 120000 35.0172,-101.3233 rejected Flat farmland with irrigation tracks and a road; no runways or airport
+19 s1_019 0.9334 109 174400 36.1735,-100.6570 rejected Arid rangeland with dirt tracks, a small pad with building, and eroded
+20 s1_020 0.9333 181 289600 36.2067,-100.4904 rejected Arid terrain with dirt tracks, a highway and eroded hills; no runways 
+21 s1_021 0.9332 24 38400 36.4325,-101.2644 rejected Arid rangeland with dirt tracks, a small farmstead and dry washes; no 
+22 s1_022 0.9327 126 201600 36.0878,-100.7476 rejected Arid rangeland with dirt roads, scattered well pads and a small farmst
+23 s1_023 0.9326 31 49600 36.4022,-101.5828 rejected Rural arid farmland with dirt tracks, pivot irrigation and roads; no r
+24 s1_024 0.9325 138 220800 36.1682,-100.5066 rejected Arid rangeland with dirt roads, a small ranch complex and stock tanks;
+25 s1_025 0.9322 10 16000 35.5468,-100.4825 rejected Grassland, rangeland, and scattered trees with dirt tracks; no runways
+26 s1_026 0.9321 54 86400 36.2891,-100.4096 - 
+27 s1_027 0.9319 96 153600 34.8976,-101.9519 - 
+28 s1_028 0.9317 121 193600 35.8307,-101.5549 - 
+29 s1_029 0.9315 149 238400 36.2267,-100.4436 - 
+30 s1_030 0.9313 70 112000 35.5849,-100.3799 - 
+31 s1_031 0.9311 327 523200 36.2319,-100.7575 - 
+32 s1_032 0.9310 12 19200 35.0871,-100.7742 - 
+33 s1_033 0.9309 63 100800 35.6402,-101.2935 - 
+34 s1_034 0.9307 128 204800 35.6452,-100.3350 - 
+35 s1_035 0.9306 8 12800 36.3276,-100.4767 - 
+36 s1_036 0.9306 111 177600 35.6162,-101.9922 - 
+37 s1_037 0.9305 48 76800 35.8312,-101.5102 - 
+38 s1_038 0.9304 100 160000 35.4603,-100.8252 - 
+39 s1_039 0.9303 55 88000 35.6064,-101.8594 - 
+40 s1_040 0.9303 61 97600 36.2375,-100.5591 - 
+41 s1_041 0.9303 129 206400 36.1303,-100.4205 - 
+42 s1_042 0.9302 5 8000 36.3054,-100.4958 - 
+43 s1_043 0.9301 28 44800 36.0717,-100.9480 - 
+44 s1_044 0.9301 16 25600 35.1366,-101.1274 - 
+45 s1_045 0.9300 10 16000 36.0022,-100.9680 - 
+46 s1_046 0.9298 185 296000 35.5730,-101.1826 - 
+47 s1_047 0.9296 69 110400 36.0563,-100.8042 - 
+48 s1_048 0.9296 166 265600 36.1643,-100.7924 - 
+49 s1_049 0.9295 47 75200 35.6450,-100.4172 - 
+50 s1_050 0.9295 9 14400 34.8970,-101.9133 - 
+MSG All 25 failed. The seeds are probably dominated by arid New Mexico/Oklahoma terrain. I'll stop here rather than return bad results.
+MSG I found no trustworthy airports in Texas, so I'm returning no sites.
+
+I used 7 seeds from outside Texas: Lawton-Fort Sill, Sundance Airpark, Raton, Grant County, Fort Sumner, Belen and Morehouse Memorial. Each one was confirmed as an airport on aerial imagery. The seeds don't agree with each other very well (mean pairwise similarity 0.54). Their combined vector seems to match arid Panhandle rangeland and not runways.
+
+The search returned 50 Texas sites, all in the Panhandle. I checked the top 25 on imagery, and none had a runway. They were all rangeland, dirt tracks, farmsteads or well pads.
+
+To get a usable result, I could rerun the search with seeds that are more alike. One option is large paved airports only. Another is seeds from states with terrain closer to the Texas targets, such as Oklahoma, Louisiana and Arkansas. I'd still keep Texas out of the seeds.
+results near OSM 0 / 50 distinct objects 0 on seeds 0 GT total 2158
+
+## Round 1
+run                                         p@25  p@50 p@100  dist nonS seed    top   50th probeM cos_bg / fracTX>=0.90
+solar_agent_mean_m266                       0.08  0.06  0.06     5    2    3  0.919  0.901 0.6753 0.8704 0.0
+solar_agent_mean_m800                       0.12  0.08  0.07     7    2    5  0.919  0.900 0.6753 0.8704 0.0
+solar_agent_mean_m266_scan5pct              0.08  0.10  0.08     6    3    3  0.920  0.902 0.6753 0.8704 0.0
+solar_agent_bg0.5_m266                      0.36  0.30  0.27    13    8    9  0.910  0.879 0.5658 0.6622 0.0
+solar_agent_bg1.0_m266                      0.04  0.08  0.06     2    1    1  0.712  0.662 0.1761 0.0 0.0
+solar_agent_single:R20056372                0.20  0.14  0.14     4    4    0  0.981  0.960 0.5619 0.6268 0.00293
+solar_agent_single:R14118198                0.00  0.02  0.02     1    1    0  0.977  0.966 0.5236 0.7586 0.01607
+solar_agent_single:R14474036                0.20  0.16  0.16     5    2    6  0.972  0.948 0.4132 0.6091 0.00057
+solar_agent_single:R15688362                0.40  0.28  0.28    11    8    3  0.965  0.927 0.4146 0.5145 0.0001
+solar_agent_single:W579695442               0.20  0.16  0.16     5    2    6  0.954  0.940 0.3442 0.5746 0.0002
+solar_agent_single:R14474798                0.28  0.18  0.18     5    3    3  0.991  0.962 0.6666 0.7681 0.00233
+solar_agent_single:R14118121                0.04  0.02  0.02     1    0    1  0.976  0.955 0.5833 0.7747 0.00356
+solar_agent_single:R14118204                0.20  0.14  0.14     2    2    0  0.971  0.954 0.4909 0.7277 0.00219
+solar_big20_mean_m266                       0.28  0.16  0.13     6    3    8  0.922  0.908 0.7271 0.9335 0.0
+solar_big20_bg1.0_m266                      0.08  0.08  0.05     3    2    1  0.630  0.582 0.2286 0.0 0.0
+solar_big20_bg1.0_m800                      0.08  0.06  0.05     3    3    0  0.630  0.581 0.2286 0.0 0.0
+solar_old20_mean_m266                       0.00  0.02  0.02     2    0    2  0.955  0.926 0.6494 0.8661 0.00016
+solar_old20_bg1.0_m266                      0.00  0.00  0.01     1    0    1  0.747  0.711 0.1328 0.0 0.0
+solar_old20_bg1.0_m800                      0.00  0.00  0.00     0    0    0  0.747  0.705 0.1328 0.0 0.0
+air_agent_poly_mean_m666                    0.00  0.00  0.01     1    1    0  0.938  0.929 0.5894 0.8223 0.00056
+air_agent_poly_bg1.0_m666                   0.04  0.02  0.02     2    2    0  0.673  0.617 0.1838 0.0 0.0
+air_agent_rwy_mean_m666                     0.12  0.12  0.07     7    6    1  0.949  0.931 0.6944 0.7236 8e-05
+air_agent_rwy_bg1.0_m666                    0.36  0.28  0.19    19   17    2  0.742  0.666 0.3963 0.0 0.0
+air_oos_poly_mean_m666                      0.32  0.22  0.15    15   14    1  0.890  0.866 0.6715 0.7495 0.0
+air_oos_poly_bg1.0_m666                     0.08  0.16  0.11    11   11    0  0.655  0.589 0.3557 0.0 0.0
+air_oos_rwy_mean_m666                       0.36  0.24  0.22    22   19    3  0.926  0.895 0.7808 0.5931 0.0
+air_oos_rwy_bg1.0_m666                      0.28  0.24  0.15    15   13    2  0.786  0.718 0.5276 0.0 0.0
+air_tx_poly_mean_m666                       0.08  0.14  0.11    10   10    0  0.954  0.943 0.7974 0.8252 0.00079
+air_tx_poly_bg1.0_m666                      0.00  0.06  0.05     5    5    0  0.756  0.729 0.5624 0.0 0.0
+air_tx_rwy_mean_m666                        0.44  0.34  0.27    26   26    0  0.975  0.949 0.8549 0.6582 0.00013
+air_tx_rwy_bg1.0_m666                       0.36  0.24  0.18    16   12    5  0.848  0.799 0.6188 0.0 0.0
+air_agent_poly_mean_m666_scan5pct           0.00  0.00  0.01     1    1    0  0.938  0.929 0.5894 0.8223 0.00056
+UNION of single-seed searches {'p@25': 0.24, 'p@50': 0.16, 'p@100': 0.16, 'distinct@100': 12, 'distinct_nonseed@100': 10, 'seed_hits': 2, 'n': 100}
+ROUND-ROBIN of single-seed searches {'p@25': 0.4, 'p@50': 0.34, 'p@100': 0.24, 'distinct@100': 19, 'distinct_nonseed@100': 12, 'seed_hits': 8, 'n': 100}
+
+## Round 2
+group|method                        p@25  p@50 p@100  dist  nonS seedH
+solar_agent|mean (cos_bg 0.87)      0.08  0.06  0.06     5     4     1
+solar_agent|bg0.25 (cos_bg 0.80)    0.28  0.22  0.15     8     6     3
+solar_agent|bg0.5 (cos_bg 0.66)     0.36  0.30  0.26    13    11     2
+solar_agent|bg0.75 (cos_bg 0.40)    0.24  0.24  0.18     7     6     1
+solar_agent|consensus (cos_bg 0.85  0.24  0.16  0.10     7     5     2
+solar_agent|consensus_bg0.5 (cos_b  0.44  0.34  0.23    12    11     1
+solar_agent|probe_all (cos_bg 0.08  0.24  0.34  0.32    21    19     3
+solar_agent|probe_cons (cos_bg 0.1  0.40  0.42  0.41    25    22     4
+solar_agent|cellmean (cos_bg 0.87)  0.08  0.06  0.07     6     4     2
+solar_agent|multi-query RR          0.28  0.30  0.23    19    18     1
+solar_agent|multi-query RR bg0.5    0.12  0.14  0.11    10     9     1
+
+solar_big20|mean (cos_bg 0.93)      0.24  0.14  0.13     6     5     4
+solar_big20|bg0.25 (cos_bg 0.89)    0.32  0.20  0.16     8     7     3
+solar_big20|bg0.5 (cos_bg 0.79)     0.44  0.32  0.25    11     8     5
+solar_big20|bg0.75 (cos_bg 0.54)    0.24  0.24  0.17     9     6     4
+solar_big20|consensus (cos_bg 0.92  0.28  0.18  0.15     6     5     5
+solar_big20|consensus_bg0.5 (cos_b  0.52  0.26  0.26    11     8     5
+solar_big20|probe_all (cos_bg 0.12  0.16  0.12  0.11     9     7     2
+solar_big20|probe_cons (cos_bg 0.2  0.20  0.16  0.15    12    10     2
+solar_big20|cellmean (cos_bg 0.93)  0.24  0.14  0.13     6     5     4
+solar_big20|multi-query RR          0.52  0.50  0.35    25    16    15
+solar_big20|multi-query RR bg0.5    0.52  0.40  0.28    22    13    12
+
+air_agent_poly|mean (cos_bg 0.82)   0.00  0.00  0.01     1     1     0
+air_agent_poly|bg0.25 (cos_bg 0.73  0.00  0.02  0.03     3     3     0
+air_agent_poly|bg0.5 (cos_bg 0.59)  0.04  0.04  0.02     2     2     0
+air_agent_poly|bg0.75 (cos_bg 0.34  0.08  0.04  0.02     2     2     0
+air_agent_poly|consensus (cos_bg 0  0.04  0.02  0.01     1     1     0
+air_agent_poly|consensus_bg0.5 (co  0.08  0.08  0.04     4     4     0
+air_agent_poly|probe_all (cos_bg -  0.04  0.04  0.04     4     4     0
+air_agent_poly|probe_cons (cos_bg   0.20  0.12  0.08     8     8     0
+air_agent_poly|cellmean (cos_bg 0.  0.00  0.00  0.01     1     1     0
+air_agent_poly|multi-query RR       0.04  0.04  0.05     5     5     0
+air_agent_poly|multi-query RR bg0.  0.04  0.06  0.03     3     3     0
+
+air_agent_rwy|mean (cos_bg 0.72)    0.12  0.12  0.07     7     7     0
+air_agent_rwy|bg0.25 (cos_bg 0.62)  0.16  0.12  0.07     7     7     0
+air_agent_rwy|bg0.5 (cos_bg 0.46)   0.16  0.14  0.09     9     9     0
+air_agent_rwy|bg0.75 (cos_bg 0.25)  0.20  0.16  0.11    11    11     0
+air_agent_rwy|consensus (cos_bg 0.  0.20  0.16  0.09     9     9     0
+air_agent_rwy|consensus_bg0.5 (cos  0.24  0.16  0.13    13    13     0
+air_agent_rwy|probe_all (cos_bg -0  0.24  0.24  0.19    19    19     0
+air_agent_rwy|probe_cons (cos_bg -  0.24  0.24  0.25    23    23     0
+air_agent_rwy|cellmean (cos_bg 0.7  0.12  0.12  0.07     7     7     0
+air_agent_rwy|multi-query RR        0.24  0.24  0.16    14    14     0
+air_agent_rwy|multi-query RR bg0.5  0.28  0.28  0.19    17    17     0
+
+air_oos_rwy|mean (cos_bg 0.59)      0.36  0.24  0.22    22    22     0
+air_oos_rwy|bg0.25 (cos_bg 0.48)    0.44  0.32  0.23    21    21     0
+air_oos_rwy|bg0.5 (cos_bg 0.35)     0.44  0.32  0.23    23    23     0
+air_oos_rwy|bg0.75 (cos_bg 0.18)    0.36  0.26  0.19    19    19     0
+air_oos_rwy|consensus (cos_bg 0.57  0.32  0.24  0.20    19    19     0
+air_oos_rwy|consensus_bg0.5 (cos_b  0.36  0.30  0.24    21    21     0
+air_oos_rwy|probe_all (cos_bg -0.2  0.32  0.30  0.22    19    19     0
+air_oos_rwy|probe_cons (cos_bg -0.  0.36  0.30  0.22    19    19     0
+air_oos_rwy|cellmean (cos_bg 0.59)  0.36  0.24  0.22    22    22     0
+air_oos_rwy|multi-query RR          0.48  0.34  0.27    24    24     0
+air_oos_rwy|multi-query RR bg0.5    0.44  0.38  0.27    24    24     0
+
+air_tx_rwy|mean (cos_bg 0.66)       0.44  0.34  0.27    26    26     0
+air_tx_rwy|bg0.25 (cos_bg 0.55)     0.44  0.34  0.23    22    21     1
+air_tx_rwy|bg0.5 (cos_bg 0.40)      0.32  0.20  0.21    21    21     0
+air_tx_rwy|bg0.75 (cos_bg 0.21)     0.24  0.26  0.17    17    14     3
+air_tx_rwy|consensus (cos_bg 0.63)  0.32  0.28  0.22    22    22     0
+air_tx_rwy|consensus_bg0.5 (cos_bg  0.32  0.20  0.16    16    15     1
+air_tx_rwy|probe_all (cos_bg -0.08  0.36  0.28  0.20    19    15     4
+air_tx_rwy|probe_cons (cos_bg -0.1  0.36  0.26  0.18    17    12     5
+air_tx_rwy|cellmean (cos_bg 0.66)   0.44  0.36  0.27    26    26     0
+air_tx_rwy|multi-query RR           0.56  0.46  0.42    35    34     1
+air_tx_rwy|multi-query RR bg0.5     0.48  0.40  0.41    35    34     1
+
+
+## Round 3 (runway centre points)
+group|method                        p@25  p@50 p@100  dist  nonS seedH
+air_rwycentre_oos_paved12|mean (co  0.20  0.20  0.12    11    11     0
+air_rwycentre_oos_paved12|bg0.25 (  0.32  0.22  0.15    13    13     0
+air_rwycentre_oos_paved12|bg0.5 (c  0.28  0.20  0.15    13    13     0
+air_rwycentre_oos_paved12|bg0.75 (  0.32  0.22  0.16    14    14     0
+air_rwycentre_oos_paved12|consensu  0.20  0.20  0.12    11    11     0
+air_rwycentre_oos_paved12|consensu  0.28  0.20  0.15    13    13     0
+air_rwycentre_oos_paved12|probe_al  0.24  0.18  0.16    14    14     0
+air_rwycentre_oos_paved12|probe_co  0.24  0.18  0.16    14    14     0
+air_rwycentre_oos_paved12|cellmean  0.20  0.20  0.12    11    11     0
+air_rwycentre_oos_paved12|multi-qu  0.32  0.24  0.18    17    17     0
+air_rwycentre_oos_paved12|multi-qu  0.00  0.00  0.00     0     0     0
+
+air_rwycentre_oos_paved24|mean (co  0.32  0.26  0.18    17    17     0
+air_rwycentre_oos_paved24|bg0.25 (  0.36  0.30  0.18    18    18     0
+air_rwycentre_oos_paved24|bg0.5 (c  0.36  0.30  0.18    18    18     0
+air_rwycentre_oos_paved24|bg0.75 (  0.40  0.32  0.18    18    18     0
+air_rwycentre_oos_paved24|consensu  0.32  0.26  0.18    17    17     0
+air_rwycentre_oos_paved24|consensu  0.36  0.30  0.18    18    18     0
+air_rwycentre_oos_paved24|probe_al  0.32  0.32  0.23    22    22     0
+air_rwycentre_oos_paved24|probe_co  0.32  0.32  0.23    22    22     0
+air_rwycentre_oos_paved24|cellmean  0.32  0.26  0.18    17    17     0
+air_rwycentre_oos_paved24|multi-qu  0.48  0.40  0.31    21    21     0
+air_rwycentre_oos_paved24|multi-qu  0.00  0.00  0.00     0     0     0
+
+air_rwycentre_oos_any12|mean (cos_  0.04  0.04  0.04     4     4     0
+air_rwycentre_oos_any12|bg0.25 (co  0.12  0.08  0.05     5     5     0
+air_rwycentre_oos_any12|bg0.5 (cos  0.12  0.06  0.05     5     5     0
+air_rwycentre_oos_any12|bg0.75 (co  0.12  0.06  0.04     4     4     0
+air_rwycentre_oos_any12|consensus   0.04  0.04  0.04     4     4     0
+air_rwycentre_oos_any12|consensus_  0.12  0.06  0.05     5     5     0
+air_rwycentre_oos_any12|probe_all   0.00  0.00  0.01     1     1     0
+air_rwycentre_oos_any12|probe_cons  0.00  0.00  0.01     1     1     0
+air_rwycentre_oos_any12|cellmean (  0.04  0.04  0.04     4     4     0
+air_rwycentre_oos_any12|multi-quer  0.04  0.06  0.06     6     6     0
+air_rwycentre_oos_any12|multi-quer  0.00  0.00  0.00     0     0     0
+
+
+## Round 1 search timings / diagnostics (stderr)
+build aef-v1-2024-l40-k65536-20261019T2342Z TX cells 429991798 |bg| 0.663
+solar vecs 8 20 20 probe 240
+solar_agent_mean_m266 ms 259 top 0.919214 50th 0.901498 {'median': 0.6753, 'p90': 0.8125, 'max': 0.8628, 'n': 240}
+solar_agent_mean_m800 ms 311 top 0.919214 50th 0.900081 {'median': 0.6753, 'p90': 0.8125, 'max': 0.8628, 'n': 240}
+solar_agent_mean_m266_scan5pct ms 1601 top 0.920079 50th 0.902303 {'median': 0.6753, 'p90': 0.8125, 'max': 0.8628, 'n': 240}
+solar_agent_bg0.5_m266 ms 266 top 0.910327 50th 0.879095 {'median': 0.5658, 'p90': 0.7574, 'max': 0.8445, 'n': 240}
+solar_agent_bg1.0_m266 ms 250 top 0.712413 50th 0.662006 {'median': 0.1761, 'p90': 0.4192, 'max': 0.5362, 'n': 240}
+solar_agent_single:R20056372 ms 255 top 0.980868 50th 0.959569 {'median': 0.5619, 'p90': 0.8352, 'max': 0.9127, 'n': 240}
+solar_agent_single:R14118198 ms 247 top 0.977475 50th 0.966467 {'median': 0.5236, 'p90': 0.8516, 'max': 0.9228, 'n': 240}
+solar_agent_single:R14474036 ms 281 top 0.972374 50th 0.948253 {'median': 0.4132, 'p90': 0.6578, 'max': 0.9105, 'n': 240}
+solar_agent_single:R15688362 ms 302 top 0.96452 50th 0.926815 {'median': 0.4146, 'p90': 0.8459, 'max': 0.9391, 'n': 240}
+solar_agent_single:W579695442 ms 249 top 0.954253 50th 0.940449 {'median': 0.3442, 'p90': 0.6273, 'max': 0.8809, 'n': 240}
+solar_agent_single:R14474798 ms 269 top 0.991129 50th 0.96179 {'median': 0.6666, 'p90': 0.8659, 'max': 0.9315, 'n': 240}
+solar_agent_single:R14118121 ms 248 top 0.975891 50th 0.955157 {'median': 0.5833, 'p90': 0.8226, 'max': 0.9025, 'n': 240}
+solar_agent_single:R14118204 ms 241 top 0.970555 50th 0.95372 {'median': 0.4909, 'p90': 0.794, 'max': 0.8943, 'n': 240}
+solar_big20_mean_m266 ms 252 top 0.922417 50th 0.907895 {'median': 0.7271, 'p90': 0.8008, 'max': 0.8647, 'n': 240}
+solar_big20_bg1.0_m266 ms 243 top 0.629834 50th 0.582303 {'median': 0.2286, 'p90': 0.3832, 'max': 0.5082, 'n': 240}
+solar_big20_bg1.0_m800 ms 316 top 0.629834 50th 0.581019 {'median': 0.2286, 'p90': 0.3832, 'max': 0.5082, 'n': 240}
+solar_old20_mean_m266 ms 277 top 0.955293 50th 0.926189 {'median': 0.6494, 'p90': 0.7698, 'max': 0.8711, 'n': 240}
+solar_old20_bg1.0_m266 ms 267 top 0.747032 50th 0.710979 {'median': 0.1328, 'p90': 0.3423, 'max': 0.5473, 'n': 240}
+solar_old20_bg1.0_m800 ms 331 top 0.747032 50th 0.704503 {'median': 0.1328, 'p90': 0.3423, 'max': 0.5473, 'n': 240}
+air vecs {'agent_poly': 7, 'agent_rwy': 7, 'oos_poly': 12, 'oos_rwy': 12, 'tx_poly': 12, 'tx_rwy': 12} probe 125
+air_agent_poly_mean_m666 ms 244 top 0.938106 50th 0.929232 {'median': 0.5894, 'p90': 0.7178, 'max': 0.7842, 'n': 125}
+air_agent_poly_bg1.0_m666 ms 256 top 0.673409 50th 0.616761 {'median': 0.1838, 'p90': 0.3439, 'max': 0.5497, 'n': 125}
+air_agent_rwy_mean_m666 ms 248 top 0.949311 50th 0.931333 {'median': 0.6944, 'p90': 0.7992, 'max': 0.849, 'n': 125}
+air_agent_rwy_bg1.0_m666 ms 249 top 0.741781 50th 0.666054 {'median': 0.3963, 'p90': 0.5151, 'max': 0.6137, 'n': 125}
+air_oos_poly_mean_m666 ms 250 top 0.890138 50th 0.866331 {'median': 0.6715, 'p90': 0.7739, 'max': 0.8487, 'n': 125}
+air_oos_poly_bg1.0_m666 ms 281 top 0.655357 50th 0.588861 {'median': 0.3557, 'p90': 0.5039, 'max': 0.5481, 'n': 125}
+air_oos_rwy_mean_m666 ms 260 top 0.925802 50th 0.895242 {'median': 0.7808, 'p90': 0.8738, 'max': 0.9018, 'n': 125}
+air_oos_rwy_bg1.0_m666 ms 247 top 0.786428 50th 0.718346 {'median': 0.5276, 'p90': 0.6759, 'max': 0.7475, 'n': 125}
+air_tx_poly_mean_m666 ms 263 top 0.953681 50th 0.94328 {'median': 0.7974, 'p90': 0.8745, 'max': 0.9258, 'n': 125}
+air_tx_poly_bg1.0_m666 ms 242 top 0.7558 50th 0.728711 {'median': 0.5624, 'p90': 0.6737, 'max': 0.7016, 'n': 125}
+air_tx_rwy_mean_m666 ms 260 top 0.975191 50th 0.94947 {'median': 0.8549, 'p90': 0.9334, 'max': 0.9581, 'n': 125}
+air_tx_rwy_bg1.0_m666 ms 260 top 0.84769 50th 0.798632 {'median': 0.6188, 'p90': 0.7639, 'max': 0.8174, 'n': 125}
+air_agent_poly_mean_m666_scan5pct ms 1358 top 0.938106 50th 0.929232 {'median': 0.5894, 'p90': 0.7178, 'max': 0.7842, 'n': 125}
