@@ -1,5 +1,5 @@
 # Common tasks. Everything Python goes through uv (one workspace, one lock file). `make check` = what CI runs first.
-.PHONY: sync hooks lint fmt typecheck check test test-network up down build smoke up-core up-app
+.PHONY: sync hooks lint fmt typecheck check test test-network up down build smoke
 
 sync:            ## install all workspace packages + dev tools into .venv
 	uv sync --all-packages
@@ -35,6 +35,7 @@ up:              ## whole stack on one machine with data/sample (all profiles bu
 down:
 	$(LAPTOP) down
 
+.PHONY: up-core up-app
 up-core:         ## on the Core VM (as root, in /opt/earthgrep/repo): data + search; .env sets COMPOSE_FILE/PROFILES
 	infra/gcp/vm/deploy-vm.sh
 
