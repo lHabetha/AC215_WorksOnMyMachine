@@ -94,7 +94,7 @@ case $ROLE in
     dc up -d --wait redis postgres
     dc exec -T postgres psql -qU earthgrep -d earthgrep -c 'SELECT pg_reload_conf()' >/dev/null
     dc up -d pg-backup
-    dc up -d $RECREATE search-gate
+    dc up -d --force-recreate search-gate   # always: compose does not notice a changed mounted nginx template
     if [ -f /mnt/index/READY ]; then
       dc up -d $RECREATE index search
     else
