@@ -10,7 +10,7 @@ REPO=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$REPO"
 COMPOSE=(docker compose --project-directory /opt/earthgrep/repo)   # the running stack, whatever checkout this is
 env_get() { sed -n "s/^$1=//p" /opt/earthgrep/.env | tail -n 1 | sed -e "s/^'\(.*\)'\$/\1/"; }
-admin() { "${COMPOSE[@]}" exec -T postgis psql -X -U osm_admin -d osm "$@" </dev/null; }
+admin() { "${COMPOSE[@]}" exec -T postgis psql -X -U osm_admin -d osm "$@"; }   # SQL on stdin
 OSM_READER_PASSWORD=$(env_get OSM_READER_PASSWORD)
 export PGPASSWORD=$OSM_READER_PASSWORD
 reader() { "${COMPOSE[@]}" exec -T -e PGPASSWORD postgis psql -X -h 127.0.0.1 -U osm_reader -d osm "$@" </dev/null; }
