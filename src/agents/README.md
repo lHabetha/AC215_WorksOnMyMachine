@@ -1,7 +1,5 @@
 # agents
 
-**Status: stub, planned for MS3. Not used in MS2.**
-
 **Milestone:** MS3
 
 All LLM roles in one service: planner (text → structured query), seed check, verifier (chips → keep/drop + reason). LLMs never touch the vector layers. Seed check and verifier are measured as ablations.
