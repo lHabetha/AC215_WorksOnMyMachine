@@ -41,6 +41,10 @@ MAX_ORCH_TOKENS = 16000
 OSM_TIMEOUT_S = 60  # public Overpass: a broad tag over a large state can take minutes
 CHIP_RETRIES = 4  # waits ~2, 4, 8, 16 s (+ jitter) when the imagery provider rate-limits
 CHIP_DEADLINE_RESERVE_S = 75  # no chip waits beyond timeout_s - this: the model still gets to call finish
+CHIP_MIN_M, CHIP_MAX_M = 200, 2000  # imagery_chip's limits
+# Search merges best cells closer than merge_m into one site. 120 m (3 cells at 40 m) is the search service's default;
+# for large objects a third of their typical size, so the fragments of one airport become one site.
+MERGE_MIN_M, MERGE_MAX_M = 120.0, 1000.0
 _RATE_LIMITED = re.compile(r"rate limit|\b429\b|\b403\b", re.I)
 
 
@@ -53,6 +57,7 @@ class PlanIn(BaseModel):
     regions: list[str] = Field(min_length=1, max_length=49)
     k: int | None = Field(None, ge=1, le=200)
     approach: str = ""
+    typical_size_m: int | None = Field(None, ge=10, le=20000)  # largest extent of one such object on the ground
 
 
 class OsmIn(BaseModel):
@@ -155,6 +160,44 @@ class Usage:
             acc[k] = acc.get(k, 0) + v
         self.usd += cost_usd(model, t)
         return t
+
+
+def chip_size(target: Place | Site, typical_m: float | None) -> int:
+    """Image width in metres when the model gives none. Result sites: 1.6 x their bbox (at least 300 m), and at least
+    1.2 x the object's typical size, so a site that is only a fragment of a large object (an airport's runway end)
+    still shows the whole object. Seeds with an outline: from their own area, as before. Points: the typical size
+    (600 m when unknown)."""
+    typical = 1.2 * typical_m if typical_m else 0.0
+    if isinstance(target, Site):
+        if target.bbox:
+            w = (target.bbox[2] - target.bbox[0]) * 111_320 * math.cos(math.radians(target.lat))
+            h = (target.bbox[3] - target.bbox[1]) * 110_540
+            own = max(w, h) * 1.6
+        else:
+            own = math.sqrt(target.area_m2) * 1.6
+        return int(min(max(own, 300, typical, CHIP_MIN_M), CHIP_MAX_M))
+    if target.area_m2:
+        return int(min(max(math.sqrt(target.area_m2) * 1.6, 300), CHIP_MAX_M))
+    return int(min(max(typical or 600, CHIP_MIN_M), CHIP_MAX_M))
+
+
+def chip_center(target: Place | Site, size_m: float) -> tuple[float, float]:
+    """Where the image is centred: a result site's bbox centre when the image holds the whole bbox (merged sites
+    can be long, and their best cell, the site's point, may sit at one end), else the place's own point."""
+    if isinstance(target, Site) and target.bbox:
+        w, s, e, n = target.bbox
+        width = (e - w) * 111_320 * math.cos(math.radians(target.lat))
+        height = (n - s) * 110_540
+        if max(width, height) <= 0.9 * size_m:
+            return (w + e) / 2, (s + n) / 2
+    return target.lon, target.lat
+
+
+def merge_distance(typical_m: float | None) -> float:
+    """merge_m for /v1/search: a third of the object's typical size, clamped to 120-1,000 m (120 m when unknown)."""
+    if not typical_m:
+        return MERGE_MIN_M
+    return float(min(max(typical_m / 3, MERGE_MIN_M), MERGE_MAX_M))
 
 
 def _region_label(regions: list[str]) -> str:
@@ -530,6 +573,7 @@ class Harness:
             "k": k,
             "layer": self.s.layer,
             "approach": p.approach,
+            "typical_size_m": p.typical_size_m,
         }
         await self.emit("plan", self.plan)
         await self.status_event("parsing", f"Finding examples: {p.concept_label}")
@@ -637,21 +681,15 @@ class Harness:
             return self.places[ref]
         raise ToolError(f"unknown id {ref!r}; use ids from earlier tool results or give {{name, lon, lat}}")
 
-    @staticmethod
-    def _chip_size(target: Place | Site) -> int:
-        if isinstance(target, Site) and target.bbox:
-            w = (target.bbox[2] - target.bbox[0]) * 111_320 * math.cos(math.radians(target.lat))
-            h = (target.bbox[3] - target.bbox[1]) * 110_540
-            return int(min(max(max(w, h) * 1.6, 300), 2000))
-        if target.area_m2:
-            return int(min(max(math.sqrt(target.area_m2) * 1.6, 300), 2000))
-        return 600
+    def _typical_m(self) -> float | None:
+        return (self.plan or {}).get("typical_size_m")
 
     async def _chip(self, target: Place | Site, size_m: int | None) -> tuple[str, bytes]:
         """One chip. The imagery provider (Planetary Computer) answers bursts with 403/429 "rate limit": then every
         chip fetch of this job waits (shared cooldown, exponential backoff with jitter) and tries again, up to
         CHIP_RETRIES times."""
-        size = size_m or self._chip_size(target)
+        size = size_m or chip_size(target, self._typical_m())
+        lon, lat = chip_center(target, size)
         deadline = self.t0 + self.s.timeout_s - CHIP_DEADLINE_RESERVE_S  # leave the model time to finish
         for attempt in range(CHIP_RETRIES + 1):
             wait = self._chip_cooldown_until - time.monotonic()
@@ -661,7 +699,7 @@ class Harness:
             if wait > 0:
                 await asyncio.sleep(wait)
             try:
-                c = await self.tools.imagery_chip(target.lon, target.lat, size, self.s.chip_px)
+                c = await self.tools.imagery_chip(lon, lat, size, self.s.chip_px)
                 break
             except ToolError as e:
                 if attempt == CHIP_RETRIES or not _RATE_LIMITED.search(str(e)):
@@ -897,10 +935,11 @@ class Harness:
             self.build_id = (await self.search.health()).get("build_id")
         await self.status_event("searching", f"Searching {_region_label(regions)}")
         exclude = [[p.lon, p.lat] for p in (self.places[i] for i in self.seed_ids)]
+        merge_m = merge_distance(self._typical_m())
         t = time.monotonic()
-        resp = await self.search.search(self.query_vector, regions, k, exclude)
+        resp = await self.search.search(self.query_vector, regions, k, exclude, merge_m=merge_m)
         n = len(self.searches) + 1
-        stats = resp.get("stats", {}) | {"ms_roundtrip": _ms(t), "regions": regions, "k_sites": k}
+        stats = resp.get("stats", {}) | {"ms_roundtrip": _ms(t), "regions": regions, "k_sites": k, "merge_m": merge_m}
         self.searches.append(stats)
         found = []
         for i, s in enumerate(resp.get("sites", [])[:k], start=1):

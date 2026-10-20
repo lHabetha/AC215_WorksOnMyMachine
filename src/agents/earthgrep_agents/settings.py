@@ -28,7 +28,9 @@ class AgentSettings(Settings):
 
     inflight_limit: int = Field(20, ge=1, validation_alias="CLAUDE_INFLIGHT_LIMIT")  # Redis claude:inflight, all VMs
     worker_jobs: int = Field(4, ge=1, validation_alias="AGENT_WORKER_JOBS")  # jobs in parallel per worker process
-    vision_concurrency: int = Field(4, ge=1)  # chips + vision checks at once per job (= earthgrep_tools' PC limit)
+    # chips + vision checks at once per job. 8 since direct NAIP reads (no per-IP limit; 4.3-4.7 chips/s at 8 in
+    # parallel on an App VM vs 3.1-3.8 at 4, docs/ms2/imagery.md). With EARTHGREP_IMAGERY_BACKEND=pc_tiler use 4.
+    vision_concurrency: int = Field(8, ge=1, validation_alias="AGENT_VISION_CONCURRENCY")
     web_max_uses: int = Field(4, ge=0)  # per orchestrator request, for web_search and web_fetch each
     chip_px: int = Field(512, ge=128, le=1024)
     worker_name: str = Field(default_factory=socket.gethostname, validation_alias="EG_VM_NAME")  # in query_runs

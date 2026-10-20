@@ -1,0 +1,47 @@
+health: {'status': 'ok', 'search': 'up', 'layer': 'l40-2024', 'build_id': 'aef-v1-2024-l40-k65536-20261019T2342Z', 'version': '66f3f72'}
+job: 652b71ddb9ec45f7924cf8ad8662531a
+    0.8s #1   status   {"phase": "queued", "detail": null}
+    0.8s #2   status   {"phase": "parsing", "detail": "Understanding your question"}
+    3.4s #3   plan     {"concept": "airport", "concept_label": "Airport", "regions": ["US-CO"], "k": 50, "layer": "l40-2024", "approach": "Use OSM aerodrome polygons in Colorado as seeds, then similarity search.", "typical_
+    3.4s #4   status   {"phase": "parsing", "detail": "Finding examples: Airport"}
+    3.4s #5   tool     {"name": "set_plan", "summary": "Plan: Airport in Colorado", "ms": 2, "ok": true}
+    3.4s #6   tool     {"name": "find_osm_places", "summary": "Found 310 OSM places in US-CO, returned 30 (random sample): 30 outlines, 0 points (30 usable outlines)", "ms": 52, "ok": true}
+   10.3s #7   tool     {"name": "inspect_places", "summary": "Checked 12 candidates: 7 yes, 5 no, 0 unsure", "ms": 4999, "ok": true}
+   14.6s #8   seeds    7 kept of 12
+   14.6s #9   status   {"phase": "searching", "detail": "Query vector from 7 examples"}
+   14.6s #10  tool     {"name": "seed_vector", "summary": "Built the query vector from 7 seeds (0 without data)", "ms": 1072, "ok": true}
+   14.6s #11  status   {"phase": "searching", "detail": "Searching Colorado"}
+   14.6s #12  results  50 sites (replaces None)
+   14.6s #13  tool     {"name": "similarity_search", "summary": "Found 50 sites in Colorado, best similarity 0.97", "ms": 179, "ok": true}
+   16.7s #14  status   {"phase": "verifying", "detail": "Checking 25 results with aerial imagery"}
+   18.8s #15  check    {"site_id": "s1_007", "status": "rejected", "confidence": 0.9, "reason": "Shows sports fields, large warehouses, a road and farmland; no runways or airport apron visible.", "chip_id": "e5a79300b826a7b
+   18.8s #16  check    {"site_id": "s1_001", "status": "rejected", "confidence": 0.9, "reason": "Shows suburban housing, roads, a sports field and grassland; no runways or airport apron visible.", "chip_id": "b1d3e93dd93591
+   18.8s #17  check    {"site_id": "s1_003", "status": "rejected", "confidence": 0.93, "reason": "Shows residential streets, open grassland, a quarry or excavation site, and roads; no runways visible.", "chip_id": "f82183f6
+   18.8s #18  check    {"site_id": "s1_008", "status": "rejected", "confidence": 0.9, "reason": "Shows golf course, roads, commercial buildings and parks; no runways or airport apron visible.", "chip_id": "3c8b74340ff8b3ff4
+   18.8s #19  check    {"site_id": "s1_005", "status": "confirmed", "confidence": 0.8, "reason": "Upper right corner shows a paved runway-like strip with markings and taxiway edges, suggesting an airfield.", "chip_id": "061
+   18.8s #20  check    {"site_id": "s1_004", "status": "rejected", "confidence": 0.9, "reason": "Shows a reservoir, water treatment ponds, greenhouses, roads and neighborhoods; no runways visible.", "chip_id": "69d6680cd9a1
+   21.0s #21  check    {"site_id": "s1_002", "status": "rejected", "confidence": 0.9, "reason": "Shows curving roads, residential cul-de-sacs, a reservoir shoreline and a parking lot; no runways visible.", "chip_id": "5b9a1
+   21.0s #22  check    {"site_id": "s1_009", "status": "rejected", "confidence": 0.9, "reason": "Rural farmland with roads, a center-pivot irrigation circle and a creek; no runways or airport apron visible.", "chip_id": "b9
+   21.0s #23  check    {"site_id": "s1_006", "status": "rejected", "confidence": 0.95, "reason": "Shows a highway, railway, irrigated circular field and dry hills; no runways or airport infrastructure visible.", "chip_id": 
+   21.0s #24  check    {"site_id": "s1_011", "status": "rejected", "confidence": 0.9, "reason": "Shows a highway, rail line, rural ranch buildings and grassland; no runways or airport infrastructure visible.", "chip_id": "b
+   23.1s #25  check    {"site_id": "s1_014", "status": "rejected", "confidence": 0.93, "reason": "Rural grassland with scattered houses, roads and fields; no runways or airport infrastructure visible.", "chip_id": "7d8472b1
+   23.1s #26  check    {"site_id": "s1_012", "status": "rejected", "confidence": 0.95, "reason": "Rural grassland with a creek, dirt tracks, farm buildings and a circular irrigation field; no runways visible.", "chip_id": "
+   23.1s #27  check    {"site_id": "s1_015", "status": "rejected", "confidence": 0.93, "reason": "Shows a highway, grassland, a dirt road crossing and scattered buildings; no runways or airport apron visible.", "chip_id": "
+   23.1s #28  check    {"site_id": "s1_013", "status": "rejected", "confidence": 0.95, "reason": "Shows highway, golf course, reservoir, housing and a marina; no runways or airport apron visible.", "chip_id": "a9c1e0b80cadb
+   23.1s #29  check    {"site_id": "s1_010", "status": "rejected", "confidence": 0.9, "reason": "Rural grassland with a river, road, scattered farm buildings; no runways or airport apron visible.", "chip_id": "930028b7f88b9
+   23.1s #30  check    {"site_id": "s1_016", "status": "rejected", "confidence": 0.93, "reason": "Rural landscape with a river, highway, railway and scattered farms; no runways or airport infrastructure visible.", "chip_id"
+   25.2s #31  check    {"site_id": "s1_020", "status": "rejected", "confidence": 0.9, "reason": "Rural grassland, roads, buildings and a quarry; no runways or airport apron visible.", "chip_id": "5df3ed31bf60d1b37f88a0e6"}
+   25.2s #32  check    {"site_id": "s1_018", "status": "rejected", "confidence": 0.85, "reason": "Town grid, ballfield, and dirt roads visible; no runways or airport apron evident.", "chip_id": "a31146a9cd0b0ca4e6e22cdd"}
+   25.2s #33  check    {"site_id": "s1_019", "status": "rejected", "confidence": 0.9, "reason": "Shows highway, suburban housing, sports fields, and open grassland; no runways or airport apron visible.", "chip_id": "823b454
+   25.2s #34  check    {"site_id": "s1_022", "status": "rejected", "confidence": 0.9, "reason": "Dense suburban grid with parks, schools and sports fields; no runways or airport apron visible.", "chip_id": "05dd70aafcb58327
+   25.2s #35  check    {"site_id": "s1_021", "status": "confirmed", "confidence": 0.93, "reason": "Long paved runway strips with taxiways and hangars visible near center of image.", "chip_id": "caa23b06d2aa6aa09c2762c3"}
+   25.2s #36  check    {"site_id": "s1_017", "status": "rejected", "confidence": 0.9, "reason": "Shows highways, railway, farmland and rural buildings; no runways or airport apron visible.", "chip_id": "31cef62b189e74e66da7
+   25.2s #37  check    {"site_id": "s1_023", "status": "rejected", "confidence": 0.9, "reason": "Shows highway, grassland, housing and small industrial buildings; no runways or airport apron visible.", "chip_id": "a20e8ba16
+   25.2s #38  check    {"site_id": "s1_025", "status": "rejected", "confidence": 0.95, "reason": "Rural grassland with a single railway line, scattered trees and dirt roads; no runways visible.", "chip_id": "d49ad34040b515f
+   27.4s #39  check    {"site_id": "s1_024", "status": "rejected", "confidence": 0.9, "reason": "Rural grassland with roads, ranch buildings and creek; no runways or airport infrastructure visible.", "chip_id": "aa97fb3394f
+   27.4s #40  tool     {"name": "inspect_places", "summary": "Checked 25 results: 2 yes, 23 no, 0 unsure", "ms": 10312, "ok": true}
+   31.6s #41  results  2 sites (replaces r1)
+   31.6s #42  message  {"role": "agent", "text": "I searched Colorado for airports using 7 OpenStreetMap airport polygons that passed the image check as seeds: Durango-La Plata, Meadow Lake, Garfield County, Aspen, Longmont
+   31.6s #43  status   {"phase": "done", "detail": null}
+status done after 31.6 s
+final sites: 2

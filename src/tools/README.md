@@ -3,7 +3,8 @@
 **Milestone:** MS2
 
 Async tools the agent workers call: OSM places (Overpass), geocoding (Nominatim), Wikidata search and SPARQL, NAIP
-aerial chips (Microsoft Planetary Computer) and the US state regions. A library like `common`: no container of its
+aerial chips (read straight from the NAIP COGs hosted by Microsoft Planetary Computer; `docs/ms2/imagery.md`) and the
+US state regions. A library like `common`: no container of its
 own; the `agents` component depends on it.
 
 Full reference, limits, terms of use and measured latency: [`docs/ms2/tools.md`](../../docs/ms2/tools.md).
@@ -23,7 +24,10 @@ uv run pytest -m network src/tools               # one live call per tool
 uv run python -m earthgrep_tools demo "golf courses in Massachusetts"   # 10 places + 3 chips in a temp folder
 ```
 
-On a laptop whose IPv6 route is broken (this team's network), set `EARTHGREP_TOOLS_IPV4_ONLY=1`.
+On a laptop whose IPv6 route is broken (this team's network), set `EARTHGREP_TOOLS_IPV4_ONLY=1`. Chips need the NAIP
+footprint index: the VMs download it from the bucket; on a laptop build it once (`python -m earthgrep_tools
+build-naip-index --out naip.parquet`, ~1 min) and set `EARTHGREP_TOOLS_NAIP_INDEX_PATH`, or use
+`EARTHGREP_IMAGERY_BACKEND=pc_tiler`.
 
 ## Attribution
 

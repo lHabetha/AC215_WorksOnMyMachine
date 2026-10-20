@@ -44,7 +44,9 @@ class LLM(Protocol):
 class Search(Protocol):
     async def health(self) -> dict[str, Any]: ...
     async def vectors(self, points: list[dict], polygons: list[dict], max_cells_per_polygon: int) -> dict[str, Any]: ...
-    async def search(self, vector: list[float], regions: list[str], k_sites: int, exclude: list) -> dict[str, Any]: ...
+    async def search(
+        self, vector: list[float], regions: list[str], k_sites: int, exclude: list, merge_m: float | None = None
+    ) -> dict[str, Any]: ...
 
 
 class Tools(Protocol):
@@ -156,8 +158,18 @@ class HttpSearch:
         body = {"points": points, "polygons": polygons, "max_cells_per_polygon": max_cells_per_polygon}
         return await self._post("/v1/vectors", body | {"layer": self.layer})
 
-    async def search(self, vector: list[float], regions: list[str], k_sites: int, exclude: list) -> dict[str, Any]:
-        body = {"vector": vector, "regions": regions, "layer": self.layer, "k_sites": k_sites, "exclude": exclude}
+    async def search(
+        self, vector: list[float], regions: list[str], k_sites: int, exclude: list, merge_m: float | None = None
+    ) -> dict[str, Any]:
+        body: dict[str, Any] = {
+            "vector": vector,
+            "regions": regions,
+            "layer": self.layer,
+            "k_sites": k_sites,
+            "exclude": exclude,
+        }
+        if merge_m is not None:
+            body["merge_m"] = merge_m  # cells closer than this become one site (service default 120 m)
         return await self._post("/v1/search", body)
 
 
