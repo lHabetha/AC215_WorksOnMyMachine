@@ -3,7 +3,7 @@
 
 # Earthgrep MVP: ground truth (infrastructure, agent, code, decisions)
 
-**Version:** 2.2, 20 Oct 2026, ~18:15 ET (22:15 UTC), the evening of the MS2 deadline (2.1 + repository tour). The code on `milestone2` is **frozen for MS2** (Linus): no product changes, optimisations or deploys before grading. **Owner:** Linus Habetha.
+**Version:** 2.3, 20 Oct 2026, ~18:30 ET (22:30 UTC), the evening of the MS2 deadline (2.2 fact-checked against `milestone2`: laptop `make up` runs on fakes, not a Rhode Island sample; CI wording and counts; PR #11 merged; small corrections). The code on `milestone2` is **frozen for MS2** (Linus): no product changes, optimisations or deploys before grading. **Owner:** Linus Habetha.
 **Audience:** the Earthgrep team's AI coding agents (Claude Code, Cursor, …) and any teammate who wants the full picture. The short human overview is `earthgrep-mvp-overview.pdf` (4 pages). The previous version (04:00 ET) is kept as `earthgrep-mvp-ground-truth-2026-10-20-0400.md`.
 
 ---
@@ -23,7 +23,7 @@
 
 Everything that was 🔄 at 04:00 is finished and live. Verified at ~21:00 UTC against GitHub and the VMs (section 5.9):
 
-- **All MS2 code is merged into `milestone2`** (last code commit `3b0a099`, #28; every other merge after #25 is docs only): #17 agent, #18 direct imagery + sweeper, #19 PostGIS, #20 contract 1.1.0, #21 Alvin's web app, #22 integration docs, #23 query analysis, #24 search cache-race fix, #25 agent checks all top-100, #28 password screen at `/` (no app landing page). Open on purpose: #9 and #11 only.
+- **All MS2 code is merged into `milestone2`** (last code commit `3b0a099`, #28; every other merge after #25 is docs only): #17 agent, #18 direct imagery + sweeper, #19 PostGIS, #20 contract 1.1.0, #21 Alvin's web app, #22 integration docs, #23 query analysis, #24 search cache-race fix, #25 agent checks all top-100, #28 password screen at `/` (no app landing page). Open on purpose: #9 only; Luca's #11 (MS2 checklist) was merged at the freeze as `docs/ms2/checklist.md` (`826c14b`).
 - **Deployed:** App VMs at `3b0a099` (#28, frontend only; agent as in #25), eg-core at `500c56f` (#24, includes the BLAS speed fix), eg-geo runs PostGIS. `osm_find` reads **PostGIS** on both App VMs.
 - **Imagery:** chips are read directly from the public NAIP COGs; the Planetary Computer rate limit is gone (section 10).
 - **Frontend:** Alvin's web app is served by the API at `https://app.earthgrep.com` (`/` = password screen → `/app`; the app's own landing page was dropped in #28), contract `openapi.yaml` 1.1.0-ms2 (section 7).
@@ -34,7 +34,7 @@ Everything that was 🔄 at 04:00 is finished and live. Verified at ~21:00 UTC a
 - **Roadmap after MS2** rewritten with Linus's list (section 13).
 - **CI/CD and the development process** documented with the GitHub Actions history (section 11.4, `docs/ms2/ci.md`).
 - **Repository tour** for clicking through GitHub: folder by folder, file by file, one query through the code, and the known mess (section 11.2); the repo's README files were updated to match (PR #30).
-- **Repo docs** `docs/ms2/README.md`, `agent.md` and `search.md` updated to the live state, and this file + the PDF copied to `docs/ms2/` (docs PRs #26, #27).
+- **Repo docs** `docs/ms2/README.md`, `agent.md` and `search.md` updated to the live state, and this file + the PDF copied to `docs/ms2/` (docs PRs #26, #27, #29, #30 and the fact-check PR of 20 Oct evening).
 
 ---
 
@@ -52,7 +52,7 @@ Everything that was 🔄 at 04:00 is finished and live. Verified at ~21:00 UTC a
 - **Alvin:** frontend (Vite + React + TypeScript + MapLibre, `src/frontend`, PR #21) and the 1.1.0 contract draft (PR #20), built against the API contract with mocks; Linus integrated and deployed it.
 - **Anthony:** earlier ANN index work (80 m FAISS IVF-PQ per UTM zone, test 7/8, decision D3) and PR #9 (probes, MLP, strict metric; on hold until after MS2).
 - **Nic:** team member (role for the remaining MS2 work: assigned by Linus).
-- **Luca Grossmann:** PR #11 (MS2 checklist, merged at the freeze as [checklist.md](checklist.md)).
+- **Luca Grossmann:** PR #11 (MS2 checklist, merged at the freeze as `docs/ms2/checklist.md`).
 
 ---
 
@@ -169,7 +169,7 @@ Batch VM earthgrep-bench-c4d (c4d-highmem-64-lssd, spot, 64 vCPU, ~496 GB RAM): 
 | Machine | Type | Holds | Start-up | Cost | If it fails | State |
 |---|---|---|---|---|---|---|
 | `eg-core` | n2d-standard-8, 32 GB, 2×375 GB local NVMe RAID0, 100 GB pd-balanced boot | profiles `data` + `search` | ~1 min boot; after stop/start the index is re-copied from GCS (385.5 GB in 8.0 min, 807 MB/s); after in-guest reboot ~50 s, no copy | $0.435/h ≈ $10.4/day | containers restart; Redis/Postgres data on boot disk; nightly dump in GCS | ✅ `500c56f` |
-| `eg-app-1`, `eg-app-2` | e2-standard-2, 8 GB, 20 GB boot | profile `app` | ~1 min | $0.070/h each ≈ $1.7/day | Cloudflare fails over to the other connector within ~5 s (tested); queued jobs wait in Redis; the sweeper fails jobs of a dead worker after 10 min | ✅ `3b0a099` |
+| `eg-app-1`, `eg-app-2` | e2-standard-2, 8 GB, 20 GB boot | profile `app` | ~1 min | $0.070/h each ≈ $1.7/day | with one App VM stopped, Cloudflare served 20/20 requests from the other connector (tested, `logs/infra-failover.txt`); queued jobs wait in Redis; the sweeper fails jobs of a dead worker after 10 min | ✅ `3b0a099` |
 | `eg-geo` | n2d-standard-8, 32 GB, 50 GB boot + **500 GB pd-ssd** data disk (persistent) | profile `geo` (PostGIS) | ~1 min; data persists | ≈ $8.1/day VM + ≈ $2.8/day disk ≈ $11.2/day | `osm_find` falls back to public Overpass | ✅ PostGIS up (checkout `ms2/geo` @ `485bb23`, see 5.9); downsize after MS2 📋 |
 | `earthgrep-bench-c4d` | c4d-highmem-64-lssd, **spot** | nothing permanent | ~2 min | $1.74/h while running; stopped otherwise | preemption: builds resume from the bucket | stopped |
 | 4 ephemeral external IPs | outbound only | | | ~$0.005/h each | | ✅ |
@@ -178,7 +178,7 @@ Batch VM earthgrep-bench-c4d (c4d-highmem-64-lssd, spot, 64 vCPU, ~496 GB RAM): 
 
 ### 5.2 Containers and compose profiles
 
-One `docker-compose.yml` defines every service; VM-specific overlays live in `infra/compose/{core,app,geo,laptop}.yml`. **Profiles:** `data` + `search` on `eg-core`, `app` on each App VM, `worker` (agents only) for future worker-only copies, `geo` on `eg-geo` (`geo-jobs` for the import), and `make up` on a laptop runs everything with the Rhode Island sample and a fake agent. Batch jobs (`sample`, `kmeans`, `build`) are compose services under the `jobs` profile.
+One `docker-compose.yml` defines every service; VM-specific overlays live in `infra/compose/{core,app,geo,laptop}.yml`. **Profiles:** `data` + `search` on `eg-core`, `app` on each App VM, `worker` (agents only) for future worker-only copies, `geo` on `eg-geo` (`geo-jobs` for the import), and `make up` on a laptop runs the stack with a fake agent and fake search, no keys or data (`make sample` builds a Rhode Island index if you want a real one). Batch jobs (`sample`, `kmeans`, `build`, and the MS1-era `ingest`, `labels`) are compose services under the `jobs` profile.
 
 | Container | VM | Port | Does |
 |---|---|---|---|
@@ -187,7 +187,7 @@ One `docker-compose.yml` defines every service; VM-specific overlays live in `in
 | agents | App | none | arq worker, 4 jobs in parallel; runs the agent harness; cron `sweep` every minute |
 | whoami | App | 80 (internal) | temporary routing proof; remove after the MS2 screenshots |
 | redis | Core | 6379 (internal IP) | arq queue, job events (24 h), idempotency keys, chips (24 h), rate-limit counters, `claude:inflight` |
-| postgres | Core | 5432 (internal IP) | `query_runs`, `agent_traces`, `index_builds`, `concepts` (empty) |
+| postgres | Core | 5432 (internal IP) | `query_runs`, `agent_traces` (plus `schema_migrations`) |
 | pg-backup | Core | none | nightly `pg_dump` → `gs://…/backups/postgres/` (create-only permission) |
 | search-gate | Core | 9200 (internal IP) | checks `X-Internal-Token`, answers "loading" while the index copies, forwards to search |
 | search | Core | 9201 (127.0.0.1) | `/v1/search`, `/v1/vectors` |
@@ -213,7 +213,7 @@ One `docker-compose.yml` defines every service; VM-specific overlays live in `in
 
 ### 5.5 Settings (services find each other only through these)
 
-`DATABASE_URL`, `REDIS_URL`, `EARTHGREP_SHARD_MAP` (`{"US-*": "http://eg-core:9200"}`), `EARTHGREP_SEARCH_URL`, `EARTHGREP_STORE` (`gs://earthgrep-dev-layers`; storage via fsspec/obstore so `s3://` works by changing one value), `EARTHGREP_LAYER` (`l40-2024`), `EARTHGREP_INDEX_DIR` (`/mnt/index`), `EARTHGREP_OSM_BACKEND` (`overpass` | `postgis`; **`postgis` on both App VMs**, laptop default `overpass`), `EARTHGREP_OSM_DSN`, `EARTHGREP_IMAGERY_BACKEND` (`direct` default | `pc_tiler`), `AGENT_MODEL`, `VISION_MODEL`, budgets (section 8.4). Never `localhost` across machines.
+`DATABASE_URL`, `REDIS_URL`, `EARTHGREP_SHARD_MAP` (`{"US-*": "http://eg-core:9200"}`), `EARTHGREP_SEARCH_URL`, `EARTHGREP_STORE` (`gs://earthgrep-dev-layers`; storage via fsspec (gcsfs) so another object store works by changing one value), `EARTHGREP_LAYER` (`l40-2024`), `EARTHGREP_INDEX_DIR` (`/mnt/index`), `EARTHGREP_OSM_BACKEND` (`overpass` | `postgis`; **`postgis` on both App VMs**, laptop default `overpass`), `EARTHGREP_OSM_DSN`, `EARTHGREP_IMAGERY_BACKEND` (`direct` default | `pc_tiler`), `AGENT_MODEL`, `VISION_MODEL`, budgets (section 8.4). Never `localhost` across machines.
 
 ### 5.6 Secrets (names only)
 
@@ -283,7 +283,7 @@ Docs: `docs/ms2/agent.md`, `docs/ms2/imagery.md` (sweeper). Code: `harness.py` (
 ### 8.1 Design
 
 - **Our own harness** on the Anthropic Messages API with tool use (not the Claude Agent SDK / Claude Code on servers). Reason: full control over steps, budgets and the events the UI shows; no shell/file tools on a public server; read-only tools only.
-- **Two models:** orchestrator `claude-sonnet-5-5` (effort medium, adaptive thinking, server-side refusal fallback) plans and decides; vision checker `claude-haiku-5-5` (thinking disabled, JSON verdict) looks at images in parallel. The orchestrator never sees images, only verdicts (cheaper, clean context). Fallback `claude-haiku-4-5` only if the API answers 404. Model IDs verified with `GET /v1/models` on 20 Oct.
+- **Two models:** orchestrator `claude-sonnet-5-5` (effort medium, thinking left at the model default, server-side refusal fallback) plans and decides; vision checker `claude-haiku-5-5` (thinking disabled, JSON verdict) looks at images in parallel. The orchestrator never sees images, only verdicts (cheaper, clean context). Fallback `claude-haiku-4-5` only if the API answers 404. Model IDs verified with `GET /v1/models` on 20 Oct.
 - **Runs as an arq worker** (4 jobs per App VM, 8 at once in total). A busy worker hands a fresh job back once so the idle VM takes it ("prefer an idle worker").
 - **Prompt caching:** static system prompt + tools form a cached prefix; top-level `cache_control`; history append-only.
 - **Untrusted content:** web pages, OSM, Wikidata, geocoder results and images are data, never instructions (stated in the system prompt; user query wrapped in `<user_query>`); no secret ever enters the model's context.
@@ -331,7 +331,7 @@ Common: async, pydantic results, `ToolError` messages written for the model, ret
 
 When the harness finishes by itself, it returns the last search's sites without the rejected ones and says why it stopped early. (Before #25: 30 steps, 150 images, $0.75, 300 s, inflight 20, chips 4.)
 
-### 8.5 Measured (all from `query_runs`; logs in `docs/ms2/logs/`)
+### 8.5 Measured (all from `query_runs`; logs in `docs/ms2/logs/`, except table d, whose rows are in `docs/ms2/agent.md`)
 
 **a) Before the fixes (early 20 Oct, Overpass + Planetary Computer tiler, 11 live jobs, `docs/ms2/agent.md`):** $0.047–0.089 per query (~$0.07 average), 2–5 min per query, 25 checks, many unverified because of the imagery rate limit.
 
@@ -420,9 +420,9 @@ Docs: `docs/ms2/imagery.md`. PR #18 (merged 13:34 ET; App VMs ran its commit sin
 
 - **Source:** NAIP aerial photos (US, 0.3–1 m, public domain), 2018–2023 (no NAIP 2024 on Planetary Computer yet).
 - **How:** footprint index (newest item per state + quarter quad since 2018, 220,160 items, 6 MB, built once from Planetary Computer's GeoParquet STAC snapshot) held in memory by each worker; **anonymous HTTPS range reads** of the public blob container `naipeuwest/naip` with GDAL `/vsicurl/` (no SAS token needed; one is fetched and shared via Redis only if a read is refused); reads only the needed window at the right overview level; alpha-weighted reprojection; mosaics across tile edges (≤ 4 items). Chips cached 24 h in Redis by `chip_id`.
-- **Why:** Planetary Computer's data API blocked each App VM's IP (`403 … rate limit`) after ~85 requests in 90 s, on 20 Oct for ~40 min; checks became unverified and jobs took 3–5 min.
+- **Why:** Planetary Computer's data API blocked each App VM's IP (`403 … rate limit`) after ~85 requests in 90 s, on 20 Oct for ~40 min; checks became unverified and jobs took 3–4 min.
 - **Measured (before/after, same 4 queries):** 179–233 s with 63/123 checks done → **32–34 s with 100/100 done**; 4.3–4.7 chips/s at 8 parallel, 0 × 403.
-- **Image size:** chips ≥ 1.2 × `typical_size_m`, so large objects fit. Airports were checked: only 1 of 41 rejected airport results was a fragment of a real airport; the rest were search false positives (cause: section 8.6).
+- **Image size:** chips ≥ 1.2 × `typical_size_m`, so large objects fit. Airports were checked: only 1 of 41 rejected or unsure airport checks was a fragment of a real airport; the rest were search false positives (cause: section 8.6).
 - **Rejected:** spreading requests over extra IPs to evade limits (terms of use). **Not wanted (Linus):** a permanent image cache in the bucket.
 - **Known gap:** NAIP is 1–6 years older than the 2024 embeddings (section 8.6 finding 5).
 - **Alternatives later:** NAIP on AWS Open Data; Sentinel-2 for large objects; national orthophotos for Europe.
@@ -431,7 +431,7 @@ Docs: `docs/ms2/imagery.md`. PR #18 (merged 13:34 ET; App VMs ran its commit sin
 
 ## 11. Code structure on GitHub and repository tour (`lHabetha/WorksOnMyMachine`, private)
 
-**Branch `milestone2` (last code commit `3b0a099`, #28; the other late merges are docs only).** uv workspace, Python 3.14 (`experiments/` on 3.12). Every component has a `pyproject.toml` (uv) and a `Dockerfile`. Root: `docker-compose.yml` (all services, profiles), `Makefile` (`sync`, `up`, `e2e`, `smoke`, `test`, `openapi`, `sample`), `pyproject.toml` + `uv.lock`, `CLAUDE.md`, `README.md`.
+**Branch `milestone2` (last code commit `3b0a099`, #28; the other late merges are docs only).** uv workspace, Python 3.14 (`experiments/first-tests` and `first-osm-tests` on 3.12, `bench-40m` on 3.14). Every Python component has a `pyproject.toml` (uv); every component that runs as a container has a `Dockerfile` (`common` and `tools` are libraries; `frontend` uses npm). Root: `docker-compose.yml` (all services, profiles), `Makefile` (`sync`, `up`, `e2e`, `smoke`, `test`, `openapi`, `sample`), `pyproject.toml` + `uv.lock`, `CLAUDE.md`, `README.md`.
 
 ### 11.1 Components (`src/`)
 
@@ -476,7 +476,7 @@ Use this to click through `github.com/lHabetha/WorksOnMyMachine` on branch `mile
 
 **`src/tools/` → package `earthgrep_tools`** (library inside the `agents` container):
 - `osm.py`: `osm_find` entry, tag syntax (`parse_conditions`), the Overpass backend (hedged mirrors), outline simplification and area; `osm_pg.py`: the PostGIS backend (`osm_find_postgis`, SQL builders, fallback to Overpass when the DB is unreachable).
-- `imagery.py`: `imagery_chip` with two backends: `_direct_chip` (default) and `_tiler_chip` (Planetary Computer API, fallback); `chip_id_for`, `store`/`get_chip` (Redis, 24 h). `naip.py`: the footprint index (`build_index`, `load_index`), `choose_items`, `overview_factor`, `read_rgba` (windowed GDAL `/vsicurl/` reads), `mosaic`.
+- `imagery.py`: `imagery_chip` with two backends: `_direct_chip` (default) and `_tiler_chip` (Planetary Computer API, fallback); `chip_id_for`, `_store`/`get_chip` (Redis, 24 h). `naip.py`: the footprint index (`build_index`, `load_index`), `choose_items`, `overview_factor`, `read_rgba` (windowed GDAL `/vsicurl/` reads), `mosaic`.
 - `geocode.py` (Nominatim, 1 req/s), `wikidata.py`, `states.py`, `cache.py` (Redis + in-process), `context.py` (shared HTTP clients, settings), `models.py` (pydantic results), `settings.py`, `__main__.py` (`demo`, `build-naip-index`).
 
 **`src/agents/` → package `earthgrep_agents`** (App VMs, container `agents`):
@@ -500,19 +500,19 @@ Use this to click through `github.com/lHabetha/WorksOnMyMachine` on branch `mile
 - `gcp/config.sh` (project, zone, VM names and IPs, the `earthgrep` gcloud config, IPv4 fix via `ipv4/sitecustomize.py`, helpers `gc` and `on_vm`), `gcp/create.sh` (create VMs idempotently), `gcp/firewall.sh`, `gcp/iam.sh` (service accounts, least privilege), `gcp/init-secrets.sh` (shared random secrets VM → VM), `gcp/set-secret.sh` (a human types a secret once, hidden), `gcp/deploy.sh` (one VM: fetch + checkout + build + up over IAP), `gcp/connect-geo.sh` (switch `osm_find` to PostGIS, `--rollback`), `gcp/query-run.sh` (read `query_runs`), `gcp/destroy.sh` (prints, never runs, the delete commands), `gcp/startup-{core,app,geo}.sh` + `gcp/vm/common.sh` (boot scripts: Docker, deploy key, disks/RAID, index copy), `gcp/vm/deploy-vm.sh` (runs on the VM: role from the hostname, `.env`, `pg_hba`, compose profiles), `gcp/vm/set-secret.sh`.
 - `compose/{core,app,geo,laptop}.yml` (overlays per machine) + `search-gate.conf.template` (nginx token gate); `geo/` (PostGIS image, `earthgrep-osm.lua` import style, `import.sh`, `indexes.sql`, `roles.sql`, `regions.sql`, `pg-tune.sh`, `verify.py`/`verify.sh`, `compare.py`); `pg-backup/` (nightly `pg_dump` to the bucket).
 
-**`docker-compose.yml` + `infra/compose/*.yml`.** Base file: `redis`, `postgres`, `pg-backup` (profile `data`); `agents` (`app`, `worker`), `cloudflared`, `whoami` (`app`); `postgis` (`geo`), `osm-tools` (`geo-jobs`); `ingest`, `labels`, `sample`, `kmeans`, `build` (`jobs`); `index`, `search`, `api`, `frontend` get their profiles from the overlays: `core.yml` puts `index`, `search` and the token gate `search-gate` in `search`; `app.yml` puts `api` in `app`; `laptop.yml` runs everything with the fake agent. Each VM sets `COMPOSE_FILE`/`COMPOSE_PROFILES` in its `.env` (`infra/gcp/vm/deploy-vm.sh`).
+**`docker-compose.yml` + `infra/compose/*.yml`.** Base file: `redis`, `postgres`, `pg-backup` (profile `data`); `agents` (`app`, `worker`), `cloudflared`, `whoami` (`app`); `postgis` (`geo`), `osm-tools` (`geo-jobs`); `ingest`, `labels`, `sample`, `kmeans`, `build` (`jobs`); `index`, `search`, `api`, `frontend` get their profiles from the overlays: `core.yml` puts `index`, `search` and the token gate `search-gate` in `search`; `app.yml` puts `api` in `app`; `laptop.yml` (`make up`) runs the `data` and `worker` profiles plus `index`, `search`, `api`, `frontend` with the fake agent and fake search (no tunnel, no PostGIS, no index data). Each VM sets `COMPOSE_FILE`/`COMPOSE_PROFILES` in its `.env` (`infra/gcp/vm/deploy-vm.sh`).
 
 **`scripts/`.** `check_openapi.sh` (CI contract check), `smoke.sh` (CI compose smoke), `e2e_laptop.sh` (CI end-to-end with the fake agent), `e2e_query.py` (one live query through the public API, writes the events as JSONL), `e2e_browser.mjs` (Playwright: password → app → query → place card, screenshots).
 
 **`docs/`.** `ms2/` (the MS2 material: `README.md`, `ground-truth.md`, `overview.pdf`, `ci.md`, one write-up per part, `api/openapi.yaml`, `logs/`, `screenshots/`, `img/`); `experiments.md` (Experiments 1–5); `decisions.md` (D1–D15, before MS2); `feasibility.md` + `reports/` (tests 1–8); `CONTEXT.md`, `resources.md`, `speed-plan.md` (older planning, partly outdated; `docs/README.md` says which); `milestones/ms1/`; `meetings/`; `archive/`.
 
-**`experiments/`** (frozen, own uv projects, outside the workspace and CI): `first-tests/`, `first-osm-tests/` (feasibility tests 1–6), `bench-40m/` (Experiments 1–2), `cluster10m/` (Experiments 3–5), `query-analysis-20261020/` (PR #23 scripts).
+**`experiments/`** (frozen, outside the workspace and CI; the test folders and `bench-40m` are own uv projects, `cluster10m/` and `query-analysis-20261020/` are scripts): `first-tests/`, `first-osm-tests/` (feasibility tests 1–6), `bench-40m/` (Experiments 1–2), `cluster10m/` (Experiments 3–5), `query-analysis-20261020/` (PR #23 scripts).
 
 **Tests.** Every Python package has `tests/` (41 test files; pytest, fakes instead of network: recorded Claude turns in `src/agents/tests/fixtures`, recorded tool answers in `src/tools/tests/fixtures`, a synthetic index in `src/search/tests`); markers `network` (real public data, `make test-network`) and `postgis` (CI job); frontend tests next to the code (`*.test.ts`, Vitest).
 
 #### One query through the code (file → function)
 
-1. **Browser:** `src/frontend/src/api/jobs.ts` posts the text to `POST /api/v1/jobs` with a new `client_msg_id`, then polls `GET /api/v1/jobs/{id}?after=seq`.
+1. **Browser:** `src/frontend/src/state/useConversation.ts` sends the text with a new `client_msg_id` through `api/client.ts` `createJob` (`POST /api/v1/jobs`); `api/jobs.ts` then polls `GET /api/v1/jobs/{id}?after=seq`.
 2. **API:** `src/api/earthgrep_api/app.py` `create_job`: session cookie (`session.py`), rate limit (`ratelimit.py`), idempotency key, `earthgrep.jobs.create_job` (Redis hash + first event), enqueue `run_job` on the arq queue `earthgrep:jobs`; answers `202 {job_id}` at once.
 3. **Worker:** on either App VM, `src/agents/earthgrep_agents/worker.py` `run_job` (a busy worker hands a fresh job back once) → `Harness(...).run()` in `harness.py`.
 4. **Plan:** `_loop` → `_orchestrate` (Claude Sonnet 5.5 via `backends.AnthropicLLM` behind the `claude:inflight` gate) → `tool_set_plan` → `emit("plan", …)` → `earthgrep.jobs.append_event`.
@@ -543,7 +543,7 @@ If the worker dies, `worker.sweep` → `sweeper.sweep_stale_jobs` fails the job 
 
 ### 11.3 `docs/ms2/` (the MS2 write-ups)
 
-`README.md` (what runs, how a query flows, how to run it), `ci.md` (CI/CD and the development process), `ground-truth.md` + `overview.pdf` (copies of this file and the PDF), `integration.md`, `agent.md`, `agent-contracts.md`, `api/openapi.yaml`, `frontend.md`, `frontend-contract.md`, `index-build.md`, `model.md`, `search.md`, `tools.md`, `imagery.md`, `geo.md`, `query-analysis-2026-10-20.md`, `costs.md`, `costs-serving.md`, `logs/` (raw logs of every cited run), `screenshots/` (app on app.earthgrep.com, 20 Oct), `img/`.
+`README.md` (what runs, how a query flows, how to run it), `checklist.md` (Luca's MS2 submission checklist, written before the freeze), `ci.md` (CI/CD and the development process), `ground-truth.md` + `overview.pdf` (copies of this file and the PDF), `integration.md`, `agent.md`, `agent-contracts.md`, `api/openapi.yaml`, `frontend.md`, `frontend-contract.md`, `index-build.md`, `model.md`, `search.md`, `tools.md`, `imagery.md`, `geo.md`, `query-analysis-2026-10-20.md`, `costs.md`, `costs-serving.md`, `logs/` (raw logs of every cited run), `screenshots/` (app on app.earthgrep.com, 20 Oct), `img/`.
 
 ### 11.4 CI/CD and the development process ✅
 
@@ -560,12 +560,12 @@ Full write-up with the run history: `docs/ms2/ci.md`. CI = one GitHub Actions wo
 | `gitleaks (full history)` | gitleaks 8.30 over every commit | no secret ever enters git |
 | `build <component>` × 10 | Docker build of ingest, labels, index, search, api, agents, mcp, probes, eval, frontend | every Dockerfile builds from a clean checkout |
 | `API contract (oasdiff)` | FastAPI's generated spec vs `docs/ms2/api/openapi.yaml` (`oasdiff breaking` + missing paths/schemas) | the API keeps the frontend's contract |
-| `end-to-end (fake agent)` | `scripts/e2e_laptop.sh`: whole stack in compose on the sample index, one query through the public API, `query_runs` row checked | API → Redis → agent worker → search → Postgres works |
-| `compose smoke test` | `scripts/smoke.sh`: compose up on `data/sample`, health of every service, down | the compose wiring starts cleanly |
+| `end-to-end (fake agent)` | `scripts/e2e_laptop.sh`: whole stack in compose with the fake agent and fake search (no index data), one query through the public API, `query_runs` and `agent_traces` rows checked | API → Redis → agent worker → Postgres works (real search: unit tests on a synthetic index) |
+| `compose smoke test` | `scripts/smoke.sh`: compose up (no index data), healthchecks, the web page and the API's health/session/401 answers through the proxy, down | the compose wiring starts cleanly |
 
 CI grew with the code: tests + Docker matrix in the structure PR; lint/types/lock, gitleaks and smoke in the tooling commit; API contract + end-to-end with #17; frontend with #21; PostGIS with #19. Newer pushes cancel a running CI on the same branch.
 
-**How it was used (GitHub Actions history, 19 Oct to 20 Oct 21:35 UTC):** 66 runs, 58 green, 2 red, 6 cancelled by newer pushes. Every PR into `milestone2` (#10, #12–#28) merged only after a green run, and all 18 runs on the merged `milestone2` were green. Concrete cases:
+**How it was used (GitHub Actions history, 19 Oct to 20 Oct 22:10 UTC):** 77 runs, 66 green, 2 red, 9 cancelled by newer pushes. Every PR into `milestone2` (#10–#30) merged only after a green run, and all 22 runs on the merged `milestone2` were green. Concrete cases:
 - **#20 (contract 1.1.0, Alvin):** first run red. oasdiff reported the schemas `ToolData`, `Seed`, `SeedsData`, `CheckData` missing from the API's spec, and an API unit test failed. The integration added those pydantic models (`3a37205`); then green with 0 contract errors.
 - **#21 (web app, Alvin):** first run red. gitleaks flagged `const KEY = "…"` (a browser-storage slot name, false positive); renamed to `STORAGE` and the fingerprint recorded in `.gitleaksignore`.
 - **#24 (cache race):** three new tests reproduce the production `FileNotFoundError` with fake COG blocks; they fail on the old code and pass with the fix, so CI keeps the bug fixed.
@@ -594,12 +594,14 @@ CI grew with the code: tests + Docker matrix in the structure PR; lint/types/loc
 | #24 | milestone2 | search: block-cache eviction race fix | 16:18 |
 | #25 | milestone2 | agent: check all top-100, seeds may be results, 20–30 seeds, new budgets | 16:24 |
 | #23 | milestone2 | query analysis (docs + experiment scripts) | 16:54 |
-| #26 | milestone2 | this file as `docs/ms2/ground-truth.md` + `docs/ms2/overview.pdf` (docs only, `8cfbb8e`) | ~17:25 |
+| #26 | milestone2 | this file as `docs/ms2/ground-truth.md` + `docs/ms2/overview.pdf` (docs only, `8cfbb8e`) | 17:11 |
 | #27 | milestone2 | docs to the live state: `docs/ms2/README.md`, `agent.md` (#25 agent, its runs), `search.md` (speed fix live); refreshed copies of this file and the PDF | 17:18 |
 | #28 | milestone2 | frontend: password screen at `/`, the app's landing page removed (earthgrep.com is the landing page); e2e script step removed | 17:35 |
-| #29 | milestone2 | docs: CI/CD write-up `docs/ms2/ci.md`, final copies of this file and the PDF (`1e0aa67`) | ~17:55 |
+| #29 | milestone2 | docs: CI/CD write-up `docs/ms2/ci.md`, final copies of this file and the PDF (`1e0aa67`) | 17:46 |
+| #30 | milestone2 | docs: root README with a repository map, component READMEs that match what runs, this repository tour (section 11.2), the PDF's "where things live" map (`1abffea`) | 17:59 |
+| #11 | milestone2 | Luca's MS2 submission checklist as `docs/ms2/checklist.md` (`826c14b`) | 18:07 |
 
-**Open on purpose:** #9 (Anthony: probes, MLP, D16–D18) held until after MS2. #11 (Luca: checklist) merged at the freeze as [checklist.md](checklist.md).
+**Open on purpose:** #9 (Anthony: probes, MLP, D16–D18) held until after MS2 (it targets `main` and conflicts with `milestone2`; rebase after MS2).
 
 - **Branch rules:** feature branches → PR into `milestone2` → squash merge after green CI. Never push directly to `main` or `milestone2`, never force-push. Branch protection is not available (private repo without GitHub Pro), so this is a team rule.
 - **Decision record gap:** `docs/decisions.md` still says D3 = 80 m FAISS per UTM zone and D12 = 20 m proposal; the actual MS2 decision (40 m, k = 65,536, state shards) is not yet recorded as **D19** (D16–D18 are taken by #9). Section 15 below is the current record.
@@ -619,7 +621,7 @@ CI grew with the code: tests + Docker matrix in the structure PR; lint/types/loc
 - **Cost per query rose** to $0.13–0.18 with 100 checks; 300 jobs/day cap; the Anthropic key expires 18 Nov 2026 and the workspace spend limit can stop the app.
 - **Small objects** (< 0.1 ha) are out of reach of the embedding at any resolution (product decision: not a focus).
 - `US-NONE` coastal check pending (section 4).
-- Laptop `make up` uses Overpass and the fake agent (no keys); the real agent needs an `ANTHROPIC_API_KEY` in `.env`.
+- Laptop `make up` runs on fakes (scripted LLM, fake tools, fake search; no keys, no data). The real agent locally needs `EARTHGREP_FAKES=0`, an `ANTHROPIC_API_KEY` in `.env` and `make sample` for a Rhode Island index; it then uses Overpass for OSM.
 - Teammates cannot deploy or SSH (no IAP/OS Login roles granted).
 - The temporary `whoami` service and route are still running (for screenshots).
 - eg-geo's checkout is the pre-merge branch `ms2/geo` @ `485bb23`; only its PostGIS container runs, so the code there is not used. (The repo docs `docs/ms2/README.md`, `agent.md` and `search.md` were brought up to the live state by docs PR #27.)
@@ -647,7 +649,7 @@ The codebase as merged is final for MS2. After MS2, in Linus's order:
 12. **Spatial filters and registries** in PostGIS (land cover, distances, protected areas, EIA/USPVDB/EPA): "solar in shrubland" style queries; weekly OSM updates.
 13. **Coverage:** Europe without Russia (+0.25 TB at 40 m), Canada, Mexico, South America (all five ~1.9 TB at 40 m), other years (change detection needs a better method than naive differences).
 14. **Infrastructure:** Cloudflare Worker for the frontend, SSE instead of polling, autoscaling App VMs, managed Postgres/Redis, search replicas, Artifact Registry + CI deploys + Secret Manager, teammate access (IAP/OS Login), remove `whoami`, possibly AWS (credits).
-15. **Housekeeping:** record D19 in `docs/decisions.md`, repo tidy pass 2, merge or close #9 and #11.
+15. **Housekeeping:** record D19 in `docs/decisions.md`, repo tidy pass 2, merge or close #9.
 16. Open idea from Patrick (TF): sharding by key, H3 cells, multi-view autoencoders (Esri "every place has a fingerprint").
 
 ---
@@ -729,7 +731,7 @@ The codebase as merged is final for MS2. After MS2, in Linus's order:
 - **Why our own agent loop and not Claude Code on the server?** Safety (no shell/file tools for a public endpoint), control of budgets and events, cost.
 - **Why GCP and not AWS?** Credits and data were on GCP and it was fastest; code is cloud-neutral (fsspec paths, plain Postgres/Redis, containers).
 - **Who can deploy?** Linus. Teammates open PRs into `milestone2`.
-- **How do I run it myself?** `make sync && make up` (laptop, Rhode Island sample, fake agent, password "dev", http://localhost:9000); `make e2e` for one query end to end; `cd src/frontend && npm ci && npm run dev:mock` for the web app alone.
+- **How do I run it myself?** `make sync && make up` (laptop, fake agent + fake search, no keys or data, password "dev", http://localhost:9000; `make sample` builds a Rhode Island index from public data); `make e2e` for one query end to end; `cd src/frontend && npm ci && npm run dev:mock` for the web app alone.
 
 ## 17. Glossary
 

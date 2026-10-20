@@ -12,7 +12,7 @@ k-means with k = 65,536, one file pair per state (`US-MA.bin` + `.offsets`, plus
 
 | file | step |
 |---|---|
-| `clusters/__main__.py` | CLI: `build`, `kmeans`, `verify`, `sample` (Rhode Island, k = 256, for `make up` and tests) |
+| `clusters/__main__.py` | CLI: `build`, `kmeans`, `verify`, `sample` (Rhode Island, k = 256, for local search runs and the RI-sample tests) |
 | `clusters/tiles.py` | select the AEF tiles; pass 1 per tile: read the 40 m level, drop masked and out-of-band cells, label states, sample, assign the nearest centroid |
 | `clusters/regionmap.py` | the regions: 48 states + DC from the Census cartographic boundary file (1:5M), region ids, `US-NONE` |
 | `clusters/kmeans.py` | spherical k-means with HNSW assignment and a float64 objective |

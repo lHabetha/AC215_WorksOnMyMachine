@@ -29,4 +29,4 @@ Works for any region and level. Measured on CONUS 2024 at l320 + l80 with 8 read
 
 ## Open
 
-Ingest of the fine tier (l20 stored vs l10 on demand, D3). Upload to the team bucket and DVC tracking once the bucket exists.
+Ingest of the fine tier (l20 stored vs l10 on demand, D3). Not in the MS2 path: the MS2 index build reads the COGs itself, and MS2 does not use DVC (`data/README.md`).

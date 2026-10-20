@@ -74,13 +74,25 @@ Typical numbers on 20 Oct 2026 (golf courses in MA): with the current agent (`91
 confirmed + 8 uncertain shown, first results after 30 s, done after 66 s, $0.13; with the earlier 25-check agent
 (`800cc77`) done after ~30 s for ~$0.06 (see [agent.md](agent.md) and [integration.md](integration.md)).
 
+## Model, experiments and mock-up
+
+- **Baseline model:** the k-means clustering of the 2024 embeddings (dataset, hyperparameters, objective curve,
+  verification, next iterations): [model.md](model.md). We train no classifier in MS2 (ground truth decision 8).
+  <!-- link to the baseline + experiments write-up goes here -->
+- **Experiments:** Experiments 1–5 (14–18 Oct) in [`docs/experiments.md`](../experiments.md), the index build and
+  its verification in [index-build.md](index-build.md), the query analysis in
+  [query-analysis-2026-10-20.md](query-analysis-2026-10-20.md).
+- **Mock-up → app:** the MS1 mock-up is section 4 of the MS1 proposal
+  ([submitted PDF](../milestones/ms1/Earthgrep-MS1-Submitted.pdf), [HTML](../milestones/ms1/proposal.html)); the app
+  built from it is in [screenshots/](screenshots/) and [frontend.md](frontend.md).
+
 ## Running it
 
 ### On a laptop (Docker + uv, no keys needed)
 
 ```bash
 make sync            # Python 3.14 workspace
-make up              # whole stack on data/sample with a fake agent: http://localhost:9000, password "dev"
+make up              # whole stack with a fake agent and fake search (no keys, no data): http://localhost:9000, password "dev"
 make e2e             # the same stack, one query through the public API, query_runs row checked, stack down
 make smoke           # compose health check, as in CI
 make test            # unit tests (fake Anthropic client, fake tools, fake search)
@@ -88,8 +100,16 @@ make openapi         # FastAPI's spec vs docs/ms2/api/openapi.yaml (needs Docker
 make sample          # optional: build the Rhode Island sample index from public data into data/sample
 ```
 
-The laptop stack uses Overpass for OSM and the fake agent; to try the real agent locally, put an
-`ANTHROPIC_API_KEY` in `.env` (never commit it) and see [agent.md](agent.md).
+The laptop stack runs on fakes (scripted LLM, fake tools, fake search), so it needs no keys and no data; `data/sample`
+is empty in git. `make sample` builds a real Rhode Island index (k = 256) from public data, ~3 min
+([log](logs/sample-ri-k256.log)). To try the real agent locally, set `EARTHGREP_FAKES=0` and an `ANTHROPIC_API_KEY` in
+`.env` (never commit it) and see [agent.md](agent.md).
+
+**Evidence that it runs:** CI starts this stack on every pull request and every push to `milestone2`: the "end-to-end
+(fake agent)" job runs `make e2e` (login, one query, poll to done, `query_runs` row and trace checked) and the
+"compose smoke test" job runs `make smoke`. Example: the green run on `milestone2` after #30,
+[actions/runs/39504705207](https://github.com/lHabetha/WorksOnMyMachine/actions/runs/39504705207); all runs:
+[ci.md](ci.md). Live runs through the real system are in [logs/](logs/) (each `*-query-run.json` is a `query_runs` row).
 
 ### In the cloud (`infra/gcp`, Linus deploys)
 

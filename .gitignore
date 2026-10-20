@@ -150,6 +150,8 @@ activemq-data/
 # Environments
 .env
 .envrc
+# key files in the course's <component>/secrets/ layout must never be committed
+secrets/
 .venv
 env/
 venv/
