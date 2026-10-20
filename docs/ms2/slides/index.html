@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Earthgrep MS2</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one 16:9 slide at a time, dark map-like, same tokens and type as the Earthgrep app (src/frontend/src/index.css). */
+:root {
+  --ground: #0b1014;
+  --panel: #141c22;
+  --raised: #1b252c;
+  --line: rgb(227 236 231 / 0.12);
+  --phosphor: #36f56c;
+  --ink: #e3ece7;
+  --ink-2: #9aaba3;
+  --muted: #66766f;
+  --pin: #ff4a3d;
+  --amber: #f2c14e;
+  --sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  color-scheme: dark;
+}
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: clamp(14px, 1.9vmin, 26px);
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+.deck { position: relative; height: 100%; }
+.slide {
+  position: absolute; inset: 0;
+  display: none;
+  flex-direction: column;
+  padding-block: 4vmin 7vmin;
+  padding-left: max(16px, 6vmin, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, 6vmin, env(safe-area-inset-right, 0px));
+  min-width: 0;
+}
+.slide.on { display: flex; }
+.slide > * { min-width: 0; }
+.eyebrow {
+  font: 500 0.7em/1.2 var(--mono);
+  letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--phosphor);
+  margin: 0 0 1.2em;
+}
+.eyebrow .brief { color: var(--muted); font-weight: 400; margin-left: 1.2em; text-transform: none; letter-spacing: 0; }
+h1, h2 { margin: 0; text-wrap: balance; font-weight: 500; line-height: 1.12; }
+h1 { font-size: 3.4em; letter-spacing: -0.02em; }
+h2 { font-size: 2.1em; letter-spacing: -0.015em; margin-bottom: 0.9em; }
+p { margin: 0; }
+.body { flex: 1; display: flex; gap: 5vmin; align-items: stretch; min-height: 0; }
+.body > * { min-width: 0; }
+.col { flex: 1; display: flex; flex-direction: column; gap: 0.9em; min-height: 0; }
+.col.wide { flex: 1.8; }
+.col.narrow { flex: 0.8; }
+ul.lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.75em; font-size: 1.25em; }
+ul.lines li { padding-left: 1em; position: relative; }
+ul.lines.row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5em; font-size: 1em; margin-top: 1em; }
+ul.lines li::before { content: ""; position: absolute; left: 0; top: 0.68em; width: 0.4em; height: 2px; background: var(--phosphor); }
+.small { font-size: 0.85em; color: var(--ink-2); }
+.mono { font-family: var(--mono); }
+.dim { color: var(--muted); }
+.acc { color: var(--phosphor); }
+code { font-family: var(--mono); font-size: 0.92em; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 0.05em 0.35em; white-space: nowrap; }
+pre { font-family: var(--mono); font-size: 0.82em; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 0.8em 1em; margin: 0; overflow-x: auto; line-height: 1.5; }
+pre .c { color: var(--muted); }
+.shot { display: flex; flex-direction: column; gap: 0.5em; min-height: 0; justify-content: center; }
+.shot img { max-width: 100%; max-height: 100%; width: 100%; object-fit: contain; border: 1px solid var(--line); border-radius: 6px; display: block; }
+.shot figcaption { font-size: 0.75em; color: var(--muted); }
+figure { margin: 0; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(6.5em, 1fr)); gap: 0.8em; }
+.fact { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 0.7em 0.9em; }
+.fact b { display: block; font: 500 1.6em/1.1 var(--mono); color: var(--ink); font-variant-numeric: tabular-nums; margin-bottom: 0.2em; }
+.fact span { font-size: 0.78em; color: var(--ink-2); }
+table { border-collapse: collapse; width: 100%; font-size: 1.1em; }
+th, td { text-align: left; padding: 0.7em 0.7em; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--ink-2); font-weight: 500; font-size: 0.8em; text-transform: uppercase; letter-spacing: 0.05em; }
+td.n { font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.steps { display: flex; gap: 0.6em; align-items: stretch; flex-wrap: wrap; }
+.steps.v { flex-direction: column; flex-wrap: nowrap; }
+.steps.v .step { flex: 0 0 auto; }
+.step { flex: 1 1 8em; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 0.7em 0.8em; display: flex; flex-direction: column; gap: 0.3em; }
+.step .k { font: 500 0.7em/1.2 var(--mono); color: var(--phosphor); letter-spacing: 0.06em; text-transform: uppercase; }
+.step .t { font-weight: 500; }
+.step .d { font-size: 0.8em; color: var(--ink-2); }
+svg.diagram { width: 100%; height: 100%; max-height: 100%; font-family: var(--mono); }
+svg.diagram text { fill: var(--ink); font-size: 11px; }
+svg.diagram text.l { fill: var(--ink-2); font-size: 9.5px; }
+svg.diagram text.h { fill: var(--phosphor); font-size: 10px; letter-spacing: 0.06em; }
+svg.diagram rect.box { fill: var(--panel); stroke: var(--line); }
+svg.diagram rect.box.ext { fill: none; stroke: var(--muted); stroke-dasharray: 3 3; }
+svg.diagram path, svg.diagram line { stroke: var(--muted); fill: none; stroke-width: 1.2; }
+svg.diagram .acc { stroke: var(--phosphor); }
+.foot {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  display: flex; justify-content: space-between; align-items: baseline;
+  padding-bottom: max(2vmin, env(safe-area-inset-bottom, 0px));
+  padding-left: max(16px, 6vmin, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, 6vmin, env(safe-area-inset-right, 0px));
+  font: 400 0.7em/1 var(--mono); color: var(--muted);
+}
+.foot .bar { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--phosphor); transition: width 0.25s; }
+.title { justify-content: center; }
+.title .mark { font: 500 1em/1 var(--mono); color: var(--phosphor); margin-bottom: 2em; }
+.title .sub { font-size: 1.4em; color: var(--ink-2); margin-top: 0.8em; }
+.title .names { margin-top: 3em; display: flex; flex-wrap: wrap; gap: 0.6em 2.2em; font-size: 1.05em; }
+.title .names span small { display: block; font: 400 0.75em/1.4 var(--mono); color: var(--muted); }
+.title .url { margin-top: 2.5em; font: 500 1.1em/1 var(--mono); color: var(--phosphor); }
+.demo { justify-content: center; align-items: flex-start; }
+.demo .q { font: 500 2.6em/1.2 var(--mono); color: var(--ink); border-left: 4px solid var(--phosphor); padding-left: 0.5em; margin: 0.6em 0 1em; }
+.attrib { font-size: 0.65em; color: var(--muted); margin-top: 1.2em; }
+a { color: var(--phosphor); text-decoration: none; }
+a:focus-visible, .nav:focus-visible { outline: 2px solid var(--phosphor); outline-offset: 2px; }
+.nav { position: absolute; top: 0; bottom: 0; width: 18%; background: none; border: 0; cursor: pointer; opacity: 0; }
+.nav.prev { left: 0; } .nav.next { right: 0; }
+@media (max-width: 760px) {
+  body { font-size: 14px; overflow: auto; }
+  .slide { position: static; display: flex; min-height: 100vh; padding-block: 24px 32px; }
+  .body { flex-direction: column; }
+  h1 { font-size: 2.2em; }
+  .foot, .nav { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .foot .bar { transition: none; } }
+@media print {
+  body { overflow: visible; font-size: 15px; }
+  .deck { height: auto; }
+  .slide { position: relative; display: flex; height: 100vh; page-break-after: always; }
+  .foot, .nav { display: none; }
+}
+</style>
+<style>
+svg.diagram rect.chip { fill: var(--raised); stroke: var(--line); }
+svg.diagram text.c { fill: var(--ink); font-size: 9px; }
+svg.diagram .arrow { fill: var(--muted); stroke: none; }
+</style>
+</head>
+<body>
+<div class="deck">
+
+<section class="slide title" id="s1">
+  <p class="mark">&lt;$/&gt;_ earthgrep</p>
+  <h1>Earthgrep</h1>
+  <p class="sub">A search engine for the physical world, built on Google's AlphaEarth satellite embeddings.</p>
+  <div class="names">
+    <span>Linus Habetha<small>@lHabetha</small></span>
+    <span>Alvin Ekelund<small>@alvinekelund</small></span>
+    <span>Anthony Sciola<small>@asciola</small></span>
+    <span>Luca Grossmann<small>@LucaGrossmann</small></span>
+    <span>Nic Bohm<small>@nicbohm</small></span>
+  </div>
+  <p class="url">app.earthgrep.com</p>
+  <p class="small dim" style="margin-top:0.6em">Team "Works on my Machine" · AC215 Milestone 2 · 20 October 2026</p>
+</section>
+
+<section class="slide" id="s2">
+  <p class="eyebrow">What it is</p>
+  <h2>Type a kind of place, get a checked map</h2>
+  <div class="body">
+    <div class="col">
+      <ul class="lines">
+        <li>Every 40 m cell of the US carries a 64-number AlphaEarth vector</li>
+        <li>An LLM finds example places matching the prompt and checks their photos</li>
+        <li>The examples' vectors are averaged into one query vector</li>
+        <li>The index returns the top 100; nearby high-scoring cells form one place</li>
+        <li>All 100 are photo-checked; confirmed places show first</li>
+        <li>The LLMs plan and check photos but never see a vector</li>
+      </ul>
+      <div class="facts" style="margin-top:auto;grid-template-columns:repeat(4,1fr)">
+        <div class="fact"><b>31</b><span>seeds that passed</span></div>
+        <div class="fact"><b>100</b><span>results checked</span></div>
+        <div class="fact"><b>66 s</b><span>to done</span></div>
+        <div class="fact"><b>$0.13</b><span>per query</span></div>
+      </div>
+      <p class="small dim">Golf courses in Massachusetts, 20 Oct 2026. First pins after 30 s.</p>
+    </div>
+    <div class="col narrow">
+      <div class="steps v">
+        <div class="step"><span class="k">1 · plan</span><span class="t">Plan</span><span class="d">Sonnet picks the target, the states and the typical size</span></div>
+        <div class="step"><span class="k">2 · seeds</span><span class="t">Seeds</span><span class="d">known examples from our OpenStreetMap PostGIS, else Wikidata or the web</span></div>
+        <div class="step"><span class="k">3 · look</span><span class="t">Look</span><span class="d">Haiku checks each example's aerial photo; failures are dropped</span></div>
+        <div class="step"><span class="k">4 · search</span><span class="t">Search</span><span class="d">average the examples' vectors, return the top 100 places</span></div>
+        <div class="step"><span class="k">5 · check</span><span class="t">Check</span><span class="d">examples count as confirmed; Haiku checks photos of the rest</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="slide" id="s3">
+  <p class="eyebrow">Where it runs <span class="brief">brief §1 · virtual environment setup</span></p>
+  <h2>Four VMs on GCP behind a Cloudflare tunnel</h2>
+  <div class="body">
+    <div class="col">
+      <svg class="diagram" viewBox="0 0 640 362" role="img" aria-label="Browser to Cloudflare tunnel to two App VMs, each running cloudflared, api and agents containers; the App VMs reach the Core VM (redis, postgres, search) and the Geo VM (postgis) over the private network; the agents call the Anthropic API and NAIP imagery outside GCP and the GCS bucket in the same project">
+        <!-- top row -->
+        <rect class="box" x="10" y="8" width="112" height="52" rx="4"/>
+        <text x="66" y="26" text-anchor="middle">Browser</text>
+        <text class="l" x="66" y="41" text-anchor="middle">app.earthgrep.com</text>
+        <text class="l" x="66" y="54" text-anchor="middle">polls job events</text>
+        <path d="M122 32 H180" marker-end="url(#ah)"/>
+        <text class="l" x="151" y="26" text-anchor="middle">HTTPS</text>
+        <rect class="box" x="180" y="8" width="160" height="52" rx="4"/>
+        <text x="260" y="26" text-anchor="middle">Cloudflare tunnel</text>
+        <text class="l" x="260" y="41" text-anchor="middle">DNS, TLS, 2 connectors</text>
+        <text class="l" x="260" y="54" text-anchor="middle">routes all requests to api</text>
+        <path class="acc" d="M150 100 V76 H260 V60"/>
+        <path class="acc" d="M352 100 V76 H260"/>
+        <text class="l" x="348" y="36" text-anchor="start">App VMs dial out; nothing open to the internet</text>
+        <!-- app vms -->
+        <text class="h" x="10" y="94">APP VMS · e2-standard-2 · identical</text>
+        <rect class="box" x="10" y="100" width="190" height="86" rx="4"/>
+        <text x="20" y="118">eg-app-1</text>
+        <rect class="chip" x="20" y="128" width="66" height="18" rx="3"/><text class="c" x="53" y="140" text-anchor="middle">cloudflared</text>
+        <rect class="chip" x="92" y="128" width="34" height="18" rx="3"/><text class="c" x="109" y="140" text-anchor="middle">api</text>
+        <rect class="chip" x="132" y="128" width="52" height="18" rx="3"/><text class="c" x="158" y="140" text-anchor="middle">agents</text>
+        <text class="l" x="20" y="163">web + API · 4 jobs at once</text>
+        <text class="l" x="20" y="177">stateless; state is in Redis</text>
+        <rect class="box" x="212" y="100" width="190" height="86" rx="4"/>
+        <text x="222" y="118">eg-app-2</text>
+        <rect class="chip" x="222" y="128" width="66" height="18" rx="3"/><text class="c" x="255" y="140" text-anchor="middle">cloudflared</text>
+        <rect class="chip" x="294" y="128" width="34" height="18" rx="3"/><text class="c" x="311" y="140" text-anchor="middle">api</text>
+        <rect class="chip" x="334" y="128" width="52" height="18" rx="3"/><text class="c" x="360" y="140" text-anchor="middle">agents</text>
+        <text class="l" x="222" y="163">same code, same containers</text>
+        <text class="l" x="222" y="177">failover · doubles jobs to 8</text>
+        <!-- vpc lines down -->
+        <path d="M105 186 V222"/>
+        <path d="M307 186 V222"/>
+        <path d="M105 222 H307"/>
+        <path d="M130 222 V240" marker-end="url(#ah)"/>
+        <path d="M300 222 V240" marker-end="url(#ah)"/>
+        <text class="l" x="206" y="216" text-anchor="middle">VPC only: jobs, events, search, OSM lookups</text>
+        <!-- core and geo -->
+        <text class="h" x="10" y="234">CORE VM · n2d-standard-8</text>
+        <rect class="box" x="10" y="240" width="236" height="104" rx="4"/>
+        <text x="20" y="258">eg-core</text>
+        <rect class="chip" x="20" y="268" width="40" height="18" rx="3"/><text class="c" x="40" y="280" text-anchor="middle">redis</text>
+        <rect class="chip" x="66" y="268" width="58" height="18" rx="3"/><text class="c" x="95" y="280" text-anchor="middle">postgres</text>
+        <rect class="chip" x="130" y="268" width="74" height="18" rx="3"/><text class="c" x="167" y="280" text-anchor="middle">search-gate</text>
+        <rect class="chip" x="20" y="292" width="50" height="18" rx="3"/><text class="c" x="45" y="304" text-anchor="middle">search</text>
+        <rect class="chip" x="76" y="292" width="68" height="18" rx="3"/><text class="c" x="110" y="304" text-anchor="middle">pg-backup</text>
+        <text class="l" x="20" y="326">queue · logs · 385 GB index on NVMe</text>
+        <text class="l" x="20" y="340">one state searched in 0.2 to 0.4 s</text>
+        <text class="h" x="258" y="234">GEO VM · n2d-standard-8</text>
+        <rect class="box" x="258" y="240" width="144" height="104" rx="4"/>
+        <text x="268" y="258">eg-geo</text>
+        <rect class="chip" x="268" y="268" width="54" height="18" rx="3"/><text class="c" x="295" y="280" text-anchor="middle">postgis</text>
+        <text class="l" x="268" y="306">all US OpenStreetMap</text>
+        <text class="l" x="268" y="320">500 GB SSD · read-only</text>
+        <text class="l" x="268" y="334">seed lookups in under 1 s</text>
+        <!-- outside gcp -->
+        <text class="h" x="436" y="94">OUTSIDE GCP</text>
+        <rect class="box ext" x="436" y="100" width="194" height="52" rx="4"/>
+        <text x="446" y="117">Anthropic API</text>
+        <text class="l" x="446" y="132">Sonnet plans · Haiku checks</text>
+        <text class="l" x="446" y="145">$0.13 to 0.18 per query</text>
+        <rect class="box ext" x="436" y="160" width="194" height="52" rx="4"/>
+        <text x="446" y="177">NAIP aerial imagery</text>
+        <text class="l" x="446" y="192">public COGs on Azure</text>
+        <text class="l" x="446" y="205">one photo per place checked</text>
+        <text class="h" x="436" y="230">SAME GCP PROJECT</text>
+        <rect class="box ext" x="436" y="236" width="194" height="52" rx="4"/>
+        <text x="446" y="253">GCS bucket</text>
+        <text class="l" x="446" y="268">index + backups · traces</text>
+        <text class="l" x="446" y="281">service accounts, no key files</text>
+        <path d="M402 126 H436"/>
+        <path d="M402 140 H420 V186 H436"/>
+        <path d="M402 154 H412 V262 H436"/>
+        <path d="M120 344 V354 H420 V262"/>
+        <defs><marker id="ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L8 4 L0 8 Z" class="arrow"/></marker></defs>
+      </svg>
+      <p class="small dim">Either App VM's tunnel serves all requests alone (tested, 20 of 20). All four VMs together cost about $25 a day.</p>
+    </div>
+  </div>
+</section>
+
+<section class="slide" id="s4">
+  <p class="eyebrow">What runs on each machine <span class="brief">brief §1 and §2 · VMs and the containerized pipeline</span></p>
+  <h2>One compose file; each VM turns on its own profiles</h2>
+  <div class="body">
+    <div class="col">
+      <table>
+        <colgroup><col style="width:17%"><col style="width:31%"><col style="width:27%"><col style="width:25%"></colgroup><tr><th>VM</th><th>Machine</th><th>Containers</th><th>What it is for</th></tr>
+        <tr><td class="n">eg-app-1, eg-app-2</td><td>e2-standard-2, 2 vCPU, 8 GB</td><td class="mono">cloudflared · api · agents</td><td>Web app, API, agent workers; two copies for failover</td></tr>
+        <tr><td class="n">eg-core</td><td>n2d-standard-8, 8 vCPU, 32 GB, 2 × 375 GB local NVMe</td><td class="mono">redis · postgres · pg-backup · search-gate · search</td><td>Job queue, run logs, search over the 385 GB index</td></tr>
+        <tr><td class="n">eg-geo</td><td>n2d-standard-8, 8 vCPU, 32 GB, 500 GB SSD disk</td><td class="mono">postgis</td><td>All US OpenStreetMap, for seed lookups</td></tr>
+      </table>
+      <ul class="lines" style="margin-top:auto;font-size:1.2em">
+        <li>One <code>docker-compose.yml</code>; a small overlay and profiles per VM choose what runs</li>
+        <li><code>deploy.sh</code> pulls the branch and builds our images on the VM; databases use stock images</li>
+        <li>No inbound internet ports; admins reach the VMs only through IAP SSH</li>
+        <li>Secrets: a root-only <code>.env</code> per VM, generated by a script or typed once over IAP</li>
+        <li>Bucket access comes from each VM's service account, not from key files</li>
+      </ul>
+      <p class="small dim">Not shown: the legacy health-only <code>index</code> container on eg-core and the temporary <code>whoami</code> routing check on the App VMs.</p>
+    </div>
+  </div>
+</section>
+
+<section class="slide" id="s5">
+  <p class="eyebrow">Reproducible on a laptop and in CI <span class="brief">brief §2 · one command, evidence, data versions</span></p>
+  <h2>One command brings up the whole stack</h2>
+  <div class="body">
+    <div class="col">
+      <ul class="lines">
+        <li>A uv <code>pyproject.toml</code> per Python component, a Dockerfile per service, one compose file with profiles</li>
+        <li>The laptop stack runs with a fake agent: no API key, no data</li>
+        <li>CI runs 18 checks on every pull request, including 10 Docker image builds</li>
+        <li>Data versions: build IDs and manifests, written into every query row (no DVC)</li>
+      </ul>
+    </div>
+    <div class="col">
+<pre><span class="c"># laptop, from a clean clone</span>
+make sync      <span class="c"># uv workspace, 3.14</span>
+make up        <span class="c"># whole stack on fakes, :9000</span>
+make e2e       <span class="c"># one query through the API</span>
+make test      <span class="c"># unit tests, 70 % floor</span>
+make sample    <span class="c"># real Rhode Island index</span>
+
+<span class="c"># cloud (Linus)</span>
+infra/gcp/deploy.sh eg-core milestone2</pre>
+      <p class="small">CI jobs: lint and types · unit tests · PostGIS · frontend build and tests · gitleaks over the full history · 10 Docker builds · API contract · end-to-end on the fake stack · compose smoke test</p>
+      <p class="small dim">Stubs today: <code>probes</code> and <code>mcp</code>. <code>ingest</code>, <code>labels</code>, <code>eval</code> are from Milestone 1 and not on the MS2 path.</p>
+    </div>
+  </div>
+</section>
+
+<section class="slide" id="s6">
+  <p class="eyebrow">Data and the model <span class="brief">brief §4 · ingestion, preprocessing, baseline model</span></p>
+  <h2>Our one fitted model is a k-means index</h2>
+  <div class="body">
+    <div class="col">
+      <ul class="lines">
+        <li>AlphaEarth: 64 int8 numbers per 10 m patch, one layer per year</li>
+        <li>We read the 40 m overview for 2024: 5.35 billion cells for the contiguous US</li>
+        <li>Spherical k-means, k = 65,536, fitted on a 20 million cell sample</li>
+        <li>Every cell is assigned and stored by cluster, one file pair per state</li>
+        <li>A query ranks the centroids, scans the best clusters, merges cells into sites</li>
+        <li>No trained classifier in MS2: k-means is the baseline, probes come after</li>
+      </ul>
+    </div>
+    <div class="col narrow">
+      <div class="steps v">
+        <div class="step"><span class="k">read</span><span class="t">Cloud-optimised GeoTIFFs</span><span class="d">overview 2 = 40 m, de-quantise <span class="mono">(v/127.5)² · sign(v)</span></span></div>
+        <div class="step"><span class="k">fit</span><span class="t">k-means on 20 M cells</span><span class="d">10 iterations, objective 0.967</span></div>
+        <div class="step"><span class="k">assign</span><span class="t">5.35 B cells to 65,536 clusters</span><span class="d">HNSW over the centroids</span></div>
+        <div class="step"><span class="k">shard</span><span class="t">One file pair per state</span><span class="d">385 GB on eg-core's NVMe</span></div>
+      </div>
+      <div class="facts">
+        <div class="fact"><b>~3 h</b><span>spot-VM build</span></div>
+        <div class="fact"><b>~$5</b><span>build cost</span></div>
+        <div class="fact"><b>0.3 s</b><span>search, one state</span></div>
+      </div>
+    </div>
+  </div>
+  <p class="attrib">The AlphaEarth Foundations Satellite Embedding dataset is produced by Google and Google DeepMind (CC-BY 4.0).</p>
+</section>
+
+<section class="slide" id="s7">
+  <p class="eyebrow">Experiments <span class="brief">brief §4 · early results and next iteration</span></p>
+  <h2>The experiments showed the query matters more than the index</h2>
+  <div class="body">
+    <div class="col">
+      <table>
+        <tr><th>Experiment</th><th>Asked</th><th>Found</th><th>Decided</th></tr>
+        <tr><td class="n">1 · 14 Oct</td><td>Can a cluster index search all of the US fast?</td><td>Scanning 0.4 % of cells gave the same answers as exact search</td><td>k-means index, no compression</td></tr>
+        <tr><td class="n">2 · 15 Oct</td><td>Which search method wins?</td><td>Every method landed near 0.26 precision on airports and solar</td><td>Work on the query, not the index</td></tr>
+        <tr><td class="n">3 to 5 · 16 to 18 Oct</td><td>10, 20 or 40 m?</td><td>40 m lost little precision at 14× less storage; averaging seeds helped more than finer pixels; point labels poison seeds</td><td>Build 40 m; seeds are outlines</td></tr>
+        <tr><td class="n">20 Oct</td><td>Why did solar in Texas fail?</td><td>The averaged seed vector looked like average Texas rangeland</td><td>Seed rules and a re-seed step, live before the freeze</td></tr>
+      </table>
+      <p style="margin-top:auto"><span class="acc">Next:</span> one search per seed, and a probe trained on the seeds. Both already measured against OpenStreetMap.</p>
+    </div>
+  </div>
+</section>
+
+<section class="slide" id="s8">
+  <p class="eyebrow">Mock-up to app <span class="brief">brief §5 · mock-up and working app skeleton</span></p>
+  <h2>The app kept the mock-up's map-and-list shape</h2>
+  <div class="body">
+    <figure class="shot col">
+      <img src="ms1-wireframe.png" alt="MS1 wireframe: a search box, an agent line, a map of Texas with dots and a ranked list with a download button">
+      <figcaption>Milestone 1 wireframe (submitted proposal, page 2)</figcaption>
+    </figure>
+    <figure class="shot col">
+      <img src="../screenshots/app-05-site-golf-ma.png" alt="The built app: agent summary and ranked list on the left, satellite map with a selected golf course and the aerial photo the agent checked">
+      <figcaption>The app on 20 Oct 2026: golf courses in Massachusetts, one place opened (earlier agent, 25 results checked)</figcaption>
+    </figure>
+  </div>
+  <ul class="lines row">
+    <li>Kept: search box, agent summary, map of hits, ranked list, download</li>
+    <li>Added: the aerial photo the agent checked, with its verdict</li>
+    <li>Dropped for now: "built since 2020" (we index 2024 only)</li>
+  </ul>
+  <p class="attrib">Satellite data: AlphaEarth Foundations, produced by Google and Google DeepMind (CC-BY 4.0). Place outlines © OpenStreetMap contributors (ODbL).</p>
+</section>
+
+<section class="slide" id="s9">
+  <p class="eyebrow">What's next</p>
+  <h2>A dev site and accounts first, then better queries</h2>
+  <div class="body">
+    <div class="col">
+      <ul class="lines" style="font-size:1.5em;gap:1em">
+        <li>Password-protected dev site, then user accounts and per-user spend</li>
+        <li>One search per seed, and a probe trained on the seeds</li>
+        <li>Coarser 160 m and 320 m levels, more years, Europe</li>
+        <li>Images built in CI, deploys from CI, Secret Manager instead of .env files</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="slide demo" id="s10">
+  <p class="eyebrow">Live demo <span class="brief">app.earthgrep.com</span></p>
+  <h2>The live app answers in about a minute</h2>
+  <p class="q">golf courses in Massachusetts</p>
+  <ul class="lines">
+    <li>Watch the left column: plan, OpenStreetMap seeds, photo checks of the seeds</li>
+    <li>First pins near 30 s, then every result is checked (seeds need no new photo)</li>
+    <li>Final list, confirmed places first; open one to see the checked photo</li>
+  </ul>
+  <p class="small dim" style="margin-top:2em">Fallback: <span class="mono">docs/ms2/screenshots/app-03</span>, <span class="mono">app-04</span>, <span class="mono">app-05</span> (earlier agent, 25 checks). Backup queries: quarries in Pennsylvania, solar farms in North Carolina.</p>
+  <p class="attrib" style="margin-top:1em">The AlphaEarth Foundations Satellite Embedding dataset is produced by Google and Google DeepMind (CC-BY 4.0). OSM data © OpenStreetMap contributors (ODbL).</p>
+</section>
+
+</div>
+<button class="nav prev" type="button" aria-label="Previous slide"></button>
+<button class="nav next" type="button" aria-label="Next slide"></button>
+<div class="foot"><span>Earthgrep · Milestone 2 · 20 Oct 2026</span><span id="count"></span><span class="bar" id="bar"></span></div>
+<script>
+(function () {
+  var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+  var count = document.getElementById('count');
+  var bar = document.getElementById('bar');
+  var i = 0;
+  var m = /^#s(\d+)$/.exec(location.hash);
+  if (m) i = Math.min(slides.length - 1, Math.max(0, parseInt(m[1], 10) - 1));
+  function show(n) {
+    i = Math.min(slides.length - 1, Math.max(0, n));
+    slides.forEach(function (s, k) { s.classList.toggle('on', k === i); });
+    count.textContent = (i + 1) + ' / ' + slides.length;
+    bar.style.width = ((i + 1) / slides.length * 100) + '%';
+    try { history.replaceState(null, '', '#s' + (i + 1)); } catch (e) {}
+  }
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); show(i + 1); }
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'PageUp') { e.preventDefault(); show(i - 1); }
+    else if (e.key === 'Home') show(0);
+    else if (e.key === 'End') show(slides.length - 1);
+  });
+  document.querySelector('.nav.next').addEventListener('click', function () { show(i + 1); });
+  document.querySelector('.nav.prev').addEventListener('click', function () { show(i - 1); });
+  show(i);
+})();
+</script>
+</body>
+</html>

@@ -3,7 +3,8 @@
 **Live:** https://app.earthgrep.com (closed preview: shared password). State at the MS2 freeze (20 Oct 2026, 21:00 UTC):
 `milestone2` @ `91495b9` (#25) on both App VMs, `500c56f` (#24) on the Core VM, OSM from PostGIS on the Geo VM.
 Integration log with the browser test, screenshots and the parallel run: [integration.md](integration.md). The whole
-MVP in one file (architecture, code, numbers, decisions, roadmap): [ground-truth.md](ground-truth.md).
+MVP in one file (architecture, code, numbers, decisions, roadmap): [ground-truth.md](ground-truth.md). Slides for the TF
+presentation: [slides/index.html](slides/index.html) (open in a browser, arrow keys; speaker notes and sources in [slides/notes.md](slides/notes.md)).
 
 ## What Earthgrep is
 
