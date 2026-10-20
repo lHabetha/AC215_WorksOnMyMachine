@@ -23,7 +23,7 @@
 
 Everything that was 🔄 at 04:00 is finished and live. Verified at ~21:00 UTC against GitHub and the VMs (section 5.9):
 
-- **All MS2 code is merged into `milestone2`** (HEAD `80cbc43`): #17 agent, #18 direct imagery + sweeper, #19 PostGIS, #20 contract 1.1.0, #21 Alvin's web app, #22 integration docs, #23 query analysis, #24 search cache-race fix, #25 agent checks all top-100. Open on purpose: #9 and #11 only.
+- **All MS2 code is merged into `milestone2`** (last code commit `91495b9`, #25; everything merged after it, #23, #26 and #27, is docs only): #17 agent, #18 direct imagery + sweeper, #19 PostGIS, #20 contract 1.1.0, #21 Alvin's web app, #22 integration docs, #23 query analysis, #24 search cache-race fix, #25 agent checks all top-100. Open on purpose: #9 and #11 only.
 - **Deployed:** App VMs at `91495b9` (#25), eg-core at `500c56f` (#24, includes the BLAS speed fix), eg-geo runs PostGIS. `osm_find` reads **PostGIS** on both App VMs.
 - **Imagery:** chips are read directly from the public NAIP COGs; the Planetary Computer rate limit is gone (section 10).
 - **Frontend:** Alvin's web app is served by the API at `https://app.earthgrep.com` (landing → password → app), contract `openapi.yaml` 1.1.0-ms2 (section 7).
@@ -32,6 +32,7 @@ Everything that was 🔄 at 04:00 is finished and live. Verified at ~21:00 UTC a
 - **Query analysis (#23):** why TX solar and airports fail and golf/quarries work; three search improvements for after MS2 (section 8.6).
 - **Search cache race (#24)** found and fixed (section 6).
 - **Roadmap after MS2** rewritten with Linus's list (section 13).
+- **Repo docs** `docs/ms2/README.md`, `agent.md` and `search.md` updated to the live state, and this file + the PDF copied to `docs/ms2/` (docs PRs #26, #27).
 
 ---
 
@@ -242,7 +243,7 @@ One `docker-compose.yml` defines every service; VM-specific overlays live in `in
 | eg-geo | RUNNING | `ms2/geo` @ `485bb23` | postgis (healthy, up 11 h) | PostgreSQL 18.6, PostGIS 3.6.4, 56 regions |
 | earthgrep-bench-c4d | TERMINATED | | | |
 
-`milestone2` HEAD is `80cbc43` (#23, docs only). The App VMs' `91495b9` and eg-core's `500c56f` contain all code on it. Public check: `curl -4 https://app.earthgrep.com/api/v1/health` → `{"status":"ok","search":"up","layer":"l40-2024","build_id":"aef-v1-2024-l40-k65536-20261019T2342Z","version":"91495b9"}`.
+On `milestone2`, everything after `91495b9` is docs only (#23, #26, #27). The App VMs' `91495b9` and eg-core's `500c56f` contain all code on it. Public check: `curl -4 https://app.earthgrep.com/api/v1/health` → `{"status":"ok","search":"up","layer":"l40-2024","build_id":"aef-v1-2024-l40-k65536-20261019T2342Z","version":"91495b9"}`.
 
 ---
 
@@ -253,7 +254,7 @@ Docs: `docs/ms2/search.md`. Code: `app.py` (FastAPI), `index.py` (scanner), `sit
 - **`POST /v1/search`** `{vector[64], regions: ["US-MA",…] | ["US"], layer, k_sites ≤ 100, scan_fraction 0.004, min_cells 655360, exclude: [[lon,lat]], merge_m 120}` → sites `{site_id, lon, lat, similarity, cell_count, area_m2, region, bbox}` + stats `{mode, regions, clusters_probed, cells_scanned, bytes_read, ms, build_id, processes}`. `"US"` = all 49 searchable shards (not `US-NONE`). The agent sends no `exclude` since #25 and sets `merge_m` from the plan (section 8).
 - **How:** rank 65,536 centroids by dot product; take clusters in order until max(scan_fraction × cells, min_cells) cells; scan those (region, cluster) blocks with 8 processes (memmap, read-ahead), decode, dot product, keep top 20,000 cells; merge cells within `merge_m` (in CONUS Albers metres) into sites. `similarity` = best cell's cosine; `lon/lat` = best cell's centre.
 - **`POST /v1/vectors`** `{points ≤ 500, polygons ≤ 50, max_cells_per_polygon ≤ 25}`: reads the 40 m cells straight from Google's public COGs (zone-band rule as in the build, south-up), polygon vector = normalised mean of up to 25 cells inside (seeded sample). Block cache: 24 blocks in RAM + 20 GB on disk; COG bands read in parallel. Result is exactly `decode(stored int8)` of the index cell (tested 20/20, 30/30).
-- **Measured on eg-core:** recall@50 MA 0.997, TX 0.998 (min 0.96) at the serving rule. Latency before the BLAS fix (`e81a274`): MA ~0.29 s, TX ~0.43 s, all CONUS 2.8 s warm / 3.1–3.4 s cold. **Cause:** CPU oversubscription (OpenBLAS 8 threads × 8 processes). **Fix** (one BLAS thread per scan process + per-band COG reads; A/B: US warm ~1.0 s, MA ~55 ms, cold vector block ~0.65 s instead of up to 5.5 s) **is live** since the 20 Oct deploys (`index.py` `BLAS_ENV`). Live server times from `query_runs` after the fix: MA 286 ms, 8 western states 864 ms, all of CONUS **1.55–1.96 s** (19.5 M cells, 253–256 clusters, 1.25 GB read). The full bench was not re-run after the deploy.
+- **Measured on eg-core:** recall@50 MA 0.997, TX 0.998 (min 0.96) at the serving rule. Latency before the BLAS fix (`e81a274`): MA ~0.29 s, TX ~0.43 s, all CONUS 2.8 s warm / 3.1–3.4 s cold. **Cause:** CPU oversubscription (OpenBLAS 8 threads × 8 processes). **Fix** (one BLAS thread per scan process + per-band COG reads; A/B: US warm ~1.0 s, MA ~55 ms, cold vector block ~0.65 s instead of up to 5.5 s) **is live** (eg-core's `500c56f` contains it; `index.py` `BLAS_ENV`). Live server times from `query_runs` after the fix: MA 286 ms, 8 western states 864 ms, all of CONUS **1.55–1.96 s** (19.5 M cells, 253–256 clusters, 1.25 GB read). The full bench was not re-run after the deploy.
 - **Cache race (#24, live on eg-core `500c56f` since 20 Oct 16:18 ET):** when the 20 GB disk block cache was full, parallel evictors in `BlockCache._evict_disk` deleted each other's files and `/v1/vectors` answered 500 (`FileNotFoundError`), i.e. `seed_vector` failed mid-query. Found during the query analysis (only its own two calls hit it; 48 other calls in 30 h were fine). Fix: one evictor at a time (`evict_lock`), skip vanished files, re-read a block deleted between `exists()` and `np.load()`; three tests reproduce the old error. The cache was trimmed from 298 to 149 blocks (19 → 9.4 GB) before the deploy.
 - Errors: 401 without token, 422 bad input, 503 while loading.
 
@@ -377,7 +378,7 @@ Two disappointing live queries (20 Oct ~15:00 ET, `800cc77`): "solar farms in te
 | Query is not "average land" (cos to region mean) | 0.57–0.79 | 0.82–0.87 | no (needs region mean in `seed_vector`) |
 | Held-out seeds score near the 50th result | within 0.06 | 0.13–0.21 below | no (proposed; strongest separator) |
 
-**Measured search improvements (code, after MS2):** multi-query (one search per seed, interleaved round-robin): solar 0.06 → 0.30 (0.14 → 0.50 with 20 big seeds), airports 0.24 → 0.34–0.40, the most consistent gain; probe (logistic regression on seed cells vs background): solar 0.42 on the live seeds but 0.12 on another set, so pair with feedback; background removal (mean − 0.5 × region mean): solar 0.30, but TX runways 0.34 → 0.20, so an option, not a default. Section 13 item 5.
+**The three measured search improvements** ("the three ideas", roadmap item 5): (a) **multi-query**, one search per seed with results interleaved round-robin: solar 0.06 → 0.30 (0.14 → 0.50 with 20 big seeds), airports 0.34–0.40, the most consistent gain; (b) **seeds that are the object itself**, e.g. paved runway points instead of aerodrome outlines: airports 0.00 → 0.20–0.26 with the current mean (the prompt rule is live since #25; code support such as line seeds is not); (c) a **probe** (logistic regression) trained on the seed cells vs background: solar 0.42 on the live seeds but 0.12 on another set, airports 0.24, so unstable alone and best paired with feedback. Also measured: background removal (mean − 0.5 × region mean): solar 0.30, but TX runways 0.34 → 0.20, so an option, not a default.
 
 ### 8.7 Traces and query log ✅
 
@@ -428,7 +429,7 @@ Docs: `docs/ms2/imagery.md`. PR #18 (merged 13:34 ET; App VMs ran its commit sin
 
 ## 11. Code structure on GitHub (`lHabetha/WorksOnMyMachine`, private)
 
-**Branch `milestone2`, HEAD `80cbc43`.** uv workspace, Python 3.14 (`experiments/` on 3.12). Every component has a `pyproject.toml` (uv) and a `Dockerfile`. Root: `docker-compose.yml` (all services, profiles), `Makefile` (`sync`, `up`, `e2e`, `smoke`, `test`, `openapi`, `sample`), `pyproject.toml` + `uv.lock`, `CLAUDE.md`, `README.md`.
+**Branch `milestone2` (last code commit `91495b9`; later merges are docs only).** uv workspace, Python 3.14 (`experiments/` on 3.12). Every component has a `pyproject.toml` (uv) and a `Dockerfile`. Root: `docker-compose.yml` (all services, profiles), `Makefile` (`sync`, `up`, `e2e`, `smoke`, `test`, `openapi`, `sample`), `pyproject.toml` + `uv.lock`, `CLAUDE.md`, `README.md`.
 
 ### 11.1 Components (`src/`)
 
@@ -475,6 +476,8 @@ Other folders: `infra/` (`gcp/` VM scripts: `create.sh`, `deploy.sh`, `connect-g
 | #24 | milestone2 | search: block-cache eviction race fix | 16:18 |
 | #25 | milestone2 | agent: check all top-100, seeds may be results, 20–30 seeds, new budgets | 16:24 |
 | #23 | milestone2 | query analysis (docs + experiment scripts) | 16:54 |
+| #26 | milestone2 | this file as `docs/ms2/ground-truth.md` + `docs/ms2/overview.pdf` (docs only, `8cfbb8e`) | ~17:25 |
+| #27 | milestone2 | docs to the live state: `docs/ms2/README.md`, `agent.md` (#25 agent, its runs), `search.md` (speed fix live); refreshed copies of this file and the PDF | ~17:45 |
 
 **Open on purpose:** #9 (Anthony: probes, MLP, D16–D18) held until after MS2; #11 (Luca: checklist) kept as a working document.
 
@@ -499,7 +502,7 @@ Other folders: `infra/` (`gcp/` VM scripts: `create.sh`, `deploy.sh`, `connect-g
 - Laptop `make up` uses Overpass and the fake agent (no keys); the real agent needs an `ANTHROPIC_API_KEY` in `.env`.
 - Teammates cannot deploy or SSH (no IAP/OS Login roles granted).
 - The temporary `whoami` service and route are still running (for screenshots).
-- **Doc drift in the repo (frozen, not fixed for MS2):** `docs/ms2/README.md` "How a query flows" and `agent.md` step 2 still describe the pre-#25 agent (25 checks, 10–20 candidates); `search.md` says the BLAS fix deploys on 21 Oct, but it is live since the 20 Oct deploys; eg-geo's checkout is the pre-merge branch `ms2/geo` @ `485bb23` (only its PostGIS container runs, so the code there is not used). This file is correct on all four points.
+- eg-geo's checkout is the pre-merge branch `ms2/geo` @ `485bb23`; only its PostGIS container runs, so the code there is not used. (The repo docs `docs/ms2/README.md`, `agent.md` and `search.md` were brought up to the live state by docs PR #27.)
 
 ---
 
@@ -511,21 +514,21 @@ The codebase as merged is final for MS2. After MS2, in Linus's order:
 2. **Account system for `app.earthgrep.com`:** user accounts instead of the one shared password (sessions are already per cookie; jobs already belong to a session).
 3. **Per-user spend tracking and (hypothetical) forwarded billing:** even while we use our own Anthropic key, record who spends what. `query_runs` already stores `session_id`, `cost_usd`, tokens and budget per job; accounts turn that into per-user totals, limits and later invoices.
 4. **A conversational agent:** a chat with follow-up messages that keep the context of earlier ones and refine the search ("only the ones near highways", "more like result 3"). The API already carries `conversation_id` per job; the harness needs the conversation history and the last result set as context.
-5. **The three search improvements from the query analysis (PR #23):**
-   1. **Multi-query search:** one `/v1/search` per seed, interleave round-robin, dedupe within ~400 m (solar 0.06 → 0.30, 0.14 → 0.50; airports → 0.34–0.40).
-   2. **Probe + feedback retraining:** logistic regression on seed cells vs background as the query, then retrain on the image-check verdicts, up to 2 rounds, the agent decides when (solar 0.42 on one seed set; Experiment 5: feedback 0.145 → 0.20).
-   3. **Background removal and a held-out-seed check** as the trigger to re-seed: subtract ~0.5 × the region mean when the query sits near it, and score each seed against the query of the others (a gap > ~0.06 below the 50th result means the query matches background).
-   Related: `/v1/vectors` accepts lines (cells along runways); an image check that knows the NAIP year (treat "no" on a seed with a later `start_date` as unsure).
-6. **Downsize or stop `eg-geo`** after grading (4 vCPU is enough for serving; stopped = disks only, ≈ $2.95/day), and decide the lifecycle of all VMs (Linus decides; VM changes need his explicit OK).
-7. **Coastal `US-NONE` check;** if real coast landed there, re-run pass 2 with 1:500k polygons. Then delete `tmp-build/`.
-8. **Multi-scale index:** 160 m (~24 GB) and/or 320 m (~6 GB, exact scan in ~1 s) next to 40 m; the agent picks the scale from object size (airports, large solar).
-9. **Concept-vector cache** for the ~5,000 most common OSM tags (common queries skip live seed search) and **semantic labels per cluster** (vision LLM tags ~10 sampled places of each of the 65,536 centroids; cold-start seeds when OSM/Wikidata/web have nothing).
-10. **10 m re-scoring** of top candidates read on demand from Google's COGs (recovered ~40 % of the 10-vs-40 m gap in Experiment 4).
-11. **Spatial filters and registries** in PostGIS (land cover, distances, protected areas, EIA/USPVDB/EPA): "solar in shrubland" style queries; weekly OSM updates.
-12. **Coverage:** Europe without Russia (+0.25 TB at 40 m), Canada, Mexico, South America (all five ~1.9 TB at 40 m), other years (change detection needs a better method than naive differences).
-13. **Infrastructure:** Cloudflare Worker for the frontend, SSE instead of polling, autoscaling App VMs, managed Postgres/Redis, search replicas, Artifact Registry + CI deploys + Secret Manager, teammate access (IAP/OS Login), remove `whoami`, possibly AWS (credits).
-14. **Housekeeping:** record D19 in `docs/decisions.md`, repo tidy pass 2, refresh `docs/ms2/README.md`/`agent.md`/`search.md` for the drift listed in section 12, merge or close #9 and #11.
-15. Open idea from Patrick (TF): sharding by key, H3 cells, multi-view autoencoders (Esri "every place has a fingerprint").
+5. **The three search improvements from the query analysis (PR #23, precision@50 vs OSM):**
+   1. **One search per seed, results interleaved** (multi-query): one `/v1/search` per seed, round-robin, dedupe within ~400 m (solar 0.06 → 0.30, 0.14 → 0.50 with 20 big seeds; airports 0.34–0.40).
+   2. **Seeds that are the object itself:** e.g. paved runway points instead of aerodrome outlines (airports 0.00 → 0.20–0.26). The prompt rule is live since #25; still to build: `/v1/vectors` accepting lines (cells along runways), seed selection by size and surface.
+   3. **A probe** (logistic regression) trained on the seed cells vs background as the query (solar 0.42 but unstable across seed sets, airports 0.24), then retrained on the image-check verdicts, up to 2 rounds (Experiment 5: feedback 0.145 → 0.20).
+6. **Re-seed triggers and background handling** (separate from the three): a held-out-seed check (score each seed against the query of the others; a gap > ~0.06 below the 50th result means the query matches background), the query's cosine to the region mean, optional background removal (mean − 0.5 × region mean), and an image check that knows the NAIP year (a "no" on a seed with a later `start_date` = unsure).
+7. **Downsize or stop `eg-geo`** after grading (4 vCPU is enough for serving; stopped = disks only, ≈ $2.95/day), and decide the lifecycle of all VMs (Linus decides; VM changes need his explicit OK).
+8. **Coastal `US-NONE` check;** if real coast landed there, re-run pass 2 with 1:500k polygons. Then delete `tmp-build/`.
+9. **Multi-scale index:** 160 m (~24 GB) and/or 320 m (~6 GB, exact scan in ~1 s) next to 40 m; the agent picks the scale from object size (airports, large solar).
+10. **Concept-vector cache** for the ~5,000 most common OSM tags (common queries skip live seed search) and **semantic labels per cluster** (vision LLM tags ~10 sampled places of each of the 65,536 centroids; cold-start seeds when OSM/Wikidata/web have nothing).
+11. **10 m re-scoring** of top candidates read on demand from Google's COGs (recovered ~40 % of the 10-vs-40 m gap in Experiment 4).
+12. **Spatial filters and registries** in PostGIS (land cover, distances, protected areas, EIA/USPVDB/EPA): "solar in shrubland" style queries; weekly OSM updates.
+13. **Coverage:** Europe without Russia (+0.25 TB at 40 m), Canada, Mexico, South America (all five ~1.9 TB at 40 m), other years (change detection needs a better method than naive differences).
+14. **Infrastructure:** Cloudflare Worker for the frontend, SSE instead of polling, autoscaling App VMs, managed Postgres/Redis, search replicas, Artifact Registry + CI deploys + Secret Manager, teammate access (IAP/OS Login), remove `whoami`, possibly AWS (credits).
+15. **Housekeeping:** record D19 in `docs/decisions.md`, repo tidy pass 2, merge or close #9 and #11.
+16. Open idea from Patrick (TF): sharding by key, H3 cells, multi-view autoencoders (Esri "every place has a fingerprint").
 
 ---
 
@@ -550,7 +553,7 @@ The codebase as merged is final for MS2. After MS2, in Linus's order:
 | ~2–4 min and ~$0.07 per query | ~30–50 s with 25 checks; **~65–80 s and $0.13–0.18 with 100 checks** |
 | US-wide search ~3 s | **~1.6–2.0 s** live (BLAS fix deployed) |
 | Placeholder page at `/` | Alvin's web app at `/`, `/try`, `/app` |
-| "Downsize eg-geo Tue" | eg-geo keeps running until MS2 is graded; downsize after (roadmap 6) |
+| "Downsize eg-geo Tue" | eg-geo keeps running until MS2 is graded; downsize after (roadmap 7) |
 
 ---
 

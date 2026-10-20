@@ -1,8 +1,9 @@
 # Earthgrep MS2: what runs, how it works, how to run it
 
-**Live:** https://app.earthgrep.com (closed preview: shared password). State on 20 Oct 2026, 18:02 UTC:
-`milestone2` @ `800cc77` on both App VMs, `800da6e` on the Core VM, OSM from PostGIS. Integration log with the
-browser test, screenshots and the parallel run: [integration.md](integration.md).
+**Live:** https://app.earthgrep.com (closed preview: shared password). State at the MS2 freeze (20 Oct 2026, 21:00 UTC):
+`milestone2` @ `91495b9` (#25) on both App VMs, `500c56f` (#24) on the Core VM, OSM from PostGIS on the Geo VM.
+Integration log with the browser test, screenshots and the parallel run: [integration.md](integration.md). The whole
+MVP in one file (architecture, code, numbers, decisions, roadmap): [ground-truth.md](ground-truth.md).
 
 ## What Earthgrep is
 
@@ -54,19 +55,24 @@ Browser ──HTTPS──> Cloudflare tunnel "earthgrep-app" (app.earthgrep.com;
    `GET /api/v1/jobs/{id}?after=N` and draws each new event (status, plan, tool steps, seeds, results, checks).
 2. **Plan.** A free agent worker on either App VM takes the job. Claude Sonnet 5.5 sets the plan: what to look for,
    which states, the typical size of one place (`typical_size_m`).
-3. **Seeds.** `find_osm_places` asks PostGIS on `eg-geo` for matching OSM places (for example `leisure=golf_course` in
+3. **Seeds.** The agent looks for 30–40 candidates so that 20–30 pass the image check, preferring outlines that
+   are the object itself (a course, a pit, panel rows; paved runway points for airports). `find_osm_places` asks
+   PostGIS on `eg-geo` for matching OSM places (for example `leisure=golf_course` in
    US-MA: 359 outlines in ~0.5 s); Wikidata, geocoding or web search when OSM has nothing.
 4. **Look.** `inspect_places` reads a NAIP aerial image for each candidate straight from the public COGs and asks
    Claude Haiku 5.5 a yes/no question. Only places that pass become seeds.
-5. **Search.** `seed_vector` averages the seeds' embeddings (`/v1/vectors` on `eg-core`); `similarity_search` scores
-   the 65,536 cluster centroids, reads the best clusters of the chosen states and merges the top cells into sites
-   (`/v1/search`, 0.2–0.4 s per state). A preliminary `results` event goes to the browser.
-6. **Check and finish.** The top 25 sites get the same image check (one `check` event each); the agent orders them and
-   writes the summary. Final `results`, `message`, `status: done`. The job is logged in Postgres (`query_runs`) and
+5. **Search.** `seed_vector` averages the seeds' embeddings (`/v1/vectors` on `eg-core`; the agent re-seeds if the
+   seeds disagree); `similarity_search` scores the 65,536 cluster centroids, reads the best clusters of the chosen
+   states and merges the top cells into 100 sites (`/v1/search`, 0.2–0.4 s per state, 1.6–2.0 s for all of CONUS).
+   Seeds are not excluded: a site that is a seed is marked and counts as confirmed. A preliminary `results` event goes
+   to the browser.
+6. **Check and finish.** All 100 sites get the same image check (one `check` event each; seeds need no new image);
+   the agent shows every confirmed site, then the uncertain ones, and writes the summary. Final `results`, `message`, `status: done`. The job is logged in Postgres (`query_runs`) and
    its full trace goes to `gs://earthgrep-dev-layers/traces/YYYY/MM/DD/<job>.jsonl.gz`.
 
-Typical numbers on 20 Oct 2026 (golf courses in MA): first results after ~16 s, done after ~30 s, 25 checks, about
-$0.06 per query (see [integration.md](integration.md)).
+Typical numbers on 20 Oct 2026 (golf courses in MA): with the current agent (`91495b9`) 31 seeds, 100 checks, 77
+confirmed + 8 uncertain shown, first results after 30 s, done after 66 s, $0.13; with the earlier 25-check agent
+(`800cc77`) done after ~30 s for ~$0.06 (see [agent.md](agent.md) and [integration.md](integration.md)).
 
 ## Running it
 

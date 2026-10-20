@@ -13,9 +13,11 @@ copied to `docs/ms2/agent-contracts.md`. Runs on `eg-core` behind the search gat
 > - **BLAS threads:** US scan 2.85 s → 1.0 s warm, MA 210 → 55 ms.
 > - **Per-band COG reads:** a cold `/v1/vectors` block takes ~0.65 s instead of up to 5.5 s.
 >
-> **Deployed build: `e81a274`.** The fixes (`f4642e0`, on this branch) deploy on 21 Oct 2026. Until then, a
-> US-wide search takes ~3 s, which the team accepted for MS2: the agent pipeline around it takes minutes. After that
-> deploy, the numbers below are re-measured with the same commands.
+> **Update (MS2 freeze, 20 Oct 2026):** both fixes are live: eg-core runs `milestone2` (`500c56f` since
+> 20 Oct 20:18 UTC), which contains them. Live `/v1/search` server times from `query_runs` since then: MA ~286 ms, 8 western
+> states 864 ms, all of CONUS **1.55–1.96 s** (19.5 M cells, 253–256 clusters). The full bench below was not re-run.
+> `500c56f` also fixes a race in the block-cache eviction (#24): with the 20 GB disk cache full, parallel evictors
+> deleted each other's files and `/v1/vectors` answered 500.
 
 ## Endpoints
 
@@ -181,8 +183,8 @@ $B vectors --points 20 --polygons 10 --repeat 2   # then again with --seed 7 (bl
 
 ## Deviations from the contract and the brief
 
-- **Latency target.** The deployed `e81a274` misses "< 2 s for all of CONUS": 3.1–3.4 s cold, 2.8 s warm. The
-  BLAS fix brings the warm scan to ~1.0 s (A/B above); the cold number after the redeploy is still to be confirmed.
+- **Latency target.** `e81a274` missed "< 2 s for all of CONUS" (3.1–3.4 s cold, 2.8 s warm). With the BLAS fix
+  live, US-wide searches take 1.55–1.96 s in production (server time, `query_runs`); the bench was not re-run.
 - **Base branch.** The branch started from `ms2/infra` and has since merged `milestone2` (with #12, #10 and #13), so
   the PR now holds only the search work. The index reader is written here (`index.py`) instead of reusing
   `earthgrep_index.clusters.shard`, which was not on the base branch when this was written. Both read the same
