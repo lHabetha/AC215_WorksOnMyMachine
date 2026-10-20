@@ -1,6 +1,6 @@
-// "/try": the shared password (frontend-contract 3.1, 4.2). Signed in already: straight on to the app.
+// "/" and "/try": the shared password (frontend-contract 3.1, 4.2). Signed in already: straight on to the app.
 import { useEffect, useState, type FormEvent } from "react";
-import { Link, useLocation, useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { ApiError, getSession, NetworkError, signIn } from "../api/client";
 import { Wordmark } from "../components/Bits";
 import { useCountdown } from "../lib/format";
@@ -48,9 +48,7 @@ export default function Try() {
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center bg-ground px-5">
       <div className="w-full max-w-sm">
-        <Link to="/" aria-label="Earthgrep home">
-          <Wordmark />
-        </Link>
+        <Wordmark />
         {checking ? (
           <p className="mt-8 text-sm text-muted">Checking…</p>
         ) : (
@@ -84,6 +82,7 @@ export default function Try() {
               {busy ? "Signing in…" : "Continue"}
             </button>
             <p className="text-xs text-muted">Earthgrep is in a closed preview. Use the password you were given.</p>
+            <p className="font-mono text-[11px] text-muted">Results are similar places, not verified facts.</p>
           </form>
         )}
       </div>

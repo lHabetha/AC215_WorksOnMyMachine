@@ -26,8 +26,6 @@ async function shot(page, name) {
 
 async function signIn(page, shots) {
   await page.goto(base + "/", { waitUntil: "networkidle" });
-  if (shots) await shot(page, "01-landing");
-  await page.getByRole("link", { name: /try now/i }).first().click();
   const pw = page.locator('input[type="password"]');
   await pw.waitFor({ timeout: 20000 });
   if (shots) await shot(page, "02-password");
