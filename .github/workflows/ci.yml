@@ -37,6 +37,19 @@ jobs:
         if: always()
         with: { name: coverage, path: coverage.xml }
 
+  postgis:
+    name: osm_find on PostGIS (Rhode Island)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with: { version: "0.12.24", enable-cache: true }
+      - run: uv sync --all-packages --frozen
+      # Local PostGIS built like the Geo VM (docs/ms2/geo.md) from the Geofabrik Rhode Island extract.
+      - run: src/tools/tests/postgis_ri.sh
+      - run: uv run pytest src/tools -m postgis
+        env: { EARTHGREP_TEST_OSM_DSN: "postgresql://osm_reader:dev-only-reader@127.0.0.1:5433/osm" }
+
   secrets:
     name: gitleaks (full history)
     runs-on: ubuntu-latest
