@@ -122,8 +122,8 @@ infra/gcp/deploy.sh eg-core ms2/search      # a pushed branch; it must contain i
 infra/gcp/deploy.sh eg-app-1 --up           # no pull, no build: apply .env changes only
 ```
 
-Requirements: the `earthgrep` gcloud configuration and IAP SSH rights in `earthgrep-dev`
-(`roles/iap.tunnelResourceAccessor` and `roles/compute.instanceAdmin.v1`; Linus grants these). On a VM:
+Requirements: the `earthgrep` gcloud configuration and IAP SSH rights in `earthgrep-dev`. **For MS2 only Linus
+deploys**; teammates have no access to the VMs. On a VM:
 `sudo egc ps`, `sudo egc logs -f api` (= `docker compose` in `/opt/earthgrep/repo`).
 
 For Alvin (api, agents): your containers get the settings above plus the secrets from `.env`. The tunnel routes
@@ -141,6 +141,25 @@ so the 385 GB index is read from the local SSD RAID (read speed not yet measured
 - `config.sh` makes gcloud try IPv4 first (`infra/gcp/ipv4/sitecustomize.py`). On the team's network IPv6 to Google
   is black-holed: without this the IAP SSH tunnel fails ("Error during local connection to [stdin]") and every API
   call stalls ~75 s. Set `EG_GCLOUD_IPV6_FIRST=1` to switch it off.
+
+### Giving a teammate deploy access later (not granted yet)
+
+Use OS Login, not SSH keys in project metadata, which would need the much broader `compute.instanceAdmin.v1`.
+OS Login is currently **off** (no `enable-oslogin` metadata; SSH uses metadata keys).
+
+1. Turn it on for the serving VMs:
+   `gcloud compute instances add-metadata eg-core eg-app-1 eg-app-2 --zone us-central1-a --metadata enable-oslogin=TRUE`.
+   Owners keep access; their role includes OS Login admin.
+2. Per teammate (`user:NAME@…`), project-level roles:
+   - `roles/iap.tunnelResourceAccessor` (IAP TCP forwarding to port 22);
+   - `roles/compute.osAdminLogin` (log in with sudo, which `deploy.sh` needs; `roles/compute.osLogin` is read-only
+     use without sudo);
+   - `roles/compute.viewer` (`gcloud compute ssh` looks the VM up).
+3. `roles/iam.serviceAccountUser` on `eg-core-sa` and `eg-app-sa`. OS Login requires it for VMs that run as a
+   service account.
+
+`osAdminLogin` means root on the VM, and so read access to `/opt/earthgrep/.env` (all secrets). Grant it only to
+people who may see those.
 
 ## Adding `eg-app-3`
 
@@ -163,9 +182,10 @@ The firewall already admits every VM tagged `eg-app`. Cloudflare spreads request
 | `eg-allow-iap-ssh` | tcp:22 from `35.235.240.0/20` (IAP) to all VMs |
 | `eg-allow-app-to-core` | tcp 6379, 5432, 9200 from tag `eg-app` to tag `eg-core` |
 | `default-allow-internal` (kept) | everything inside the VPC range `10.128.0.0/9` |
-| `default-allow-icmp` (kept) | ping from anywhere |
 
-`default-allow-ssh` and `default-allow-rdp` (both open to 0.0.0.0/0) were deleted on 20 Oct 2026. Use
+`default-allow-ssh` and `default-allow-rdp` (both open to 0.0.0.0/0) were deleted on 20 Oct 2026, and
+`default-allow-icmp` (ping from anywhere) a few hours later. Nothing from the internet reaches the VMs except IAP SSH.
+Use
 `gcloud compute ssh VM --tunnel-through-iap`. Because `default-allow-internal` stays, the tag rule is not the only
 guard: the bindings to the internal IP / `127.0.0.1`, `pg_hba.conf`, the passwords and the search token are.
 
