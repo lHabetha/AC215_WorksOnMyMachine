@@ -114,6 +114,7 @@ Creating the VMs from scratch, the tunnel, firewall, service accounts and costs:
 | File | What |
 |---|---|
 | [ground-truth.md](ground-truth.md), [overview.pdf](overview.pdf) | the whole MVP in one file (architecture, code, numbers, decisions, roadmap), and a 3-page summary; state at the MS2 freeze |
+| [ci.md](ci.md) | CI/CD and the development process: the 18 CI checks, branch → PR → green → squash merge, the GitHub Actions history, what is not automated yet |
 | [integration.md](integration.md) | 20 Oct integration: merges, deploys, PostGIS switch, browser test, parallel run |
 | [agent.md](agent.md) | API, queue, agent loop, models, budgets, costs, traces, known limits |
 | [agent-contracts.md](agent-contracts.md) | internal contracts between agent, tools and search |

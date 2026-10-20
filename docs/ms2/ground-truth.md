@@ -3,7 +3,7 @@
 
 # Earthgrep MVP: ground truth (infrastructure, agent, code, decisions)
 
-**Version:** 2.0, 20 Oct 2026, written ~17:15 ET (21:15 UTC), the evening of the MS2 deadline. The code on `milestone2` is **frozen for MS2** (Linus): no product changes, optimisations or deploys before grading. **Owner:** Linus Habetha.
+**Version:** 2.1, 20 Oct 2026, final pass ~17:50 ET (21:50 UTC), the evening of the MS2 deadline. The code on `milestone2` is **frozen for MS2** (Linus): no product changes, optimisations or deploys before grading. **Owner:** Linus Habetha.
 **Audience:** the Earthgrep team's AI coding agents (Claude Code, Cursor, …) and any teammate who wants the full picture. The short human overview is `earthgrep-mvp-overview.pdf`. The previous version (04:00 ET) is kept as `earthgrep-mvp-ground-truth-2026-10-20-0400.md`.
 
 ---
@@ -23,15 +23,16 @@
 
 Everything that was 🔄 at 04:00 is finished and live. Verified at ~21:00 UTC against GitHub and the VMs (section 5.9):
 
-- **All MS2 code is merged into `milestone2`** (last code commit `91495b9`, #25; everything merged after it, #23, #26 and #27, is docs only): #17 agent, #18 direct imagery + sweeper, #19 PostGIS, #20 contract 1.1.0, #21 Alvin's web app, #22 integration docs, #23 query analysis, #24 search cache-race fix, #25 agent checks all top-100. Open on purpose: #9 and #11 only.
-- **Deployed:** App VMs at `91495b9` (#25), eg-core at `500c56f` (#24, includes the BLAS speed fix), eg-geo runs PostGIS. `osm_find` reads **PostGIS** on both App VMs.
+- **All MS2 code is merged into `milestone2`** (last code commit `3b0a099`, #28; every other merge after #25 is docs only): #17 agent, #18 direct imagery + sweeper, #19 PostGIS, #20 contract 1.1.0, #21 Alvin's web app, #22 integration docs, #23 query analysis, #24 search cache-race fix, #25 agent checks all top-100, #28 password screen at `/` (no app landing page). Open on purpose: #9 and #11 only.
+- **Deployed:** App VMs at `3b0a099` (#28, frontend only; agent as in #25), eg-core at `500c56f` (#24, includes the BLAS speed fix), eg-geo runs PostGIS. `osm_find` reads **PostGIS** on both App VMs.
 - **Imagery:** chips are read directly from the public NAIP COGs; the Planetary Computer rate limit is gone (section 10).
-- **Frontend:** Alvin's web app is served by the API at `https://app.earthgrep.com` (landing → password → app), contract `openapi.yaml` 1.1.0-ms2 (section 7).
+- **Frontend:** Alvin's web app is served by the API at `https://app.earthgrep.com` (`/` = password screen → `/app`; the app's own landing page was dropped in #28), contract `openapi.yaml` 1.1.0-ms2 (section 7).
 - **Agent (#25):** aims for 20–30 vision-verified seeds, Haiku checks **all top-100** results, seeds may appear in results (confirmed without a new image), new budgets 40 steps / 300 images / $1 / 420 s (section 8).
 - **Measured end to end:** browser e2e and a 5-query parallel test through the real web app; golf courses in MA with the #25 agent: **77 confirmed** of 85 shown in 66 s for $0.13 (section 8.5).
 - **Query analysis (#23):** why TX solar and airports fail and golf/quarries work; three search improvements for after MS2 (section 8.6).
 - **Search cache race (#24)** found and fixed (section 6).
 - **Roadmap after MS2** rewritten with Linus's list (section 13).
+- **CI/CD and the development process** documented with the GitHub Actions history (section 11.3, `docs/ms2/ci.md`).
 - **Repo docs** `docs/ms2/README.md`, `agent.md` and `search.md` updated to the live state, and this file + the PDF copied to `docs/ms2/` (docs PRs #26, #27).
 
 ---
@@ -144,7 +145,7 @@ Cloudflare (DNS, TLS, Tunnel "earthgrep-app", ID 15f0ba19-70c9-48a6-b8f6-e565253
    │ the tunnel is opened OUTBOUND by cloudflared on each App VM, so no VM has an open inbound port
    ├──────────────────────────────┐
 eg-app-1 (e2-standard-2)       eg-app-2 (e2-standard-2)          profile "app": cloudflared, api :9000 (127.0.0.1;
-10.128.0.6  @ 91495b9          10.128.0.7  @ 91495b9             serves the built web app + /api/v1), agents (arq
+10.128.0.6  @ 3b0a099          10.128.0.7  @ 3b0a099             serves the built web app + /api/v1), agents (arq
    └──────────────┬───────────────┘                              worker, 4 jobs each, sweeper cron), whoami (temp.)
                   │ private VPC only
      ┌────────────┴─────────────────────────────┐
@@ -167,7 +168,7 @@ Batch VM earthgrep-bench-c4d (c4d-highmem-64-lssd, spot, 64 vCPU, ~496 GB RAM): 
 | Machine | Type | Holds | Start-up | Cost | If it fails | State |
 |---|---|---|---|---|---|---|
 | `eg-core` | n2d-standard-8, 32 GB, 2×375 GB local NVMe RAID0, 100 GB pd-balanced boot | profiles `data` + `search` | ~1 min boot; after stop/start the index is re-copied from GCS (385.5 GB in 8.0 min, 807 MB/s); after in-guest reboot ~50 s, no copy | $0.435/h ≈ $10.4/day | containers restart; Redis/Postgres data on boot disk; nightly dump in GCS | ✅ `500c56f` |
-| `eg-app-1`, `eg-app-2` | e2-standard-2, 8 GB, 20 GB boot | profile `app` | ~1 min | $0.070/h each ≈ $1.7/day | Cloudflare fails over to the other connector within ~5 s (tested); queued jobs wait in Redis; the sweeper fails jobs of a dead worker after 10 min | ✅ `91495b9` |
+| `eg-app-1`, `eg-app-2` | e2-standard-2, 8 GB, 20 GB boot | profile `app` | ~1 min | $0.070/h each ≈ $1.7/day | Cloudflare fails over to the other connector within ~5 s (tested); queued jobs wait in Redis; the sweeper fails jobs of a dead worker after 10 min | ✅ `3b0a099` |
 | `eg-geo` | n2d-standard-8, 32 GB, 50 GB boot + **500 GB pd-ssd** data disk (persistent) | profile `geo` (PostGIS) | ~1 min; data persists | ≈ $8.1/day VM + ≈ $2.8/day disk ≈ $11.2/day | `osm_find` falls back to public Overpass | ✅ PostGIS up (checkout `ms2/geo` @ `485bb23`, see 5.9); downsize after MS2 📋 |
 | `earthgrep-bench-c4d` | c4d-highmem-64-lssd, **spot** | nothing permanent | ~2 min | $1.74/h while running; stopped otherwise | preemption: builds resume from the bucket | stopped |
 | 4 ephemeral external IPs | outbound only | | | ~$0.005/h each | | ✅ |
@@ -203,7 +204,7 @@ One `docker-compose.yml` defines every service; VM-specific overlays live in `in
 
 ### 5.4 Web exposure and login
 
-- **Hostnames:** `app.earthgrep.com` = the product (tunnel routes: `^/whoami` → `http://whoami:80`, everything else → `http://api:9000`, which serves the web app at `/`, `/try`, `/app` and the API at `/api/v1`). `earthgrep.com` and `www` point to the Cloudflare Pages landing page (`earthgrep.pages.dev`, source `earthgrep-site/`). `dev.earthgrep.com` existed temporarily on 20 Oct 00:15–03:30 ET (Cloudflare Zero Trust outage) and is **deleted** (routes and DNS; a password-protected dev environment is roadmap item 1).
+- **Hostnames:** `app.earthgrep.com` = the product (tunnel routes: `^/whoami` → `http://whoami:80`, everything else → `http://api:9000`, which serves the web app at `/` (password screen; signed-in users go straight to `/app`), `/try` (same screen, for session-expired redirects), `/app`, and the API at `/api/v1`). `earthgrep.com` and `www` point to the Cloudflare Pages landing page (`earthgrep.pages.dev`, source `earthgrep-site/`, deployed by Linus with wrangler); since 20 Oct ~17:39 ET it has a "Try now" link to `https://app.earthgrep.com` (checked: HTTP 200, `app.css?v=20261020b` loads). `dev.earthgrep.com` existed temporarily on 20 Oct 00:15–03:30 ET (Cloudflare Zero Trust outage) and is **deleted** (routes and DNS; a password-protected dev environment is roadmap item 1).
 - **Login (Linus):** one **shared password**, no user accounts. `POST /api/v1/session` checks it against an argon2id hash (`EARTHGREP_APP_PASSWORD_HASH`) and sets cookie `eg_session` (HttpOnly, Secure, SameSite=Lax, 7 days; a random session id signed with `EARTHGREP_SESSION_SECRET`, same on all App VMs). No Cloudflare Access on `app` since 20 Oct (one login story for Patrick).
 - **Rate limits (Redis):** 30 jobs per session per hour, 300 jobs per day total, 10 password tries per IP per 10 min (IP from `CF-Connecting-IP`). Every POST/DELETE needs header `X-Earthgrep-Client`.
 - **Anthropic spend:** Console workspace `earthgrep` with a monthly spend limit; its key **expires 18 Nov 2026**. Per job the agent stops at $1 (section 8.4); measured $0.13–0.18 per query with the #25 agent. At the 300 jobs/day cap that is ≈ $40–55/day worst case; the workspace limit stops the app when reached (raise it for the grading week if needed).
@@ -233,17 +234,17 @@ One `docker-compose.yml` defines every service; VM-specific overlays live in `in
 - Integration (20 Oct 14:02–14:14 ET): browser e2e and 5 parallel queries, `integration-browser.txt`, `integration-query-runs.txt`, screenshots in `docs/ms2/screenshots/`.
 - Bugs caught by the proofs and fixed: `pg_hba` regeneration never reached the running container; the RAID came back under another device name after reboot; IPv6; the `/v1/vectors` block-cache eviction race (#24).
 
-### 5.9 Verified live state (20 Oct ~21:00 UTC, read-only)
+### 5.9 Verified live state (20 Oct ~21:40 UTC, read-only)
 
 | VM | Status | Checkout | Containers | Health |
 |---|---|---|---|---|
 | eg-core | RUNNING | `milestone2` @ `500c56f` (#24) | search, index, search-gate (up 37 min), postgres, pg-backup, redis (up 16 h) | search `/health` ok, index loaded, build `aef-v1-2024-l40-k65536-20261019T2342Z` |
-| eg-app-1 | RUNNING | `milestone2` @ `91495b9` (#25) | agents, api (healthy), cloudflared, whoami | `/api/v1/health` ok, version `91495b9`; `EARTHGREP_OSM_BACKEND=postgis` |
-| eg-app-2 | RUNNING | `milestone2` @ `91495b9` (#25) | same | same |
+| eg-app-1 | RUNNING | `milestone2` @ `3b0a099` (#28) | agents, api (healthy), cloudflared, whoami | `/api/v1/health` ok, version `3b0a099`; `EARTHGREP_OSM_BACKEND=postgis` |
+| eg-app-2 | RUNNING | `milestone2` @ `3b0a099` (#28) | same | same |
 | eg-geo | RUNNING | `ms2/geo` @ `485bb23` | postgis (healthy, up 11 h) | PostgreSQL 18.6, PostGIS 3.6.4, 56 regions |
 | earthgrep-bench-c4d | TERMINATED | | | |
 
-On `milestone2`, everything after `91495b9` is docs only (#23, #26, #27). The App VMs' `91495b9` and eg-core's `500c56f` contain all code on it. Public check: `curl -4 https://app.earthgrep.com/api/v1/health` → `{"status":"ok","search":"up","layer":"l40-2024","build_id":"aef-v1-2024-l40-k65536-20261019T2342Z","version":"91495b9"}`.
+Re-read at 21:40 UTC. The App VMs' `3b0a099` contains all code on `milestone2`; eg-core's `500c56f` contains all search code (later merges touched only the agent, frontend and docs). Public check: `curl -4 https://app.earthgrep.com/api/v1/health` → `{"status":"ok","search":"up","layer":"l40-2024","build_id":"aef-v1-2024-l40-k65536-20261019T2342Z","version":"3b0a099"}`.
 
 ---
 
@@ -270,7 +271,7 @@ Contract: `docs/ms2/api/openapi.yaml` **1.1.0-ms2** (binding; CI job "API contra
 - **Sites:** GeoJSON Point + `properties {site_id, rank, similarity (cosine −1..1, NOT a probability), region, cell_count, area_m2, outline, verification {status, confidence, reason}, links, details {chip_id, search_rank, …}}`.
 - Errors: 401, 404 (unknown/expired/someone else's job, never 403), 422, 429 (`retry_after_s`), 503. A non-JSON `/api` response is treated as logged out.
 - **Job store:** `job:{id}`, `job:{id}:events`, `idem:{session}:{client_msg_id}`, `chip:{chip_id}` in Redis, 24 h TTL; permanent record in Postgres `query_runs` (incl. full event list).
-- **Web app (Alvin, #21; `docs/ms2/frontend.md`):** Vite + React + TypeScript + MapLibre GL JS, satellite basemap, types generated from `openapi.yaml`, MSW mocks (`npm run dev:mock` runs with no backend). Routes `/` landing, `/try` password, `/app?q=…` search (the URL keeps the query). The left column shows the agent's steps while it works, then title, summary, CSV/GeoJSON download and the places best first; a place card shows the checked aerial image, verdict, coordinates, links to Google Maps / OSM, and a Yes/No mark kept in the browser. Polling: every 500 ms for 10 s, then 2 s, one request at a time; after **10 minutes** it offers "Keep waiting"; a hidden tab pauses polling. No secrets in `VITE_*` variables.
+- **Web app (Alvin, #21; `docs/ms2/frontend.md`):** Vite + React + TypeScript + MapLibre GL JS, satellite basemap, types generated from `openapi.yaml`, MSW mocks (`npm run dev:mock` runs with no backend). Routes `/` password screen (signed in: straight on to `/app`; the separate landing page was removed in #28 because `earthgrep.com` is the landing page), `/try` the same screen for session-expired redirects, `/app?q=…` search (the URL keeps the query). The left column shows the agent's steps while it works, then title, summary, CSV/GeoJSON download and the places best first; a place card shows the checked aerial image, verdict, coordinates, links to Google Maps / OSM, and a Yes/No mark kept in the browser. Polling: every 500 ms for 10 s, then 2 s, one request at a time; after **10 minutes** it offers "Keep waiting"; a hidden tab pauses polling. No secrets in `VITE_*` variables.
 
 ---
 
@@ -429,7 +430,7 @@ Docs: `docs/ms2/imagery.md`. PR #18 (merged 13:34 ET; App VMs ran its commit sin
 
 ## 11. Code structure on GitHub (`lHabetha/WorksOnMyMachine`, private)
 
-**Branch `milestone2` (last code commit `91495b9`; later merges are docs only).** uv workspace, Python 3.14 (`experiments/` on 3.12). Every component has a `pyproject.toml` (uv) and a `Dockerfile`. Root: `docker-compose.yml` (all services, profiles), `Makefile` (`sync`, `up`, `e2e`, `smoke`, `test`, `openapi`, `sample`), `pyproject.toml` + `uv.lock`, `CLAUDE.md`, `README.md`.
+**Branch `milestone2` (last code commit `3b0a099`, #28; the other late merges are docs only).** uv workspace, Python 3.14 (`experiments/` on 3.12). Every component has a `pyproject.toml` (uv) and a `Dockerfile`. Root: `docker-compose.yml` (all services, profiles), `Makefile` (`sync`, `up`, `e2e`, `smoke`, `test`, `openapi`, `sample`), `pyproject.toml` + `uv.lock`, `CLAUDE.md`, `README.md`.
 
 ### 11.1 Components (`src/`)
 
@@ -450,11 +451,36 @@ Other folders: `infra/` (`gcp/` VM scripts: `create.sh`, `deploy.sh`, `connect-g
 
 ### 11.2 `docs/ms2/` (the MS2 write-ups)
 
-`README.md` (what runs, how a query flows, how to run it), `integration.md`, `agent.md`, `agent-contracts.md`, `api/openapi.yaml`, `frontend.md`, `frontend-contract.md`, `index-build.md`, `model.md`, `search.md`, `tools.md`, `imagery.md`, `geo.md`, `query-analysis-2026-10-20.md`, `costs.md`, `costs-serving.md`, `logs/` (raw logs of every cited run), `screenshots/` (app on app.earthgrep.com, 20 Oct), `img/`.
+`README.md` (what runs, how a query flows, how to run it), `ci.md` (CI/CD and the development process), `ground-truth.md` + `overview.pdf` (copies of this file and the PDF), `integration.md`, `agent.md`, `agent-contracts.md`, `api/openapi.yaml`, `frontend.md`, `frontend-contract.md`, `index-build.md`, `model.md`, `search.md`, `tools.md`, `imagery.md`, `geo.md`, `query-analysis-2026-10-20.md`, `costs.md`, `costs-serving.md`, `logs/` (raw logs of every cited run), `screenshots/` (app on app.earthgrep.com, 20 Oct), `img/`.
 
-### 11.3 CI (`.github/workflows/ci.yml`, on PRs and pushes to `main`/`milestone*`; 18 checks)
+### 11.3 CI/CD and the development process ✅
 
-`lint, types, lock` (`uv lock --check`, ruff check, ruff format, ty; pre-commit runs the same hooks locally), `unit tests + coverage` (floor 70 %; fakes for Anthropic, tools and search), `osm_find on PostGIS (Rhode Island)`, `frontend (schema, types, lint, tests, build)`, `gitleaks (full history)`, `build <component>` × 10 Docker images (agents, api, eval, frontend, index, ingest, labels, mcp, probes, search), `API contract (oasdiff)`, `end-to-end (fake agent)` (whole stack via compose, one query through the public API, `query_runs` row checked), `compose smoke test`. Large-file limit 2 MB. 41 Python test files + 6 frontend test files; 290 passed / 10 skipped on the merged state at the integration (before #24/#25 added tests).
+Full write-up with the run history: `docs/ms2/ci.md`. CI = one GitHub Actions workflow, `.github/workflows/ci.yml`, on every pull request and every push to `main`/`milestone*`.
+
+**The loop:** branch from `milestone2` (one per piece of work; the parallel Claude Code sessions each had their own worktree, branch and PR) → commit (pre-commit hooks via `make hooks`: ruff check + format, ty, `uv lock --check`, large files > 2 MB, merge markers, TOML/YAML, private keys) → push → PR into `milestone2` → 18 CI checks → red: fix and push again; green: update from `milestone2`, squash-merge → CI runs again on the merged `milestone2` (push) → Linus deploys manually. The Makefile mirrors CI locally: `make check`, `make test`, `make smoke`, `make e2e`, `make openapi`.
+
+| Check | What it runs | What it protects |
+|---|---|---|
+| `lint, types, lock` | `uv lock --check`, ruff check, ruff format --check (also Python blocks in Markdown), ty | one lock file for the uv workspace; style and types |
+| `unit tests + coverage` | pytest over all packages with fakes for Claude (recorded turns), tools and search; network tests deselected | **coverage floor 70 %; currently 87.1 %, 297 passed, 10 skipped** (milestone2 run of 20 Oct 21:18 UTC) |
+| `osm_find on PostGIS (Rhode Island)` | builds a PostGIS like eg-geo from the RI extract, `pytest -m postgis` (6 tests) | PostGIS backend = Overpass backend |
+| `frontend (schema, types, lint, tests, build)` | regenerate API types from `openapi.yaml` and fail on a diff; tsc; ESLint; Vitest (55 tests); vite build | the web app compiles against the current contract |
+| `gitleaks (full history)` | gitleaks 8.30 over every commit | no secret ever enters git |
+| `build <component>` × 10 | Docker build of ingest, labels, index, search, api, agents, mcp, probes, eval, frontend | every Dockerfile builds from a clean checkout |
+| `API contract (oasdiff)` | FastAPI's generated spec vs `docs/ms2/api/openapi.yaml` (`oasdiff breaking` + missing paths/schemas) | the API keeps the frontend's contract |
+| `end-to-end (fake agent)` | `scripts/e2e_laptop.sh`: whole stack in compose on the sample index, one query through the public API, `query_runs` row checked | API → Redis → agent worker → search → Postgres works |
+| `compose smoke test` | `scripts/smoke.sh`: compose up on `data/sample`, health of every service, down | the compose wiring starts cleanly |
+
+CI grew with the code: tests + Docker matrix in the structure PR; lint/types/lock, gitleaks and smoke in the tooling commit; API contract + end-to-end with #17; frontend with #21; PostGIS with #19. Newer pushes cancel a running CI on the same branch.
+
+**How it was used (GitHub Actions history since 19 Oct):** 66 runs, 58 green, 2 red, 6 cancelled by newer pushes. Every PR into `milestone2` (#10, #12–#28) merged only after a green run, and all 18 runs on the merged `milestone2` were green. Concrete cases:
+- **#20 (contract 1.1.0, Alvin):** first run red. oasdiff reported the schemas `ToolData`, `Seed`, `SeedsData`, `CheckData` missing from the API's spec, and an API unit test failed. The integration added those pydantic models (`3a37205`); then green with 0 contract errors.
+- **#21 (web app, Alvin):** first run red. gitleaks flagged `const KEY = "…"` (a browser-storage slot name, false positive); renamed to `STORAGE` and the fingerprint recorded in `.gitleaksignore`.
+- **#24 (cache race):** three new tests reproduce the production `FileNotFoundError` with fake COG blocks; they fail on the old code and pass with the fix, so CI keeps the bug fixed.
+- **#25 (top-100 checks):** tests for seed matching, seed results without a new image, and `finish` keeping every confirmed site; #18's sweeper has its own tests.
+- Merged-state suite: 290 passed / 10 skipped at the integration (#22), 297 / 10 after #24/#25.
+
+**Not CI yet (CD comes later):** deploys are manual: Linus runs `infra/gcp/deploy.sh <vm> milestone2` (read-only deploy key, `git fetch`/checkout, `docker compose build`, `up`, health check); images are built on each VM, CI builds them but pushes nowhere. Later: build once and push to Artifact Registry, deploy from GitHub Actions on merge (automatic to a password-protected `dev.earthgrep.com`, approved to `app`), Secret Manager instead of `.env` files, the frontend as a Cloudflare Worker deployed from Actions, and a nightly job with the network tests and a live smoke query.
 
 ### 11.4 Pull requests
 
@@ -477,7 +503,9 @@ Other folders: `infra/` (`gcp/` VM scripts: `create.sh`, `deploy.sh`, `connect-g
 | #25 | milestone2 | agent: check all top-100, seeds may be results, 20–30 seeds, new budgets | 16:24 |
 | #23 | milestone2 | query analysis (docs + experiment scripts) | 16:54 |
 | #26 | milestone2 | this file as `docs/ms2/ground-truth.md` + `docs/ms2/overview.pdf` (docs only, `8cfbb8e`) | ~17:25 |
-| #27 | milestone2 | docs to the live state: `docs/ms2/README.md`, `agent.md` (#25 agent, its runs), `search.md` (speed fix live); refreshed copies of this file and the PDF | ~17:45 |
+| #27 | milestone2 | docs to the live state: `docs/ms2/README.md`, `agent.md` (#25 agent, its runs), `search.md` (speed fix live); refreshed copies of this file and the PDF | 17:18 |
+| #28 | milestone2 | frontend: password screen at `/`, the app's landing page removed (earthgrep.com is the landing page); e2e script step removed | 17:35 |
+| #29 | milestone2 | docs: CI/CD write-up `docs/ms2/ci.md`, final copies of this file and the PDF | final pass |
 
 **Open on purpose:** #9 (Anthony: probes, MLP, D16–D18) held until after MS2; #11 (Luca: checklist) kept as a working document.
 
@@ -552,7 +580,7 @@ The codebase as merged is final for MS2. After MS2, in Linus's order:
 | Budgets 30 steps / 150 images / $0.75 / 300 s, inflight 20 | **40 / 300 / $1 / 420 s, inflight 40** |
 | ~2–4 min and ~$0.07 per query | ~30–50 s with 25 checks; **~65–80 s and $0.13–0.18 with 100 checks** |
 | US-wide search ~3 s | **~1.6–2.0 s** live (BLAS fix deployed) |
-| Placeholder page at `/` | Alvin's web app at `/`, `/try`, `/app` |
+| Placeholder page at `/` | Alvin's web app: password screen at `/` and `/try`, the app at `/app` |
 | "Downsize eg-geo Tue" | eg-geo keeps running until MS2 is graded; downsize after (roadmap 7) |
 
 ---
@@ -638,7 +666,8 @@ The codebase as merged is final for MS2. After MS2, in Linus's order:
 - ~15:00: Linus's TX solar and airport queries; 15:15–15:27 analysis, PR #23 opened; ~15:58 golf/quarries part 2.
 - ~15:52: block-cache race found; 16:18 #24 merged and eg-core deployed (`500c56f`).
 - 16:24: #25 merged; ~16:26 Linus deploys both App VMs (`91495b9`); 16:28 golf MA smoke test: 77 confirmed.
-- 16:54: #23 merged (docs). Code frozen for MS2.
+- 16:54: #23 merged (docs). Code frozen for MS2 (product behaviour).
+- 17:11–17:18: docs PRs #26, #27. 17:35: #28 (password screen at `/`, app landing page dropped) merged and deployed to both App VMs (`3b0a099`).
 
 ## 19. MS2 rubric mapping (draft from 04:00, not reviewed)
 
