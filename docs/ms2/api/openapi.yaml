@@ -1,10 +1,12 @@
 openapi: 3.1.0
 info:
   title: Earthgrep API
-  version: 1.0.0-ms2
+  version: 1.1.0-ms2
   description: >
     Contract between the Earthgrep frontend and the API (MS2). Additive changes only within v1.
     Clients must ignore unknown fields, event types and enum values.
+    1.1.0: schemas for the agent's events tool, seeds and check (docs/ms2/agent-contracts.md) and details.chip_id;
+    Event.data is anyOf (a oneOf with an any-object branch matched no event).
 servers:
   - url: /api/v1
 security:
@@ -283,7 +285,7 @@ components:
     Event:
       type: object
       description: >
-        Append-only job event. Known types: status, plan, message, results, error.
+        Append-only job event. Known types: status, plan, message, results, error, tool, seeds, check.
         Clients must ignore unknown types.
       required: [seq, type, at, data]
       properties:
@@ -291,12 +293,15 @@ components:
         type: { type: string }
         at: { type: string, format: date-time }
         data:
-          oneOf:
+          anyOf:
             - $ref: "#/components/schemas/StatusData"
             - $ref: "#/components/schemas/PlanData"
             - $ref: "#/components/schemas/MessageData"
             - $ref: "#/components/schemas/ResultsData"
             - $ref: "#/components/schemas/ErrorBody"
+            - $ref: "#/components/schemas/ToolData"
+            - $ref: "#/components/schemas/SeedsData"
+            - $ref: "#/components/schemas/CheckData"
             - type: object
               additionalProperties: true
     StatusData:
@@ -323,6 +328,44 @@ components:
         role: { type: string, enum: [agent, system] }
         text: { type: string }
         format: { type: string, enum: [plain, markdown], default: plain }
+    ToolData:
+      type: object
+      description: One step of the agent, as a progress line ("Found 37 golf courses in OSM").
+      required: [name, summary]
+      properties:
+        name: { type: string }
+        summary: { type: string }
+        ms: { type: [integer, "null"] }
+    Seed:
+      type: object
+      required: [id, lon, lat, source, kept]
+      properties:
+        id: { type: string }
+        name: { type: [string, "null"] }
+        lon: { type: number }
+        lat: { type: number }
+        source: { type: string, description: "osm | wikidata | web | ... (more may be added)" }
+        kept: { type: boolean }
+        reason: { type: [string, "null"] }
+        chip_id: { type: [string, "null"] }
+    SeedsData:
+      type: object
+      description: The example places the agent picked (kept) or rejected, with why.
+      required: [seeds]
+      properties:
+        seeds:
+          type: array
+          items: { $ref: "#/components/schemas/Seed" }
+    CheckData:
+      type: object
+      description: The agent's verdict on one result after looking at its aerial image.
+      required: [site_id, status]
+      properties:
+        site_id: { type: string }
+        status: { type: string, description: "confirmed | rejected | uncertain (more may be added)" }
+        confidence: { type: [number, "null"], minimum: 0, maximum: 1 }
+        reason: { type: [string, "null"] }
+        chip_id: { type: [string, "null"] }
     ResultsData:
       type: object
       required: [result_id, sites]
@@ -415,6 +458,8 @@ components:
         details:
           type: object
           additionalProperties: true
+          properties:
+            chip_id: { type: [string, "null"], description: "the aerial image the agent checked (GET /chips/{chip_id})" }
     Verification:
       type: object
       required: [status]

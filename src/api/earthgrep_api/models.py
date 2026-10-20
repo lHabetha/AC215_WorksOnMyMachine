@@ -138,6 +138,42 @@ class MessageData(_Open):
     format: Literal["plain", "markdown"] = "plain"
 
 
+# The agent's own events (docs/ms2/agent-contracts.md "Events"; emitted by earthgrep_agents.harness).
+class ToolData(_Open):
+    """One step of the agent, as a progress line ("Found 37 golf courses in OSM")."""
+
+    name: str
+    summary: str
+    ms: int | None = None
+
+
+class Seed(_Open):
+    id: str
+    name: str | None = None
+    lon: float
+    lat: float
+    source: str = Field(description="osm | wikidata | web | ... (more may be added)")
+    kept: bool
+    reason: str | None = None
+    chip_id: str | None = None
+
+
+class SeedsData(_Open):
+    """The example places the agent picked (kept) or rejected, with why."""
+
+    seeds: list[Seed]
+
+
+class CheckData(_Open):
+    """The agent's verdict on one result after looking at its aerial image."""
+
+    site_id: str
+    status: str = Field(description="confirmed | rejected | uncertain (more may be added)")
+    confidence: float | None = Field(None, ge=0, le=1)
+    reason: str | None = None
+    chip_id: str | None = None
+
+
 class PointGeometry(_Open):
     type: Literal["Point"]
     coordinates: list[float] = Field(min_length=2, max_length=2, description="[lon, lat], WGS84")
@@ -206,7 +242,17 @@ class Event(_Open):
     seq: int = Field(ge=1)
     type: str
     at: datetime
-    data: StatusData | PlanData | MessageData | ResultsData | ErrorBody | dict[str, Any]
+    data: (
+        StatusData
+        | PlanData
+        | MessageData
+        | ResultsData
+        | ErrorBody
+        | ToolData
+        | SeedsData
+        | CheckData
+        | dict[str, Any]
+    )
 
 
 class Job(_Open):

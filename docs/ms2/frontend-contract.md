@@ -810,3 +810,38 @@ Backend job (Alvin): export FastAPI's generated OpenAPI and compare it with `doc
 ## 10. Out of scope for MS2 (don't build)
 
 User accounts, satellite imagery layers, drawing custom areas on the map, exporting results, sharing links, Server-Sent Events, editing or deleting conversations on the server, i18n, analytics, cookie banners.
+
+---
+
+## 11. Changes, 20 Oct 2026 (the backend agent)
+
+From the backend owner, 20 Oct 2026, 00:43 ET. The backend is now an agent: it searches OSM, Wikidata and the web for
+example places, looks at aerial images, runs the similarity search and checks the results with vision. **A query
+takes 1–3 minutes**, not a few seconds. Changes to this contract (the event shapes are also in
+`docs/ms2/agent-contracts.md`):
+
+1. **Polling:** 500 ms for the first 10 s, then every 2 s, as before, but give up only after **10 minutes** (not 90 s).
+   Until then, show the live progress from the events.
+2. **New event types** (additive):
+   - `tool`: `{name, summary, ms}`, one progress line per step ("Found 37 golf courses in OSM");
+   - `seeds`: `{seeds: [{id, name, lon, lat, source, kept, reason, chip_id}]}`, the example places the agent picked
+     (`kept`) or rejected, with the reason;
+   - `check`: `{site_id, status: confirmed|rejected|uncertain, confidence, reason, chip_id}`, the agent's verdict per
+     result.
+   Unknown event types are still ignored without errors.
+3. **New endpoint:** `GET /api/v1/chips/{chip_id}` returns the aerial image (PNG) the agent looked at. Show it in the
+   site details panel and next to seeds and checks.
+4. **Results:** sites carry real `verification` (confirmed, rejected or uncertain, with a reason) and
+   `details.chip_id`.
+5. **Live backend for testing:** https://dev.earthgrep.com (temporary, no Cloudflare login; the shared password gate
+   comes from the API). The password comes separately.
+
+Everything else stays as above: `/api/v1`, the session password, jobs and events, similarity is not a confidence.
+
+**`openapi.yaml` 1.1.0-ms2 (proposed by the frontend; needs both owners' approval, 6.4).** The spec gains the schemas
+`ToolData`, `Seed`, `SeedsData` and `CheckData` for these events, and `details.chip_id`, so the frontend's types stay
+generated from the spec (section 0). `Event.data` becomes an `anyOf`: as a `oneOf` whose last branch accepts any
+object, every event matched two branches and no event validated against the spec (section 5's ajv test failed).
+The API's contract check (`earthgrep_api.openapi_check`) requires every schema of the contract in the API, so the API
+needs pydantic models for the four new schemas before this lands; its rewrite of unions into `oneOf` may need the same
+exception for `Event.data`.

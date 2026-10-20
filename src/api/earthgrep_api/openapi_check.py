@@ -3,8 +3,9 @@
     python -m earthgrep_api.openapi_check OUT.json [--contract docs/ms2/api/openapi.yaml]
 
 Writes FastAPI's spec for /api/v1 to OUT.json, rewritten into the contract's notation (pydantic writes a nullable
-field as `anyOf: [X, {type: null}]`, the contract as `type: [X, "null"]` or `oneOf`; same meaning, but oasdiff reads the
-two as different). Then fails if any path, method or component schema of the contract is missing from the API.
+field as `anyOf: [X, {type: null}]`, the contract as `type: [X, "null"]` or `oneOf` with null; same meaning, but
+oasdiff reads the two as different). Then fails if any path, method or component schema of the contract is missing
+from the API.
 scripts/check_openapi.sh runs this and then `oasdiff breaking` (contract = base, API = revision)."""
 
 import argparse
@@ -33,7 +34,7 @@ def _normalize(node: Any) -> Any:
             if isinstance(other.get("type"), str) and "$ref" not in other:
                 return {**other, "type": [other["type"], "null"], **{k: rest[k] for k in _CARRY if k in rest}}
             return {**rest, "oneOf": [other, {"type": "null"}]}
-        return {**rest, "oneOf": alts}  # unions of distinct object shapes: the contract writes oneOf
+        return node  # unions of object shapes (Event.data): the contract writes anyOf since 1.1.0, as pydantic does
     return node
 
 
