@@ -891,3 +891,639 @@ US-PA landuse=quarry: total=854 complete=True returned_by_type={'node': 0, 'way'
 US-TX power=plant,plant:source=solar: total=312 complete=True returned_by_type={'node': 0, 'way': 188, 'relation': 124} 0.1 s endpoint=postgis://127.0.0.1:5432/osm
 
 (internal IP 10.128.0.8; App VMs reach PostGIS at 10.128.0.8:5432 as osm_reader)
+
+################ RUN 3: --warm after the 21 partial key indexes (built 09:34-09:47 UTC, 12 min 29 s) and the grant check fix (485bb23)
+# Geo database verification on eg-geo.us-central1-a.c.earthgrep-dev.internal, 2026-10-20T09:47:15Z, repo 485bb23 geo: check the grants with read-only switched off; bare-key query in verify; geo.md numbers
+
+## 1. Rows and sizes
+Timing is on.
+    table     |  count   
+--------------+----------
+ regions      |       56
+ osm_points   | 48070430
+ osm_lines    | 62620026
+ osm_polygons | 98453326
+(4 rows)
+
+Time: 16431.128 ms (00:16.431)
+ osm_type |  count   
+----------+----------
+ R        |   886756
+ W        | 97566570
+(2 rows)
+
+Time: 4286.649 ms (00:04.287)
+Timing is off.
+          table           |    data    |  indexes   |   total    
+--------------------------+------------+------------+------------
+ planet_osm_ways          | 38 GB      | 9464 MB    | 47 GB
+ osm_polygons             | 36 GB      | 9152 MB    | 45 GB
+ osm_lines                | 22 GB      | 5648 MB    | 28 GB
+ osm_points               | 7442 MB    | 4203 MB    | 11 GB
+ planet_osm_rels          | 654 MB     | 547 MB     | 1201 MB
+ spatial_ref_sys          | 6936 kB    | 208 kB     | 7144 kB
+ regions                  | 1616 kB    | 24 kB      | 1640 kB
+ pagc_rules               | 640 kB     | 216 kB     | 856 kB
+ pagc_lex                 | 224 kB     | 112 kB     | 336 kB
+ pagc_gaz                 | 96 kB      | 40 kB      | 136 kB
+ street_type_lookup       | 64 kB      | 72 kB      | 136 kB
+ state_lookup             | 40 kB      | 64 kB      | 104 kB
+ loader_lookuptables      | 56 kB      | 16 kB      | 72 kB
+ direction_lookup         | 40 kB      | 32 kB      | 72 kB
+ secondary_unit_lookup    | 40 kB      | 32 kB      | 72 kB
+ osm2pgsql_properties     | 48 kB      | 16 kB      | 64 kB
+ loader_variables         | 48 kB      | 16 kB      | 64 kB
+ loader_platform          | 48 kB      | 16 kB      | 64 kB
+ geocode_settings_default | 48 kB      | 16 kB      | 64 kB
+ addrfeat                 | 8192 bytes | 40 kB      | 48 kB
+ edges                    | 8192 bytes | 32 kB      | 40 kB
+ metadata                 | 24 kB      | 16 kB      | 40 kB
+ faces                    | 8192 bytes | 32 kB      | 40 kB
+ state                    | 8192 bytes | 32 kB      | 40 kB
+ place                    | 8192 bytes | 24 kB      | 32 kB
+ county                   | 8192 bytes | 24 kB      | 32 kB
+ cousub                   | 8192 bytes | 24 kB      | 32 kB
+ featnames                | 0 bytes    | 32 kB      | 32 kB
+ place_lookup             | 0 bytes    | 24 kB      | 24 kB
+ county_lookup            | 0 bytes    | 24 kB      | 24 kB
+ layer                    | 8192 bytes | 16 kB      | 24 kB
+ topology                 | 8192 bytes | 16 kB      | 24 kB
+ addr                     | 0 bytes    | 24 kB      | 24 kB
+ countysub_lookup         | 0 bytes    | 24 kB      | 24 kB
+ tabblock                 | 8192 bytes | 8192 bytes | 16 kB
+ zcta5                    | 8192 bytes | 8192 bytes | 16 kB
+ tabblock20               | 8192 bytes | 8192 bytes | 16 kB
+ tract                    | 8192 bytes | 8192 bytes | 16 kB
+ geocode_settings         | 8192 bytes | 8192 bytes | 16 kB
+ bg                       | 8192 bytes | 8192 bytes | 16 kB
+ zip_lookup_base          | 0 bytes    | 8192 bytes | 8192 bytes
+ zip_state_loc            | 0 bytes    | 8192 bytes | 8192 bytes
+ zip_state                | 0 bytes    | 8192 bytes | 8192 bytes
+ zip_lookup               | 0 bytes    | 8192 bytes | 8192 bytes
+ zip_lookup_all           | 0 bytes    | 0 bytes    | 0 bytes
+(45 rows)
+
+                      index                      |    size    
+-------------------------------------------------+------------
+ planet_osm_ways_nodes_bucket_idx                | 5984 MB
+ osm_polygons_geom_idx                           | 4097 MB
+ planet_osm_ways_pkey                            | 3481 MB
+ osm_polygons_osm_type_osm_id_idx                | 2962 MB
+ osm_lines_geom_idx                              | 2636 MB
+ osm_points_geom_idx                             | 1900 MB
+ osm_lines_osm_type_osm_id_idx                   | 1884 MB
+ osm_points_osm_type_osm_id_idx                  | 1446 MB
+ osm_polygons_tags_gin                           | 1445 MB
+ osm_lines_tags_gin                              | 1118 MB
+ osm_points_tags_gin                             | 742 MB
+ osm_polygons_building_x                         | 523 MB
+ planet_osm_rels_way_members_idx                 | 469 MB
+ osm_points_power_x                              | 59 MB
+ planet_osm_rels_node_members_idx                | 43 MB
+ osm_polygons_natural_x                          | 42 MB
+ planet_osm_rels_pkey                            | 35 MB
+ osm_polygons_landuse_x                          | 31 MB
+ osm_points_natural_x                            | 30 MB
+ osm_polygons_amenity_x                          | 23 MB
+ osm_polygons_power_x                            | 13 MB
+ osm_polygons_leisure_x                          | 13 MB
+ osm_points_amenity_x                            | 12 MB
+ osm_points_man_made_x                           | 8488 kB
+ osm_lines_power_x                               | 5072 kB
+ osm_polygons_man_made_x                         | 3520 kB
+ osm_points_leisure_x                            | 2888 kB
+ osm_points_building_x                           | 2728 kB
+ osm_lines_natural_x                             | 2664 kB
+ osm_lines_man_made_x                            | 2256 kB
+ osm_points_landuse_x                            | 432 kB
+ osm_lines_leisure_x                             | 240 kB
+ pagc_rules_pkey                                 | 216 kB
+ spatial_ref_sys_pkey                            | 208 kB
+ osm_lines_landuse_x                             | 208 kB
+ pagc_lex_pkey                                   | 112 kB
+ osm_lines_amenity_x                             | 80 kB
+ osm_lines_building_x                            | 40 kB
+ pagc_gaz_pkey                                   | 40 kB
+ street_type_lookup_pkey                         | 40 kB
+ street_type_lookup_abbrev_idx                   | 32 kB
+ state_lookup_statefp_key                        | 16 kB
+ geocode_settings_default_pkey                   | 16 kB
+ direction_lookup_pkey                           | 16 kB
+ direction_lookup_abbrev_idx                     | 16 kB
+ secondary_unit_lookup_pkey                      | 16 kB
+ secondary_unit_lookup_abbrev_idx                | 16 kB
+ state_lookup_pkey                               | 16 kB
+ state_lookup_name_key                           | 16 kB
+ state_lookup_abbrev_key                         | 16 kB
+ loader_platform_pkey                            | 16 kB
+ loader_variables_pkey                           | 16 kB
+ loader_lookuptables_pkey                        | 16 kB
+ osm2pgsql_properties_pkey                       | 16 kB
+ metadata_schema_name_table_name_key             | 16 kB
+ regions_pkey                                    | 16 kB
+ featnames_pkey                                  | 8192 bytes
+ idx_tiger_featnames_snd_name                    | 8192 bytes
+ idx_tiger_featnames_lname                       | 8192 bytes
+ idx_tiger_featnames_tlid_statefp                | 8192 bytes
+ addr_pkey                                       | 8192 bytes
+ idx_tiger_addr_tlid_statefp                     | 8192 bytes
+ idx_tiger_addr_zip                              | 8192 bytes
+ pk_tiger_zcta5_zcta5ce                          | 8192 bytes
+ pk_tabblock20                                   | 8192 bytes
+ place_lookup_pkey                               | 8192 bytes
+ geocode_settings_pkey                           | 8192 bytes
+ layer_schema_name_table_name_feature_column_key | 8192 bytes
+ tract_pkey                                      | 8192 bytes
+ tabblock_pkey                                   | 8192 bytes
+ bg_pkey                                         | 8192 bytes
+ idx_addrfeat_tlid                               | 8192 bytes
+ idx_addrfeat_geom_gist                          | 8192 bytes
+ addrfeat_pkey                                   | 8192 bytes
+ idx_tiger_edges_the_geom_gist                   | 8192 bytes
+ layer_pkey                                      | 8192 bytes
+ idx_tiger_edges_countyfp                        | 8192 bytes
+ idx_edges_tlid                                  | 8192 bytes
+ edges_pkey                                      | 8192 bytes
+ tige_cousub_the_geom_gist                       | 8192 bytes
+ uidx_cousub_gid                                 | 8192 bytes
+ cousub_pkey                                     | 8192 bytes
+ zip_state_loc_pkey                              | 8192 bytes
+ zip_state_pkey                                  | 8192 bytes
+ tiger_place_the_geom_gist                       | 8192 bytes
+ uidx_tiger_place_gid                            | 8192 bytes
+ place_pkey                                      | 8192 bytes
+ idx_tiger_state_the_geom_gist                   | 8192 bytes
+ uidx_tiger_state_gid                            | 8192 bytes
+ uidx_tiger_state_stusps                         | 8192 bytes
+ topology_name_key                               | 8192 bytes
+ topology_pkey                                   | 8192 bytes
+ regions_geom                                    | 8192 bytes
+ pk_tiger_state                                  | 8192 bytes
+ idx_tiger_county                                | 8192 bytes
+ uidx_county_gid                                 | 8192 bytes
+ pk_tiger_county                                 | 8192 bytes
+ zip_lookup_pkey                                 | 8192 bytes
+ zip_lookup_base_pkey                            | 8192 bytes
+ countysub_lookup_state_idx                      | 8192 bytes
+ countysub_lookup_name_idx                       | 8192 bytes
+ countysub_lookup_pkey                           | 8192 bytes
+ county_lookup_state_idx                         | 8192 bytes
+ county_lookup_name_idx                          | 8192 bytes
+ county_lookup_pkey                              | 8192 bytes
+ place_lookup_state_idx                          | 8192 bytes
+ place_lookup_name_idx                           | 8192 bytes
+ idx_addrfeat_zipl                               | 8192 bytes
+ idx_addrfeat_zipr                               | 8192 bytes
+ faces_pkey                                      | 8192 bytes
+ idx_tiger_faces_tfid                            | 8192 bytes
+ idx_tiger_faces_countyfp                        | 8192 bytes
+ tiger_faces_the_geom_gist                       | 8192 bytes
+(113 rows)
+
+ database 
+----------
+ 133 GB
+(1 row)
+
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/sdb        492G  270G  222G  55% /mnt/geo
+152G	/mnt/geo/pg
+107G	/mnt/geo/flat
+12G	/mnt/geo/osm
+
+## 2. Role osm_reader (over TCP, 127.0.0.1)
+osm_reader|on|1min
+357
+denied as expected: CREATE TABLE eg_should_fail (x int) -> cannot execute CREATE TABLE in a read-only transaction
+denied as expected: DELETE FROM osm_points WHERE osm_id = 1 -> cannot execute DELETE in a read-only transaction
+denied as expected: CREATE SCHEMA eg_should_fail -> cannot execute CREATE SCHEMA in a read-only transaction
+denied as expected with read-only off: UPDATE osm_points SET name = 'x' WHERE osm_id = 1 -> permission denied for table osm_points
+denied as expected with read-only off: CREATE TABLE eg_should_fail (x int) -> permission denied for schema public
+LINE 1: CREATE TABLE eg_should_fail (x int)
+                     ^
+denied as expected with read-only off: DROP TABLE osm_points -> must be owner of table osm_points
+
+## 3. Sockets on 5432 and pg_hba.conf
+LISTEN 0      4096       127.0.0.1:5432      0.0.0.0:*    users:(("dockerd",pid=2698,fd=31))                     
+LISTEN 0      4096      10.128.0.8:5432      0.0.0.0:*    users:(("dockerd",pid=2698,fd=30))                     
+local all  all                     trust
+host  osm  all        127.0.0.1/32  scram-sha-256
+host  osm  all        172.16.0.0/12 scram-sha-256   # Docker networks on this VM (osm-tools, local port)
+host  osm  osm_reader 10.128.0.6/32 scram-sha-256   # App VM
+host  osm  osm_reader 10.128.0.7/32 scram-sha-256   # App VM
+
+## 5. osm_find through the PostGIS backend (earthgrep_tools.osm_pg), as osm_reader
+
+=== golf courses in US-MA: osm_find(['leisure=golf_course'], {'region': 'US-MA', 'limit': 50})
+run 1: 703 ms (result.ms 358) backend=postgis total=359 returned=50 sampled=True complete=True kinds={'polygon': 50, 'line': 0, 'point': 0} notes=[]
+run 2: 325 ms (result.ms 324) backend=postgis total=359 returned=50 sampled=True complete=True kinds={'polygon': 50, 'line': 0, 'point': 0} notes=[]
+run 3: 328 ms (result.ms 327) backend=postgis total=359 returned=50 sampled=True complete=True kinds={'polygon': 50, 'line': 0, 'point': 0} notes=[]
+  Found 359 OSM places in US-MA, returned 50 (random sample): 50 outlines, 0 points
+    way/311851822          polygon US-MA 1190733.8 TPC Boston
+    way/29689937           polygon US-MA 1007443.4 Myopia Hunt Club
+    way/29692593           polygon US-MA 997082.0 Acushnet River Valley Golf Course
+    way/447312828          polygon US-MA 836860.5 Charter Oak Country Club
+    way/29815319           polygon US-MA 787195.3 Concord Country Club
+  EXPLAIN ANALYZE (step 1, warm):
+    Limit (actual time=190.561..208.985 rows=359.00 loops=1)
+      Buffers: shared hit=53671
+      ->  Sort (actual time=190.560..208.958 rows=359.00 loops=1)
+            Sort Key: (md5((('cdc76d805be3266796636853'::text || (osm_lines.osm_type)::text) || (osm_lines.osm_id)::text)))
+            Sort Method: quicksort  Memory: 72kB
+            Buffers: shared hit=53671
+            ->  WindowAgg (actual time=189.861..208.640 rows=359.00 loops=1)
+                  Window: w1 AS ()
+                  Storage: Memory  Maximum Storage: 39kB
+                  Buffers: shared hit=53668
+                  ->  Gather (actual time=48.478..208.062 rows=359.00 loops=1)
+                        Workers Planned: 2
+                        Workers Launched: 2
+                        Buffers: shared hit=53668
+                        ->  Parallel Append (actual time=119.973..126.550 rows=119.67 loops=3)
+                              Buffers: shared hit=53668
+                              ->  Bitmap Heap Scan on osm_lines (actual time=142.391..142.393 rows=0.00 loops=1)
+                                    Recheck Cond: ((tags @> '{"leisure": "golf_course"}'::jsonb) AND (geom && '0103000020E610000001000000050000003FC6DCB5846052C05839B4C8769E44403FC6DCB5846052C01A51DA1B7C7145401D386744697B51C01A51DA1B7C7145401D386744697B51C05839B4C8769E44403FC6DCB5846052C05839B4C8769E4440'::geometry))
+                                    Filter: st_intersects((InitPlan 2).col1, st_point(((st_xmin((geom)::box3d) + st_xmax((geom)::box3d)) / '2'::double precision), ((st_ymin((geom)::box3d) + st_ymax((geom)::box3d)) / '2'::double precision), 4326))
+                                    Buffers: shared hit=10538
+                                    InitPlan 2
+                                      ->  Index Scan using regions_pkey on regions r_1 (never executed)
+                                            Index Cond: (id = 'US-MA'::text)
+                                            Index Searches: 0
+                                    ->  BitmapAnd (actual time=142.129..142.130 rows=0.00 loops=1)
+                                          Buffers: shared hit=10518
+                                          ->  Bitmap Index Scan on osm_lines_tags_gin (actual time=0.062..0.062 rows=11.00 loops=1)
+                                                Index Cond: (tags @> '{"leisure": "golf_course"}'::jsonb)
+                                                Index Searches: 1
+                                                Buffers: shared hit=5
+                                          ->  Bitmap Index Scan on osm_lines_geom_idx (actual time=141.418..141.419 rows=1929149.00 loops=1)
+                                                Index Cond: (geom && '0103000020E610000001000000050000003FC6DCB5846052C05839B4C8769E44403FC6DCB5846052C01A51DA1B7C7145401D386744697B51C01A51DA1B7C7145401D386744697B51C05839B4C8769E44403FC6DCB5846052C05839B4C8769E4440'::geometry)
+                                                Index Searches: 1
+                                                Buffers: shared hit=10513
+                              ->  Bitmap Heap Scan on osm_points (actual time=169.671..169.679 rows=2.00 loops=1)
+                                    Recheck Cond: ((geom && '0103000020E610000001000000050000003FC6DCB5846052C05839B4C8769E44403FC6DCB5846052C01A51DA1B7C7145401D386744697B51C01A51DA1B7C7145401D386744697B51C05839B4C8769E44403FC6DCB5846052C05839B4C8769E4440'::geometry) AND (tags @> '{"leisure": "golf_course"}'::jsonb))
+                                    Filter: st_intersects((InitPlan 3).col1, geom)
+                                    Rows Removed by Filter: 1
+                                    Buffers: shared hit=9425
+                                    InitPlan 3
+                                      ->  Index Scan using regions_pkey on regions r_2 (actual time=0.051..0.051 rows=1.00 loops=1)
+                                            Index Cond: (id = 'US-MA'::text)
+                                            Index Searches: 1
+                                            Buffers: shared hit=3
+                                    ->  BitmapAnd (actual time=169.271..169.272 rows=0.00 loops=1)
+                                          Buffers: shared hit=9397
+                                          ->  Bitmap Index Scan on osm_points_geom_idx (actual time=167.617..167.617 rows=1818177.00 loops=1)
+                                                Index Cond: ((geom && '0103000020E610000001000000050000003FC6DCB5846052C05839B4C8769E44403FC6DCB5846052C01A51DA1B7C7145401D386744697B51C01A51DA1B7C7145401D386744697B51C05839B4C8769E44403FC6DCB5846052C05839B4C8769E4440'::geometry) AND (geom && (InitPlan 3).col1))
+                                                Index Searches: 1
+                                                Buffers: shared hit=9393
+                                          ->  Bitmap Index Scan on osm_points_tags_gin (actual time=0.073..0.073 rows=448.00 loops=1)
+                                                Index Cond: (tags @> '{"leisure": "golf_course"}'::jsonb)
+                                                Index Searches: 1
+                                                Buffers: shared hit=4
+                              ->  Parallel Bitmap Heap Scan on osm_polygons (actual time=47.852..67.526 rows=357.00 loops=1)
+                                    Recheck Cond: (tags @> '{"leisure": "golf_course"}'::jsonb)
+                                    Filter: ((geom && '0103000020E610000001000000050000003FC6DCB5846052C05839B4C8769E44403FC6DCB5846052C01A51DA1B7C7145401D386744697B51C01A51DA1B7C7145401D386744697B51C05839B4C8769E44403FC6DCB5846052C05839B4C8769E4440'::geometry) AND st_intersects((InitPlan 1).col1, st_point(((st_xmin((geom)::box3d) + st_xmax((geom)::box3d)) / '2'::double precision), ((st_ymin((geom)::box3d) + st_ymax((geom)::box3d)) / '2'::double precision), 4326)))
+                                    Rows Removed by Filter: 15631
+                                    Heap Blocks: exact=15672
+                                    Buffers: shared hit=33705
+                                    InitPlan 1
+                                      ->  Index Scan using regions_pkey on regions r (actual time=0.039..0.039 rows=1.00 loops=1)
+                                            Index Cond: (id = 'US-MA'::text)
+                                            Index Searches: 1
+                                            Buffers: shared hit=2
+                                    ->  Bitmap Index Scan on osm_polygons_tags_gin (actual time=5.203..5.204 rows=15988.00 loops=1)
+                                          Index Cond: (tags @> '{"leisure": "golf_course"}'::jsonb)
+                                          Index Searches: 1
+                                          Buffers: shared hit=12
+    Planning:
+      Buffers: shared hit=673
+    Planning Time: 16.944 ms
+    Execution Time: 209.527 ms
+
+=== solar plants in US-TX: osm_find(['power=plant,plant:source=solar'], {'region': 'US-TX', 'limit': 50})
+run 1: 69 ms (result.ms 67) backend=postgis total=312 returned=50 sampled=True complete=True kinds={'polygon': 45, 'line': 5, 'point': 0} notes=[]
+run 2: 67 ms (result.ms 66) backend=postgis total=312 returned=50 sampled=True complete=True kinds={'polygon': 45, 'line': 5, 'point': 0} notes=[]
+run 3: 67 ms (result.ms 66) backend=postgis total=312 returned=50 sampled=True complete=True kinds={'polygon': 45, 'line': 5, 'point': 0} notes=[]
+  Found 312 OSM places in US-TX, returned 50 (random sample): 45 outlines, 0 points
+    relation/21411114      polygon US-TX 14706889.3 Rockhound Solar A, C & D
+    relation/20056420      polygon US-TX 11081983.3 Mockingbird Solar Center
+    relation/20056372      polygon US-TX 11076653.7 Aktina Solar
+    relation/21411977      polygon US-TX 10379731.9 BT Hickerson Solar
+    relation/14474038      polygon US-TX 7985097.2 RE Maplewood
+  EXPLAIN ANALYZE (step 1, warm):
+    Limit (actual time=27.944..27.983 rows=312.00 loops=1)
+      Buffers: shared hit=12928
+      ->  Sort (actual time=27.943..27.960 rows=312.00 loops=1)
+            Sort Key: (md5((('2a39273c33471d748b67d153'::text || (osm_polygons.osm_type)::text) || (osm_polygons.osm_id)::text)))
+            Sort Method: quicksort  Memory: 66kB
+            Buffers: shared hit=12928
+            ->  WindowAgg (actual time=27.330..27.697 rows=312.00 loops=1)
+                  Window: w1 AS ()
+                  Storage: Memory  Maximum Storage: 36kB
+                  Buffers: shared hit=12925
+                  ->  Append (actual time=4.912..27.191 rows=312.00 loops=1)
+                        Buffers: shared hit=12925
+                        ->  Bitmap Heap Scan on osm_polygons (actual time=4.911..21.576 rows=281.00 loops=1)
+                              Recheck Cond: ((tags @> '{"power": "plant"}'::jsonb) AND (tags @> '{"plant:source": "solar"}'::jsonb))
+                              Filter: ((geom && '0103000020E610000001000000050000005A643BDF4FA95AC09FABADD85FD639405A643BDF4FA95AC0B98D06F016404240E2E995B20C6157C0B98D06F016404240E2E995B20C6157C09FABADD85FD639405A643BDF4FA95AC09FABADD85FD63940'::geometry) AND st_intersects((InitPlan 1).col1, st_point(((st_xmin((geom)::box3d) + st_xmax((geom)::box3d)) / '2'::double precision), ((st_ymin((geom)::box3d) + st_ymax((geom)::box3d)) / '2'::double precision), 4326)))
+                              Rows Removed by Filter: 7608
+                              Heap Blocks: exact=7119
+                              Buffers: shared hit=10371
+                              InitPlan 1
+                                ->  Index Scan using regions_pkey on regions r (actual time=0.021..0.022 rows=1.00 loops=1)
+                                      Index Cond: (id = 'US-TX'::text)
+                                      Index Searches: 1
+                                      Buffers: shared hit=2
+                              ->  Bitmap Index Scan on osm_polygons_tags_gin (actual time=2.592..2.592 rows=7889.00 loops=1)
+                                    Index Cond: ((tags @> '{"power": "plant"}'::jsonb) AND (tags @> '{"plant:source": "solar"}'::jsonb))
+                                    Index Searches: 1
+                                    Buffers: shared hit=22
+                        ->  Bitmap Heap Scan on osm_lines (actual time=1.414..5.519 rows=31.00 loops=1)
+                              Recheck Cond: ((tags @> '{"power": "plant"}'::jsonb) AND (tags @> '{"plant:source": "solar"}'::jsonb))
+                              Filter: ((geom && '0103000020E610000001000000050000005A643BDF4FA95AC09FABADD85FD639405A643BDF4FA95AC0B98D06F016404240E2E995B20C6157C0B98D06F016404240E2E995B20C6157C09FABADD85FD639405A643BDF4FA95AC09FABADD85FD63940'::geometry) AND st_intersects((InitPlan 2).col1, st_point(((st_xmin((geom)::box3d) + st_xmax((geom)::box3d)) / '2'::double precision), ((st_ymin((geom)::box3d) + st_ymax((geom)::box3d)) / '2'::double precision), 4326)))
+                              Rows Removed by Filter: 2651
+                              Heap Blocks: exact=2456
+                              Buffers: shared hit=2544
+                              InitPlan 2
+                                ->  Index Scan using regions_pkey on regions r_1 (actual time=0.009..0.009 rows=1.00 loops=1)
+                                      Index Cond: (id = 'US-TX'::text)
+                                      Index Searches: 1
+                                      Buffers: shared hit=2
+                              ->  Bitmap Index Scan on osm_lines_tags_gin (actual time=0.696..0.696 rows=2682.00 loops=1)
+                                    Index Cond: ((tags @> '{"power": "plant"}'::jsonb) AND (tags @> '{"plant:source": "solar"}'::jsonb))
+                                    Index Searches: 1
+                                    Buffers: shared hit=13
+                        ->  Bitmap Heap Scan on osm_points (actual time=0.064..0.065 rows=0.00 loops=1)
+                              Recheck Cond: ((tags @> '{"power": "plant"}'::jsonb) AND (tags @> '{"plant:source": "solar"}'::jsonb))
+                              Filter: ((geom && '0103000020E610000001000000050000005A643BDF4FA95AC09FABADD85FD639405A643BDF4FA95AC0B98D06F016404240E2E995B20C6157C0B98D06F016404240E2E995B20C6157C09FABADD85FD639405A643BDF4FA95AC09FABADD85FD63940'::geometry) AND st_intersects((InitPlan 3).col1, geom))
+                              Rows Removed by Filter: 3
+                              Heap Blocks: exact=3
+                              Buffers: shared hit=10
+                              InitPlan 3
+                                ->  Index Scan using regions_pkey on regions r_2 (never executed)
+                                      Index Cond: (id = 'US-TX'::text)
+                                      Index Searches: 0
+                              ->  Bitmap Index Scan on osm_points_tags_gin (actual time=0.030..0.030 rows=3.00 loops=1)
+                                    Index Cond: ((tags @> '{"power": "plant"}'::jsonb) AND (tags @> '{"plant:source": "solar"}'::jsonb))
+                                    Index Searches: 1
+                                    Buffers: shared hit=7
+    Planning:
+      Buffers: shared hit=673
+    Planning Time: 16.816 ms
+    Execution Time: 28.382 ms
+
+=== quarries across CONUS: osm_find(['landuse=quarry'], {'limit': 50})
+run 1: 339 ms (result.ms 327) backend=postgis total=45888 returned=50 sampled=True complete=True kinds={'polygon': 50, 'line': 0, 'point': 0} notes=['45888 matches: sample drawn from 20000 of them (seeded)']
+run 2: 332 ms (result.ms 321) backend=postgis total=45888 returned=50 sampled=True complete=True kinds={'polygon': 50, 'line': 0, 'point': 0} notes=['45888 matches: sample drawn from 20000 of them (seeded)']
+run 3: 366 ms (result.ms 355) backend=postgis total=45888 returned=50 sampled=True complete=True kinds={'polygon': 50, 'line': 0, 'point': 0} notes=['45888 matches: sample drawn from 20000 of them (seeded)']
+  Found 45888 OSM places in CONUS, returned 50 (random sample): 50 outlines, 0 points
+    way/140152418          polygon US-WY 44703709.0 North Antelope Rochelle Mine
+    way/433168351          polygon US-FL 2576511.6 EPK Division
+    way/1523008057         polygon US-NV 1536882.4 None
+    way/1426302543         polygon US-NV 1384277.1 None
+    relation/12713377      polygon US-MN 962984.6 None
+  EXPLAIN ANALYZE (step 1, warm):
+    Limit (actual time=250.699..256.663 rows=20000.00 loops=1)
+      Buffers: shared hit=31995
+      ->  Sort (actual time=250.697..255.247 rows=20000.00 loops=1)
+            Sort Key: (md5((('7966deccaa07081eccbd2309'::text || (osm_polygons.osm_type)::text) || (osm_polygons.osm_id)::text)))
+            Sort Method: top-N heapsort  Memory: 6018kB
+            Buffers: shared hit=31995
+            ->  WindowAgg (actual time=119.022..171.122 rows=45888.00 loops=1)
+                  Window: w1 AS ()
+                  Storage: Memory  Maximum Storage: 3165kB
+                  Buffers: shared hit=31992
+                  ->  Append (actual time=8.553..109.199 rows=45888.00 loops=1)
+                        Buffers: shared hit=31992
+                        ->  Gather (actual time=8.551..50.901 rows=18345.00 loops=1)
+                              Workers Planned: 2
+                              Workers Launched: 2
+                              Buffers: shared hit=23180
+                              InitPlan 1
+                                ->  Seq Scan on regions r (actual time=0.087..0.088 rows=1.00 loops=1)
+                                      Filter: (searchable AND (geom && st_point(((st_xmin((geom)::box3d) + st_xmax((geom)::box3d)) / '2'::double precision), ((st_ymin((geom)::box3d) + st_ymax((geom)::box3d)) / '2'::double precision), 4326)) AND st_intersects(geom, st_point(((st_xmin((geom)::box3d) + st_xmax((geom)::box3d)) / '2'::double precision), ((st_ymin((geom)::box3d) + st_ymax((geom)::box3d)) / '2'::double precision), 4326)))
+                                      Buffers: shared hit=2
+                              ->  Result (actual time=2.758..38.487 rows=6115.00 loops=3)
+                                    One-Time Filter: (InitPlan 1).col1
+                                    Buffers: shared hit=23178
+                                    ->  Parallel Bitmap Heap Scan on osm_polygons (actual time=2.741..24.821 rows=6115.00 loops=3)
+                                          Recheck Cond: (tags @> '{"landuse": "quarry"}'::jsonb)
+                                          Filter: (geom && '0103000020E610000001000000050000000000000000405FC066666666666638400000000000405FC03333333333B348409A99999999B950C03333333333B348409A99999999B950C066666666666638400000000000405FC06666666666663840'::geometry)
+                                          Rows Removed by Filter: 205
+                                          Heap Blocks: exact=5325
+                                          Buffers: shared hit=19098
+                                          Worker 0:  Heap Blocks: exact=4846
+                                          Worker 1:  Heap Blocks: exact=5216
+                                          ->  Bitmap Index Scan on osm_polygons_tags_gin (actual time=5.233..5.233 rows=18959.00 loops=1)
+                                                Index Cond: (tags @> '{"landuse": "quarry"}'::jsonb)
+                                                Index Searches: 1
+                                                Buffers: shared hit=12
+                        ->  Gather (actual time=0.989..20.231 rows=13.00 loops=1)
+                              Workers Planned: 1
+                              Workers Launched: 1
+                              Buffers: shared hit=66
+                              InitPlan 2
+                                ->  Seq Scan on regions r_1 (actual time=0.064..0.064 rows=1.00 loops=1)
+                                      Filter: (searchable AND (geom && st_point(((st_xmin((geom)::box3d) + st_xmax((geom)::box3d)) / '2'::double precision), ((st_ymin((geom)::box3d) + st_ymax((geom)::box3d)) / '2'::double precision), 4326)) AND st_intersects(geom, st_point(((st_xmin((geom)::box3d) + st_xmax((geom)::box3d)) / '2'::double precision), ((st_ymin((geom)::box3d) + st_ymax((geom)::box3d)) / '2'::double precision), 4326)))
+                                      Buffers: shared hit=2
+                              ->  Result (actual time=0.161..0.225 rows=6.50 loops=2)
+                                    One-Time Filter: (InitPlan 2).col1
+                                    Buffers: shared hit=64
+                                    ->  Parallel Bitmap Heap Scan on osm_lines (actual time=0.157..0.212 rows=6.50 loops=2)
+                                          Recheck Cond: (tags @> '{"landuse": "quarry"}'::jsonb)
+                                          Filter: (geom && '0103000020E610000001000000050000000000000000405FC066666666666638400000000000405FC03333333333B348409A99999999B950C03333333333B348409A99999999B950C066666666666638400000000000405FC06666666666663840'::geometry)
+                                          Heap Blocks: exact=12
+                                          Buffers: shared hit=64
+                                          ->  Bitmap Index Scan on osm_lines_tags_gin (actual time=0.043..0.043 rows=13.00 loops=1)
+                                                Index Cond: (tags @> '{"landuse": "quarry"}'::jsonb)
+                                                Index Searches: 1
+                                                Buffers: shared hit=5
+                        ->  Result (actual time=5.129..34.645 rows=27530.00 loops=1)
+                              One-Time Filter: (InitPlan 3).col1
+                              Buffers: shared hit=8746
+                              InitPlan 3
+                                ->  Seq Scan on regions r_2 (actual time=0.178..0.178 rows=1.00 loops=1)
+                                      Filter: (searchable AND (geom && geom) AND st_intersects(geom, geom))
+                                      Buffers: shared hit=2
+                              ->  Bitmap Heap Scan on osm_points (actual time=4.945..30.000 rows=27530.00 loops=1)
+                                    Recheck Cond: (tags @> '{"landuse": "quarry"}'::jsonb)
+                                    Filter: (geom && '0103000020E610000001000000050000000000000000405FC066666666666638400000000000405FC03333333333B348409A99999999B950C03333333333B348409A99999999B950C066666666666638400000000000405FC06666666666663840'::geometry)
+                                    Rows Removed by Filter: 137
+                                    Heap Blocks: exact=8733
+                                    Buffers: shared hit=8744
+                                    ->  Bitmap Index Scan on osm_points_tags_gin (actual time=3.754..3.754 rows=27667.00 loops=1)
+                                          Index Cond: (tags @> '{"landuse": "quarry"}'::jsonb)
+                                          Index Searches: 1
+                                          Buffers: shared hit=11
+    Planning:
+      Buffers: shared hit=676
+    Planning Time: 17.068 ms
+    Execution Time: 259.238 ms
+
+=== random sample: wind turbines across CONUS, LIMIT 50: osm_find(['power=generator,generator:source=wind'], {'limit': 50})
+run 1: 377 ms (result.ms 368) backend=postgis total=77342 returned=50 sampled=True complete=True kinds={'polygon': 5, 'line': 0, 'point': 45} notes=['77342 matches: sample drawn from 20000 of them (seeded)']
+run 2: 385 ms (result.ms 374) backend=postgis total=77342 returned=50 sampled=True complete=True kinds={'polygon': 5, 'line': 0, 'point': 45} notes=['77342 matches: sample drawn from 20000 of them (seeded)']
+run 3: 382 ms (result.ms 373) backend=postgis total=77342 returned=50 sampled=True complete=True kinds={'polygon': 5, 'line': 0, 'point': 45} notes=['77342 matches: sample drawn from 20000 of them (seeded)']
+  Found 77342 OSM places in CONUS, returned 50 (random sample): 5 outlines, 45 points
+    way/1120473651         polygon US-CA 558.4 None
+    way/1359163259         polygon US-WA 31.4 None
+    way/1217606948         polygon US-NM 25.0 None
+    way/401128617          polygon US-WI 3.1 None
+    way/401128619          polygon US-WI 1.6 None
+  EXPLAIN ANALYZE (step 1, warm):
+    Limit (actual time=313.710..318.270 rows=20000.00 loops=1)
+      Buffers: shared hit=7586
+      ->  Sort (actual time=313.708..316.826 rows=20000.00 loops=1)
+            Sort Key: (md5((('fd2c60a39597d663e014409e'::text || (osm_polygons.osm_type)::text) || (osm_polygons.osm_id)::text)))
+            Sort Method: top-N heapsort  Memory: 6027kB
+            Buffers: shared hit=7586
+            ->  WindowAgg (actual time=110.106..196.513 rows=77342.00 loops=1)
+                  Window: w1 AS ()
+                  Storage: Memory  Maximum Storage: 5254kB
+                  Buffers: shared hit=7583
+                  ->  Append (actual time=0.407..91.190 rows=77342.00 loops=1)
+                        Buffers: shared hit=7583
+                        ->  Result (actual time=0.406..0.498 rows=10.00 loops=1)
+                              One-Time Filter: (InitPlan 1).col1
+                              Buffers: shared hit=36
+                              InitPlan 1
+                                ->  Seq Scan on regions r (actual time=0.091..0.091 rows=1.00 loops=1)
+                                      Filter: (searchable AND (geom && st_point(((st_xmin((geom)::box3d) + st_xmax((geom)::box3d)) / '2'::double precision), ((st_ymin((geom)::box3d) + st_ymax((geom)::box3d)) / '2'::double precision), 4326)) AND st_intersects(geom, st_point(((st_xmin((geom)::box3d) + st_xmax((geom)::box3d)) / '2'::double precision), ((st_ymin((geom)::box3d) + st_ymax((geom)::box3d)) / '2'::double precision), 4326)))
+                                      Buffers: shared hit=2
+                              ->  Bitmap Heap Scan on osm_polygons (actual time=0.310..0.378 rows=10.00 loops=1)
+                                    Recheck Cond: ((tags @> '{"power": "generator"}'::jsonb) AND (tags @> '{"generator:source": "wind"}'::jsonb))
+                                    Filter: (geom && '0103000020E610000001000000050000000000000000405FC066666666666638400000000000405FC03333333333B348409A99999999B950C03333333333B348409A99999999B950C066666666666638400000000000405FC06666666666663840'::geometry)
+                                    Heap Blocks: exact=9
+                                    Buffers: shared hit=34
+                                    ->  Bitmap Index Scan on osm_polygons_tags_gin (actual time=0.271..0.271 rows=10.00 loops=1)
+                                          Index Cond: ((tags @> '{"power": "generator"}'::jsonb) AND (tags @> '{"generator:source": "wind"}'::jsonb))
+                                          Index Searches: 1
+                                          Buffers: shared hit=25
+                        ->  Result (actual time=0.094..0.096 rows=0.00 loops=1)
+                              One-Time Filter: (InitPlan 2).col1
+                              Buffers: shared hit=11
+                              InitPlan 2
+                                ->  Seq Scan on regions r_1 (actual time=0.041..0.041 rows=1.00 loops=1)
+                                      Filter: (searchable AND (geom && st_point(((st_xmin((geom)::box3d) + st_xmax((geom)::box3d)) / '2'::double precision), ((st_ymin((geom)::box3d) + st_ymax((geom)::box3d)) / '2'::double precision), 4326)) AND st_intersects(geom, st_point(((st_xmin((geom)::box3d) + st_xmax((geom)::box3d)) / '2'::double precision), ((st_ymin((geom)::box3d) + st_ymax((geom)::box3d)) / '2'::double precision), 4326)))
+                                      Buffers: shared hit=2
+                              ->  Bitmap Heap Scan on osm_lines (actual time=0.052..0.053 rows=0.00 loops=1)
+                                    Recheck Cond: ((tags @> '{"power": "generator"}'::jsonb) AND (tags @> '{"generator:source": "wind"}'::jsonb))
+                                    Filter: (geom && '0103000020E610000001000000050000000000000000405FC066666666666638400000000000405FC03333333333B348409A99999999B950C03333333333B348409A99999999B950C066666666666638400000000000405FC06666666666663840'::geometry)
+                                    Buffers: shared hit=9
+                                    ->  Bitmap Index Scan on osm_lines_tags_gin (actual time=0.032..0.032 rows=0.00 loops=1)
+                                          Index Cond: ((tags @> '{"power": "generator"}'::jsonb) AND (tags @> '{"generator:source": "wind"}'::jsonb))
+                                          Index Searches: 1
+                                          Buffers: shared hit=9
+                        ->  Result (actual time=12.795..85.066 rows=77332.00 loops=1)
+                              One-Time Filter: (InitPlan 3).col1
+                              Buffers: shared hit=7536
+                              InitPlan 3
+                                ->  Seq Scan on regions r_2 (actual time=0.135..0.136 rows=1.00 loops=1)
+                                      Filter: (searchable AND (geom && geom) AND st_intersects(geom, geom))
+                                      Buffers: shared hit=2
+                              ->  Bitmap Heap Scan on osm_points (actual time=12.656..72.747 rows=77332.00 loops=1)
+                                    Recheck Cond: ((tags @> '{"power": "generator"}'::jsonb) AND (tags @> '{"generator:source": "wind"}'::jsonb))
+                                    Filter: (geom && '0103000020E610000001000000050000000000000000405FC066666666666638400000000000405FC03333333333B348409A99999999B950C03333333333B348409A99999999B950C066666666666638400000000000405FC06666666666663840'::geometry)
+                                    Rows Removed by Filter: 310
+                                    Heap Blocks: exact=7473
+                                    Buffers: shared hit=7534
+                                    ->  Bitmap Index Scan on osm_points_tags_gin (actual time=11.629..11.629 rows=77642.00 loops=1)
+                                          Index Cond: ((tags @> '{"power": "generator"}'::jsonb) AND (tags @> '{"generator:source": "wind"}'::jsonb))
+                                          Index Searches: 1
+                                          Buffers: shared hit=61
+    Planning:
+      Buffers: shared hit=676
+    Planning Time: 17.221 ms
+    Execution Time: 320.865 ms
+
+=== bare key (partial key index): any leisure=* in US-MA: osm_find(['leisure'], {'region': 'US-MA', 'limit': 50})
+run 1: 10439 ms (result.ms 10430) backend=postgis total=58035 returned=50 sampled=True complete=True kinds={'polygon': 50, 'line': 0, 'point': 0} notes=['58035 matches: sample drawn from 20000 of them (seeded)']
+run 2: 1601 ms (result.ms 1590) backend=postgis total=58035 returned=50 sampled=True complete=True kinds={'polygon': 50, 'line': 0, 'point': 0} notes=['58035 matches: sample drawn from 20000 of them (seeded)']
+run 3: 1534 ms (result.ms 1524) backend=postgis total=58035 returned=50 sampled=True complete=True kinds={'polygon': 50, 'line': 0, 'point': 0} notes=['58035 matches: sample drawn from 20000 of them (seeded)']
+  Found 58035 OSM places in US-MA, returned 50 (random sample): 50 outlines, 0 points
+    relation/16159521      polygon US-MA 15685970.3 Millers River Wildlife Management Area
+    relation/12437379      polygon US-MA 7459151.5 H.O. Cook State Forest
+    relation/6712418       polygon US-MA 427019.8 Grassy Pond Conservation Land
+    way/29908881           polygon US-MA 225231.9 Hartnett-Manhan Memorial Forest
+    way/29838909           polygon US-MA 212641.6 Hersey Farm
+  EXPLAIN ANALYZE (step 1, warm):
+    Limit (actual time=1445.672..1495.350 rows=20000.00 loops=1)
+      Buffers: shared hit=274696
+      ->  Sort (actual time=1445.670..1493.924 rows=20000.00 loops=1)
+            Sort Key: (md5((('409cbdcf17cab35295b27f59'::text || (osm_lines.osm_type)::text) || (osm_lines.osm_id)::text)))
+            Sort Method: top-N heapsort  Memory: 6028kB
+            Buffers: shared hit=274696
+            ->  WindowAgg (actual time=1276.477..1396.142 rows=58035.00 loops=1)
+                  Window: w1 AS ()
+                  Storage: Memory  Maximum Storage: 4098kB
+                  Buffers: shared hit=274693
+                  ->  Gather (actual time=755.336..1310.012 rows=58035.00 loops=1)
+                        Workers Planned: 4
+                        Workers Launched: 4
+                        Buffers: shared hit=274693
+                        ->  Parallel Append (actual time=475.386..845.477 rows=11607.00 loops=5)
+                              Buffers: shared hit=274693
+                              ->  Bitmap Heap Scan on osm_lines (actual time=154.046..158.175 rows=474.00 loops=1)
+                                    Recheck Cond: ((tags ? 'leisure'::text) AND (geom && '0103000020E610000001000000050000003FC6DCB5846052C05839B4C8769E44403FC6DCB5846052C01A51DA1B7C7145401D386744697B51C01A51DA1B7C7145401D386744697B51C05839B4C8769E44403FC6DCB5846052C05839B4C8769E4440'::geometry))
+                                    Filter: st_intersects((InitPlan 2).col1, st_point(((st_xmin((geom)::box3d) + st_xmax((geom)::box3d)) / '2'::double precision), ((st_ymin((geom)::box3d) + st_ymax((geom)::box3d)) / '2'::double precision), 4326))
+                                    Rows Removed by Filter: 324
+                                    Buffers: shared hit=11272
+                                    InitPlan 2
+                                      ->  Index Scan using regions_pkey on regions r_1 (actual time=0.032..0.033 rows=1.00 loops=1)
+                                            Index Cond: (id = 'US-MA'::text)
+                                            Index Searches: 1
+                                            Buffers: shared hit=3
+                                    ->  BitmapAnd (actual time=153.396..153.397 rows=0.00 loops=1)
+                                          Buffers: shared hit=10543
+                                          ->  Bitmap Index Scan on osm_lines_leisure_x (actual time=3.886..3.886 rows=31668.00 loops=1)
+                                                Index Searches: 1
+                                                Buffers: shared hit=30
+                                          ->  Bitmap Index Scan on osm_lines_geom_idx (actual time=147.256..147.256 rows=1929149.00 loops=1)
+                                                Index Cond: (geom && '0103000020E610000001000000050000003FC6DCB5846052C05839B4C8769E44403FC6DCB5846052C01A51DA1B7C7145401D386744697B51C01A51DA1B7C7145401D386744697B51C05839B4C8769E44403FC6DCB5846052C05839B4C8769E4440'::geometry)
+                                                Index Searches: 1
+                                                Buffers: shared hit=10513
+                              ->  Index Scan using osm_points_geom_idx on osm_points (actual time=1.020..620.358 rows=4814.00 loops=1)
+                                    Index Cond: ((geom && '0103000020E610000001000000050000003FC6DCB5846052C05839B4C8769E44403FC6DCB5846052C01A51DA1B7C7145401D386744697B51C01A51DA1B7C7145401D386744697B51C05839B4C8769E44403FC6DCB5846052C05839B4C8769E4440'::geometry) AND (geom && (InitPlan 3).col1))
+                                    Filter: ((tags ? 'leisure'::text) AND st_intersects((InitPlan 3).col1, geom))
+                                    Rows Removed by Filter: 1813363
+                                    Index Searches: 1
+                                    Buffers: shared hit=172725
+                                    InitPlan 3
+                                      ->  Index Scan using regions_pkey on regions r_2 (actual time=0.051..0.052 rows=1.00 loops=1)
+                                            Index Cond: (id = 'US-MA'::text)
+                                            Index Searches: 1
+                                            Buffers: shared hit=3
+                              ->  Parallel Bitmap Heap Scan on osm_polygons (actual time=699.869..860.735 rows=13186.75 loops=4)
+                                    Recheck Cond: ((tags ? 'leisure'::text) AND (geom && '0103000020E610000001000000050000003FC6DCB5846052C05839B4C8769E44403FC6DCB5846052C01A51DA1B7C7145401D386744697B51C01A51DA1B7C7145401D386744697B51C05839B4C8769E44403FC6DCB5846052C05839B4C8769E4440'::geometry))
+                                    Filter: st_intersects((InitPlan 1).col1, st_point(((st_xmin((geom)::box3d) + st_xmax((geom)::box3d)) / '2'::double precision), ((st_ymin((geom)::box3d) + st_ymax((geom)::box3d)) / '2'::double precision), 4326))
+                                    Rows Removed by Filter: 8313
+                                    Heap Blocks: exact=10823
+                                    Buffers: shared hit=90696
+                                    Worker 0:  Heap Blocks: exact=13304
+                                    Worker 1:  Heap Blocks: exact=8653
+                                    Worker 2:  Heap Blocks: exact=12771
+                                    InitPlan 1
+                                      ->  Index Scan using regions_pkey on regions r (actual time=0.036..0.036 rows=1.00 loops=4)
+                                            Index Cond: (id = 'US-MA'::text)
+                                            Index Searches: 4
+                                            Buffers: shared hit=10
+                                    ->  BitmapAnd (actual time=737.386..737.387 rows=0.00 loops=1)
+                                          Buffers: shared hit=27940
+                                          ->  Bitmap Index Scan on osm_polygons_leisure_x (actual time=344.621..344.621 rows=1883314.00 loops=1)
+                                                Index Searches: 1
+                                                Buffers: shared hit=1602
+                                          ->  Bitmap Index Scan on osm_polygons_geom_idx (actual time=363.866..363.866 rows=5005392.00 loops=1)
+                                                Index Cond: (geom && '0103000020E610000001000000050000003FC6DCB5846052C05839B4C8769E44403FC6DCB5846052C01A51DA1B7C7145401D386744697B51C01A51DA1B7C7145401D386744697B51C05839B4C8769E44403FC6DCB5846052C05839B4C8769E4440'::geometry)
+                                                Index Searches: 1
+                                                Buffers: shared hit=26338
+    Planning:
+      Buffers: shared hit=673
+    Planning Time: 17.274 ms
+    Execution Time: 1497.260 ms
+
+# postgis totals, 2026-10-20T09:48:12Z
+US-RI leisure=golf_course: total=56 complete=True returned_by_type={'node': 0, 'way': 40, 'relation': 16} 0.3 s endpoint=postgis://127.0.0.1:5432/osm
+US-MA leisure=golf_course: total=359 complete=True returned_by_type={'node': 2, 'way': 292, 'relation': 65} 0.4 s endpoint=postgis://127.0.0.1:5432/osm
+US-PA landuse=quarry: total=854 complete=True returned_by_type={'node': 0, 'way': 476, 'relation': 24} 6.4 s endpoint=postgis://127.0.0.1:5432/osm
+US-TX power=plant,plant:source=solar: total=312 complete=True returned_by_type={'node': 0, 'way': 188, 'relation': 124} 0.1 s endpoint=postgis://127.0.0.1:5432/osm
+
+(internal IP 10.128.0.8; App VMs reach PostGIS at 10.128.0.8:5432 as osm_reader)

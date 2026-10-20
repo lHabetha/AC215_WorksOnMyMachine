@@ -77,8 +77,8 @@ The `postgis/postgis` image also creates the extensions `postgis_topology`, `fuz
 | GIN indexes on `tags` (3) | 3 min 49 s | 1 min 55 s / 35 s / 1 min 19 s, parallel build (PostgreSQL 18) |
 | `regions` | 2 s | |
 | `VACUUM ANALYZE` | 9 min 21 s | |
-| partial key indexes (21) | {{KEYIDX_TIME}} | added after the measurement below |
-| **osm2pgsql start → serving** | **2 h 8 min** (+ key indexes) | 07:18:19–09:26:39 UTC |
+| partial key indexes (21) | 12 min 29 s | 0.8 GB in total (523 MB: `building` on polygons); added after the measurement below |
+| **osm2pgsql start → serving** | **2 h 8 min**, 2 h 21 min with the key indexes | 07:18:19–09:26:39 UTC (+ 09:34–09:47) |
 
 Import settings (`infra/geo/pg-import.conf`: shared_buffers 2 GB, maintenance_work_mem 8 GB, wal_level minimal,
 synchronous_commit off, max_wal_size 20 GB, …) were switched back to the serving settings (`pg-serving.conf`:
@@ -103,6 +103,7 @@ simplification included), limit 50. "Cold" = first run after dropping the page c
 | solar plants (`power=plant,plant:source=solar`) in US-TX | 312 | 1.8 s | 0.07 s | 39 s (312) |
 | quarries (`landuse=quarry`) across CONUS, **complete** | 45,888 | 2.8 s | 0.34–0.39 s | not possible in one query (3 sampled 5° boxes, `complete=False`) |
 | random sample: wind turbines (`power=generator,generator:source=wind`) across CONUS, LIMIT 50 | 77,342 | 0.8 s | 0.38–0.41 s | not possible in one query |
+| bare key: any `leisure` in US-MA (after the key indexes) | 58,035 | 10.4 s (first run) | 1.5–1.6 s | not measured |
 
 Above 20,000 matches the sample comes from 20,000 matches taken in a seeded hash order. `total` stays exact, and
 the result notes it. 45 of the 50 sampled wind turbines are nodes (`kind="point"`). The other 5 are tiny closed ways
@@ -154,7 +155,7 @@ Checked on the VM (`docs/ms2/logs/geo-verify.txt`) and from outside (`geo-extern
 
 - `osm_reader` reads (`default_transaction_read_only=on`, `statement_timeout=1min`); CREATE TABLE, DELETE and
   CREATE SCHEMA fail ("read-only transaction"). With read-only switched off for the session, UPDATE, CREATE TABLE
-  and DROP TABLE still fail on the grants ("permission denied" / "must be owner"; {{GRANT_CHECK}});
+  and DROP TABLE still fail on the grants ("permission denied" / "must be owner"; run 3 in `geo-verify.txt`);
 - 5432 listens on `10.128.0.8` and `127.0.0.1` only (`ss -ltnp`);
 - from a laptop, tcp 5432 and 22 to the external IP `136.114.214.112` time out (firewall).
 
