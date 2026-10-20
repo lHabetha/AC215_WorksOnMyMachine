@@ -54,7 +54,7 @@ running CI (`concurrency`), which is why the history shows some cancelled runs.
 
 ## How CI was used on 19–20 Oct (GitHub Actions history)
 
-66 workflow runs since 19 Oct: 58 green, 2 red, 6 cancelled by a newer push. Every PR into `milestone2` (#10, #12–#28)
+66 workflow runs from 19 Oct to 20 Oct 21:35 UTC: 58 green, 2 red, 6 cancelled by a newer push. Every PR into `milestone2` (#10, #12–#28)
 was merged after a green run of all checks, and every one of the 18 pushes to `milestone2` (the merged state) was green.
 
 | PR | Branch | Runs | What CI showed |

@@ -473,7 +473,7 @@ Full write-up with the run history: `docs/ms2/ci.md`. CI = one GitHub Actions wo
 
 CI grew with the code: tests + Docker matrix in the structure PR; lint/types/lock, gitleaks and smoke in the tooling commit; API contract + end-to-end with #17; frontend with #21; PostGIS with #19. Newer pushes cancel a running CI on the same branch.
 
-**How it was used (GitHub Actions history since 19 Oct):** 66 runs, 58 green, 2 red, 6 cancelled by newer pushes. Every PR into `milestone2` (#10, #12–#28) merged only after a green run, and all 18 runs on the merged `milestone2` were green. Concrete cases:
+**How it was used (GitHub Actions history, 19 Oct to 20 Oct 21:35 UTC):** 66 runs, 58 green, 2 red, 6 cancelled by newer pushes. Every PR into `milestone2` (#10, #12–#28) merged only after a green run, and all 18 runs on the merged `milestone2` were green. Concrete cases:
 - **#20 (contract 1.1.0, Alvin):** first run red. oasdiff reported the schemas `ToolData`, `Seed`, `SeedsData`, `CheckData` missing from the API's spec, and an API unit test failed. The integration added those pydantic models (`3a37205`); then green with 0 contract errors.
 - **#21 (web app, Alvin):** first run red. gitleaks flagged `const KEY = "…"` (a browser-storage slot name, false positive); renamed to `STORAGE` and the fingerprint recorded in `.gitleaksignore`.
 - **#24 (cache race):** three new tests reproduce the production `FileNotFoundError` with fake COG blocks; they fail on the old code and pass with the fix, so CI keeps the bug fixed.
