@@ -1,10 +1,10 @@
 > Repo copy of the team ground truth (`earthgrep-mvp-ground-truth.md`, maintained by Linus outside the repo).
-> The 3-page human overview is [`overview.pdf`](overview.pdf). Paths below are repo paths unless they name those two files.
+> The 4-page human overview is [`overview.pdf`](overview.pdf). Paths below are repo paths unless they name those two files.
 
 # Earthgrep MVP: ground truth (infrastructure, agent, code, decisions)
 
-**Version:** 2.1, 20 Oct 2026, final pass ~17:50 ET (21:50 UTC), the evening of the MS2 deadline. The code on `milestone2` is **frozen for MS2** (Linus): no product changes, optimisations or deploys before grading. **Owner:** Linus Habetha.
-**Audience:** the Earthgrep team's AI coding agents (Claude Code, Cursor, …) and any teammate who wants the full picture. The short human overview is `earthgrep-mvp-overview.pdf`. The previous version (04:00 ET) is kept as `earthgrep-mvp-ground-truth-2026-10-20-0400.md`.
+**Version:** 2.2, 20 Oct 2026, ~18:15 ET (22:15 UTC), the evening of the MS2 deadline (2.1 + repository tour). The code on `milestone2` is **frozen for MS2** (Linus): no product changes, optimisations or deploys before grading. **Owner:** Linus Habetha.
+**Audience:** the Earthgrep team's AI coding agents (Claude Code, Cursor, …) and any teammate who wants the full picture. The short human overview is `earthgrep-mvp-overview.pdf` (4 pages). The previous version (04:00 ET) is kept as `earthgrep-mvp-ground-truth-2026-10-20-0400.md`.
 
 ---
 
@@ -32,7 +32,8 @@ Everything that was 🔄 at 04:00 is finished and live. Verified at ~21:00 UTC a
 - **Query analysis (#23):** why TX solar and airports fail and golf/quarries work; three search improvements for after MS2 (section 8.6).
 - **Search cache race (#24)** found and fixed (section 6).
 - **Roadmap after MS2** rewritten with Linus's list (section 13).
-- **CI/CD and the development process** documented with the GitHub Actions history (section 11.3, `docs/ms2/ci.md`).
+- **CI/CD and the development process** documented with the GitHub Actions history (section 11.4, `docs/ms2/ci.md`).
+- **Repository tour** for clicking through GitHub: folder by folder, file by file, one query through the code, and the known mess (section 11.2); the repo's README files were updated to match (PR #30).
 - **Repo docs** `docs/ms2/README.md`, `agent.md` and `search.md` updated to the live state, and this file + the PDF copied to `docs/ms2/` (docs PRs #26, #27).
 
 ---
@@ -428,7 +429,7 @@ Docs: `docs/ms2/imagery.md`. PR #18 (merged 13:34 ET; App VMs ran its commit sin
 
 ---
 
-## 11. Code structure on GitHub (`lHabetha/WorksOnMyMachine`, private)
+## 11. Code structure on GitHub and repository tour (`lHabetha/WorksOnMyMachine`, private)
 
 **Branch `milestone2` (last code commit `3b0a099`, #28; the other late merges are docs only).** uv workspace, Python 3.14 (`experiments/` on 3.12). Every component has a `pyproject.toml` (uv) and a `Dockerfile`. Root: `docker-compose.yml` (all services, profiles), `Makefile` (`sync`, `up`, `e2e`, `smoke`, `test`, `openapi`, `sample`), `pyproject.toml` + `uv.lock`, `CLAUDE.md`, `README.md`.
 
@@ -449,11 +450,102 @@ Docs: `docs/ms2/imagery.md`. PR #18 (merged 13:34 ET; App VMs ran its commit sin
 
 Other folders: `infra/` (`gcp/` VM scripts: `create.sh`, `deploy.sh`, `connect-geo.sh`, `firewall.sh`, `iam.sh`, `init-secrets.sh`, `set-secret.sh`, `query-run.sh`, `startup-*.sh`, `vm/deploy-vm.sh`, `ipv4/`; `compose/` overlays; `geo/`; `pg-backup/`; `README.md` runbook), `scripts/` (`e2e_query.py`, `e2e_browser.mjs` Playwright, `e2e_laptop.sh`, `smoke.sh`, `check_openapi.sh`), `docs/` (`experiments.md`, `decisions.md` D1–D15, `ms2/*`, `archive/`, `milestones/ms1/`, `meetings/`), `experiments/` (frozen research incl. `query-analysis-20261020/`; CI excludes it; the MS2 build still calls `experiments/bench-40m/vm/setup.sh` at run time), `data/` (sample).
 
-### 11.2 `docs/ms2/` (the MS2 write-ups)
+### 11.2 Repository tour (folder by folder, file by file)
+
+Use this to click through `github.com/lHabetha/WorksOnMyMachine` on branch `milestone2` in the MS2 walkthrough. The root `README.md` has the same map in short; every `src/*` component and `infra/` has its own README.
+
+**Root.** `README.md` (status, repository map, getting started, team); `pyproject.toml` + `uv.lock` (the uv workspace: Python 3.14, every `src/*` package as a member, shared ruff/ty/pytest/coverage settings, coverage floor 70 %); `Makefile` (`sync`, `hooks`, `check`, `test`, `up`, `e2e`, `smoke`, `openapi`, `sample`, `up-core`, `up-app`); `docker-compose.yml` (every service, section 5.2); `.env.example` (all setting and secret names, no values); `.pre-commit-config.yaml`; `.gitleaksignore` (one documented false positive); `.dockerignore`; `.python-version`; `CLAUDE.md` (instructions for AI coding agents: layout, commands, data pitfalls, workflow); `.github/workflows/ci.yml` (section 11.4).
+
+**`src/common/` → package `earthgrep`** (imported by everything; no container):
+- `aef.py`: AlphaEarth access and the one `decode` used everywhere (int8 → unit vector, lookup table); tile index; `read_level` / `read_window`.
+- `jobs.py`: the job store in Redis that `api` and `agents` share: `create_job`, `append_event` (Lua script: take `seq` and push in one atomic step), `get_job` / `get_events(after=)`, `store_chip` / `get_chip`, `stale_running_jobs` + `fail_if_unchanged` for the sweeper.
+- `db.py` + `migrations/0001_query_runs.sql`, `0002_agent_traces.sql`: Postgres schema and `insert_query_run`, `insert_agent_trace`, `migrate`.
+- `config.py` (settings base class from `EARTHGREP_*` env), `regions.py` (state ids), `grid.py` (cell ids), `levels.py`, `layers.py`, `objects.py`, `links.py` (Google Maps/OSM links), `schemas.py`, `runlog.py`, `testing.py`.
+
+**`src/index/` → package `earthgrep_index`.** Two parts (README explains):
+- `clusters/`: **the MS2 index build.** `__main__.py` (CLI `build` / `kmeans` / `verify` / `sample`), `tiles.py` (pass 1 per tile: read the 40 m level, drop masked and out-of-band cells, label states, sample, assign the nearest centroid), `regionmap.py` (48 states + DC from the Census 1:5M file, `US-NONE`), `kmeans.py` (spherical k-means, HNSW assignment, float64 objective), `shard.py` (pass 2 per state: gather, sort by cluster, write `.bin`/`.offsets`; also the reader for that format), `store.py` (local or `gs://` via fsspec, done-markers), `verify.py` (offsets, sha256, vectors vs COGs, state membership, recall vs exact).
+- `vm/ms2-deploy.sh` + `vm/ms2-build.sh`: ship the code to the batch VM and run/resume the build there.
+- Legacy MS1 kNN service: `app.py`, `exact.py`, `ann.py` (FAISS IVF-PQ per UTM zone), `backend.py`, `layerview.py`. Runs as the `index` container on eg-core but only answers `/health`; not used by MS2 search.
+
+**`src/search/` → package `earthgrep_search`** (eg-core, container `search` on 127.0.0.1:9201 behind `search-gate` :9200):
+- `app.py`: FastAPI; `require_token` (header `X-Internal-Token`), `health`, `v1_search` (`POST /v1/search`), `v1_vectors` (`POST /v1/vectors`), the old MS1 stub `POST /search` (501). Loads the build at startup (`lifespan`).
+- `index.py`: `load_build` (manifest, centroids, offsets), `plan` (rank the 65,536 centroids by dot product, take clusters until max(0.4 %, 655,360) cells of the chosen regions), `Scanner.run` → `scan` in a pool of 8 processes (memmap + read-ahead, int8 decode, dot product, keep the top 20,000 cells; one BLAS thread per process), `merge_top`.
+- `sites.py`: `make_sites` (unpack cell ids, project to CONUS Albers, merge cells within `merge_m` into sites, bbox, area, optional `exclude`).
+- `vectors.py`: `VectorReader.vectors` (points and polygons → 40 m cells → vectors read from Google's public COGs, same zone-band rule as the build), `sample_polygon` (up to 25 seeded cells inside), `BlockCache` (24 blocks in RAM + 20 GB disk; one evictor at a time since #24).
+- `bench.py`: recall / latency / vectors measurements used for `docs/ms2/search.md`; `settings.py`.
+
+**`src/tools/` → package `earthgrep_tools`** (library inside the `agents` container):
+- `osm.py`: `osm_find` entry, tag syntax (`parse_conditions`), the Overpass backend (hedged mirrors), outline simplification and area; `osm_pg.py`: the PostGIS backend (`osm_find_postgis`, SQL builders, fallback to Overpass when the DB is unreachable).
+- `imagery.py`: `imagery_chip` with two backends: `_direct_chip` (default) and `_tiler_chip` (Planetary Computer API, fallback); `chip_id_for`, `store`/`get_chip` (Redis, 24 h). `naip.py`: the footprint index (`build_index`, `load_index`), `choose_items`, `overview_factor`, `read_rgba` (windowed GDAL `/vsicurl/` reads), `mosaic`.
+- `geocode.py` (Nominatim, 1 req/s), `wikidata.py`, `states.py`, `cache.py` (Redis + in-process), `context.py` (shared HTTP clients, settings), `models.py` (pydantic results), `settings.py`, `__main__.py` (`demo`, `build-naip-index`).
+
+**`src/agents/` → package `earthgrep_agents`** (App VMs, container `agents`):
+- `worker.py`: arq `WorkerSettings` (queue `earthgrep:jobs`, 4 jobs per worker), `startup` (Redis, Anthropic, search and tool clients), `run_job` (the "prefer an idle worker" hand-back via `Retry`), `sweep` (cron every minute).
+- `harness.py`: `Harness.run` → `_loop` (one orchestrator call per step via `_orchestrate`, budget checks `wrap_up_reason` / `hard_stop_reason`) → `_run_calls` → `_call_tool` → one method per tool: `tool_set_plan`, `tool_find_osm_places`, `tool_geocode`, `tool_wikidata`, `tool_inspect_places` (chips + `_vision` with Haiku, in parallel), `tool_view_place`, `tool_seed_vector`, `tool_similarity_search` (with `merge_distance`, `is_seed_site`), `tool_finish` (`_with_all_confirmed`, `_finalize`); `_auto_finish` when a budget runs out; `query_run_row` / `agent_trace_row` → Postgres.
+- `prompts.py`: the system prompt (pipeline steps, seed rules) and the tool definitions (JSON schemas).
+- `backends.py`: `AnthropicLLM` (Messages API) behind `InflightGate` (Redis counter `claude:inflight`), `HttpSearch` (calls `/v1/vectors`, `/v1/search` with the token), `EarthgrepTools` (adapter to `earthgrep_tools`).
+- `trace.py` (`Trace`: JSONL trace per job to `gs://…/traces/`, scrubbed), `sweeper.py` (`sweep_stale_jobs`), `pricing.py` (list prices → USD), `settings.py` (models and budgets), `fakes.py` (scripted LLM, fake tools and search for tests, `make up` and the CI e2e).
+
+**`src/api/` → package `earthgrep_api`** (App VMs, container `api` on 127.0.0.1:9000):
+- `app.py`: `create_app` (runs the SQL migrations at startup) with the routes `create_session` (`POST /session`), `create_job` (`POST /jobs`: rate limit, idempotency, `jobs.create_job`, enqueue `run_job`), `get_job` (`GET /jobs/{id}?after=`), chips, regions, concepts, `/health`, and the catch-all that serves the built web app (`dist/`, `index.html` fallback).
+- `session.py` (argon2id password check, signed cookie `eg_session`), `ratelimit.py` (Redis fixed windows), `models.py` (pydantic models = the contract's schemas), `errors.py` (error envelope), `openapi_check.py` (export the spec for oasdiff), `placeholder.html` (test page when no frontend is built).
+
+**`src/frontend/`** (npm; Vite + React + TypeScript + MapLibre; built into the api image by `src/api/Dockerfile`, stage 1):
+- `src/App.tsx` (router: `/` and `/try` = password screen `pages/Try.tsx`, `/app` = `pages/AppPage.tsx`, lazy-loaded), `src/api/` (`client.ts`, `jobs.ts` polling, `schema.d.ts` generated from `openapi.yaml`), `src/state/` (`events.ts` folds the event stream into what the screen shows, `conversations.ts`, `places.ts`, `marks.ts`), `src/components/` (`SearchColumn`, `MapView`, `PlaceCard`), `src/mocks/` (MSW mock backend for `npm run dev:mock` and tests).
+- `nginx.conf` + the compose `frontend` service: serve the build on :3000 for `make up`; `worker/index.ts` + `wrangler.jsonc`: a Cloudflare Worker for edge hosting, prepared but **not used** in MS2.
+
+**Research components** (not in the MS2 serving path; READMEs say so): `src/ingest/` (per-level layers), `src/labels/` (USPVDB), `src/eval/` (ANN and solar benchmarks). **Stubs:** `src/probes/` (real code in PR #9), `src/mcp/`.
+
+**`infra/`** (runbook `infra/README.md`):
+- `gcp/config.sh` (project, zone, VM names and IPs, the `earthgrep` gcloud config, IPv4 fix via `ipv4/sitecustomize.py`, helpers `gc` and `on_vm`), `gcp/create.sh` (create VMs idempotently), `gcp/firewall.sh`, `gcp/iam.sh` (service accounts, least privilege), `gcp/init-secrets.sh` (shared random secrets VM → VM), `gcp/set-secret.sh` (a human types a secret once, hidden), `gcp/deploy.sh` (one VM: fetch + checkout + build + up over IAP), `gcp/connect-geo.sh` (switch `osm_find` to PostGIS, `--rollback`), `gcp/query-run.sh` (read `query_runs`), `gcp/destroy.sh` (prints, never runs, the delete commands), `gcp/startup-{core,app,geo}.sh` + `gcp/vm/common.sh` (boot scripts: Docker, deploy key, disks/RAID, index copy), `gcp/vm/deploy-vm.sh` (runs on the VM: role from the hostname, `.env`, `pg_hba`, compose profiles), `gcp/vm/set-secret.sh`.
+- `compose/{core,app,geo,laptop}.yml` (overlays per machine) + `search-gate.conf.template` (nginx token gate); `geo/` (PostGIS image, `earthgrep-osm.lua` import style, `import.sh`, `indexes.sql`, `roles.sql`, `regions.sql`, `pg-tune.sh`, `verify.py`/`verify.sh`, `compare.py`); `pg-backup/` (nightly `pg_dump` to the bucket).
+
+**`docker-compose.yml` + `infra/compose/*.yml`.** Base file: `redis`, `postgres`, `pg-backup` (profile `data`); `agents` (`app`, `worker`), `cloudflared`, `whoami` (`app`); `postgis` (`geo`), `osm-tools` (`geo-jobs`); `ingest`, `labels`, `sample`, `kmeans`, `build` (`jobs`); `index`, `search`, `api`, `frontend` get their profiles from the overlays: `core.yml` puts `index`, `search` and the token gate `search-gate` in `search`; `app.yml` puts `api` in `app`; `laptop.yml` runs everything with the fake agent. Each VM sets `COMPOSE_FILE`/`COMPOSE_PROFILES` in its `.env` (`infra/gcp/vm/deploy-vm.sh`).
+
+**`scripts/`.** `check_openapi.sh` (CI contract check), `smoke.sh` (CI compose smoke), `e2e_laptop.sh` (CI end-to-end with the fake agent), `e2e_query.py` (one live query through the public API, writes the events as JSONL), `e2e_browser.mjs` (Playwright: password → app → query → place card, screenshots).
+
+**`docs/`.** `ms2/` (the MS2 material: `README.md`, `ground-truth.md`, `overview.pdf`, `ci.md`, one write-up per part, `api/openapi.yaml`, `logs/`, `screenshots/`, `img/`); `experiments.md` (Experiments 1–5); `decisions.md` (D1–D15, before MS2); `feasibility.md` + `reports/` (tests 1–8); `CONTEXT.md`, `resources.md`, `speed-plan.md` (older planning, partly outdated; `docs/README.md` says which); `milestones/ms1/`; `meetings/`; `archive/`.
+
+**`experiments/`** (frozen, own uv projects, outside the workspace and CI): `first-tests/`, `first-osm-tests/` (feasibility tests 1–6), `bench-40m/` (Experiments 1–2), `cluster10m/` (Experiments 3–5), `query-analysis-20261020/` (PR #23 scripts).
+
+**Tests.** Every Python package has `tests/` (41 test files; pytest, fakes instead of network: recorded Claude turns in `src/agents/tests/fixtures`, recorded tool answers in `src/tools/tests/fixtures`, a synthetic index in `src/search/tests`); markers `network` (real public data, `make test-network`) and `postgis` (CI job); frontend tests next to the code (`*.test.ts`, Vitest).
+
+#### One query through the code (file → function)
+
+1. **Browser:** `src/frontend/src/api/jobs.ts` posts the text to `POST /api/v1/jobs` with a new `client_msg_id`, then polls `GET /api/v1/jobs/{id}?after=seq`.
+2. **API:** `src/api/earthgrep_api/app.py` `create_job`: session cookie (`session.py`), rate limit (`ratelimit.py`), idempotency key, `earthgrep.jobs.create_job` (Redis hash + first event), enqueue `run_job` on the arq queue `earthgrep:jobs`; answers `202 {job_id}` at once.
+3. **Worker:** on either App VM, `src/agents/earthgrep_agents/worker.py` `run_job` (a busy worker hands a fresh job back once) → `Harness(...).run()` in `harness.py`.
+4. **Plan:** `_loop` → `_orchestrate` (Claude Sonnet 5.5 via `backends.AnthropicLLM` behind the `claude:inflight` gate) → `tool_set_plan` → `emit("plan", …)` → `earthgrep.jobs.append_event`.
+5. **Seeds:** `tool_find_osm_places` → `earthgrep_tools.osm_find` → `osm_pg.osm_find_postgis` (SQL on eg-geo as `osm_reader`; Overpass if unreachable). Also `tool_geocode`, `tool_wikidata`, and Anthropic's web search/fetch.
+6. **Look:** `tool_inspect_places` → `_chip` → `earthgrep_tools.imagery_chip` → `imagery._direct_chip` → `naip.choose_items` + `read_rgba` + `mosaic`; chip stored in Redis; `_vision` asks Claude Haiku 5.5 for a JSON verdict; one `tool` event.
+7. **Seed vector:** `tool_seed_vector` → `backends.HttpSearch.vectors` → eg-core `search-gate` → `earthgrep_search.app.v1_vectors` → `vectors.VectorReader.vectors` (`sample_polygon`, `BlockCache`); the harness averages and normalises; `seeds` event.
+8. **Search:** `tool_similarity_search` → `HttpSearch.search` → `app.v1_search` → `index.plan` → `Scanner.run` (8 processes, `scan`) → `merge_top` → `sites.make_sites`; the harness marks results that are seeds (`is_seed_site`); preliminary `results` event.
+9. **Check:** `tool_inspect_places` on up to 100 sites (chips 8 at a time, Haiku 16 at a time); one `check` event per site.
+10. **Finish:** `tool_finish` → `_with_all_confirmed` → `_finalize`: final `results` (replaces the preliminary one), `message`, `status: done`.
+11. **Record:** `Harness.run` writes `query_run_row` (`earthgrep.db.insert_query_run`) and `agent_trace_row`; `trace.Trace` uploads the JSONL trace to `gs://earthgrep-dev-layers/traces/YYYY/MM/DD/<job>.jsonl.gz`.
+12. **Browser:** each poll returns only events with `seq > after`; `src/frontend/src/state/events.ts` folds them into steps, places on the map (`MapView`) and the place card (`PlaceCard`, image from `GET /api/v1/chips/{chip_id}`).
+
+If the worker dies, `worker.sweep` → `sweeper.sweep_stale_jobs` fails the job after 10 minutes without an event.
+
+#### Known mess (honest list) and the tidy plan after MS2
+
+| What a grader may trip over | Why it is like that | Plan after MS2 |
+|---|---|---|
+| `src/index` holds both the MS2 build (`clusters/`) and the legacy MS1 kNN service, which still runs on eg-core as `index` (health only) | the build was added next to the old service on deadline night; removing a running container was not worth the risk before MS2 | move `clusters/` + `vm/` into an `index-build` component, delete the legacy service and its container |
+| `src/index/vm/ms2-build.sh` calls `experiments/bench-40m/vm/setup.sh` at run time | the disk-setup script was written for Experiment 1 and reused as is | copy `setup.sh` into `src/index/vm/` |
+| `src/ingest`, `src/labels`, `src/eval` are MS1-era research CLIs; `src/probes`, `src/mcp` are stubs | course structure from MS1 (one component per planned stage); the MS2 design (live agent, cluster index) made several stages unnecessary for now | READMEs now say so; fold `eval` into a benchmark package, revive `probes` with PR #9, build or drop `mcp` |
+| `src/search/index.py` re-implements the shard reader that also exists in `src/index/earthgrep_index/clusters/shard.py` | written in parallel by two sessions | one reader in a shared module |
+| Old top-level docs: `docs/CONTEXT.md`, `docs/speed-plan.md`, `docs/feasibility.md`; `docs/decisions.md` stops at D15 and still lists D12 (20 m) as proposed | historical record; superseded by the MS2 docs | `docs/README.md` marks them; record D19 (MS2 as built); archive `CONTEXT.md` and `speed-plan.md` |
+| `data/README.md` mentions DVC, which is not used | versioning moved to manifests + `query_runs` (decision 17) | rewrite after MS2 |
+| `src/frontend/worker/` (Cloudflare Worker) and the compose `frontend` (nginx) service are not used in production | prepared for edge hosting; `make up` uses nginx | keep the Worker for the roadmap, document it |
+| eg-geo is checked out on `ms2/geo`, not `milestone2` | only its PostGIS container runs; the checkout was never redeployed after the merge | redeploy from `milestone2` at the next change |
+| The `whoami` service and route | proof of routing for the MS2 screenshots | remove after grading |
+
+### 11.3 `docs/ms2/` (the MS2 write-ups)
 
 `README.md` (what runs, how a query flows, how to run it), `ci.md` (CI/CD and the development process), `ground-truth.md` + `overview.pdf` (copies of this file and the PDF), `integration.md`, `agent.md`, `agent-contracts.md`, `api/openapi.yaml`, `frontend.md`, `frontend-contract.md`, `index-build.md`, `model.md`, `search.md`, `tools.md`, `imagery.md`, `geo.md`, `query-analysis-2026-10-20.md`, `costs.md`, `costs-serving.md`, `logs/` (raw logs of every cited run), `screenshots/` (app on app.earthgrep.com, 20 Oct), `img/`.
 
-### 11.3 CI/CD and the development process ✅
+### 11.4 CI/CD and the development process ✅
 
 Full write-up with the run history: `docs/ms2/ci.md`. CI = one GitHub Actions workflow, `.github/workflows/ci.yml`, on every pull request and every push to `main`/`milestone*`.
 
@@ -482,7 +574,7 @@ CI grew with the code: tests + Docker matrix in the structure PR; lint/types/loc
 
 **Not CI yet (CD comes later):** deploys are manual: Linus runs `infra/gcp/deploy.sh <vm> milestone2` (read-only deploy key, `git fetch`/checkout, `docker compose build`, `up`, health check); images are built on each VM, CI builds them but pushes nowhere. Later: build once and push to Artifact Registry, deploy from GitHub Actions on merge (automatic to a password-protected `dev.earthgrep.com`, approved to `app`), Secret Manager instead of `.env` files, the frontend as a Cloudflare Worker deployed from Actions, and a nightly job with the network tests and a live smoke query.
 
-### 11.4 Pull requests
+### 11.5 Pull requests
 
 | PR | Into | What | Merged (ET, 19–20 Oct) |
 |---|---|---|---|
@@ -505,7 +597,7 @@ CI grew with the code: tests + Docker matrix in the structure PR; lint/types/loc
 | #26 | milestone2 | this file as `docs/ms2/ground-truth.md` + `docs/ms2/overview.pdf` (docs only, `8cfbb8e`) | ~17:25 |
 | #27 | milestone2 | docs to the live state: `docs/ms2/README.md`, `agent.md` (#25 agent, its runs), `search.md` (speed fix live); refreshed copies of this file and the PDF | 17:18 |
 | #28 | milestone2 | frontend: password screen at `/`, the app's landing page removed (earthgrep.com is the landing page); e2e script step removed | 17:35 |
-| #29 | milestone2 | docs: CI/CD write-up `docs/ms2/ci.md`, final copies of this file and the PDF | final pass |
+| #29 | milestone2 | docs: CI/CD write-up `docs/ms2/ci.md`, final copies of this file and the PDF (`1e0aa67`) | ~17:55 |
 
 **Open on purpose:** #9 (Anthony: probes, MLP, D16–D18) held until after MS2; #11 (Luca: checklist) kept as a working document.
 
