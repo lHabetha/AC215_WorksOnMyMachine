@@ -55,6 +55,8 @@ case $ROLE in
   geo)
     env_set COMPOSE_FILE docker-compose.yml:infra/compose/geo.yml
     env_set COMPOSE_PROFILES geo
+    env_set GEO_INTERNAL_IP "$(curl -fsS -H 'Metadata-Flavor: Google' \
+      http://169.254.169.254/computeMetadata/v1/instance/network-interfaces/0/ip)"
     REQUIRED="OSM_ADMIN_PASSWORD OSM_READER_PASSWORD"
     # Only this VM needs them: generated here once, never printed (connect-geo.sh pipes the reader's DSN onward).
     for k in $REQUIRED; do
@@ -146,8 +148,6 @@ case $ROLE in
     ;;
   geo)
     mountpoint -q /mnt/geo || { log "ERROR: /mnt/geo is not mounted (startup-geo.sh); PostGIS not started"; exit 4; }
-    env_set GEO_INTERNAL_IP "$(curl -fsS -H 'Metadata-Flavor: Google' \
-      http://169.254.169.254/computeMetadata/v1/instance/network-interfaces/0/ip)"
     mkdir -p /mnt/geo/pg /mnt/geo/osm /mnt/geo/flat /mnt/geo/logs
     write_geo_pg_hba
     dc up -d --wait postgis
