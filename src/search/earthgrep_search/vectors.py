@@ -159,6 +159,7 @@ class BlockCache:
         self.ram: OrderedDict[Block, np.ndarray] = OrderedDict()
         self.geo: dict[str, TileGeo] = {}
         self.lock = threading.Lock()
+        self.evict_lock = threading.Lock()
         self.inflight: dict[Block, Future] = {}
         self.pool = ThreadPoolExecutor(threads, thread_name_prefix="aef-read")  # blocks
         self.band_pool = ThreadPoolExecutor(band_threads, thread_name_prefix="aef-band")  # bands of those blocks
@@ -202,11 +203,15 @@ class BlockCache:
 
         p = self._disk_path(b)
         if p is not None and p.exists():
-            arr = np.load(p)
-            os.utime(p)
-            with self.lock:
-                self.stats["disk_hits"] += 1
-            return arr
+            try:
+                arr = np.load(p)
+                os.utime(p)
+            except FileNotFoundError:  # evicted by another thread since exists(): read it again below
+                pass
+            else:
+                with self.lock:
+                    self.stats["disk_hits"] += 1
+                return arr
         url, br, bc = b
         g = self.tile_geo(url)
         x0, y0 = bc * g.block_w, br * g.block_h
@@ -240,14 +245,26 @@ class BlockCache:
         return arr
 
     def _evict_disk(self) -> None:
+        """Delete the least recently used .npy blocks until the cache fits disk_bytes. Runs in many read threads at
+        once: one at a time (evict_lock), and a file another process or a manual clean-up removed is skipped (a
+        FileNotFoundError here used to fail the whole /v1/vectors request with a 500 once the cache was full)."""
         if not self.disk_dir:
             return
-        files = sorted(self.disk_dir.glob("*.npy"), key=lambda f: f.stat().st_mtime)
-        total = sum(f.stat().st_size for f in files)
-        while files and total > self.disk_bytes:
-            f = files.pop(0)
-            total -= f.stat().st_size
-            f.unlink(missing_ok=True)
+        with self.evict_lock:
+            files = []
+            for f in self.disk_dir.glob("*.npy"):
+                try:
+                    st = f.stat()
+                except FileNotFoundError:
+                    continue
+                files.append((st.st_mtime, st.st_size, f))
+            files.sort(key=lambda t: t[0])
+            total = sum(size for _, size, _ in files)
+            for _, size, f in files:
+                if total <= self.disk_bytes:
+                    break
+                f.unlink(missing_ok=True)
+                total -= size
 
     def get_many(self, blocks: list[Block]) -> dict[Block, np.ndarray]:
         """All requested blocks, fetching the missing ones in parallel (each block at most once at a time)."""

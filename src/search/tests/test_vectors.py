@@ -131,3 +131,68 @@ def test_block_cache_lru_and_disk(tmp_path, monkeypatch):
     assert len(calls) == 2 * DIM
     assert vr.blocks.stats["ram_hits"] == 1
     assert vr.blocks.stats["disk_hits"] == 1
+
+
+def _small_blocks(vr, monkeypatch, calls=None):
+    """Tiny 8 x 8 px blocks from a fake COG, so tests can fill and evict the disk cache quickly."""
+    geo = TileGeo((40.0, 0.0, 0.0, 0.0, 40.0, 0.0), 2048, 2048, 8, 8)
+    monkeypatch.setattr(vr.blocks, "tile_geo", lambda url: geo)
+
+    class FakeSrc:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self, band, window):
+            if calls is not None:
+                calls.append(band)
+            return np.full((8, 8), band, np.int8)
+
+    monkeypatch.setattr(vr.blocks, "_open", lambda url: FakeSrc())
+
+
+def test_block_cache_parallel_eviction_on_a_full_disk(tmp_path, monkeypatch):
+    # A full disk cache and many blocks fetched at once: every read thread evicts. The evictors used to stat files
+    # another thread had just deleted, and the request failed with FileNotFoundError (500 on eg-core, 20 Oct 2026).
+    vr = VectorReader(tmp_path, ram_blocks=0, disk_gb=3 * (8 * 8 * DIM + 128) / 1e9, threads=16, band_threads=16)
+    _small_blocks(vr, monkeypatch)
+    for rnd in range(5):
+        blocks = [("u", rnd, c) for c in range(64)]
+        got = vr.blocks.get_many(blocks)
+        assert len(got) == 64
+        assert all(a[0, 0].tolist() == list(range(1, DIM + 1)) for a in got.values())
+    assert vr.blocks.disk_dir is not None
+    left = list(vr.blocks.disk_dir.glob("*.npy"))
+    assert 1 <= len(left) <= 3
+
+
+def test_block_cache_evict_skips_files_that_vanished(tmp_path, monkeypatch):
+    vr = VectorReader(tmp_path, ram_blocks=0, disk_gb=1e-9)
+    d = vr.blocks.disk_dir
+    assert d is not None
+    for i in range(3):
+        np.save(d / f"b{i}.npy", np.zeros(10, np.int8))
+    real_glob = type(d).glob
+    monkeypatch.setattr(type(d), "glob", lambda self, pat: [*real_glob(self, pat), self / "gone.npy"])
+    vr.blocks._evict_disk()  # must not raise on gone.npy
+    assert list(real_glob(d, "*.npy")) == []
+
+
+def test_block_cache_refetches_a_block_evicted_after_exists(tmp_path, monkeypatch):
+    vr = VectorReader(tmp_path, ram_blocks=0, disk_gb=1)
+    calls = []
+    _small_blocks(vr, monkeypatch, calls)
+    b = ("u", 0, 0)
+    vr.blocks.get_many([b])
+    assert len(calls) == DIM
+    import earthgrep_search.vectors as vmod
+
+    def gone(*a, **k):
+        raise FileNotFoundError("evicted by another thread")
+
+    monkeypatch.setattr(vmod.np, "load", gone)
+    got = vr.blocks.get_many([b])  # exists() saw the file, load() did not: read it from the source again
+    assert got[b][0, 0].tolist() == list(range(1, DIM + 1))
+    assert len(calls) == 2 * DIM
