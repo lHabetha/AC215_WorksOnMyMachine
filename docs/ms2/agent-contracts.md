@@ -69,5 +69,5 @@ New:
 **New endpoint (additive):** `GET /api/v1/chips/{chip_id}` → the PNG (session required), so the UI can show what the agent looked at.
 
 ## Secrets and money
-- `ANTHROPIC_API_KEY` is set on the App VMs only **after** the password gate (`/api/v1/session`) works, because `dev.earthgrep.com` is public.
+- `ANTHROPIC_API_KEY` is set on the App VMs only **after** the password gate (`/api/v1/session`) works, because the API is public (then `dev.earthgrep.com`; since 20 Oct `app.earthgrep.com`, without Cloudflare Access).
 - Anthropic workspace `earthgrep` has a monthly spend cap. Expect roughly $0.1–0.5 per job.

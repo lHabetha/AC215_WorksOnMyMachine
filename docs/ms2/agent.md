@@ -1,6 +1,6 @@
 # MS2: public API, job queue and the search agent
 
-What runs behind `https://app.earthgrep.com/api/v1` (and, temporarily, `dev.earthgrep.com`): the API that the frontend
+What runs behind `https://app.earthgrep.com/api/v1`: the API that the frontend
 talks to, the Redis job queue, and the agent workers that answer each query with Claude, OpenStreetMap, aerial
 imagery and the vector search on `eg-core`. Contracts: `docs/ms2/api/openapi.yaml` (public API),
 `docs/ms2/frontend-contract.md` (section 4: jobs, events, errors) and `docs/ms2/agent-contracts.md` (internal).
@@ -105,7 +105,13 @@ Prices (pricing page, fetched 20 Oct 2026, per million tokens): Sonnet 5.5 $2 in
 $10 output; Haiku 5.5 $0.10 / $0.125 / $0.01 / $0.50 (prompts up to 100k tokens; vision prompts are ~1-2k);
 Haiku 4.5 (fallback) $1 / $1.25 / $0.10 / $5. Web search $10 per 1,000 searches, web fetch tokens only.
 
-### Live runs, 20 Oct 2026 (through `https://dev.earthgrep.com/api/v1`, logs in `docs/ms2/logs/agent-*`)
+### Live runs, 20 Oct 2026 (logs in `docs/ms2/logs/agent-*`)
+
+The eleven runs in the table went through the temporary hostname `dev.earthgrep.com` (same tunnel, same API) while
+`app.earthgrep.com` was still behind Cloudflare Access. Since 20 Oct (checked 07:18 UTC) `app.earthgrep.com` has no Access and reaches
+the API directly, protected by the password gate only: health, wrong password → 401, right password → cookie, and
+one query were checked there (`docs/ms2/logs/agent-app-check.txt`, `agent-app-golf-ri-*`: golf courses in Rhode Island,
+done in 238 s, 21 sites, 14 confirmed / 4 rejected / 7 unchecked, $0.070, eg-app-2).
 
 Every row is one job, from its `query_runs` row on eg-core (`infra/gcp/query-run.sh`). Time = queued to done; first =
 until the first (preliminary) results event; search = `/v1/search` server time; checks = result sites the vision
@@ -167,7 +173,8 @@ make e2e                                   # laptop: whole stack, fake agent (no
 make up                                    # the same stack, left running: http://localhost:9000, password "dev"
 uv run pytest src/api src/agents           # unit tests: fake Anthropic client (recorded turns), fake tools, fake search
 make openapi                               # contract check (needs docker)
-python3 scripts/e2e_query.py https://dev.earthgrep.com "golf courses in Massachusetts" --out events.jsonl
+python3 scripts/e2e_query.py https://app.earthgrep.com "golf courses in Massachusetts" \
+  --password-file ~/.config/earthgrep/app-password --out events.jsonl     # add --ipv4 where IPv6 is black-holed
 ```
 
 On the App VMs: `infra/gcp/deploy.sh eg-app-1 ms2/agent` (and `eg-app-2`); secrets with `infra/gcp/set-secret.sh`
@@ -195,5 +202,5 @@ eg-core.
   vectors use the outline itself (mean of up to 25 cells inside), so this only affects points.
 - **`/concepts` returns no concepts** (the agent handles any query), only `example_prompts` (an additive field); the
   frontend's prompt chips need to read that field.
-- `dev.earthgrep.com` is still open (no Cloudflare Access); the password gate and rate limits protect the API and the
-  Anthropic key. Remove the hostname after MS2 (infra/README.md).
+- `app.earthgrep.com` is public (no Cloudflare Access since 20 Oct): the password gate, the per-IP login limit and
+  the job rate limits are what protect the API and the Anthropic key.
