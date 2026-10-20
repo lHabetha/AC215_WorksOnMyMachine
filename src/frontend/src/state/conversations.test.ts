@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { draft, loadAll, newConversation, newTurn, saveAll, upsert, type Conversation } from "./conversations";
+import { compact, draft, loadAll, newConversation, newTurn, saveAll, upsert, type Conversation } from "./conversations";
 
 /** localStorage with a size limit, or one that refuses everything (private mode, blocked). */
 function memory(limit = Infinity, broken = false): Storage {
@@ -78,6 +78,27 @@ describe("conversations", () => {
     const s = memory();
     s.setItem("eg.conversations.v1", "{not json");
     expect(loadAll(s)).toEqual([]);
+  });
+
+  it("stores only the last four searches with their events; older ones keep their question and job", () => {
+    const event = { seq: 1, type: "status", at: "2026-10-20T00:00:00Z", data: { phase: "done" } };
+    const turns = Array.from({ length: 6 }, (_, i) => ({
+      ...newTurn(`search ${i}`),
+      job_id: i === 1 ? null : `j${i}`,
+      status: "done" as const,
+      last_seq: 1,
+      events: [event],
+    }));
+    const c = compact({ ...newConversation(), turns });
+    expect(c.turns.map((t) => [t.text, t.events.length, t.last_seq])).toEqual([
+      ["search 0", 0, 0],
+      ["search 1", 1, 1], // never got a job: nothing to fetch again
+      ["search 2", 1, 1],
+      ["search 3", 1, 1],
+      ["search 4", 1, 1],
+      ["search 5", 1, 1],
+    ]);
+    expect(c.turns[0]!.job_id).toBe("j0");
   });
 
   it("new turns get their own client_msg_id and start as sending", () => {

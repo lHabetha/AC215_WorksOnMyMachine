@@ -100,6 +100,15 @@ export function useConversation(id: string) {
     [update, deliver],
   );
 
+  /** A finished search stored without its events (see compact): fetch them again, once. */
+  const refetch = useCallback(
+    (cmid: string) => {
+      const t = conv.turns.find((x) => x.client_msg_id === cmid);
+      if (t?.job_id && !t.events.length && !polls.current.has(cmid)) poll(cmid, t.job_id, 0);
+    },
+    [conv.turns, poll],
+  );
+
   /** Stop waiting for a job (it may still finish on the server; Keep waiting picks it up again). */
   const stop = useCallback(
     (cmid: string) => {
@@ -142,5 +151,5 @@ export function useConversation(id: string) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conv.id]);
 
-  return { conv, send, resume, stop, busy: conv.turns.some(active) };
+  return { conv, send, resume, stop, refetch, busy: conv.turns.some(active) };
 }

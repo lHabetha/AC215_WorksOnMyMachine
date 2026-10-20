@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Site } from "../api/client";
 import { toCSV } from "../lib/export";
-import { checkNote, labelNote, placeLine, placeTitle, plural } from "../lib/words";
+import { checkNote, placeLine, placeTitle, plural } from "../lib/words";
 import { osmUrl, placeKey, placesOf } from "./places";
 
 const site = (rank: number, details: Record<string, unknown> = {}, status = "unverified"): Site => ({
@@ -76,16 +76,13 @@ describe("words", () => {
     expect(placeLine(p!)).toBe("Not on the map. Confirmed on the aerial image");
   });
 
-  it("sums up the labels and the checks", () => {
+  it("sums up the checks", () => {
     const places = placesOf(
       [site(1, { osm: "mapped" }), site(2, { osm: "mapped" }), site(3, { osm: "new" }), site(4, { osm: "example" })],
       { s3: { site_id: "s3", status: "uncertain" }, s4: { site_id: "s4", status: "confirmed" } },
     );
-    expect(labelNote(places)).toBe(
-      "Of the top 4: 2 are mapped places the search was not shown, 1 is not on the map, 1 is an example it learned from.",
-    );
     expect(checkNote(places)).toBe("Checked 2 on aerial images: 1 confirmed, 1 uncertain.");
-    expect(labelNote(placesOf([site(1)], {}))).toBeNull();
+    expect(checkNote(placesOf([site(1)], {}))).toBeNull();
   });
 
   it("makes plurals of the concept names", () => {

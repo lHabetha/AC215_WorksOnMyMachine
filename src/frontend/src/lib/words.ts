@@ -68,21 +68,6 @@ export function placeAbout(p: Place) {
 export const question = (noun: string | null) =>
   noun ? `Is this ${withArticle(noun)}?` : "Is this what you are looking for?";
 
-/** "Of the top 50: 8 are mapped places the search was not shown, 8 are not on the map, 34 are examples it learned
- * from." Only when the search labelled its places. */
-export function labelNote(places: Place[], top = 50) {
-  const head = places.slice(0, top);
-  if (!head.length || head.every((p) => p.kind === "found")) return null;
-  const n = (k: Kind) => head.filter((p) => p.kind === k).length;
-  const parts = [
-    `${n("mapped")} ${n("mapped") === 1 ? "is a mapped place" : "are mapped places"} the search was not shown`,
-    `${n("new")} ${n("new") === 1 ? "is" : "are"} not on the map`,
-  ];
-  if (n("example"))
-    parts.push(`${n("example")} ${n("example") === 1 ? "is an example" : "are examples"} it learned from`);
-  return `${head.length > 1 ? `Of the top ${head.length}` : "The result"}: ${parts.join(", ")}.`;
-}
-
 /** "Checked 8 on aerial images: 5 confirmed, 2 uncertain, 1 rejected." */
 export function checkNote(places: Place[]) {
   const checked = places.filter((p) => p.check.status !== "unverified");

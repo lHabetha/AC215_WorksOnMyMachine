@@ -7,7 +7,7 @@ import type { Concept, Health, Region } from "../api/client";
 import { regionWords } from "../lib/catalog";
 import { fmtHa, fmtMs, useCountdown } from "../lib/format";
 import { placeImage } from "../lib/imagery";
-import { capitalise, checkNote, count, labelNote, nounOf, placeLine, placeTitle, plural, yearOf } from "../lib/words";
+import { capitalise, checkNote, count, nounOf, placeLine, placeTitle, plural, yearOf } from "../lib/words";
 import type { Turn } from "../state/conversations";
 import { draft } from "../state/conversations";
 import { phaseText, type JobView } from "../state/events";
@@ -390,7 +390,7 @@ function Found(props: Props & { turn: Turn; view: JobView }) {
     `The ${count(places.length, "place")} that look most like ${noun ? plural(noun) : "your question"}` +
     `${year ? ` in ${year} satellite data` : ""}, best first.` +
     (examples ? ` The search learned from ${count(examples, "example")}.` : "");
-  const notes = [labelNote(places), checkNote(places)].filter(Boolean) as string[];
+  const notes = [checkNote(places)].filter(Boolean) as string[];
   const k = turn.options?.k ?? view.plan?.k ?? places.length;
   const rows = useRef(new Map<string, HTMLLIElement>());
   useEffect(() => {

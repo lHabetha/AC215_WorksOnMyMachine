@@ -33,7 +33,7 @@ function Workspace({ id }: { id: string }) {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const q = params.get("q")?.trim() ?? "";
-  const { conv, send, resume, stop, busy } = useConversation(id);
+  const { conv, send, resume, stop, refetch, busy } = useConversation(id);
   const regions = useRegions();
   const concepts = useConcepts();
   const health = useHealth();
@@ -61,6 +61,12 @@ function Workspace({ id }: { id: string }) {
     asked.current = q;
     queueMicrotask(() => send(q)); // after this render: the new run then shows as this question's latest
   }, [q, shown, send]);
+
+  // An older search comes back from storage without its sites: fetch them again.
+  const bare = !!turn && !!turn.job_id && turn.events.length === 0 && !turn.end;
+  useEffect(() => {
+    if (bare && turn) refetch(turn.client_msg_id);
+  }, [bare, turn, refetch]);
 
   const view = turn ? viewOf(turn.events) : null;
   const results = view?.results ?? null;

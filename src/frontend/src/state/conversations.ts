@@ -28,6 +28,7 @@ export interface Conversation {
 const KEY = "eg.conversations.v1";
 const DRAFT = "eg.draft.v1";
 const KEEP = 20; // conversations kept; the oldest go first, also when storage is full
+const FULL = 4; // searches per conversation stored with their events; older ones are fetched again when shown
 
 function storage(): Storage | null {
   try {
@@ -47,11 +48,20 @@ export function loadAll(s: Storage | null = storage()): Conversation[] {
   }
 }
 
+/** A search for all of a kind can carry a thousand sites, so only the last FULL searches of a conversation keep
+ * their events in storage; the others keep their question and job and are fetched again when shown (the server keeps
+ * a job's events for 24 hours). */
+export function compact(c: Conversation): Conversation {
+  const first = c.turns.length - FULL;
+  return { ...c, turns: c.turns.map((t, i) => (i < first && t.job_id ? { ...t, events: [], last_seq: 0 } : t)) };
+}
+
 export function saveAll(list: Conversation[], s: Storage | null = storage()): void {
   let keep = list
     .filter((c) => c.turns.length)
     .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
-    .slice(0, KEEP);
+    .slice(0, KEEP)
+    .map(compact);
   for (;;) {
     try {
       s?.setItem(KEY, JSON.stringify(keep));
