@@ -1,0 +1,26 @@
+[project]
+name = "earthgrep-tools"
+version = "0.1.0"
+description = "Async tools for the agent workers: OSM (Overpass), geocoding (Nominatim), Wikidata, NAIP aerial chips, state regions."
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "earthgrep-common",
+    "httpx>=0.27",
+    "numpy>=2.0",
+    "pillow>=11.0",
+    "pydantic>=2.8",
+    "pydantic-settings>=2.8",
+    "pyproj>=3.6",
+    "redis>=5.2",
+    "shapely>=2.0",
+]
+
+[tool.uv.sources]
+earthgrep-common = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["earthgrep_tools"]
