@@ -17,6 +17,7 @@ import { Menu, Wordmark } from "./Bits";
 
 const MAX = 500; // characters per question (contract 4.3)
 const MORE_K = 200; // the most places a search may ask for (contract 4.3)
+const KINDS_SHOWN = 16; // kinds offered when a question names none the search knows (the search lists its main ones first)
 
 interface Props {
   turn: Turn | null; // the search shown; null on the start screen
@@ -297,8 +298,13 @@ function Problem(props: {
     const available = (failed.details?.available ?? []) as { id: string; label: string }[];
     if (failed.code === "concept_unknown")
       return (
-        <Box title={failed.message} text="It can search for these so far:">
-          {available.map((c) => (
+        <Box
+          title={failed.message}
+          text={
+            available.length > KINDS_SHOWN ? "Some of the kinds it can search for:" : "It can search for these so far:"
+          }
+        >
+          {available.slice(0, KINDS_SHOWN).map((c) => (
             <button
               key={c.id}
               type="button"
