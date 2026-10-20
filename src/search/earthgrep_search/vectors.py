@@ -142,7 +142,15 @@ class TileGeo:
 class BlockCache:
     """int8 [h, w, 64] COG blocks at one overview level: RAM LRU -> disk LRU -> HTTPS range reads (parallel)."""
 
-    def __init__(self, cache_dir: Path | None, level_m: int, ram_blocks: int, disk_gb: float, threads: int) -> None:
+    def __init__(
+        self,
+        cache_dir: Path | None,
+        level_m: int,
+        ram_blocks: int,
+        disk_gb: float,
+        threads: int,
+        band_threads: int = 64,
+    ) -> None:
         self.ov = overview_index(level_m) - 1  # GDAL OVERVIEW_LEVEL: 0 = the first overview (20 m)
         self.level_m = level_m
         self.ram_blocks = ram_blocks
@@ -152,7 +160,8 @@ class BlockCache:
         self.geo: dict[str, TileGeo] = {}
         self.lock = threading.Lock()
         self.inflight: dict[Block, Future] = {}
-        self.pool = ThreadPoolExecutor(threads, thread_name_prefix="aef-read")
+        self.pool = ThreadPoolExecutor(threads, thread_name_prefix="aef-read")  # blocks
+        self.band_pool = ThreadPoolExecutor(band_threads, thread_name_prefix="aef-band")  # bands of those blocks
         self.stats = {"ram_hits": 0, "disk_hits": 0, "fetched": 0, "fetch_s": 0.0}
         if self.disk_dir:
             self.disk_dir.mkdir(parents=True, exist_ok=True)
@@ -204,15 +213,21 @@ class BlockCache:
         # ty does not see rasterio's Window(col_off, row_off, width, height) constructor (as in earthgrep.aef).
         win = Window(x0, y0, min(g.block_w, g.width - x0), min(g.block_h, g.height - y0))  # ty: ignore[too-many-positional-arguments]
         t0 = time.time()
-        for attempt in range(1, 4):
-            try:
-                with rasterio.Env(**GDAL_ENV), self._open(url) as src:
-                    arr = np.ascontiguousarray(np.moveaxis(src.read(window=win), 0, -1))
-                break
-            except RasterioIOError:
-                if attempt == 3:
-                    raise
-                time.sleep(attempt)
+
+        def band(i: int) -> np.ndarray:
+            for attempt in range(1, 4):
+                try:
+                    with rasterio.Env(**GDAL_ENV), self._open(url) as src:
+                        return src.read(i, window=win)
+                except RasterioIOError:
+                    if attempt == 3:
+                        raise
+                    time.sleep(attempt)
+            raise AssertionError("unreachable")
+
+        # One request per band in parallel: a whole-block read fetched the 64 band blocks one after another,
+        # 0.6-5.5 s per block on eg-core; per band in parallel ~0.65 s (docs/ms2/search.md).
+        arr = np.stack(list(self.band_pool.map(band, range(1, DIM + 1))), axis=-1)
         with self.lock:
             self.stats["fetched"] += 1
             self.stats["fetch_s"] += time.time() - t0
@@ -313,9 +328,10 @@ class VectorReader:
         ram_blocks: int = 24,
         disk_gb: float = 20.0,
         threads: int = 16,
+        band_threads: int = 64,
     ) -> None:
         self.cache_dir, self.year, self.level_m, self.source = Path(cache_dir), year, level_m, source
-        self.blocks = BlockCache(self.cache_dir, level_m, ram_blocks, disk_gb, threads)
+        self.blocks = BlockCache(self.cache_dir, level_m, ram_blocks, disk_gb, threads, band_threads)
         self._tiles: TileTable | None = None
         self._lock = threading.Lock()
 

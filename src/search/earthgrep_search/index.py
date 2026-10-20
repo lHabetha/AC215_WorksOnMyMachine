@@ -181,10 +181,14 @@ _REGIONS: tuple[str, ...] = ()
 _FILES: dict[int, tuple[np.memmap, mmap.mmap | None]] = {}
 
 
+# BLAS threads per scan process. numpy's wheels use OpenBLAS, which starts one thread per CPU in every process at
+# import time: 8 processes x 8 threads on eg-core made the matrix products 5-10x slower. The variables must be in the
+# environment before a worker imports numpy, so Scanner sets them in the parent before the pool spawns.
+BLAS_ENV = ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS")
+
+
 def init_worker(path: str, regions: tuple[str, ...]) -> None:
     global _PATH, _REGIONS
-    os.environ.setdefault("OMP_NUM_THREADS", "1")
-    os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
     _PATH, _REGIONS = Path(path), tuple(regions)
     _FILES.clear()
 
@@ -289,6 +293,8 @@ class Scanner:
         self.pool: ProcessPoolExecutor | None = None
         args = (str(build.path), build.regions)
         if self.processes > 1:
+            for var in BLAS_ENV:  # inherited by the spawned workers (the parent's BLAS is already initialised)
+                os.environ.setdefault(var, "1")
             self.pool = ProcessPoolExecutor(
                 self.processes, mp_context=get_context("spawn"), initializer=init_worker, initargs=args
             )

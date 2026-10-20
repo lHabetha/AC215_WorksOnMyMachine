@@ -115,16 +115,19 @@ def test_block_cache_lru_and_disk(tmp_path, monkeypatch):
         def __exit__(self, *a):
             return False
 
-        def read(self, window):
-            calls.append(window)
-            return np.zeros((DIM, 1024, 1024), np.int8)
+        def read(self, band, window):
+            calls.append((band, window.col_off))
+            return np.full((1024, 1024), band, np.int8)
 
     monkeypatch.setattr(vr.blocks, "_open", lambda url: FakeSrc())
     b1, b2 = ("u", 0, 0), ("u", 0, 1)
-    vr.blocks.get_many([b1, b1, b2])
-    assert len(calls) == 2
+    got = vr.blocks.get_many([b1, b1, b2])
+    assert len(calls) == 2 * DIM  # each block once, one request per band
+    assert sorted(calls) == sorted((band, col) for band in range(1, DIM + 1) for col in (0, 1024))
+    assert got[b1].shape == (1024, 1024, DIM)
+    assert got[b1][5, 7].tolist() == list(range(1, DIM + 1))  # band i -> channel i - 1
     vr.blocks.get_many([b2])  # RAM hit
     vr.blocks.get_many([b1])  # evicted from RAM (size 1), read back from disk
-    assert len(calls) == 2
+    assert len(calls) == 2 * DIM
     assert vr.blocks.stats["ram_hits"] == 1
     assert vr.blocks.stats["disk_hits"] == 1

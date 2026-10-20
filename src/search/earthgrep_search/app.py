@@ -155,6 +155,7 @@ class State:
             ram_blocks=settings.block_cache_ram,
             disk_gb=settings.block_cache_disk_gb,
             threads=settings.read_threads,
+            band_threads=settings.band_threads,
         )
         self.stop = threading.Event()
 

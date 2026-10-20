@@ -4,9 +4,16 @@ Code: `src/search/earthgrep_search/` (`app.py`, `index.py`, `sites.py`, `vectors
 `earthgrep.aef.decode`. Contract: `earthgrep-agent-mvp-contracts.md` ("Vector space", "Search service"), to be
 copied to `docs/ms2/agent-contracts.md`. Runs on `eg-core` behind the search gate (port 9200, `X-Internal-Token`).
 
-> **Status (20 Oct 2026, 05:10 UTC):** built and tested on the laptop with the Rhode Island sample. **Not yet
-> deployed to eg-core**, so the numbers on the real index (latency for MA, TX and US, recall on MA and TX,
-> `/v1/vectors` timings) are still to be measured. The commands are in [How to measure on eg-core](#how-to-measure-on-eg-core).
+> **Status (20 Oct 2026, 06:00 UTC):** eg-core runs `e81a274`. Measured there on the real index:
+> - **Recall passes:** MA 0.997 and TX 0.998 (recall@50), with min 0.96 in both.
+> - **US latency misses the 2 s target:** 3.1–3.4 s cold, 2.8 s warm. MA (290 ms) and TX (430 ms) are well inside it.
+>
+> The slow US scan is CPU thread oversubscription, not disk. Two fixes are committed but not yet deployed, and an
+> A/B on eg-core measured them:
+> - **BLAS threads:** US scan 2.85 s → 1.0 s warm, MA 210 → 55 ms.
+> - **Per-band COG reads:** a cold `/v1/vectors` block takes ~0.65 s instead of up to 5.5 s.
+>
+> After the redeploy, the numbers below are re-measured with the same commands.
 
 ## Endpoints
 
@@ -62,7 +69,8 @@ region, `US-NONE`, `k_sites` > 100, a non-polygon geometry, too many items), 503
   - an LRU of 24 blocks in RAM,
   - in front of an LRU on disk (`search-cache` volume, 20 GB).
 
-  Distinct blocks are fetched in parallel (16 threads), each block at most once at a time.
+  Distinct blocks are fetched in parallel (16 threads), each block at most once at a time. Inside a block, the 64
+  bands are requested in parallel (one request per band, 64 in flight).
 - **Polygons.** The service takes the 40 m cells whose centres lie inside the polygon, on the grid of the zone of its
   representative point. If more than `max_cells_per_polygon` (≤ 25) qualify, it keeps a sample seeded by the
   geometry, so the same polygon always gives the same vector. The polygon's vector is the normalised mean of the
@@ -95,39 +103,88 @@ byte-identical int8 in a separate run).
 These only show that the code path works end to end. The laptop has the RI shard in its page cache, while eg-core
 reads from local NVMe and holds 32 GB of RAM against a 385 GB index.
 
-### eg-core, real index (build `aef-v1-2024-l40-k65536-20261019T2342Z`): **pending deploy**
+### eg-core, real index (build `aef-v1-2024-l40-k65536-20261019T2342Z`, git `e81a274`)
 
-Expected from the index-build measurements (one thread, page cache, c4d):
-- **MA:** 664 k cells, 55 ms.
-- **TX:** 1.75 M cells, 135 ms.
-- **US:** 19.6 M cells, 1.44 s.
+n2d-standard-8 (8 vCPU, 31 GB RAM), index on 2 × 375 GB local NVMe RAID0, 8 scan processes. "Cold" = page cache
+dropped (`echo 3 > /proc/sys/vm/drop_caches`) right before the run.
 
-eg-core splits the scan over 8 processes but reads from local SSD. The US query reads 19.6 M × 64 B ≈ 1.25 GB, which
-from cold SSD (the index copy wrote at 807 MB/s) is the part to watch against the 2 s target.
+**Recall** (`logs/search-recall.txt`). 20 random-cell queries per state, the serving rule against an exact scan of
+every cell of the state, in-process:
+
+| Region (cells) | Cells scanned (median) | recall@50 mean (min) | recall@100 mean (min) | site overlap@100 mean (min) |
+|---|---|---|---|---|
+| US-MA (13,328,900) | 660,643 | **0.997** (0.96) | **0.998** (0.98) | 0.994 (0.97) |
+| US-TX (429,991,798) | 1,773,970 | **0.998** (0.96) | **0.997** (0.93) | 0.992 (0.89) |
+
+Gate (mean recall@50 ≥ 0.95): **pass**. The exact scans took 3.4 s (MA) and 101 s (TX) for all 20 queries together.
+
+**`/v1/search` latency over HTTP**, 10 queries per region, 100 sites (`logs/search-latency.txt`, and
+`logs/search-latency-us-cold.txt` for 5 more US queries starting from a dropped cache):
+
+| Region | Cells scanned | Pass 1 (cold start) median / p90 / max, ms | Pass 2 (same queries, warm) median / p90 / max, ms |
+|---|---|---|---|
+| US-MA | ~660 k | 289 / 308 / 321 | 279 / 302 / 307 |
+| US-TX | ~1.77 M | 434 / 523 / 597 | 388 / 429 / 437 |
+| US (49 states) | ~19.6 M (1.25 GB) | 3,124 / 3,409 / 3,568 | 2,818 / 2,924 / 3,004 |
+| US, fully cold (first query after the drop) | 19.6 M | 3,576 (5 queries: median 3,398) | 2,778 median |
+
+**Diagnosis.** A warm US query was as slow as a cold one (2.8 vs 3.1–3.4 s), and MA took 280 ms on eg-core against
+35 ms for the same number of cells on the laptop. So the time went to CPU, not to the SSD. numpy's wheels use
+OpenBLAS, which starts one thread per CPU in every process: 8 scan processes × 8 BLAS threads on 8 vCPUs. The
+worker set `OMP_NUM_THREADS=1` only after numpy was already imported, so it had no effect.
+
+**A/B on eg-core** (`logs/search-ab-fixes.txt`). In-process scan, 8 processes, warm, 4 queries each:
+
+| | US-MA | US-TX | US |
+|---|---|---|---|
+| default OpenBLAS threads, ms | 186–228 | 292–362 | 2,815–2,922 |
+| `OPENBLAS_NUM_THREADS=1`, ms | **54–57** | **104–130** | **981–1,164** |
+
+The fix (`index.Scanner` sets `OPENBLAS_NUM_THREADS`/`OMP_NUM_THREADS`/`MKL_NUM_THREADS=1` before it spawns the
+workers) is committed. With the cold-cache I/O added (pass 1 − pass 2 was ~0.3–0.6 s for US), a cold US query
+should land around 1.5 s. This is to be confirmed after the redeploy.
+
+**`/v1/vectors`** (`logs/search-vectors.txt`). 20 index cell centres spread over random states, and 10 squares of
+200–800 m. Two independent samples, each run twice:
+
+| | Pass 1 (blocks not cached) | Pass 2 (cached) |
+|---|---|---|
+| 20 points (20 distinct blocks) | 11.3 s / 10.8 s | 48 ms / 32 ms (RAM + disk hits) |
+| 10 polygons × 25 cells (10–11 blocks) | 6.7 s / 7.3 s | 42 ms / 34 ms |
+| points equal to the decoded index vectors | **20/20 and 20/20** | 20/20 and 20/20 |
+
+A cold block took ~5.6 s on average (113 s of fetch time for 20 blocks over 16 threads). GDAL fetched the 64 band
+blocks of a window one after another. Reading each band in its own thread (64 in flight) took one block from 0.6–5.5 s
+down to ~0.65 s in the A/B (6 blocks: 20.5 s → 5.1 s, read one after another). This is committed
+(`BlockCache.band_pool`, `EARTHGREP_BAND_THREADS=64`). The expected cold time for 20 points is then ~1–2 s.
 
 ## How to measure on eg-core
 
 ```bash
 infra/gcp/deploy.sh eg-core ms2/search             # from a laptop: pull, build, up (data + search profiles)
-# on eg-core (gcloud compute ssh eg-core --tunnel-through-iap):
-cd /opt/earthgrep/repo
-B="sudo docker compose exec -T search python -m earthgrep_search.bench"
-$B recall --regions US-MA US-TX --queries 20      | tee docs/ms2/logs/search-recall.txt
-sync; echo 3 | sudo tee /proc/sys/vm/drop_caches     # cold page cache for pass 1
-$B latency --regions US-MA US-TX US --queries 10 --repeat 2 | tee docs/ms2/logs/search-latency.txt
-$B vectors --points 20 --polygons 10 --repeat 2    | tee docs/ms2/logs/search-vectors.txt
 ```
 
-`recall` scores every cell of TX once for all 20 queries (31 GB from SSD, about a minute). `latency` and `vectors` go
-through HTTP inside the container. From an App VM, `curl -H "X-Internal-Token: …" http://eg-core:9200/health`
-checks the path through the gate.
+Then on eg-core, as root: the script that produced the logs above, `/tmp/eg-bench.sh`, runs these steps in order:
+
+```bash
+cd /opt/earthgrep/repo
+B="docker compose exec -T search python -m earthgrep_search.bench"
+sync; echo 3 > /proc/sys/vm/drop_caches; $B latency --regions US --queries 5 --repeat 2 --seed 1   # cold US
+sync; echo 3 > /proc/sys/vm/drop_caches; $B latency --regions US-MA US-TX US --queries 10 --repeat 2
+$B recall --regions US-MA US-TX --queries 20      # exact TX = 31 GB from SSD, ~2 min
+$B vectors --points 20 --polygons 10 --repeat 2   # then again with --seed 7 (blocks not seen yet)
+```
+
+`latency` and `vectors` go through HTTP inside the container; `recall` uses the scan code in-process.
 
 ## Deviations from the contract and the brief
 
-- **Base branch.** The worktree branches from `origin/ms2/infra` (as asked), so the PR into `milestone2` also carries
-  the not-yet-merged `ms2/infra` commits. The index reader is written here (`index.py`), not imported from
-  `earthgrep_index.clusters.shard`, because that module is only on `ms2/index-build` (PR #12). Both read the same
-  documented format.
+- **Latency target.** The deployed `e81a274` misses "< 2 s for all of CONUS": 3.1–3.4 s cold, 2.8 s warm. The
+  BLAS fix brings the warm scan to ~1.0 s (A/B above); the cold number after the redeploy is still to be confirmed.
+- **Base branch.** The branch started from `ms2/infra` and has since merged `milestone2` (with #12, #10 and #13), so
+  the PR now holds only the search work. The index reader is written here (`index.py`) instead of reusing
+  `earthgrep_index.clusters.shard`, which was not on the base branch when this was written. Both read the same
+  documented format; switching to one reader is a follow-up.
 - **`/health` needs no token** in the app, so the compose health check and the api's probe keep working. It is
   published only on `127.0.0.1:9201`, and through the gate the token is required anyway. It is always HTTP 200 and
   carries `status`/`loaded`.
@@ -149,5 +206,5 @@ checks the path through the gate.
 
 `INDEX_DIR` (default `$DATA_DIR/index`), `LAYER` (`l40-2024`), `INDEX_BUILD` (pin a build), `WORKERS` (0 = one per
 CPU), `TOP_CELLS` (20,000), `CHUNK_CELLS` (262,144), `VECTORS_SOURCE` (`gcs`), `CACHE_DIR`, `BLOCK_CACHE_RAM` (24),
-`BLOCK_CACHE_DISK_GB` (20), `READ_THREADS` (16), `PREFETCH_TILE_INDEX`, `ALLOW_NO_TOKEN`; token
+`BLOCK_CACHE_DISK_GB` (20), `READ_THREADS` (16), `BAND_THREADS` (64), `PREFETCH_TILE_INDEX`, `ALLOW_NO_TOKEN`; token
 `SEARCH_INTERNAL_TOKEN`.

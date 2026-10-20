@@ -120,3 +120,15 @@ def test_merge_top_breaks_ties_by_id():
     _s, ids, reg = merge_top([a, b], 3)
     assert ids.tolist() == [3, 7, 1]
     assert reg.tolist() == [1, 0, 0]
+
+
+def test_scan_processes_use_one_blas_thread(build):
+    import os
+
+    sc = Scanner(build, 2)
+    assert sc.pool is not None
+    try:
+        envs = [sc.pool.submit(os.getenv, "OPENBLAS_NUM_THREADS").result() for _ in range(2)]
+    finally:
+        sc.close()
+    assert envs == ["1", "1"]

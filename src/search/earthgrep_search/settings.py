@@ -29,7 +29,8 @@ class SearchSettings(BaseSettings):
     cache_dir: Path | None = None  # None = data_dir / "cache"; tile index + block cache (aef-blocks/)
     block_cache_ram: int = Field(24, ge=0)  # raw int8 blocks (1024 x 1024 x 64 = 64 MiB each) kept in RAM
     block_cache_disk_gb: float = Field(20.0, ge=0)  # block cache on local disk; 0 = off
-    read_threads: int = Field(16, ge=1)  # parallel COG block reads
+    read_threads: int = Field(16, ge=1)  # COG blocks read in parallel
+    band_threads: int = Field(64, ge=1)  # band requests in flight over all those blocks (64 bands per block)
     prefetch_tile_index: bool = False  # load the AEF tile index (75 MB download once) at start-up, not on first use
 
     # X-Internal-Token: SEARCH_INTERNAL_TOKEN (the name every VM's .env uses), required unless explicitly disabled
