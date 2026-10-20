@@ -73,7 +73,7 @@ snapshot_date() { sed -E 's/^us-([0-9]{2})([0-9]{2})([0-9]{2}).*/20\1\2\3/' <<<"
 do_upload() {
   local name day prefix info o2p
   name=$(extract_name); day=$(snapshot_date); prefix="gs://$BUCKET/osm/us-$day"
-  info=$(tools osmium fileinfo -e -j "/mnt/geo/osm/$name")
+  info=$(tools osmium fileinfo -j "/mnt/geo/osm/$name")   # header only (-e, a full scan, failed with rc 255)
   o2p=$(tools osm2pgsql --version 2>&1 | head -1)
   python3 - "$name" "$day" "$(cat "$GEO/osm/$name.md5")" "$(stat -c %s "$GEO/osm/$name")" "$o2p" \
     "$(sha256sum "$STYLE" | awk '{print $1}')" "$(git rev-parse HEAD)" "$SOURCE_BASE" "$info" \
@@ -88,9 +88,9 @@ print(json.dumps({
     "snapshot_date": f"{day[:4]}-{day[4:6]}-{day[6:]}",
     "osm_replication_timestamp": fi.get("header", {}).get("option", {}).get("osmosis_replication_timestamp"),
     "osm_replication_url": fi.get("header", {}).get("option", {}).get("osmosis_replication_base_url"),
+    "osm_replication_sequence": fi.get("header", {}).get("option", {}).get("osmosis_replication_sequence_number"),
     "md5": md5,
     "size_bytes": int(size),
-    "data": fi.get("data", {}),
     "osm2pgsql_version": o2p,
     "style_file": "infra/geo/earthgrep-osm.lua",
     "style_sha256": style_sha,
@@ -119,14 +119,7 @@ do_osm2pgsql() {
 
 do_indexes() {
   # GIN (jsonb_path_ops) answers tags @> '{"k": "v"}'; PostgreSQL 18 builds GIN indexes in parallel.
-  psql_admin <<'SQL' 2>&1 | tee -a "$LOGS/import.log"
-\timing on
-SET maintenance_work_mem = '6GB';
-SET max_parallel_maintenance_workers = 6;
-CREATE INDEX IF NOT EXISTS osm_polygons_tags_gin ON osm_polygons USING gin (tags jsonb_path_ops);
-CREATE INDEX IF NOT EXISTS osm_points_tags_gin ON osm_points USING gin (tags jsonb_path_ops);
-CREATE INDEX IF NOT EXISTS osm_lines_tags_gin ON osm_lines USING gin (tags jsonb_path_ops);
-SQL
+  psql_admin -f - <infra/geo/indexes.sql 2>&1 | tee -a "$LOGS/import.log"
   return "${PIPESTATUS[0]}"
 }
 
@@ -136,23 +129,7 @@ do_regions() {
   [ -s "$GEO/osm/cb_2024_us_state_5m.zip" ] || curl -fsSL -o "$GEO/osm/cb_2024_us_state_5m.zip" "$CENSUS_URL"
   tools ogr2ogr -f PostgreSQL "PG:dbname=osm host=postgis user=osm_admin" /vsizip//mnt/geo/osm/cb_2024_us_state_5m.zip -nln regions_census -overwrite \
     -t_srs EPSG:4326 -nlt PROMOTE_TO_MULTI -lco GEOMETRY_NAME=geom
-  psql_admin <<'SQL' 2>&1 | tee -a "$LOGS/import.log"
-BEGIN;
-DROP TABLE IF EXISTS regions;
-CREATE TABLE regions (
-  id text PRIMARY KEY,                -- "US-MA"
-  name text NOT NULL,
-  searchable boolean NOT NULL,        -- has a shard in the cluster index (CONUS + DC)
-  geom geometry(MultiPolygon, 4326) NOT NULL
-);
-INSERT INTO regions
-SELECT 'US-' || stusps, name, stusps NOT IN ('AK', 'HI', 'PR', 'VI', 'GU', 'MP', 'AS'), ST_Multi(geom)
-FROM regions_census;
-CREATE INDEX regions_geom ON regions USING gist (geom);
-DROP TABLE regions_census;
-COMMIT;
-SELECT count(*) AS regions, count(*) FILTER (WHERE searchable) AS searchable FROM regions;
-SQL
+  psql_admin -f - <infra/geo/regions.sql 2>&1 | tee -a "$LOGS/import.log"
   return "${PIPESTATUS[0]}"
 }
 

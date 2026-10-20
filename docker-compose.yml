@@ -86,6 +86,7 @@ services:
   # On a laptop: `docker compose --profile geo up -d postgis` (port 5433) for the Rhode Island test database.
   postgis:
     image: postgis/postgis:18-3.6
+    platform: linux/amd64   # the image has no arm64 build; Apple-silicon laptops run it under emulation
     profiles: [geo]
     environment:
       POSTGRES_USER: osm_admin
