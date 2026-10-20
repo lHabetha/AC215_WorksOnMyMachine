@@ -1,6 +1,14 @@
-"""imagery_chip: NAIP aerial chips (USDA FSA, public domain) from the Microsoft Planetary Computer data API.
+"""imagery_chip: NAIP aerial chips (USDA FSA, public domain), hosted by Microsoft Planetary Computer.
 
-Method (chosen 20 Oct 2026 after measuring three; numbers in docs/ms2/tools.md):
+Two backends, chosen by EARTHGREP_IMAGERY_BACKEND (ToolSettings.imagery_backend):
+- `direct` (default since 20 Oct 2026): windowed reads of the NAIP COGs straight from the blob store, with a local
+  footprint index; no per-request API, so no per-IP rate limit (naip.py; numbers in docs/ms2/imagery.md). If the
+  index cannot be loaded, the chip falls back to `pc_tiler` (logged once per process).
+- `pc_tiler`: the Planetary Computer data API, below. It answers bursts with 403 "rate limit" per IP.
+
+Both return the same Chip for the same square (Web Mercator, north up, px x px) and cache it by chip_id for 24 h.
+
+pc_tiler method (chosen 20 Oct 2026 after measuring three; numbers in docs/ms2/tools.md):
   1. Register ONE mosaic search once (`POST /mosaic/register`: collection naip, datetime >= naip_since, newest
      first). Its id is a hash of the search, so it is stable; it is cached 24 h and re-registered on a 404.
   2. Per chip, `GET /mosaic/{id}/{lon},{lat}/assets` lists the NAIP items over the centre (~0.2 s, served from the
@@ -20,16 +28,21 @@ import asyncio
 import io
 import math
 import re
+import time
 from datetime import date
 from typing import Any
 
+from earthgrep.runlog import get_logger
+from earthgrep_tools import naip
 from earthgrep_tools.cache import key_hash
 from earthgrep_tools.context import ToolContext, ToolError, resolve
 from earthgrep_tools.models import BBox, Chip
+from earthgrep_tools.naip import FULL, coverage
+
+log = get_logger("tools")
 
 MIN_SIZE_M, MAX_SIZE_M = 200.0, 2000.0
 MIN_PX, MAX_PX = 64, 1024
-FULL = 0.995  # coverage that counts as a full chip
 # NAIP item id: <st>_m_<quad>_<qq>_<utm>_<gsd cm, 3 digits>_<acquired yyyymmdd>[_<processed yyyymmdd>]
 _ITEM = re.compile(r"_(\d{3})_(\d{8})(?:_\d{8})?$")
 
@@ -61,15 +74,6 @@ def chip_square(lon: float, lat: float, size_m: float) -> tuple[BBox, BBox]:
     w, s = inv(merc[0], merc[1])
     e, n = inv(merc[2], merc[3])
     return merc, (w, s, e, n)
-
-
-def coverage(chip: BBox, item: list[float] | tuple[float, ...]) -> float:
-    """Share of the chip bbox inside the item bbox (both WGS84)."""
-    w, s = max(chip[0], item[0]), max(chip[1], item[1])
-    e, n = min(chip[2], item[2]), min(chip[3], item[3])
-    if e <= w or n <= s:
-        return 0.0
-    return (e - w) * (n - s) / ((chip[2] - chip[0]) * (chip[3] - chip[1]))
 
 
 def chip_id_for(lon: float, lat: float, size_m: float, px: int, search: str) -> str:
@@ -151,9 +155,6 @@ async def imagery_chip(
 ) -> Chip:
     """A north-up NAIP RGB chip of size_m x size_m on the ground around (lon, lat), px x px PNG.
     No coverage (outside the US, or no NAIP since naip_since) -> Chip with png_bytes None and a reason."""
-    import numpy as np
-    from PIL import Image
-
     ctx = resolve(ctx)
     if not (MIN_SIZE_M <= size_m <= MAX_SIZE_M):
         raise ToolError("imagery", f"size_m must be {MIN_SIZE_M:.0f}-{MAX_SIZE_M:.0f} m, got {size_m}")
@@ -161,6 +162,155 @@ async def imagery_chip(
         raise ToolError("imagery", f"px must be {MIN_PX}-{MAX_PX}, got {px}")
     if not (-180 <= lon <= 180 and -85 <= lat <= 85):
         raise ToolError("imagery", f"bad coordinates lon={lon} lat={lat}")
+    if ctx.settings.imagery_backend == "direct":
+        index = await _direct_index(ctx)
+        if index is not None:
+            return await _direct_chip(ctx, index, lon, lat, size_m, px)
+    return await _tiler_chip(ctx, lon, lat, size_m, px)
+
+
+def _no_imagery(since: str) -> str:
+    return f"no NAIP imagery since {since} at this point (NAIP covers the contiguous US; not Alaska or the territories)"
+
+
+# ---- backend direct (naip.py) ------------------------------------------------------------------------------------
+
+_direct_failed_at: float | None = None  # monotonic time of the last failed index load (then pc_tiler for a while)
+DIRECT_RETRY_S = 300.0
+_use_token = False  # set once the blob store refused an anonymous read (naip_sas="auto")
+
+
+async def _direct_index(ctx: ToolContext) -> naip.NaipIndex | None:
+    """The footprint index, loaded once per process; None (-> pc_tiler) if it cannot be loaded, retried after
+    DIRECT_RETRY_S."""
+    global _direct_failed_at
+    if _direct_failed_at is not None and time.monotonic() - _direct_failed_at < DIRECT_RETRY_S:
+        return None
+    s = ctx.settings
+    loop = asyncio.get_running_loop()
+    try:
+        index = await loop.run_in_executor(
+            naip.read_pool(s.naip_read_threads),
+            lambda: naip.load_index(s.naip_index_uri, s.naip_index_path, s.naip_index_dir),
+        )
+    except Exception as e:  # any load failure (no bucket access, no file): the tiler still works
+        _direct_failed_at = time.monotonic()
+        log.error("naip index unavailable, using pc_tiler", extra={"error": repr(e)[:300]})
+        return None
+    _direct_failed_at = None
+    return index
+
+
+async def naip_token(ctx: ToolContext, refresh: bool = False) -> str:
+    """A Planetary Computer SAS token for the NAIP container, shared by every worker through the cache (Redis) until
+    10 minutes before it expires: about one token request per hour in total."""
+    s = ctx.settings
+    if not refresh:
+        hit = await ctx.cache.get("naip", "sas")
+        if hit:
+            return hit.decode()
+    async with ctx.semaphore("pc", s.pc_max_concurrency):
+        r = await ctx.request("pc", "GET", f"{s.pc_sas_url}/token/naip", timeout_s=s.pc_timeout_s)
+    d = r.json()
+    ttl = naip.sas_expiry(d) - time.time() - 600
+    if ttl > 0:
+        await ctx.cache.set("naip", "sas", str(d["token"]).encode(), ttl_s=ttl)
+    return str(d["token"])
+
+
+async def _read_items(ctx: ToolContext, items: list[naip.NaipItem], merc: BBox, px: int) -> list[Any]:
+    """RGBA layers of the items on the chip grid (None where an item misses the chip), read in parallel threads."""
+    global _use_token
+    s = ctx.settings
+    loop = asyncio.get_running_loop()
+    pool = naip.read_pool(s.naip_read_threads)
+
+    async def one(item: naip.NaipItem) -> Any:
+        global _use_token
+        tok = await naip_token(ctx) if (_use_token or s.naip_sas == "always") else None
+        try:
+            return await loop.run_in_executor(pool, naip.read_rgba, item, merc, px, tok, s.naip_timeout_s)
+        except naip.NaipAuthError as e:
+            if s.naip_sas == "never":
+                raise ToolError("imagery", f"the NAIP blob store refused an anonymous read: {e}") from e
+            _use_token = True
+            tok = await naip_token(ctx, refresh=tok is not None)  # a cached token that fails has expired early
+            try:
+                return await loop.run_in_executor(pool, naip.read_rgba, item, merc, px, tok, s.naip_timeout_s)
+            except naip.NaipAuthError as e2:
+                raise ToolError("imagery", f"the NAIP blob store refused the read with a token: {e2}") from e2
+        except ToolError:
+            raise
+        except Exception as e:  # GDAL/network errors after GDAL's own retries
+            raise ToolError("imagery", f"reading NAIP imagery failed: {type(e).__name__}: {e}"[:400]) from e
+
+    return list(await asyncio.gather(*(one(i) for i in items)))
+
+
+async def _direct_chip(ctx: ToolContext, index: naip.NaipIndex, lon: float, lat: float, size_m: float, px: int) -> Chip:
+    import numpy as np
+    from PIL import Image
+
+    cid = chip_id_for(lon, lat, size_m, px, f"direct:{index.name}")
+    cached = await get_chip(cid, ctx)
+    if cached is not None:
+        return cached
+    base: dict[str, Any] = {
+        "chip_id": cid,
+        "lon": lon,
+        "lat": lat,
+        "size_m": float(size_m),
+        "px": px,
+        "gsd_m": size_m / px,
+    }
+    merc, wgs = chip_square(lon, lat, size_m)
+    items = index.lookup(wgs)
+    if not items:
+        chip = Chip(**base, reason=_no_imagery(ctx.settings.naip_since))
+        await _store(ctx, chip)
+        return chip
+    order, first_full = naip.choose_items(items, wgs)
+    layers = await _read_items(ctx, order, merc, px)
+    img, used = naip.mosaic(layers)
+    if first_full and (img is None or (img[..., 3] > 0).mean() < FULL):
+        # The bbox said one item holds the chip, the pixels did not (no data along a campaign edge): add the others.
+        rest = [i for i in items if i not in order and coverage(wgs, i.bbox) > 0][: naip.MAX_ITEMS - 1]
+        if rest:
+            order = order + rest
+            layers = layers + await _read_items(ctx, rest, merc, px)
+            img, used = naip.mosaic(layers)
+    if img is None:
+        chip = Chip(**base, reason=_no_imagery(ctx.settings.naip_since))
+        await _store(ctx, chip)
+        return chip
+    alpha = img[..., 3] > 0
+    rgb = np.where(alpha[..., None], img[..., :3], 0).astype(np.uint8)
+
+    def encode() -> bytes:
+        buf = io.BytesIO()
+        Image.fromarray(rgb, "RGB").save(buf, format="PNG")
+        return buf.getvalue()
+
+    png = await asyncio.get_running_loop().run_in_executor(naip.read_pool(ctx.settings.naip_read_threads), encode)
+    first = order[used[0]]
+    chip = Chip(
+        **base,
+        png_bytes=png,
+        captured=first.captured,
+        native_gsd_m=first.res,
+        items=[order[k].id for k in used],
+        coverage=round(float(alpha.mean()), 4),
+    )
+    await _store(ctx, chip)
+    return chip
+
+
+# ---- backend pc_tiler --------------------------------------------------------------------------------------------
+
+
+async def _tiler_chip(ctx: ToolContext, lon: float, lat: float, size_m: float, px: int) -> Chip:
+    import numpy as np
+    from PIL import Image
 
     sid = await mosaic_search_id(ctx)
     cid = chip_id_for(lon, lat, size_m, px, sid)
@@ -184,11 +334,7 @@ async def imagery_chip(
         sid = await mosaic_search_id(ctx, refresh=True)  # the registered search expired on the server
         items = await _assets(ctx, sid, lon, lat)
     if not items:
-        chip = Chip(
-            **base,
-            reason=f"no NAIP imagery since {ctx.settings.naip_since} at this point "
-            "(NAIP covers the contiguous US; not Alaska or the territories)",
-        )
+        chip = Chip(**base, reason=_no_imagery(ctx.settings.naip_since))
         await _store(ctx, chip)
         return chip
 

@@ -93,7 +93,7 @@ Models API lists it, so the contract's choice stands.
 | `AGENT_TIMEOUT_S` | 300 | told to finish after 240 s; harness finishes at 290 s; hard cancel at 320 s; arq kills at 390 s |
 | `RESULT_CAP` | 100 | sites per result set |
 | `claude:inflight` | 20 | Redis counter shared by every worker: at most 20 Anthropic calls in flight in total |
-| chips | 4 at a time | rate-limited chips retried with a shared backoff (~2–16 s); no chip waits past `timeout − 75 s` |
+| chips | 8 at a time (`AGENT_VISION_CONCURRENCY`) | direct NAIP reads since 20 Oct ([`imagery.md`](imagery.md)); with the `pc_tiler` backend rate-limited chips are retried with a shared backoff (~2–16 s); no chip waits past `timeout − 75 s` |
 | OSM | 60 s per call | a slower Overpass answer becomes a tool error with advice (narrower tags or a bbox) |
 
 When the harness finishes by itself, it returns the last search's sites without the rejected ones (confirmed, then
@@ -146,6 +146,8 @@ exceeded a rate limit` per IP (about 85 requests in 90 s, then blocked for ~3 mi
 of run 2). With the shared backoff the harness waits instead of failing, and stops waiting at `timeout − 75 s` so the
 model can still finish; checks that did not happen show as `uncertain` / unverified. Without the throttling (run 7:
 first results at 19 s, done at 111 s) a query takes about two minutes.
+**Fixed 20 Oct (`b235560`, [`imagery.md`](imagery.md)):** chips are now read directly from the NAIP COGs (no per-IP
+limit); the same four queries finish in 32–34 s with every check done.
 
 **Quality, by eye on the check reasons.** Golf courses and quarries work well: seeds all pass the image check, mean
 pairwise seed similarity 0.81–0.91, most checked results confirmed ("manicured fairways, greens and bunkers"). Airports
@@ -183,18 +185,19 @@ eg-core.
 
 ## Known limits
 
-- **Imagery rate limit (biggest).** Planetary Computer throttles anonymous use per IP (see above). Every App VM has
-  its own IP, so more VMs help; the real fix is an authenticated Planetary Computer subscription or a second imagery
-  source in `earthgrep_tools` (tools session). The tools' HTTP client does not retry 403 (it treats it as final), so
-  the harness retries.
+- ~~**Imagery rate limit.**~~ Fixed 20 Oct: direct COG reads, see [`imagery.md`](imagery.md). The old Planetary
+  Computer data API path (`EARTHGREP_IMAGERY_BACKEND=pc_tiler`) is still rate-limited per IP.
 - **Public Overpass is slow when cold** (30–45 s per state) and can take minutes for broad tags. The 60 s cap returns
   advice to the model; a self-hosted Overpass or the Geofabrik extracts would fix it.
 - **Concepts that are not visually distinctive at 40 m** (airports: runways look like other flat land) give poor
-  results; the image checks catch it, so the agent returns few sites instead of wrong ones.
+  results; the image checks catch it, so the agent returns few sites instead of wrong ones. Checked on 20 Oct: only
+  1 of 41 rejected airport results was a fragment of a real airport; the rest were other flat land
+  ([`imagery.md`](imagery.md) §2). Images and site merging now follow the plan's `typical_size_m`.
 - **Queue fairness.** arq lets the first worker to poll take every queued job; the "prefer an idle worker" rule (a busy
   worker hands a fresh job back once) spreads simultaneous jobs over the VMs, but it is a heuristic, not a scheduler.
-- **A job whose worker dies stays `running`** (arq does not retry it: a job runs at most once). The browser shows
-  "still working" after 90 s. A sweeper that fails stale jobs is not built.
+- **A job whose worker dies** (arq does not retry it: a job runs at most once) is failed by the sweeper after 10
+  minutes without an event (`error` `internal` / "worker stopped"; [`imagery.md`](imagery.md) §3). Until then the
+  browser shows "still working".
 - **The model does not always follow the pipeline**: it once called `similarity_search` before `seed_vector` and once
   tried to call our tools from inside code execution (both come back as tool errors it recovers from). `seed_vector`
   enforces the seed check in code.

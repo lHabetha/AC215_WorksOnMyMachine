@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Service accounts for the serving VMs (idempotent). Least privilege:
 #   eg-core-sa: read the bucket; create objects only under backups/ (IAM condition); write logs + metrics.
-#   eg-app-sa:  create objects only under traces/ (agent traces, IAM condition), no reads; write logs + metrics.
+#   eg-app-sa:  create objects only under traces/ (agent traces), read objects only under imagery/ (NAIP footprint
+#               index); both by IAM condition. Write logs + metrics.
 set -euo pipefail
 source "$(dirname "$0")/config.sh"
 
@@ -36,4 +37,12 @@ gc storage buckets add-iam-policy-binding "gs://$BUCKET" --member "serviceAccoun
   --condition "title=traces-only,expression=resource.name.startsWith(\"projects/_/buckets/$BUCKET/objects/traces/\")" \
   >/dev/null
 
-echo "IAM ok: $CORE_SA (bucket read, create under backups/), $APP_SA (create under traces/); both logs + metrics writer"
+# NAIP footprint index (src/tools/earthgrep_tools/naip.py): the agents download gs://$BUCKET/imagery/naip-index/<file>
+# once per process. Read only, only under imagery/.
+gc storage buckets add-iam-policy-binding "gs://$BUCKET" --member "serviceAccount:$APP_SA" \
+  --role roles/storage.objectViewer \
+  --condition "title=imagery-read,expression=resource.name.startsWith(\"projects/_/buckets/$BUCKET/objects/imagery/\")" \
+  >/dev/null
+
+echo "IAM ok: $CORE_SA (bucket read, create under backups/), $APP_SA (create under traces/, read under imagery/);" \
+  "both logs + metrics writer"

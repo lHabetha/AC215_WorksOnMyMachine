@@ -1,16 +1,18 @@
 [project]
 name = "earthgrep-tools"
 version = "0.1.0"
-description = "Async tools for the agent workers: OSM (Overpass), geocoding (Nominatim), Wikidata, NAIP aerial chips, state regions."
+description = "Async tools for the agent workers: OSM (Overpass), geocoding (Nominatim), Wikidata, NAIP aerial chips (direct COG reads), state regions."
 requires-python = ">=3.14,<3.15"
 dependencies = [
     "earthgrep-common",
     "httpx>=0.27",
     "numpy>=2.0",
     "pillow>=11.0",
+    "pyarrow>=17.0",
     "pydantic>=2.8",
     "pydantic-settings>=2.8",
     "pyproj>=3.6",
+    "rasterio>=1.4",
     "redis>=5.2",
     "shapely>=2.0",
 ]

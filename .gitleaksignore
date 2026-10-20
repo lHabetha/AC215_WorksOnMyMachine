@@ -1,0 +1,3 @@
+# gitleaks false positives, one fingerprint per line (commit:file:rule:line).
+# A browser storage slot name in the frontend; its constant is called STORAGE since.
+25326b7761d4286f4d3297ffae0be568ae5a3040:src/frontend/src/state/conversations.ts:generic-api-key:25

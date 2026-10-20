@@ -3,6 +3,9 @@
 Endpoints and limits measured on 20 Oct 2026 are in docs/ms2/tools.md.
 """
 
+from pathlib import Path
+from typing import Literal
+
 from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -10,7 +13,9 @@ USER_AGENT = "earthgrep/0.1 (linus@earthgrep.com)"  # docs/ms2/agent-contracts.m
 
 
 class ToolSettings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="EARTHGREP_TOOLS_", env_file=".env", extra="ignore", frozen=True)
+    model_config = SettingsConfigDict(
+        env_prefix="EARTHGREP_TOOLS_", env_file=".env", extra="ignore", frozen=True, populate_by_name=True
+    )
 
     user_agent: str = USER_AGENT
     # None = in-memory cache only (laptop, tests). On the VMs REDIS_URL is set by infra/compose.
@@ -53,3 +58,20 @@ class ToolSettings(BaseSettings):
     pc_timeout_s: float = Field(60, gt=0)
     pc_max_concurrency: int = Field(4, ge=1)
     naip_since: str = "2018-01-01"
+
+    # NAIP chips: `direct` = windowed COG reads with the footprint index (naip.py), `pc_tiler` = the data API above
+    # (rate-limited per IP). docs/ms2/imagery.md.
+    imagery_backend: Literal["direct", "pc_tiler"] = Field(
+        "direct", validation_alias=AliasChoices("EARTHGREP_IMAGERY_BACKEND", "EARTHGREP_TOOLS_IMAGERY_BACKEND")
+    )
+    # Footprint index (`python -m earthgrep_tools build-naip-index`): downloaded once per process from naip_index_uri
+    # into naip_index_dir (default: temp dir), or read from naip_index_path (laptops, tests). The file name is part of
+    # every chip_id, so a new index never serves an old chip.
+    naip_index_uri: str = "gs://earthgrep-dev-layers/imagery/naip-index/naip-2018-2023-20261020.parquet"
+    naip_index_path: Path | None = None
+    naip_index_dir: Path | None = None
+    # SAS token: "auto" = anonymous reads (the container is public) and a token only after a refused read.
+    naip_sas: Literal["auto", "always", "never"] = "auto"
+    pc_sas_url: str = "https://planetarycomputer.microsoft.com/api/sas/v1"
+    naip_read_threads: int = Field(16, ge=1)  # GDAL reads in flight per process
+    naip_timeout_s: float = Field(30, gt=0)  # per HTTP request inside GDAL (it retries 3 times itself)

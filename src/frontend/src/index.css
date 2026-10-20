@@ -1,0 +1,91 @@
+@import "tailwindcss";
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
+@import "maplibre-gl/dist/maplibre-gl.css" layer(components); /* below the utilities, so they win */
+
+/* earthgrep.com's palette and type, so the site and the app read as one product. */
+@theme {
+  --color-ground: #0b1014;
+  --color-panel: #141c22;
+  --color-raised: #1b252c;
+  --color-line: rgb(227 236 231 / 0.09);
+  --color-phosphor: #36f56c;
+  --color-ink: #e3ece7;
+  --color-ink-2: #9aaba3;
+  --color-muted: #66766f;
+  --color-pin: #ff4a3d;
+  --color-amber: #f2c14e;
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection {
+    background: var(--color-phosphor);
+    color: var(--color-ground);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-phosphor);
+    outline-offset: 2px;
+  }
+}
+
+/* MapLibre's controls on the dark page */
+.maplibregl-ctrl-group {
+  background: var(--color-panel) !important;
+}
+.maplibregl-ctrl-group button .maplibregl-ctrl-icon {
+  filter: invert(0.9);
+}
+.maplibregl-ctrl-attrib {
+  background: rgb(11 16 20 / 0.7) !important;
+  color: var(--color-ink-2);
+}
+.maplibregl-ctrl-attrib a {
+  color: var(--color-ink-2);
+}
+.maplibregl-popup-content {
+  background: var(--color-panel);
+  color: var(--color-ink);
+  font: 12px/1.4 var(--font-mono);
+  padding: 6px 10px;
+}
+.maplibregl-popup-tip {
+  display: none;
+}
+.prose-chat p {
+  margin: 0 0 0.5em;
+}
+.prose-chat p:last-child {
+  margin-bottom: 0;
+}
+.prose-chat ul,
+.prose-chat ol {
+  margin: 0.25em 0 0.5em 1.2em;
+  list-style: disc;
+}
+.prose-chat table {
+  border-collapse: collapse;
+  font-size: 12px;
+  margin: 0.4em 0;
+}
+.prose-chat td,
+.prose-chat th {
+  border-bottom: 1px solid var(--color-line);
+  padding: 2px 8px 2px 0;
+  text-align: left;
+}
+.prose-chat a {
+  text-decoration: underline;
+}
