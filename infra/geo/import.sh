@@ -110,9 +110,15 @@ do_tune_serving() { infra/geo/pg-tune.sh serving | tee -a "$LOGS/import.log"; }
 do_osm2pgsql() {
   local name
   name=$(extract_name)
-  # --cache 0: node locations come from the flat-node file, which beats the RAM cache for a file this size.
+  # Node locations go to the flat-node file (kept for updates) AND to the in-memory cache, which osm2pgsql checks
+  # first. With --cache 0 every way's node lookups were random 4 KB reads from the 107 GB file: the run sat at the
+  # pd-ssd IOPS cap at 3.3k ways/s (~12 h for the US). ~70 % of RAM holds the US's ~1.6 billion node locations.
   # Middle tables stay (no --drop), so osm2pgsql-replication can update the database later (docs/ms2/geo.md).
-  tools osm2pgsql --database osm --user osm_admin --host postgis --create --slim --flat-nodes /mnt/geo/flat/nodes.bin --cache 0 \
+  local cache_mb
+  cache_mb=$(awk '/MemTotal/ {printf "%d", $2 * 0.70 / 1024}' /proc/meminfo)
+  log "osm2pgsql --cache $cache_mb (MB)"
+  tools osm2pgsql --database osm --user osm_admin --host postgis --create --slim --flat-nodes /mnt/geo/flat/nodes.bin \
+    --cache "$cache_mb" \
     --number-processes "$THREADS" --output flex --style /geo/earthgrep-osm.lua \
     --log-level info --log-progress true "/mnt/geo/osm/$name" 2>&1 | tee -a "$LOGS/osm2pgsql.log"
   return "${PIPESTATUS[0]}"
