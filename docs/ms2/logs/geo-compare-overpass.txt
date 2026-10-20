@@ -1,0 +1,5 @@
+# overpass totals, 2026-10-20T07:12:22Z
+US-RI leisure=golf_course: total=56 complete=True returned_by_type={'node': 0, 'way': 40, 'relation': 16} 23.6 s endpoint=https://maps.mail.ru/osm/tools/overpass/api/interpreter
+US-MA leisure=golf_course: total=360 complete=True returned_by_type={'node': 2, 'way': 292, 'relation': 66} 56.8 s endpoint=https://overpass-api.de/api/interpreter
+US-PA landuse=quarry: total=855 complete=True returned_by_type={'node': 0, 'way': 477, 'relation': 23} 58.5 s endpoint=https://overpass-api.de/api/interpreter
+US-TX power=plant,plant:source=solar: total=312 complete=True returned_by_type={'node': 0, 'way': 188, 'relation': 124} 39.0 s endpoint=https://overpass-api.de/api/interpreter
