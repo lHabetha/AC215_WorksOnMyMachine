@@ -299,7 +299,11 @@ def create_app(
         },
     )
     async def get_chip(chip_id: str, _: SessionId) -> Response:
-        png = await store.get_chip(r, chip_id)
+        png = await store.get_chip(r, chip_id)  # chips the harness stored itself (fake tools)
+        if png is None:
+            from earthgrep_tools import get_chip_png
+
+            png = await get_chip_png(chip_id)  # chips earthgrep_tools cached in Redis (24 h, any worker)
         if png is None:
             raise ApiError(404, "not_found", "This image has expired.")
         return Response(png, media_type="image/png", headers={"Cache-Control": "private, max-age=86400"})

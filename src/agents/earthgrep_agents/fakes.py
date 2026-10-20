@@ -19,6 +19,7 @@ import numpy as np
 from anthropic.types.beta import BetaMessage
 
 from earthgrep.regions import us_states
+from earthgrep_agents.backends import ChipUnavailable
 
 STATES = {r["id"]: r for r in us_states()}
 FAKE_BUILD = "fake-build"
@@ -166,11 +167,13 @@ class ReplayLLM:
 
 
 class FakeTools:
+    stores_chips = False  # the harness keeps fake chips in Redis itself (chip:{id}), where the API also looks
+
     def __init__(self, fail_chips: bool = False) -> None:
         self.fail_chips = fail_chips
         self.chips = 0
 
-    async def osm_find(self, tags: list[str], region: str | None, bbox: list[float] | None, limit: int) -> list[dict]:
+    async def osm_find(self, tags: list[str], region: str | None, bbox: list[float] | None, limit: int) -> dict:
         w, s, e, n = bbox or STATES.get(region or "US-MA", STATES["US-MA"])["bbox"]
         rng = np.random.default_rng(_h(tags, region, bbox) % 2**32)
         out = []
@@ -186,11 +189,13 @@ class FakeTools:
                     "tags": {t.split("=")[0]: t.split("=")[-1] for t in tags},
                     "lon": lon,
                     "lat": lat,
+                    "kind": "polygon" if polygon else "point",
                     "geometry": {"type": "Polygon", "coordinates": [ring]} if polygon else None,
                     "area_m2": 600_000.0 if polygon else None,
                 }
             )
-        return out
+        summary = f"Found {len(out)} fake places ({', '.join(tags)})"
+        return {"places": out, "total": len(out), "sampled": False, "complete": True, "notes": [], "summary": summary}
 
     async def geocode(self, text: str) -> dict | None:
         st = next((s for s in STATES.values() if s["name"].lower() in text.lower()), None)
@@ -207,7 +212,7 @@ class FakeTools:
 
     async def imagery_chip(self, lon: float, lat: float, size_m: int, px: int) -> dict:
         if self.fail_chips:
-            raise RuntimeError("no imagery")
+            raise ChipUnavailable("no NAIP imagery here (fake)")
         self.chips += 1
         seed = _h(round(lon, 5), round(lat, 5), size_m)
         return {

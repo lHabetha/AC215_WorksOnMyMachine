@@ -28,7 +28,7 @@ from earthgrep import jobs as store
 from earthgrep.regions import us_region_ids, us_states
 from earthgrep.runlog import get_logger
 from earthgrep_agents import prompts
-from earthgrep_agents.backends import LLM, LLMUnavailable, Search, SearchError, Tools
+from earthgrep_agents.backends import LLM, ChipUnavailable, LLMUnavailable, Search, SearchError, ToolError, Tools
 from earthgrep_agents.pricing import cost_usd, usage_tokens
 from earthgrep_agents.settings import AgentSettings
 
@@ -36,10 +36,6 @@ log = get_logger("agents")
 STATE_NAMES = {r["id"]: r["name"] for r in us_states()} | {"US": "the contiguous US"}
 VISION_TOKENS_PER_IMAGE = {"input": 1200, "output": 80}  # [calc] one 512 px chip + prompt + verdict; budgeting only
 MAX_ORCH_TOKENS = 16000
-
-
-class ToolError(Exception):
-    """A tool failed in a way the model should read and react to (returned as is_error tool_result)."""
 
 
 # ---- tool inputs (validated before running; a validation error goes back to the model) ----------------------------
@@ -475,10 +471,13 @@ class Harness:
         region = self._check_regions([q.region])[0] if q.region else None
         if region == "US":
             region = None
-        rows = await self.tools.osm_find(q.tags, region, q.bbox, q.limit)
+        res = await self.tools.osm_find(q.tags, region, q.bbox, q.limit)
         out = []
-        for row in rows[: q.limit]:
+        for row in res["places"][: q.limit]:
             geom = row.get("geometry")
+            is_area = row.get("kind", "polygon") == "polygon" and isinstance(geom, dict)
+            if is_area and geom.get("type") not in ("Polygon", "MultiPolygon"):
+                is_area = False
             pid = f"osm:{row.get('osm_id')}"
             pl = self._add_place(
                 Place(
@@ -487,7 +486,7 @@ class Harness:
                     lon=float(row["lon"]),
                     lat=float(row["lat"]),
                     source="osm",
-                    geometry=geom if isinstance(geom, dict) else None,
+                    geometry=geom if is_area else None,
                     area_m2=row.get("area_m2"),
                     tags=row.get("tags") or {},
                 )
@@ -504,7 +503,9 @@ class Harness:
             )
         where = _region_label([region]) if region else ("the bbox" if q.bbox else "the US")
         n_poly = sum(1 for o in out if o["polygon"])
-        return {"places": out}, f"Found {len(out)} places in OSM ({', '.join(q.tags)}) in {where}, {n_poly} polygons"
+        summary = res.get("summary") or f"Found {len(out)} places in OSM ({', '.join(q.tags)}) in {where}"
+        meta = {k: res[k] for k in ("total", "sampled", "complete", "notes") if k in res}
+        return {"places": out, **meta}, f"{summary} ({n_poly} usable outlines)"
 
     async def tool_geocode(self, inp: dict) -> tuple[Any, str]:
         q = GeocodeIn.model_validate(inp)
@@ -570,7 +571,8 @@ class Harness:
         size = size_m or self._chip_size(target)
         c = await self.tools.imagery_chip(target.lon, target.lat, size, self.s.chip_px)
         chip_id, png = str(c["chip_id"]), c["png_bytes"]
-        await store.store_chip(self.r, chip_id, png)
+        if not getattr(self.tools, "stores_chips", False):
+            await store.store_chip(self.r, chip_id, png)
         return chip_id, png
 
     async def _vision(self, png: bytes, question: str, target: Place | Site) -> dict[str, Any]:
@@ -636,12 +638,11 @@ class Harness:
                 try:
                     chip_id, png = await self._chip(t, q.size_m)
                 except Exception as e:
-                    log.warning("chip failed", extra={"job_id": self.job_id, "id": t.id, "error": repr(e)})
-                    v: dict[str, Any] = {
-                        "verdict": "unsure",
-                        "confidence": 0.0,
-                        "reason": "no aerial image available here",
-                    }
+                    known = isinstance(e, ChipUnavailable | ToolError)
+                    if not known:
+                        log.warning("chip failed", extra={"job_id": self.job_id, "id": t.id, "error": repr(e)})
+                    why = str(e)[:200] if known else "no aerial image available here"
+                    v: dict[str, Any] = {"verdict": "unsure", "confidence": 0.0, "reason": why}
                     chip_id = None
                 else:
                     v = await self._vision(png, q.question, t)

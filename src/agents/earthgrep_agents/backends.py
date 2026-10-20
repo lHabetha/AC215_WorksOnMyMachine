@@ -19,6 +19,14 @@ from earthgrep.runlog import get_logger
 log = get_logger("agents")
 
 
+class ToolError(Exception):
+    """A tool failed in a way the model should read and react to (returned as an is_error tool_result)."""
+
+
+class ChipUnavailable(Exception):
+    """No aerial image at that place (at sea, outside NAIP coverage); `str(e)` says why."""
+
+
 class LLMUnavailable(Exception):
     """The Anthropic API cannot be used (no key, auth, outage after retries). Ends the job with llm_unavailable."""
 
@@ -40,9 +48,13 @@ class Search(Protocol):
 
 
 class Tools(Protocol):
-    async def osm_find(
-        self, tags: list[str], region: str | None, bbox: list[float] | None, limit: int
-    ) -> list[dict]: ...
+    """Results are plain dicts. osm_find -> {places: [{osm_id, name, tags, lon, lat, kind, geometry, area_m2}],
+    summary, total, sampled, complete, notes}; wikidata_* -> [{qid, label, lon, lat, ...}]; imagery_chip -> {chip_id,
+    png_bytes, ...} or raises ChipUnavailable. `stores_chips`: the tools keep chips for GET /api/v1/chips themselves."""
+
+    stores_chips: bool
+
+    async def osm_find(self, tags: list[str], region: str | None, bbox: list[float] | None, limit: int) -> dict: ...
     async def geocode(self, text: str) -> dict | None: ...
     async def wikidata_search(self, text: str, limit: int) -> list[dict]: ...
     async def wikidata_sparql(self, query: str) -> list[dict]: ...
@@ -162,26 +174,39 @@ def _plain(x: Any) -> Any:
 
 
 class EarthgrepTools:
-    """Adapter over the `earthgrep_tools` package (src/tools, docs/ms2/tools.md). Imported lazily, so the worker starts
-    (and fails one job with a clear message) even if the package is missing."""
+    """Adapter over the `earthgrep_tools` package (src/tools, docs/ms2/tools.md): pydantic results -> dicts, its
+    ToolError (message written for the model) -> ToolError. Chips are cached by the package in Redis for 24 h and
+    served from there (earthgrep_tools.get_chip_png), so the harness does not store a second copy."""
 
-    def __init__(self, redis: Redis) -> None:
-        import earthgrep_tools as t  # ty: ignore[unresolved-import]
+    stores_chips = True
+
+    def __init__(self) -> None:
+        import earthgrep_tools as t
 
         self.t = t
-        self.redis = redis
 
-    async def osm_find(self, tags: list[str], region: str | None, bbox: list[float] | None, limit: int) -> list[dict]:
-        return _plain(await self.t.osm_find(tags, region=region, bbox=bbox, limit=limit))
+    async def _call(self, fn: Any, *args: Any, **kwargs: Any) -> Any:
+        try:
+            return await fn(*args, **kwargs)
+        except self.t.ToolError as e:
+            raise ToolError(str(e)) from e
+
+    async def osm_find(self, tags: list[str], region: str | None, bbox: list[float] | None, limit: int) -> dict:
+        res = await self._call(self.t.osm_find, tags, region=region, bbox=bbox, limit=limit)
+        keep = ("places", "total", "sampled", "complete", "notes")
+        return {k: v for k, v in res.model_dump().items() if k in keep} | {"summary": res.summary()}
 
     async def geocode(self, text: str) -> dict | None:
-        return _plain(await self.t.geocode(text))
+        return _plain(await self._call(self.t.geocode, text))
 
     async def wikidata_search(self, text: str, limit: int) -> list[dict]:
-        return _plain(await self.t.wikidata_search(text, limit=limit))
+        return _plain((await self._call(self.t.wikidata_search, text, limit=limit)).items)
 
     async def wikidata_sparql(self, query: str) -> list[dict]:
-        return _plain(await self.t.wikidata_sparql(query))
+        return _plain((await self._call(self.t.wikidata_sparql, query)).items)
 
     async def imagery_chip(self, lon: float, lat: float, size_m: int, px: int) -> dict:
-        return _plain(await self.t.imagery_chip(lon, lat, size_m=size_m, px=px))
+        chip = await self._call(self.t.imagery_chip, lon, lat, size_m=size_m, px=px)
+        if not chip.ok or not chip.png_bytes:
+            raise ChipUnavailable(chip.reason or "no aerial image here")
+        return chip.model_dump()

@@ -35,7 +35,7 @@ async def startup(ctx: dict[str, Any]) -> None:
         else None
     )
     try:
-        ctx["tools"] = EarthgrepTools(redis)
+        ctx["tools"] = EarthgrepTools()
     except ImportError as e:
         log.error("earthgrep_tools not installed", extra={"error": repr(e)})
         ctx["tools"] = None
