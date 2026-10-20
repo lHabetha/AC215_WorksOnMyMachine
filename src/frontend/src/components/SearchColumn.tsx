@@ -55,8 +55,21 @@ export default function SearchColumn(props: Props) {
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
+    // Grow with the question, up to five lines; again when a new width or the web font changes how it wraps.
+    const fit = () => {
+      el.style.height = "auto";
+      el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
+    };
+    fit();
+    let width = el.clientWidth;
+    const resized = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      fit();
+    });
+    resized.observe(el);
+    void document.fonts.ready.then(fit);
+    return () => resized.disconnect();
   }, [text]);
 
   const limited = turn?.send_error?.code === "rate_limited" ? turn : null;
