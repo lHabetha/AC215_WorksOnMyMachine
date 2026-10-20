@@ -15,19 +15,21 @@ npm ci
 npm run dev
 ```
 
-That serves http://localhost:5173 with the mock backend; its password is `dev`. To use a real backend, point the
-dev server's `/api` proxy at it and sign in with the shared password:
+That serves http://localhost:5173 and passes `/api` to the team's test backend, https://dev.earthgrep.com; sign in
+with the shared password. Another backend, such as the local stack's API, is named like this:
 
 ```bash
-EARTHGREP_DEV_BACKEND=https://dev.earthgrep.com npm run dev:real
+EARTHGREP_DEV_BACKEND=http://localhost:9000 npm run dev
 ```
+
+`npm run dev:mock` runs the app on the mock backend instead, with no backend at all; its password is `dev`.
 
 `make up` builds the image and serves the app on http://localhost:3000 next to the API.
 
 | Script              | Does                                                             |
 | ------------------- | ---------------------------------------------------------------- |
-| `npm run dev`       | dev server with the mock backend                                 |
-| `npm run dev:real`  | dev server, `/api` proxied to `EARTHGREP_DEV_BACKEND`            |
+| `npm run dev`       | dev server, `/api` passed to a real backend                      |
+| `npm run dev:mock`  | dev server with the mock backend                                 |
 | `npm run gen:api`   | regenerates `src/api/schema.d.ts` from the spec                  |
 | `npm run typecheck` | `tsc --noEmit`                                                   |
 | `npm run lint`      | ESLint and Prettier                                              |
@@ -42,15 +44,16 @@ Only `VITE_USE_MOCKS` and `VITE_APP_VERSION` may be `VITE_` variables: Vite copi
 - `src/api/`: `schema.d.ts` (generated, never edited by hand), `client.ts` (every call; an answer that is not JSON,
   or a redirect, means the session ended), `jobs.ts` (sending a message and polling its events, the only module that
   knows about polling).
-- `src/state/`: conversations in `localStorage`, and a job's events folded into what the screens show.
-- `src/pages/` and `src/components/`: the landing page, the password page and the app (chat, map, results, site
-  details).
-- `src/mocks/`: the mock backend (MSW) and its fixtures. It runs only in `npm run dev`; builds leave it out.
+- `src/state/`: searches in `localStorage`, a job's events folded together, the places of a result set with their
+  labels, and the user's Yes or No.
+- `src/pages/` and `src/components/`: the landing page, the password page and the app, laid out as the prototype
+  was: the satellite map (`MapView`), the search column (`SearchColumn`) and the selected place (`PlaceCard`).
+- `src/mocks/`: the mock backend (MSW) and its fixtures. It runs only in `npm run dev:mock`; builds leave it out.
 - `Dockerfile`: stage `build` makes `dist/`, the last stage serves it with nginx (`nginx.conf`).
 - `wrangler.jsonc` and `worker/index.ts`: the Cloudflare Worker that serves `dist/` and forwards `/api/*` to the
   origin.
 
 ## Attribution
 
-The map credits AlphaEarth (CC-BY 4.0), OpenStreetMap (ODbL) and OpenFreeMap through its attribution control; keep
-it on every view that shows data.
+The column and the map credit AlphaEarth (CC-BY 4.0), Esri World Imagery and OpenStreetMap (ODbL); keep the credits
+on every view that shows data.

@@ -4,13 +4,7 @@ import { Wordmark } from "../components/Bits";
 
 export default function Landing() {
   return (
-    <main
-      className="flex min-h-dvh flex-col bg-ground px-5"
-      style={{
-        backgroundImage: "radial-gradient(rgb(54 245 108 / 0.07) 1px, transparent 1px)",
-        backgroundSize: "24px 24px",
-      }}
-    >
+    <main className="flex min-h-dvh flex-col bg-ground px-5">
       <header className="mx-auto flex w-full max-w-5xl items-center py-5">
         <Wordmark />
       </header>

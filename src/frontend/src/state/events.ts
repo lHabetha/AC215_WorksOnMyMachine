@@ -78,38 +78,6 @@ function build(events: JobEvent[]): JobView {
   return v;
 }
 
-export type Item =
-  | { kind: "steps"; tools: ToolData[] }
-  | { kind: "plan" | "seeds" | "checks" | "results" | "error" }
-  | { kind: "message"; message: MessageData };
-
-/**
- * The order to draw a job's events in: consecutive tool steps as one list, one strip of example places, one summary
- * of the checks (where the first arrived), the result set once (where its latest version arrived). Values are
- * read from viewOf; status events are the progress line, not items.
- */
-export function timeline(events: JobEvent[]): Item[] {
-  const items: Item[] = [];
-  const once = (kind: "plan" | "seeds" | "checks" | "error") => {
-    if (!items.some((i) => i.kind === kind)) items.push({ kind });
-  };
-  for (const e of [...events].sort((a, b) => a.seq - b.seq)) {
-    const last = items.at(-1);
-    if (e.type === "tool") {
-      const t = e.data as unknown as ToolData;
-      if (last?.kind === "steps") last.tools.push(t);
-      else items.push({ kind: "steps", tools: [t] });
-    } else if (e.type === "message") items.push({ kind: "message", message: e.data as unknown as MessageData });
-    else if (e.type === "results") {
-      const at = items.findIndex((i) => i.kind === "results");
-      if (at >= 0) items.splice(at, 1);
-      items.push({ kind: "results" });
-    } else if (e.type === "check") once("checks");
-    else if (e.type === "plan" || e.type === "seeds" || e.type === "error") once(e.type);
-  }
-  return items;
-}
-
 /** A site's verification: the latest check event for it, else what the results said. */
 export function verdict(site: Site, checks: Record<string, CheckData>) {
   const c = checks[site.properties.site_id];

@@ -1,7 +1,8 @@
-// The map (MapLibre GL, OpenFreeMap basemap, frontend-contract 3.2). MapLibre gets flat feature properties only
-// (site_id, rank, similarity, verification_status; 3.3); the full site objects stay in React state.
+// The map, as in the prototype: satellite imagery, the places found with their outlines, coloured by what the map
+// says of them (green an example, white mapped, red not on the map), and the view kept clear of the column.
+// MapLibre gets flat properties only; the full places stay in React state (frontend-contract 3.3).
 import type { FeatureCollection, Point, Polygon } from "geojson";
-import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Component, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   MapLibreMap,
   NavigationControl,
@@ -10,113 +11,69 @@ import {
   type ExpressionSpecification,
   type GeoJSONSource,
   type LngLatBoundsLike,
+  type PaddingOptions,
 } from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
-import type { CheckData, Region, Site } from "../api/client";
-import { verdict } from "../state/events";
-import { fmtSim } from "../lib/format";
+import type { Region } from "../api/client";
+import { IMAGERY_CREDIT, IMAGERY_TILES } from "../lib/imagery";
+import { placeTitle } from "../lib/words";
+import { placeKey, type Place } from "../state/places";
+import type { Mark } from "../state/marks";
 
 // MapLibre finds its worker next to its own module, which breaks once a bundler moves files: name it outright.
 setWorkerUrl(workerUrl);
 
-const STYLE = "https://tiles.openfreemap.org/styles/dark"; // no key; never tile.openstreetmap.org (its policy)
-const CONUS: LngLatBoundsLike = [-125, 24.3, -66.9, 49.4];
+const CONUS: LngLatBoundsLike = [-125, 24.4, -66.9, 49.4];
 const AEF = "The AlphaEarth Foundations Satellite Embedding dataset is produced by Google and Google DeepMind.";
-const SOURCES = ["sites", "outlines"] as const;
-
-export interface Selection {
-  id: string;
-  via: "map" | "list"; // a pick in the list moves the map to the site
-}
+const NARROW = "(max-width: 899px)"; // as app.css: the column stacks under the map
+const C = { pin: "#ff4a3d", mapped: "#f4f7f5", example: "#36f56c", ground: "#0b1014" };
+const KIND_COLOR: ExpressionSpecification = ["match", ["get", "kind"], "mapped", C.mapped, "example", C.example, C.pin];
+const on = (key: string): ExpressionSpecification => ["boolean", ["feature-state", key], false];
 
 interface Props {
-  sites: Site[]; // the shown result set, by rank
-  checks: Record<string, CheckData>;
-  resultId: string | null; // a new set: fit the map to it
+  places: Place[];
+  noun: string | null; // the kind of place searched for, for the hover label
+  marks: Record<string, Mark>;
+  resultKey: string | null; // a new result set: show all of it
   bbox: number[] | null;
-  searched: Region[]; // the plan's regions: the label, and the view while no sites are in
-  label: string | null;
-  selected: Selection | null;
-  hovered: string | null;
+  searched: Region[]; // where the search looks, shown while no places are in
+  selectedId: string | null;
+  focus: number; // bumped when a place is picked in the list: the map goes to it
   onSelect: (id: string | null) => void;
-  onHover: (id: string | null) => void;
-}
-
-const on = (key: string): ExpressionSpecification => ["boolean", ["feature-state", key], false];
-// Green only for what the agent confirmed: an unchecked site is a similar place, not a verified fact.
-const COLOR: ExpressionSpecification = [
-  "match",
-  ["get", "verification_status"],
-  "confirmed",
-  "#36f56c",
-  "uncertain",
-  "#f2c14e",
-  "rejected",
-  "#ff4a3d",
-  "#e3ece7",
-];
-
-/** Size and strength by rank within the set (1 = best), so the order reads at a glance. */
-function byRank(n: number, best: number, worst: number): ExpressionSpecification {
-  return ["interpolate", ["linear"], ["get", "rank"], 1, best, Math.max(2, n), worst];
 }
 
 interface Flat {
-  site_id: string;
-  rank: number;
-  similarity: number;
-  verification_status: string;
+  id: string;
+  kind: string;
+  dim: boolean;
+  title: string;
 }
 
-function collections(sites: Site[], checks: Record<string, CheckData>) {
-  const points: FeatureCollection<Point, Flat> = { type: "FeatureCollection", features: [] };
-  const outlines: FeatureCollection<Polygon, Flat> = { type: "FeatureCollection", features: [] };
-  for (const s of sites) {
-    const p = s.properties;
-    const props: Flat = {
-      site_id: p.site_id,
-      rank: p.rank,
-      similarity: p.similarity,
-      verification_status: verdict(s, checks).status,
-    };
-    points.features.push({ type: "Feature", geometry: s.geometry, properties: props });
-    if (p.outline) outlines.features.push({ type: "Feature", geometry: p.outline, properties: props });
-  }
-  return { points, outlines };
+/** The part of the map the column leaves visible. */
+function padding(): PaddingOptions {
+  if (matchMedia(NARROW).matches) return { top: 24, bottom: 24, left: 24, right: 24 };
+  const right = document.querySelector(".eg .column")?.getBoundingClientRect().right ?? 440;
+  return { top: 60, bottom: 40, left: right + 40, right: 60 };
 }
 
-function boundsOf(sites: Site[], regions: Region[]): LngLatBoundsLike | null {
-  const boxes = sites.length
-    ? sites.map(({ geometry: g }) => [...g.coordinates.slice(0, 2), ...g.coordinates.slice(0, 2)])
-    : regions.map((r) => r.bbox ?? []);
-  const ok = boxes.filter((b): b is [number, number, number, number] => b.length === 4);
-  if (!ok.length) return null;
-  return [
-    Math.min(...ok.map((b) => b[0])),
-    Math.min(...ok.map((b) => b[1])),
-    Math.max(...ok.map((b) => b[2])),
-    Math.max(...ok.map((b) => b[3])),
-  ];
-}
-
-/** Without WebGL the map cannot start (MapLibre throws); everything else keeps working. */
+/** Without WebGL MapLibre cannot start; the column still works. */
 export default function MapView(props: Props) {
   return (
-    <NoMapFallback>
+    <NoMap>
       <MapCanvas {...props} />
-    </NoMapFallback>
+    </NoMap>
   );
 }
 
-class NoMapFallback extends Component<{ children: ReactNode }, { failed: boolean }> {
+class NoMap extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
   }
   render() {
     return this.state.failed ? (
-      <div className="absolute inset-0 grid place-items-center bg-panel p-6 text-center text-sm text-ink-2">
-        The map could not start in this browser (it needs WebGL). The results list still works.
+      <div className="map map-failed">
+        This browser can't draw the map (WebGL is off or blocked). The search and the list of places still work.
       </div>
     ) : (
       this.props.children
@@ -124,90 +81,102 @@ class NoMapFallback extends Component<{ children: ReactNode }, { failed: boolean
   }
 }
 
-function MapCanvas(props: Props) {
-  const { sites, checks, resultId, bbox, searched, label, selected, hovered } = props;
+function MapCanvas({ places, noun, marks, resultKey, bbox, searched, selectedId, focus, onSelect }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<MapLibreMap | null>(null);
-  const handlers = useRef({ onSelect: props.onSelect, onHover: props.onHover });
+  const select = useRef(onSelect);
   useEffect(() => {
-    handlers.current = { onSelect: props.onSelect, onHover: props.onHover };
+    select.current = onSelect;
   });
 
   useEffect(() => {
     const m = new MapLibreMap({
       container: box.current!,
-      style: STYLE,
+      style: {
+        version: 8,
+        projection: { type: "globe" },
+        sources: {
+          imagery: { type: "raster", tiles: [IMAGERY_TILES], tileSize: 256, maxzoom: 19, attribution: IMAGERY_CREDIT },
+        },
+        layers: [{ id: "imagery", type: "raster", source: "imagery" }],
+        sky: { "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 1, 4, 0.4, 7, 0] },
+      },
       bounds: CONUS,
-      fitBoundsOptions: { padding: 16 },
+      fitBoundsOptions: { padding: padding() },
       attributionControl: { compact: true, customAttribution: AEF },
-      dragRotate: false,
-      pitchWithRotate: false,
-      touchPitch: false,
+      renderWorldCopies: false,
+      maxPitch: 0,
     });
-    m.touchZoomRotate.disableRotation();
-    // The compact attribution opens expanded over the sites on a phone-sized map: start it folded, as MapLibre does
-    // itself after the first drag (its "i" button opens it).
-    if (m.getContainer().clientWidth < 640)
-      m.getContainer().querySelector(".maplibregl-compact-show")?.classList.remove("maplibregl-compact-show");
     m.addControl(new NavigationControl({ showCompass: false }), "bottom-right");
-    const popup = new Popup({ closeButton: false, closeOnClick: false, offset: 12 });
-    let hoverId: string | null = null;
-    const setHover = (id: string | null) => {
-      if (hoverId) for (const s of SOURCES) m.setFeatureState({ source: s, id: hoverId }, { hover: false });
-      hoverId = id;
-      if (id) for (const s of SOURCES) m.setFeatureState({ source: s, id }, { hover: true });
-    };
+    m.dragRotate.disable();
+    m.touchZoomRotate.disableRotation();
 
-    m.on("load", () => {
-      for (const s of SOURCES)
-        m.addSource(s, { type: "geojson", data: { type: "FeatureCollection", features: [] }, promoteId: "site_id" });
-      m.addLayer({
-        id: "outline-fill",
-        type: "fill",
-        source: "outlines",
-        paint: { "fill-color": COLOR, "fill-opacity": ["case", on("selected"), 0.3, on("hover"), 0.22, 0.1] },
-      });
+    // The credits are also in the column, so MapLibre's own stay folded behind their (i) button. MapLibre opens them
+    // when they first turn compact (when the imagery's credit arrives, or on a resize): fold them then, once.
+    const FOLD_ON = ["styledata", "sourcedata", "resize"] as const;
+    const fold = () => {
+      const credit = box.current?.querySelector(".maplibregl-ctrl-attrib.maplibregl-compact");
+      if (!credit) return;
+      credit.classList.remove("maplibregl-compact-show");
+      for (const ev of FOLD_ON) m.off(ev, fold);
+    };
+    for (const ev of FOLD_ON) m.on(ev, fold);
+
+    // Layers go in when the style is ready, not on "load", which waits for every imagery tile.
+    m.once("style.load", () => {
+      const empty: FeatureCollection = { type: "FeatureCollection", features: [] };
+      m.addSource("outlines", { type: "geojson", data: empty, promoteId: "id" });
+      m.addSource("places", { type: "geojson", data: empty, promoteId: "id" });
       m.addLayer({
         id: "outline-line",
         type: "line",
         source: "outlines",
-        paint: { "line-color": COLOR, "line-width": ["case", on("selected"), 2, 1], "line-opacity": 0.8 },
+        minzoom: 9,
+        paint: { "line-color": KIND_COLOR, "line-width": ["case", on("selected"), 2.5, 1.2] },
+      });
+      // Pins as on earthgrep.com: a dark halo, a ring, and the colour of the place's kind.
+      m.addLayer({
+        id: "places-halo",
+        type: "circle",
+        source: "places",
+        paint: {
+          "circle-color": C.ground,
+          "circle-opacity": 0.55,
+          "circle-radius": ["case", on("selected"), 12, 8],
+        },
       });
       m.addLayer({
-        id: "sites",
+        id: "places",
         type: "circle",
-        source: "sites",
+        source: "places",
         paint: {
-          "circle-color": COLOR,
-          "circle-stroke-color": ["case", on("selected"), "#ffffff", "#0b1014"],
-          "circle-stroke-width": ["case", on("selected"), 2.5, on("hover"), 2, 1],
+          "circle-color": KIND_COLOR,
+          "circle-radius": ["case", on("selected"), 8.5, 5.5],
+          "circle-stroke-color": ["match", ["get", "kind"], "mapped", C.ground, "#ffffff"],
+          "circle-stroke-width": ["case", on("selected"), 3, 1.6],
+          "circle-opacity": ["case", ["get", "dim"], 0.35, 1],
         },
       });
       setMap(m);
     });
-    m.on("mousemove", "sites", (e) => {
+
+    const popup = new Popup({ closeButton: false, closeOnClick: false, offset: 12 });
+    m.on("mousemove", "places", (e) => {
       const f = e.features?.[0];
       if (!f) return;
-      const p = f.properties as Flat;
       m.getCanvas().style.cursor = "pointer";
-      setHover(p.site_id);
-      handlers.current.onHover(p.site_id);
-      const status = p.verification_status === "unverified" ? "" : ` · ${p.verification_status}`;
       popup
         .setLngLat((f.geometry as Point).coordinates as [number, number])
-        .setText(`#${p.rank} · similarity ${fmtSim(p.similarity)}${status}`)
+        .setText((f.properties as Flat).title)
         .addTo(m);
     });
-    m.on("mouseleave", "sites", () => {
+    m.on("mouseleave", "places", () => {
       m.getCanvas().style.cursor = "";
-      setHover(null);
-      handlers.current.onHover(null);
       popup.remove();
     });
     m.on("click", (e) => {
-      const layers = ["sites", "outline-fill"].filter((l) => m.getLayer(l));
-      const f = layers.length ? m.queryRenderedFeatures(e.point, { layers })[0] : undefined;
-      handlers.current.onSelect(f ? String(f.properties.site_id) : null);
+      const hit = m.getLayer("places") ? m.queryRenderedFeatures(e.point, { layers: ["places"] })[0] : undefined;
+      select.current(hit ? String((hit.properties as Flat).id) : null);
     });
     const resize = new ResizeObserver(() => m.resize());
     resize.observe(box.current!);
@@ -219,93 +188,76 @@ function MapCanvas(props: Props) {
     };
   }, []);
 
-  // The shown set, drawn; only redrawn when a site or its verdict changes.
-  const data = useMemo(() => collections(sites, checks), [sites, checks]);
-  const dataKey = useMemo(() => JSON.stringify(data.points.features.map((f) => f.properties)), [data]);
+  // The places, redrawn when the set, a mark or a check changes.
   useEffect(() => {
     if (!map) return;
-    (map.getSource("sites") as GeoJSONSource).setData(data.points);
-    (map.getSource("outlines") as GeoJSONSource).setData(data.outlines);
-    const n = data.points.features.length;
-    map.setPaintProperty("sites", "circle-radius", [
-      "+",
-      byRank(n, 8, 4),
-      ["case", on("selected"), 4, on("hover"), 2, 0],
-    ]);
-    map.setPaintProperty("sites", "circle-opacity", [
-      "case",
-      ["==", ["get", "verification_status"], "rejected"],
-      0.55,
-      byRank(n, 1, 0.55),
-    ]);
-    // dataKey stands for data's content
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [map, dataKey]);
+    const flat = (p: Place): Flat => ({
+      id: p.id,
+      kind: p.kind,
+      dim: marks[placeKey(p)] === "wrong" || p.check.status === "rejected",
+      title: placeTitle(p, noun),
+    });
+    const points: FeatureCollection<Point, Flat> = {
+      type: "FeatureCollection",
+      features: places.map((p) => ({ type: "Feature", geometry: p.site.geometry as Point, properties: flat(p) })),
+    };
+    const outlines: FeatureCollection<Polygon, Flat> = {
+      type: "FeatureCollection",
+      features: places.flatMap((p) =>
+        p.site.properties.outline
+          ? [{ type: "Feature" as const, geometry: p.site.properties.outline as Polygon, properties: flat(p) }]
+          : [],
+      ),
+    };
+    (map.getSource("places") as GeoJSONSource).setData(points);
+    (map.getSource("outlines") as GeoJSONSource).setData(outlines);
+  }, [map, places, noun, marks]);
 
-  // A new result set (or newly named regions while it is searching): show all of it.
+  // A new result set, or newly named regions while it is searching: show all of it, beside the column.
   const searchedKey = searched.map((r) => r.id).join();
   useEffect(() => {
     if (!map) return;
-    const b = bbox?.length === 4 ? (bbox as LngLatBoundsLike) : (boundsOf(sites, searched) ?? CONUS);
-    map.fitBounds(b, { padding: 56, maxZoom: 11, duration: 700 });
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const boxes = places.length
+      ? places.map((p) => [p.lon, p.lat, p.lon, p.lat])
+      : searched.flatMap((r) => (r.bbox?.length === 4 ? [r.bbox] : []));
+    const b: LngLatBoundsLike =
+      bbox?.length === 4
+        ? (bbox as LngLatBoundsLike)
+        : boxes.length
+          ? [
+              Math.min(...boxes.map((x) => x[0]!)),
+              Math.min(...boxes.map((x) => x[1]!)),
+              Math.max(...boxes.map((x) => x[2]!)),
+              Math.max(...boxes.map((x) => x[3]!)),
+            ]
+          : CONUS;
+    map.fitBounds(b, { padding: padding(), maxZoom: 11, duration: reduced ? 0 : 900 });
     // Only when the set or the regions change, not on every redraw.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [map, resultId, searchedKey]);
+  }, [map, resultKey, searchedKey]);
 
   useEffect(() => {
-    if (!map || !selected) return;
-    const id = selected.id;
-    for (const s of SOURCES) map.setFeatureState({ source: s, id }, { selected: true });
-    const site = sites.find((x) => x.properties.site_id === id);
-    if (site && selected.via === "list") {
-      const wide = window.matchMedia("(min-width: 768px)").matches; // the details panel covers the map's left side
-      map.easeTo({
-        center: site.geometry.coordinates as [number, number],
-        zoom: Math.max(map.getZoom(), 10),
-        offset: wide ? [180, 0] : [0, 0],
-      });
-    }
+    if (!map || !selectedId) return;
+    for (const s of ["places", "outlines"]) map.setFeatureState({ source: s, id: selectedId }, { selected: true });
     return () => {
-      if (map.getSource("sites")) for (const s of SOURCES) map.setFeatureState({ source: s, id }, { selected: false });
+      if (map.getSource("places"))
+        for (const s of ["places", "outlines"]) map.setFeatureState({ source: s, id: selectedId }, { selected: false });
     };
-    // Not when the sites redraw: the selection stays where it is.
+  }, [map, selectedId]);
+
+  // A place picked in the list: go to it.
+  useEffect(() => {
+    if (!map || !focus || !selectedId) return;
+    const p = places.find((x) => x.id === selectedId);
+    if (!p) return;
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const to = { center: [p.lon, p.lat] as [number, number], zoom: Math.max(map.getZoom(), 14), padding: padding() };
+    if (reduced) map.jumpTo(to);
+    else map.easeTo({ ...to, duration: 700 });
+    // Only on a pick in the list.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [map, selected]);
+  }, [map, focus]);
 
-  useEffect(() => {
-    if (!map || !hovered) return;
-    for (const s of SOURCES) map.setFeatureState({ source: s, id: hovered }, { hover: true });
-    return () => {
-      if (map.getSource("sites"))
-        for (const s of SOURCES) map.setFeatureState({ source: s, id: hovered }, { hover: false });
-    };
-  }, [map, hovered]);
-
-  const verified = data.points.features.some((f) => f.properties.verification_status !== "unverified");
-
-  return (
-    <div className="absolute inset-0">
-      <div ref={box} className="h-full w-full" />
-      <div className="pointer-events-none absolute top-3 left-3 flex max-w-[calc(100%-1.5rem)] flex-col items-start gap-1.5 font-mono text-[11px] text-ink-2">
-        {label && <div className="rounded-md bg-ground/80 px-2.5 py-1 ring-1 ring-line">{label}</div>}
-        {verified && (
-          <div className="flex flex-wrap gap-x-3 gap-y-0.5 rounded-md bg-ground/80 px-2.5 py-1 ring-1 ring-line">
-            <Key color="bg-phosphor" text="confirmed" />
-            <Key color="bg-amber" text="uncertain" />
-            <Key color="bg-pin" text="rejected" />
-            <Key color="bg-ink" text="not checked" />
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function Key({ color, text }: { color: string; text: string }) {
-  return (
-    <span className="flex items-center gap-1">
-      <span className={`h-2 w-2 rounded-full ${color}`} />
-      {text}
-    </span>
-  );
+  return <div ref={box} className="map" role="region" aria-label="Map of the places found" />;
 }

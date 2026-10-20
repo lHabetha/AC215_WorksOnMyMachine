@@ -2,7 +2,7 @@
 // polling has to stop (frontend-contract 3.2-3.3, 4.5, 11).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
-import { ApiError, SessionExpired } from "../api/client";
+import { ApiError, SessionExpired, type Schemas } from "../api/client";
 import { pollJob, sendMessage } from "../api/jobs";
 import { draft, loadAll, newConversation, newTurn, upsert, type Conversation, type Turn } from "./conversations";
 
@@ -29,8 +29,11 @@ export function useConversation(id: string) {
     [update],
   );
 
-  /** The session is gone: sign in again and come back here; the composer's text is kept as the draft. */
-  const toSignIn = useCallback(() => navigate("/try", { state: { next: `/app/c/${conv.id}` } }), [navigate, conv.id]);
+  /** The session is gone: sign in again and come back to this page; the search box's text is kept as the draft. */
+  const toSignIn = useCallback(
+    () => navigate("/try", { state: { next: location.pathname + location.search } }),
+    [navigate],
+  );
 
   const poll = useCallback(
     (cmid: string, jobId: string, after: number) => {
@@ -64,7 +67,8 @@ export function useConversation(id: string) {
   const deliver = useCallback(
     (turn: Turn) => {
       const cmid = turn.client_msg_id;
-      sendMessage({ text: turn.text, conversation_id: conv.id, client_msg_id: cmid }).then(
+      const body = { text: turn.text, conversation_id: conv.id, client_msg_id: cmid };
+      sendMessage(turn.options ? { ...body, options: turn.options } : body).then(
         (job) => {
           patchTurn(cmid, () => ({ job_id: job.job_id, status: job.status }));
           poll(cmid, job.job_id, turn.last_seq);
@@ -86,14 +90,24 @@ export function useConversation(id: string) {
   );
 
   const send = useCallback(
-    (text: string) => {
-      const turn = newTurn(text.trim());
+    (text: string, options?: Schemas["JobCreate"]["options"]) => {
+      const turn = { ...newTurn(text.trim()), ...(options ? { options } : {}) };
       if (!turn.text) return;
       update((c) => ({ ...c, title: c.turns.length ? c.title : turn.text.slice(0, 60), turns: [...c.turns, turn] }));
       draft.set("");
       deliver(turn);
     },
     [update, deliver],
+  );
+
+  /** Stop waiting for a job (it may still finish on the server; Keep waiting picks it up again). */
+  const stop = useCallback(
+    (cmid: string) => {
+      polls.current.get(cmid)?.abort();
+      polls.current.delete(cmid);
+      patchTurn(cmid, () => ({ end: "stopped" }));
+    },
+    [patchTurn],
   );
 
   /** After a timeout, a network failure or a refused send: carry on with the same job, or send it again. */
@@ -128,5 +142,5 @@ export function useConversation(id: string) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conv.id]);
 
-  return { conv, send, resume, busy: conv.turns.some(active) };
+  return { conv, send, resume, stop, busy: conv.turns.some(active) };
 }

@@ -1,6 +1,6 @@
-// Vite config. Mocks (MSW) are on in `npm run dev` and off in `npm run dev:real` and every build, unless
-// VITE_USE_MOCKS says otherwise; with them off the mock code is not even in the bundle. `dev:real` proxies /api to
-// EARTHGREP_DEV_BACKEND (read here, in Node, never shipped to the browser: docs/ms2/frontend-contract.md 6.2).
+// Vite config. `npm run dev` proxies /api to a real backend: EARTHGREP_DEV_BACKEND, else the team's live test backend
+// (read here, in Node, never shipped to the browser: docs/ms2/frontend-contract.md 6.2). The mock backend (MSW) runs
+// only in `npm run dev:mock`, for working without one; builds never contain it.
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import tailwindcss from "@tailwindcss/vite";
@@ -24,8 +24,8 @@ function mockWorker(): Plugin {
 }
 
 export default defineConfig(({ command, mode }) => {
-  const mocks = process.env.VITE_USE_MOCKS ?? (command === "serve" && mode !== "real" ? "true" : "false");
-  const backend = process.env.EARTHGREP_DEV_BACKEND;
+  const mocks = process.env.VITE_USE_MOCKS ?? (command === "serve" && mode === "mock" ? "true" : "false");
+  const backend = mocks === "true" ? null : (process.env.EARTHGREP_DEV_BACKEND ?? "https://dev.earthgrep.com");
   return {
     plugins: [react(), tailwindcss(), mockWorker()],
     define: { "import.meta.env.VITE_USE_MOCKS": JSON.stringify(mocks) },

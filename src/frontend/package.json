@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "dev:real": "vite --mode real",
+    "dev:mock": "vite --mode mock",
     "gen:api": "openapi-typescript ../../docs/ms2/api/openapi.yaml -o src/api/schema.d.ts",
     "check:api": "node scripts/check-api.mjs",
     "typecheck": "tsc --noEmit",

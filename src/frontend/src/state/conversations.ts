@@ -1,6 +1,8 @@
 // Conversations live in this browser only (localStorage "eg.conversations.v1", frontend-contract 3.3). Every access
 // is guarded: without storage (private mode, blocked, full) the app still works, it just forgets on reload.
-import type { ErrorBody, JobEvent, JobStatus } from "../api/client";
+import type { ErrorBody, JobEvent, JobStatus, Schemas } from "../api/client";
+
+type JobOptions = NonNullable<Schemas["JobCreate"]["options"]>;
 import type { PollEnd } from "../api/jobs";
 
 export interface Turn {
@@ -13,6 +15,7 @@ export interface Turn {
   end: PollEnd | null; // why polling stopped, when the user has to act (timeout, network, expired)
   send_error: ErrorBody | null; // POST /jobs was refused (422, 429, 503)
   refused_at: number | null; // when (ms), so a 429's retry_after_s counts down from there
+  options?: JobOptions; // sent with the message (more places, other regions)
 }
 
 export interface Conversation {
@@ -80,6 +83,21 @@ export function newTurn(text: string): Turn {
     send_error: null,
     refused_at: null,
   };
+}
+
+const CURRENT = "eg.current.v1";
+
+/** This browser's conversation: every search goes into it, so the past ones stay at hand. */
+export function currentId(s: Storage | null = storage()): string {
+  try {
+    const known = s?.getItem(CURRENT);
+    if (known) return known;
+    const id = crypto.randomUUID();
+    s?.setItem(CURRENT, id);
+    return id;
+  } catch {
+    return crypto.randomUUID();
+  }
 }
 
 /** The typed draft survives a trip to /try (session expired) and reloads. */

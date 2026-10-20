@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { JobEvent, Site } from "../api/client";
-import { phaseText, timeline, verdict, viewOf } from "./events";
+import { phaseText, verdict, viewOf } from "./events";
 
 let seq = 0;
 const ev = (type: string, data: Record<string, unknown>): JobEvent => ({
@@ -90,25 +90,6 @@ describe("verdict", () => {
     expect(verdict(s, {})).toEqual({ status: "unverified", confidence: null, reason: null, chipId: "c-site" });
     const checks = { a: { site_id: "a", status: "rejected", confidence: 0.8, reason: "a park", chip_id: "c-check" } };
     expect(verdict(s, checks)).toEqual({ status: "rejected", confidence: 0.8, reason: "a park", chipId: "c-check" });
-  });
-});
-
-describe("timeline", () => {
-  it("groups tool steps, shows one checks summary and the result set once, where its latest version came", () => {
-    const items = timeline([
-      ev("status", { phase: "parsing" }),
-      ev("tool", { name: "plan", summary: "a" }),
-      ev("tool", { name: "osm", summary: "b" }),
-      ev("plan", { concept: "golf_course", regions: ["US-MA"] }),
-      ev("results", {}),
-      ev("check", { site_id: "a", status: "confirmed" }),
-      ev("check", { site_id: "b", status: "rejected" }),
-      ev("trace", {}),
-      ev("results", {}),
-      ev("message", { role: "agent", text: "done", format: "plain" }),
-    ]);
-    expect(items.map((i) => i.kind)).toEqual(["steps", "plan", "checks", "results", "message"]);
-    expect(items[0]).toMatchObject({ tools: [{ summary: "a" }, { summary: "b" }] });
   });
 });
 
