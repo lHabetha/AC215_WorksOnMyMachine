@@ -21,6 +21,9 @@ dev = [
     "httpx>=0.27",  # FastAPI TestClient
     "ty>=0.0.85",
     "pre-commit>=4.0",
+    "fakeredis[lua]>=2.26",  # Redis in unit tests (job store, rate limits, arq)
+    "pytest-asyncio>=0.24",
+    "pyyaml>=6.0",  # earthgrep_api.openapi_check reads the contract
 ]
 
 [tool.ruff]
@@ -49,6 +52,8 @@ include = ["src"]  # experiments/ are frozen 3.12 projects, not type-checked
 addopts = ["--import-mode=importlib", "-m", "not network"]
 testpaths = ["src"]
 markers = ["network: needs internet access to public data sources; skipped by default"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 
 [tool.coverage.run]
 source = ["src"]
