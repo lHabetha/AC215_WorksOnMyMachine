@@ -1,0 +1,16 @@
+$ EARTHGREP_TOOLS_IPV4_ONLY=1 uv run python -m earthgrep_tools demo "golf courses in Massachusetts"   # 2026-10-20T05:46Z, laptop, cold cache
+Found 360 OSM places in US-MA, returned 20 (random sample): 20 outlines, 0 points  [Massachusetts; ["leisure"="golf_course"]; 44.3 s]
+  way/29800972         polygon    138.6 ha   41.75925  -70.05369  US-MA  Ocean Edge Resort and Golf Club
+  relation/13599753    polygon    120.2 ha   42.18867  -70.90044  US-MA  Boston Golf Club
+  relation/3537891     polygon     85.1 ha   42.65364  -71.39386  US-MA  Vesper Country Club
+  way/295320135        polygon     72.0 ha   41.27827  -69.96901  US-MA  Sankaty Head Golf Club
+  way/29703204         polygon     71.2 ha   41.93394  -70.60759  US-MA  Plymouth Country Club
+  relation/17348373    polygon     66.7 ha   42.15620  -71.63977  US-MA  Shining Rock Golf Club
+  way/29857939         polygon     61.6 ha   42.04088  -72.56978  US-MA  Longmeadow Country Club
+  relation/4175534     polygon     60.7 ha   41.61943  -70.41646  US-MA  Oyster Harbors Club
+  relation/15808999    polygon     56.4 ha   42.28995  -71.47626  US-MA  Framingham Country Club
+  way/29871905         polygon     36.6 ha   42.11159  -71.16051  US-MA  Sharon Country Club
+  chip /var/folders/g3/8nstdqns44q4w2pw5jj4nxr40000gn/T/earthgrep-chips-a80kkvq7/way-29800972.png  1530 m, NAIP 2023-06-30 (0.3 m), coverage 1.00, 2.1 s
+  chip /var/folders/g3/8nstdqns44q4w2pw5jj4nxr40000gn/T/earthgrep-chips-a80kkvq7/relation-13599753.png  1425 m, NAIP 2023-09-01 (0.3 m), coverage 1.00, 2.6 s
+  chip /var/folders/g3/8nstdqns44q4w2pw5jj4nxr40000gn/T/earthgrep-chips-a80kkvq7/relation-3537891.png  1199 m, NAIP 2023-08-24 (0.3 m), coverage 1.00, 1.1 s
+total 50.1 s. © OpenStreetMap contributors (ODbL). Imagery: USDA Farm Service Agency, National Agriculture Imagery Program (public domain), via Microsoft Planetary Computer.
