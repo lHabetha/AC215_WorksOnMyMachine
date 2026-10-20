@@ -59,12 +59,12 @@ What matters for the frontend:
 
 | Route | What it shows |
 |---|---|
-| `/` | **Landing page.** Short, minimal copy (we are in stealth: no team names, no technical details, no investor-style claims). One primary button **"Try now"** → `/try`. Add `<meta name="robots" content="noindex">` for MS2. |
+| `/` | **Password screen**, the same as `/try` (no landing page since 20 Oct 2026: the "Try now" button on earthgrep.com links here). Add `<meta name="robots" content="noindex">` for MS2. |
 | `/try` | **Password screen** if `GET /api/v1/session` says not authenticated; otherwise go straight to `/app`. One password field, a submit button, a clear error on a wrong password, a "too many attempts, wait N s" message on 429. |
 | `/app` | **The product:** chat panel + map + results. If the session is missing or expires, go back to `/try` (keep the typed draft). |
 | `/app/c/:conversationId` (optional) | Same as `/app`, with a specific conversation loaded from local storage. |
 
-`earthgrep.com` itself: Linus decides whether it redirects to `app.earthgrep.com/` or keeps a separate page with a link to it. Build the landing page inside this app at `/` either way.
+`earthgrep.com` itself is a separate stealth page whose "Try now" button links to `app.earthgrep.com/`, so the app has no landing page of its own.
 
 ### 3.2 The `/app` screen
 

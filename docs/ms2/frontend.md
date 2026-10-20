@@ -1,7 +1,7 @@
 # Earthgrep frontend (MS2)
 
 The web app in `src/frontend`, built against `docs/ms2/api/openapi.yaml` as `docs/ms2/frontend-contract.md`
-describes. It has a landing page, a password page and the app. The app keeps the layout of the earlier prototype:
+describes. It has a password page (at `/` and `/try`) and the app. The app keeps the layout of the earlier prototype:
 satellite imagery fills the window, one column on the left holds the question and the places found, and the
 selected place opens as a card.
 
@@ -12,8 +12,6 @@ OpenStreetMap (it is not in this repo): golf courses in Massachusetts, 310 of th
 and one course it does not have.
 
 ![The golf course that is not on the map, selected: its outline on the imagery and its card](img/frontend-app.jpg)
-
-![Landing page](img/frontend-landing.png)
 
 ![Password page](img/frontend-try.png)
 

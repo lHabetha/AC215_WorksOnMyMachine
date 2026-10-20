@@ -46,7 +46,7 @@ Only `VITE_USE_MOCKS` and `VITE_APP_VERSION` may be `VITE_` variables: Vite copi
   knows about polling).
 - `src/state/`: searches in `localStorage`, a job's events folded together, the places of a result set with their
   labels, and the user's Yes or No.
-- `src/pages/` and `src/components/`: the landing page, the password page and the app, laid out as the prototype
+- `src/pages/` and `src/components/`: the password page (`/` and `/try`) and the app, laid out as the prototype
   was: the satellite map (`MapView`), the search column (`SearchColumn`) and the selected place (`PlaceCard`).
 - `src/mocks/`: the mock backend (MSW) and its fixtures. It runs only in `npm run dev:mock`; builds leave it out.
 - `Dockerfile`: stage `build` makes `dist/`, the last stage serves it with nginx (`nginx.conf`).
