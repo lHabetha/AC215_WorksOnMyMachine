@@ -1,0 +1,16 @@
+// Cloudflare Worker with static assets (docs/ms2/frontend-contract.md 7). Cloudflare serves dist/ itself, answers
+// client-side routes (/try, /app/c/...) with index.html, and runs worker/index.ts only for /api/*, which it forwards
+// to the origin. Deploys run in GitHub Actions on merges to milestone2, never from a laptop. Secrets, set once:
+//   npx wrangler secret put CF_ACCESS_CLIENT_ID
+//   npx wrangler secret put CF_ACCESS_CLIENT_SECRET
+{
+  "name": "earthgrep-app",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-10-20",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"],
+  },
+  "vars": { "ORIGIN": "https://origin.earthgrep.com" },
+}

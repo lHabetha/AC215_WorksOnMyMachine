@@ -1,8 +1,9 @@
-# Images are built from the repo root; only pyproject.toml, uv.lock and src/ are needed.
+# Images are built from the repo root; only pyproject.toml, uv.lock, src/ and the web API contract (frontend) are needed.
 *
 !pyproject.toml
 !uv.lock
 !src/
+!docs/ms2/api/openapi.yaml
 **/__pycache__
 **/.pytest_cache
 **/tests/
