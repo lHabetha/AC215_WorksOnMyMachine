@@ -122,6 +122,7 @@ class ScriptedLLM:
                 "regions": [state],
                 "k": 20,
                 "approach": "Mapped examples from OpenStreetMap, checked with aerial imagery.",
+                "typical_size_m": 1000,
             }
             osm = {"tags": ["leisure=golf_course"], "region": state if state != "US" else "US-MA", "limit": 15}
             return message(
@@ -172,6 +173,7 @@ class FakeTools:
     def __init__(self, fail_chips: bool = False) -> None:
         self.fail_chips = fail_chips
         self.chips = 0
+        self.chip_requests: list[tuple[float, float, int]] = []  # (lon, lat, size_m) of every chip asked for
 
     async def osm_find(self, tags: list[str], region: str | None, bbox: list[float] | None, limit: int) -> dict:
         w, s, e, n = bbox or STATES.get(region or "US-MA", STATES["US-MA"])["bbox"]
@@ -214,6 +216,7 @@ class FakeTools:
         if self.fail_chips:
             raise ChipUnavailable("no NAIP imagery here (fake)")
         self.chips += 1
+        self.chip_requests.append((lon, lat, size_m))
         seed = _h(round(lon, 5), round(lat, 5), size_m)
         return {
             "chip_id": f"fake{seed % 16**10:010x}",
@@ -262,8 +265,10 @@ class FakeSearch:
             )
         return {"items": items, "layer": "l40-2024"}
 
-    async def search(self, vector: list[float], regions: list[str], k_sites: int, exclude: list) -> dict[str, Any]:
-        self.calls.append(("search", {"regions": regions, "k_sites": k_sites, "exclude": exclude}))
+    async def search(
+        self, vector: list[float], regions: list[str], k_sites: int, exclude: list, merge_m: float | None = None
+    ) -> dict[str, Any]:
+        self.calls.append(("search", {"regions": regions, "k_sites": k_sites, "exclude": exclude, "merge_m": merge_m}))
         rng = np.random.default_rng(_h(regions, k_sites) % 2**32)
         sites = []
         for i in range(k_sites):

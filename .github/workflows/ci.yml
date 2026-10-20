@@ -50,6 +50,23 @@ jobs:
       - run: uv run pytest src/tools -m postgis
         env: { EARTHGREP_TEST_OSM_DSN: "postgresql://osm_reader:dev-only-reader@127.0.0.1:5433/osm" }
 
+  frontend:
+    name: frontend (schema, types, lint, tests, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run: { working-directory: src/frontend }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: src/frontend/package-lock.json }
+      - run: npm ci
+      # Fails when docs/ms2/api/openapi.yaml changed without regenerating the types (frontend-contract 6.3).
+      - run: npm run gen:api && git diff --exit-code src/api/schema.d.ts
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
   secrets:
     name: gitleaks (full history)
     runs-on: ubuntu-latest

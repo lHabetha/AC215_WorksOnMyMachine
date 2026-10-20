@@ -1,0 +1,5 @@
+ repo-agents-1 Copying /tmp/eg-imagery/sweeptest.py to repo-agents-1:/tmp/sweeptest.py
+ repo-agents-1 Copied /tmp/eg-imagery/sweeptest.py to repo-agents-1:/tmp/sweeptest.py
+planted sweeptest1792485062 updated_at 2026-10-20T08:11:02Z
+{"after_s": 60, "status": "failed", "events": [[1, "status", {"phase": "queued", "detail": null}], [2, "error", {"code": "internal", "message": "worker stopped", "retry_after_s": null, "details": {}}], [3, "status", {"phase": "failed", "detail": "worker stopped"}]]}
+{'job_id': 'sweeptest1792485062', 'status': 'failed', 'error': {'code': 'internal', 'details': {}, 'message': 'worker stopped', 'retry_after_s': None}, 'text': 'sweeper self-test (imagery session, fake stale job)', 'code_version': 'b235560', 'timings': {'swept': True, 'worker': None}, 'created_at': '2026-10-20T08:31:02+00:00', 'finished_at': '2026-10-20T08:32:00.2779+00:00'} events 3

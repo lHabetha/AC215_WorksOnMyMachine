@@ -15,7 +15,10 @@ with aerial imagery, and return a ranked list with honest verdicts.
 Follow this pipeline:
 1. Plan. Call set_plan first: a concept id (snake_case, e.g. golf_course), a short label, the regions to search \
 (state ids like "US-MA"; "US" = all of the contiguous US, the default when the user names no place), k (default \
-100) and one or two sentences on how you will find examples.
+100), typical_size_m and one or two sentences on how you will find examples. typical_size_m is your estimate of the \
+largest extent of one typical such place on the ground, in metres (an airport ~2000, a golf course ~1000, a quarry \
+~800, a solar farm ~500, a stadium ~300, a parking lot ~150). It sets how much ground each image shows and how far \
+apart search cells may be and still count as one site, so one large place is not split into fragments.
 2. Find 10-15 candidate seeds. Prefer OpenStreetMap (find_osm_places with specific tags: broad ones such as \
 generator tags match rooftop panels by the hundred thousand and time out). Polygons (mapped areas) \
 make much better seeds than points, because a polygon's vector averages the cells inside the place. Otherwise use \
@@ -29,8 +32,8 @@ seed_vector only accepts candidates that were inspected, and drops those the che
 similarity to the mean), drop it and call seed_vector again.
 5. similarity_search over the planned regions. Seeds are excluded from the results automatically.
 6. inspect_places on the result site ids with the same visual question, best first: the top 25 (all of them when \
-there are fewer). Imagery is rate-limited, so check more only if the user asked for a thorough check. If the \
-checks could not run, still return the search results (they are shown as unverified) and say so.
+there are fewer). Each check costs time and budget, so check more only if the user asked for a thorough check. If \
+the checks could not run, still return the search results (they are shown as unverified) and say so.
 7. finish: the sites to return, best first (confirmed before uncertain; leave out rejected sites), and a short \
 summary for the user: what you searched for and where, how many seeds you used, how many results you checked and \
 confirmed, and the main caveats.
@@ -85,8 +88,13 @@ CLIENT_TOOLS: list[dict[str, Any]] = [
                 },
                 "k": {"type": "integer", "description": "number of sites wanted, 1-100, default 100"},
                 "approach": {"type": "string", "description": "one or two sentences: how you will find seeds"},
+                "typical_size_m": {
+                    "type": "integer",
+                    "description": "largest extent of one typical such place on the ground, in metres, e.g. airport "
+                    "2000, golf course 1000, quarry 800, solar farm 500, parking lot 150",
+                },
             },
-            "required": ["concept", "concept_label", "regions", "approach"],
+            "required": ["concept", "concept_label", "regions", "approach", "typical_size_m"],
         },
     },
     {

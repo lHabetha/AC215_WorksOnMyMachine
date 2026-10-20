@@ -4,6 +4,7 @@
     python -m earthgrep_tools chip -71.06 42.36 [--size 400] [--out chip.png]
     python -m earthgrep_tools geocode "Worcester, MA"
     python -m earthgrep_tools build-regions path/to/cb_2024_us_state_5m.zip
+    python -m earthgrep_tools build-naip-index --out naip-2018-2023-YYYYMMDD.parquet [--since 2018-01-01]
 
 `demo` has no language model: it knows a few concept words (CONCEPTS) and splits "<concept> in <place>".
 """
@@ -16,6 +17,7 @@ import re
 import sys
 import tempfile
 import time
+from datetime import date
 from pathlib import Path
 
 from earthgrep_tools import states as rg
@@ -138,6 +140,36 @@ async def _geocode(text: str) -> int:
         await ctx.aclose()
 
 
+def _build_naip_index(out: Path, since: str, download_dir: Path | None) -> int:
+    import pyarrow.parquet as pq
+
+    from earthgrep_tools import naip
+    from earthgrep_tools.settings import ToolSettings
+
+    t0 = time.time()
+    day = date.fromisoformat(since)
+    folder = download_dir or Path(tempfile.mkdtemp(prefix="naip-geoparquet-"))
+    parts = naip.download_snapshot(folder, day.year, ToolSettings().ipv4_only)
+    cols = ["id", "bbox", "datetime", "proj:epsg", "proj:transform", "assets"]
+    table = naip.build_index((pq.read_table(p, columns=cols) for p in parts), day)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    pq.write_table(table, out, compression="zstd")
+    years = sorted({d.year for d in table["captured"].to_pylist()})
+    print(
+        json.dumps(
+            {
+                "written": str(out),
+                "items": table.num_rows,
+                "partitions": [p.name for p in parts],
+                "years": years,
+                "bytes": out.stat().st_size,
+                "s": round(time.time() - t0, 1),
+            }
+        )
+    )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m earthgrep_tools")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -154,6 +186,14 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("text")
     b = sub.add_parser("build-regions", help="rebuild data/states_2024.geojson.gz from the Census zip")
     b.add_argument("zip", type=Path)
+    n = sub.add_parser(
+        "build-naip-index",
+        help="NAIP footprint index (newest item per quarter quad) from Planetary Computer's GeoParquet snapshot; "
+        "upload it with: gcloud storage cp OUT gs://earthgrep-dev-layers/imagery/naip-index/",
+    )
+    n.add_argument("--out", type=Path, required=True)
+    n.add_argument("--since", default="2018-01-01", help="oldest acquisition date kept (default 2018-01-01)")
+    n.add_argument("--download-dir", type=Path, help="where the yearly partitions go (default: a temp folder)")
     a = ap.parse_args(argv)
     try:
         if a.cmd == "demo":
@@ -162,6 +202,8 @@ def main(argv: list[str] | None = None) -> int:
             return asyncio.run(_chip(a.lon, a.lat, a.size, a.out))
         if a.cmd == "geocode":
             return asyncio.run(_geocode(a.text))
+        if a.cmd == "build-naip-index":
+            return _build_naip_index(a.out, a.since, a.download_dir)
         print(json.dumps({"written": str(rg.build_states_file(a.zip))}))
         return 0
     except ToolError as e:

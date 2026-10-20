@@ -31,7 +31,9 @@ Settings (`ToolSettings`, env prefix `EARTHGREP_TOOLS_`): `REDIS_URL` (or `EARTH
 `CACHE_TTL_S` (86400), `IPV4_ONLY` (set it on laptops whose IPv6 route is black-holed, as on the team's network:
 every service here then hangs ~60 s per connection), `OVERPASS_URLS`, `OVERPASS_HEDGE_S` (10),
 `OVERPASS_MAX_CHUNKS` (3), `OVERPASS_BUDGET_S` (90), `NOMINATIM_URL`, `WIKIDATA_MAX_ROWS` (500), `PC_DATA_URL`,
-`NAIP_SINCE` (2018-01-01), `MAX_ATTEMPTS`, `BACKOFF_S`.
+`NAIP_SINCE` (2018-01-01), `MAX_ATTEMPTS`, `BACKOFF_S`; imagery: `EARTHGREP_IMAGERY_BACKEND` (`direct` | `pc_tiler`),
+`NAIP_INDEX_URI`, `NAIP_INDEX_PATH`, `NAIP_SAS` (`auto`), `NAIP_READ_THREADS` (16), `NAIP_TIMEOUT_S` (30); see
+[`imagery.md`](imagery.md).
 
 ## `osm_find(tags, region=None, bbox=None, limit=50)` → `OsmFindResult`
 
@@ -124,6 +126,11 @@ bulk geocoding, no autocomplete. One geocode per agent plan is well within it.
 queries per client, 60 s of query time per minute) are respected: 2 parallel, results cached 24 h.
 
 ## `imagery_chip(lon, lat, size_m=400, px=512)` → `Chip`
+
+> **Since 20 Oct 2026 the default backend reads the NAIP COGs directly** (`EARTHGREP_IMAGERY_BACKEND=direct`,
+> `earthgrep_tools/naip.py`): no per-IP rate limit, ~4.5 chips/s per App VM. Method, measurements and the before/after
+> evaluation are in [`imagery.md`](imagery.md). The Planetary Computer data API method described below is the
+> `pc_tiler` backend and the automatic fallback when the footprint index cannot be loaded.
 
 A north-up RGB PNG, `size_m` × `size_m` on the ground (200–2,000 m), `px` × `px` (64–1,024), from NAIP
 (USDA Farm Service Agency, 0.3–1 m aerial imagery of the contiguous US, public domain) via the Microsoft Planetary

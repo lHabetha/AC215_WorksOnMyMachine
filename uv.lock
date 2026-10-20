@@ -717,9 +717,11 @@ dependencies = [
     { name = "numpy" },
     { name = "pillow" },
     { name = "psycopg", extra = ["binary"] },
+    { name = "pyarrow" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
     { name = "pyproj" },
+    { name = "rasterio" },
     { name = "redis" },
     { name = "shapely" },
 ]
@@ -731,9 +733,11 @@ requires-dist = [
     { name = "numpy", specifier = ">=2.0" },
     { name = "pillow", specifier = ">=11.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
+    { name = "pyarrow", specifier = ">=17.0" },
     { name = "pydantic", specifier = ">=2.8" },
     { name = "pydantic-settings", specifier = ">=2.8" },
     { name = "pyproj", specifier = ">=3.6" },
+    { name = "rasterio", specifier = ">=1.4" },
     { name = "redis", specifier = ">=5.2" },
     { name = "shapely", specifier = ">=2.0" },
 ]
