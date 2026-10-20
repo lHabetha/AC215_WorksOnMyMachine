@@ -266,6 +266,7 @@ class Harness:
 
     async def run(self) -> dict[str, Any]:
         await store.set_status(self.r, self.job_id, "running")
+        log.info("job started", extra={"job_id": self.job_id, "worker": self.s.worker_name})
         await self.status_event("parsing", "Understanding your question")
         try:
             async with asyncio.timeout(self.s.timeout_s + 20):
@@ -975,6 +976,7 @@ class Harness:
             "tokens": self.usage.tokens,
             "cost_usd": round(self.usage.usd, 5),
             "timings": {
+                "worker": self.s.worker_name,
                 "total_ms": _ms(self.t0),
                 "first_results_ms": self.first_results_ms,
                 "tools_ms": self.tool_ms,

@@ -1,5 +1,6 @@
 """Agent worker settings (docs/ms2/agent-contracts.md, "Agent worker"). Budget names are the contract's, unprefixed."""
 
+import socket
 from typing import Literal
 
 from pydantic import Field
@@ -27,4 +28,5 @@ class AgentSettings(Settings):
     vision_concurrency: int = Field(8, ge=1)
     web_max_uses: int = Field(4, ge=0)  # per orchestrator request, for web_search and web_fetch each
     chip_px: int = Field(512, ge=128, le=1024)
+    worker_name: str = Field(default_factory=socket.gethostname, validation_alias="EG_VM_NAME")  # in query_runs
     fakes: bool = False  # EARTHGREP_FAKES=1: scripted LLM + fake tools + fake search (make up, e2e test)
