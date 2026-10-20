@@ -1,0 +1,50 @@
+health: {'status': 'ok', 'search': 'up', 'layer': 'l40-2024', 'build_id': 'aef-v1-2024-l40-k65536-20261019T2342Z', 'version': '0c10d6f'}
+job: 2d6c406a1eb444b48ddc799b4636885e
+    0.7s #1   status   {"phase": "queued", "detail": null}
+    0.7s #2   status   {"phase": "parsing", "detail": "Understanding your question"}
+    3.5s #3   plan     {"concept": "solar_farm", "concept_label": "Solar farm", "regions": ["US-AZ"], "k": 50, "layer": "l40-2024", "approach": "Use OSM power plants with solar source (polygons) in Arizona as seeds, verify 
+    3.5s #4   status   {"phase": "parsing", "detail": "Finding examples: Solar farm"}
+    3.5s #5   tool     {"name": "set_plan", "summary": "Plan: Solar farm in Arizona", "ms": 1, "ok": true}
+  147.7s #6   tool     {"name": "find_osm_places", "summary": "Found 195831 OSM places in US-AZ, returned 30 (random sample): 30 outlines, 0 points (30 usable outlines)", "ms": 143453, "ok": true}
+  184.3s #7   tool     {"name": "find_osm_places", "summary": "Found 177 OSM places in US-AZ, returned 30 (random sample): 30 outlines, 0 points (30 usable outlines)", "ms": 32399, "ok": true}
+  188.6s #8   message  {"role": "agent", "text": "Inspect the larger PV candidates (excluding Solana, which is thermal).", "format": "markdown"}
+  215.2s #9   tool     {"name": "inspect_places", "summary": "Checked 9 candidates: 4 yes, 4 no, 1 unsure", "ms": 25677, "ok": true}
+  228.0s #10  tool     {"name": "inspect_places", "summary": "Checked 13 candidates: 9 yes, 0 no, 4 unsure", "ms": 11104, "ok": true}
+  238.7s #11  seeds    13 kept of 22
+  238.7s #12  status   {"phase": "searching", "detail": "Query vector from 13 examples"}
+  238.7s #13  tool     {"name": "seed_vector", "summary": "Built the query vector from 13 seeds (0 without data)", "ms": 7417, "ok": true}
+  240.9s #14  status   {"phase": "searching", "detail": "Searching Arizona"}
+  240.9s #15  results  50 sites (replaces None)
+  240.9s #16  tool     {"name": "similarity_search", "summary": "Found 50 sites in Arizona, best similarity 0.98", "ms": 452, "ok": true}
+  245.1s #17  status   {"phase": "verifying", "detail": "Checking 25 results with aerial imagery"}
+  245.1s #18  check    {"site_id": "s1_001", "status": "uncertain", "confidence": 0.0, "reason": "not checked: the imagery provider is rate-limiting us and time ran short", "chip_id": null}
+  245.1s #19  check    {"site_id": "s1_002", "status": "uncertain", "confidence": 0.0, "reason": "not checked: the imagery provider is rate-limiting us and time ran short", "chip_id": null}
+  245.1s #20  check    {"site_id": "s1_003", "status": "uncertain", "confidence": 0.0, "reason": "not checked: the imagery provider is rate-limiting us and time ran short", "chip_id": null}
+  245.1s #21  check    {"site_id": "s1_004", "status": "uncertain", "confidence": 0.0, "reason": "not checked: the imagery provider is rate-limiting us and time ran short", "chip_id": null}
+  245.1s #22  check    {"site_id": "s1_005", "status": "uncertain", "confidence": 0.0, "reason": "not checked: the imagery provider is rate-limiting us and time ran short", "chip_id": null}
+  245.1s #23  check    {"site_id": "s1_006", "status": "uncertain", "confidence": 0.0, "reason": "not checked: the imagery provider is rate-limiting us and time ran short", "chip_id": null}
+  245.1s #24  check    {"site_id": "s1_007", "status": "uncertain", "confidence": 0.0, "reason": "not checked: the imagery provider is rate-limiting us and time ran short", "chip_id": null}
+  245.1s #25  check    {"site_id": "s1_008", "status": "uncertain", "confidence": 0.0, "reason": "not checked: the imagery provider is rate-limiting us and time ran short", "chip_id": null}
+  245.1s #26  check    {"site_id": "s1_009", "status": "uncertain", "confidence": 0.0, "reason": "not checked: the imagery provider is rate-limiting us and time ran short", "chip_id": null}
+  245.1s #27  check    {"site_id": "s1_010", "status": "uncertain", "confidence": 0.0, "reason": "not checked: the imagery provider is rate-limiting us and time ran short", "chip_id": null}
+  245.1s #28  check    {"site_id": "s1_011", "status": "uncertain", "confidence": 0.0, "reason": "not checked: the imagery provider is rate-limiting us and time ran short", "chip_id": null}
+  245.1s #29  check    {"site_id": "s1_012", "status": "uncertain", "confidence": 0.0, "reason": "not checked: the imagery provider is rate-limiting us and time ran short", "chip_id": null}
+  245.1s #30  check    {"site_id": "s1_013", "status": "uncertain", "confidence": 0.0, "reason": "not checked: the imagery provider is rate-limiting us and time ran short", "chip_id": null}
+  245.1s #31  check    {"site_id": "s1_014", "status": "uncertain", "confidence": 0.0, "reason": "not checked: the imagery provider is rate-limiting us and time ran short", "chip_id": null}
+  245.1s #32  check    {"site_id": "s1_015", "status": "uncertain", "confidence": 0.0, "reason": "not checked: the imagery provider is rate-limiting us and time ran short", "chip_id": null}
+  245.1s #33  check    {"site_id": "s1_016", "status": "uncertain", "confidence": 0.0, "reason": "not checked: the imagery provider is rate-limiting us and time ran short", "chip_id": null}
+  245.1s #34  check    {"site_id": "s1_017", "status": "uncertain", "confidence": 0.0, "reason": "not checked: the imagery provider is rate-limiting us and time ran short", "chip_id": null}
+  245.1s #35  check    {"site_id": "s1_018", "status": "uncertain", "confidence": 0.0, "reason": "not checked: the imagery provider is rate-limiting us and time ran short", "chip_id": null}
+  245.1s #36  check    {"site_id": "s1_019", "status": "uncertain", "confidence": 0.0, "reason": "not checked: the imagery provider is rate-limiting us and time ran short", "chip_id": null}
+  245.1s #37  check    {"site_id": "s1_020", "status": "uncertain", "confidence": 0.0, "reason": "not checked: the imagery provider is rate-limiting us and time ran short", "chip_id": null}
+  245.1s #38  check    {"site_id": "s1_021", "status": "uncertain", "confidence": 0.0, "reason": "not checked: the imagery provider is rate-limiting us and time ran short", "chip_id": null}
+  245.1s #39  check    {"site_id": "s1_022", "status": "uncertain", "confidence": 0.0, "reason": "not checked: the imagery provider is rate-limiting us and time ran short", "chip_id": null}
+  245.1s #40  check    {"site_id": "s1_023", "status": "uncertain", "confidence": 0.0, "reason": "not checked: the imagery provider is rate-limiting us and time ran short", "chip_id": null}
+  245.1s #41  check    {"site_id": "s1_024", "status": "uncertain", "confidence": 0.0, "reason": "not checked: the imagery provider is rate-limiting us and time ran short", "chip_id": null}
+  245.1s #42  check    {"site_id": "s1_025", "status": "uncertain", "confidence": 0.0, "reason": "not checked: the imagery provider is rate-limiting us and time ran short", "chip_id": null}
+  245.1s #43  tool     {"name": "inspect_places", "summary": "Checked 25 results: 0 yes, 0 no, 25 unsure", "ms": 23, "ok": true}
+  249.4s #44  results  5 sites (replaces r1)
+  249.4s #45  message  {"role": "agent", "text": "I searched Arizona for solar farms, but the search stopped early and none of the results were image-checked.\n\n**Seeds:** I used 13 seeds taken from OpenStreetMap solar pla
+  249.4s #46  status   {"phase": "done", "detail": null}
+status done after 249.4 s
+final sites: 5

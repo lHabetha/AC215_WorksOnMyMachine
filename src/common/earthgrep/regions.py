@@ -4,7 +4,9 @@ A region is a rough WGS84 box, not a boundary: every tile touching it counts. `c
 US land inside the CONUS box (Natural Earth 1:110m), the selection of test 6 and pca_spectrum.py
 (1,532 tiles in 2024)."""
 
+import json
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -78,3 +80,16 @@ def conus_land(cache_dir: Path) -> BaseGeometry:
         path.parent.mkdir(parents=True, exist_ok=True)
         ne[ne.ADMIN == "United States of America"][["geometry"]].to_parquet(path)
     return gpd.read_parquet(path).geometry.iloc[0].intersection(box(*REGIONS["conus"]))
+
+
+@cache
+def us_states() -> tuple[dict, ...]:
+    """Searchable MS2 regions: the 48 contiguous states + DC as `{id: "US-MA", name, country: "US", bbox}`, from the
+    Census 2024 cartographic boundary file (data/us_states.json, generated once; bbox in WGS84). The search service
+    also accepts "US" (every state shard)."""
+    data = json.loads((Path(__file__).parent / "data" / "us_states.json").read_text())
+    return tuple(data["regions"])
+
+
+def us_region_ids() -> frozenset[str]:
+    return frozenset(r["id"] for r in us_states()) | {"US"}

@@ -66,14 +66,17 @@ application routes, in this order:
 
 | # | Hostname | Path | Service | Protection |
 |---|---|---|---|---|
-| 1 | `app.earthgrep.com` | `^/whoami` | `http://whoami:80` | Cloudflare Access (e-mail allow-list) |
-| 2 | `app.earthgrep.com` | (none) | `http://api:9000` | Cloudflare Access |
-| 3 | `dev.earthgrep.com` | `^/whoami` | `http://whoami:80` | **none: TEMPORARY, open** |
-| 4 | `dev.earthgrep.com` | (none) | `http://api:9000` | **none: TEMPORARY, open** |
+| 1 | `app.earthgrep.com` | `^/whoami` | `http://whoami:80` | none (open; temporary service, see step 4 below) |
+| 2 | `app.earthgrep.com` | (none) | `http://api:9000` | the API's password gate (no Cloudflare Access since 20 Oct 2026) |
+| 3 | `dev.earthgrep.com` | `^/whoami` | `http://whoami:80` | **none: TEMPORARY, to be deleted** |
+| 4 | `dev.earthgrep.com` | (none) | `http://api:9000` | **none: TEMPORARY, to be deleted** |
 
 - Cloudflare does not spread requests evenly over the replicas: it kept sending every request to one connector
   (`eg-app-2`) and fails over to the other within seconds when that one stops (`docs/ms2/logs/infra-failover.txt`).
-- **`dev.earthgrep.com` is a temporary open hostname** (added 20 Oct 2026, ~00:15 ET). A Cloudflare Zero Trust
+- **`app.earthgrep.com` has no Cloudflare Access** (removed 20 Oct 2026, checked 07:18 UTC): it reaches the API directly and
+  the API's shared-password session (`docs/ms2/agent.md`) is the gate. Checked: `docs/ms2/logs/agent-app-check.txt`.
+- **`dev.earthgrep.com` was a temporary open hostname** (added 20 Oct 2026, ~00:15 ET; the proofs in
+  `docs/ms2/logs/infra-*.txt` and the first agent runs used it). A Cloudflare Zero Trust
   outage blocked logging in through Access on `app.` and editing its policy. It exposes only what the tunnel routes:
   the api and whoami on the App VMs. Search on `eg-core` still requires the internal token; the api's stub `/search`
   gets a 401 from the gate (`docs/ms2/logs/infra-ports.txt`).
@@ -84,13 +87,11 @@ application routes, in this order:
 - Cloudflare reported "DNS record could not be created automatically" for routes 2 and 4. Both names resolve
   anyway, because the first route of each hostname created the CNAME.
 
-Remaining steps (Linus, in the Cloudflare dashboard, once Zero Trust works again):
+Remaining steps (Linus, in the Cloudflare dashboard):
 
-1. Access app for `app.earthgrep.com`: add the **One-time PIN** login method, and add `linus.habetha@icloud.com`
-   and Patrick (TA) to the allow policy.
-2. Once Alvin's `/api/v1/session` gate is deployed: `infra/gcp/set-secret.sh EARTHGREP_APP_PASSWORD` (stores the
-   argon2id hash on both App VMs). After that, `infra/gcp/set-secret.sh ANTHROPIC_API_KEY`.
-3. Remove `dev.earthgrep.com` (above).
+1. ~~Access app for `app.earthgrep.com`~~: replaced by the API's password gate (Access removed, 20 Oct 2026).
+2. ~~Password and key~~: done 20 Oct 2026 (`EARTHGREP_APP_PASSWORD_HASH` and `ANTHROPIC_API_KEY` set on both App VMs).
+3. Remove `dev.earthgrep.com` (above): nothing uses it any more.
 4. Delete the temporary `whoami` service and routes 1 and 3 after MS2 (`docker-compose.yml`, label
    `com.earthgrep.temporary`).
 

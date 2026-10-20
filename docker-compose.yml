@@ -65,13 +65,17 @@ services:
       PG_BACKUP_BUCKET: "${PG_BACKUP_BUCKET:-}"
     depends_on: { postgres: { condition: service_healthy } }
 
-  # Agent workers (Alvin): any number of copies on any VM, fed through the Redis queue.
+  # Agent workers: arq on the Redis queue earthgrep:jobs, 4 jobs at a time per copy, any number of copies on any VM.
   agents:
     <<: *service
-    build: { context: ., dockerfile: src/agents/Dockerfile }
+    build: { context: ., dockerfile: src/agents/Dockerfile, args: { GIT_SHA: "${EG_GIT_SHA:-dev}" } }
     profiles: [app, worker]
-    environment: { PORT: 9300 }
-    healthcheck: *health
+    healthcheck:
+      test: ["CMD", "python", "-m", "earthgrep_agents", "--check"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
 
   # Cloudflare Tunnel connector (outbound only; routes are set in the Cloudflare dashboard, e.g. http://api:9000).
   cloudflared:
@@ -116,7 +120,7 @@ services:
 
   api:
     <<: *service
-    build: { context: ., dockerfile: src/api/Dockerfile }
+    build: { context: ., dockerfile: src/api/Dockerfile, args: { GIT_SHA: "${EG_GIT_SHA:-dev}" } }
     environment:
       PORT: 9000
       EARTHGREP_SEARCH_URL: http://search:9200
