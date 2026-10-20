@@ -1,5 +1,6 @@
 # nginx in front of search on the Core VM (infra/compose/core.yml). ${SEARCH_INTERNAL_TOKEN} is filled in by the
 # nginx image's envsubst at start; nginx's own $variables are left alone.
+map_hash_bucket_size 128;   # the 64-character token does not fit the default bucket (64)
 map $http_x_internal_token $eg_token_ok {
     default 0;
     "${SEARCH_INTERNAL_TOKEN}" 1;
