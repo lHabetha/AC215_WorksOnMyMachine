@@ -49,7 +49,10 @@ Browser ──HTTPS──> Cloudflare tunnel ──> api (FastAPI, :9000, on eg-
 `earthgrep_agents.harness.Harness` is our own loop on the Anthropic Messages API (no SDK tool runner, no Claude Code):
 
 1. **Plan** (`set_plan`): concept, label, regions (state ids, default all of CONUS), k. → `plan` event.
-2. **Seeds**: 10–20 candidates, usually `find_osm_places` (polygons preferred), else `wikidata`, `geocode`, web search.
+2. **Seeds**: 30–40 candidates so that 20–30 pass the check, usually `find_osm_places` (polygons preferred), else
+   `wikidata`, `geocode`, web search. Seed rules (from [query-analysis-2026-10-20.md](query-analysis-2026-10-20.md)):
+   the outline must be the object itself, not a fence or parcel around it; airports use paved runways as points; if
+   the seeds disagree (mean pairwise cos below ~0.75) or fewer than ~1 in 5 results confirm, re-seed once.
 3. **Look and keep**: `inspect_places` fetches a NAIP chip per candidate and asks the vision model a yes/no question;
    the orchestrator only sees verdicts. `seed_vector` refuses candidates that were not inspected and drops rejected ones. Chips are stored in Redis and served at `GET /api/v1/chips/{chip_id}`.
 4. **Seed vector**: `seed_vector` → search `/v1/vectors` (polygons: mean of up to 25 cells inside); the harness averages
@@ -159,6 +162,18 @@ agent returned only the 2 confirmed sites and said so.
 **After the integration (20 Oct 18:03–18:07 UTC, `800cc77`, PostGIS + direct imagery, through the web app):** 8 jobs,
 29–50 s each, first results after 15–28 s, $0.057–0.082; five at once ran on both App VMs. Table and screenshots:
 [`integration.md`](integration.md).
+
+**With all top-100 checks (#25, `91495b9`, live on both App VMs since 20 Oct 20:26 UTC):** 20–30 seeds, every
+result checked, seeds allowed in the results. From `query_runs` (worker eg-app-2):
+
+| UTC | Query | Time s | First s | Seeds | Images | Shown: confirmed + uncertain | of which seeds | Search ms | USD |
+|---|---|---|---|---|---|---|---|---|---|
+| 20:28 | golf courses in Massachusetts | 66 | 30 | 31 | 121 | 77 + 8 | 10 | 286 | 0.128 |
+| 20:32 | find golf courses in the west US (8 states) | 81 | 45 | 21 | 130 | 47 + 4 | 3 | 864 | 0.146 |
+| 20:36 | find military bases in the US | 79 | 48 | 9 | 62 | 0 | 0 | 1,764 | 0.184 |
+
+Cost per query is now $0.13–0.18 (the $1 budget is far away). The agent's summary text can miscount slightly (golf
+MA: it said 79 confirmed; the result list has 77); the `results` and `check` events are authoritative.
 
 ### Traces (since dd3809e)
 
