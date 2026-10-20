@@ -14,12 +14,37 @@ export type ResultsData = Schemas["ResultsData"];
 export type PlanData = Schemas["PlanData"];
 export type MessageData = Schemas["MessageData"];
 export type StatusData = Schemas["StatusData"];
-export type ToolData = Schemas["ToolData"];
-export type Seed = Schemas["Seed"];
-export type CheckData = Schemas["CheckData"];
 export type Concept = Schemas["Concept"];
 export type Region = Schemas["Region"];
 export type Health = Schemas["Health"];
+
+// The agent's own events, as docs/ms2/agent-contracts.md ("Events") defines them. openapi.yaml 1.0.0 lets their data
+// be any object; these types stand in until the contract names them (the 1.1.0 proposal adds the same four schemas).
+export interface ToolData {
+  name: string;
+  summary: string;
+  ms?: number | null;
+}
+export interface Seed {
+  id: string;
+  name?: string | null;
+  lon: number;
+  lat: number;
+  source: string; // osm | wikidata | web | ... (more may be added)
+  kept: boolean;
+  reason?: string | null;
+  chip_id?: string | null;
+}
+export interface SeedsData {
+  seeds: Seed[];
+}
+export interface CheckData {
+  site_id: string;
+  status: string; // confirmed | rejected | uncertain (more may be added)
+  confidence?: number | null;
+  reason?: string | null;
+  chip_id?: string | null;
+}
 
 const CLIENT = { "X-Earthgrep-Client": "web/1" } as const;
 const BASE = "/api/v1";
