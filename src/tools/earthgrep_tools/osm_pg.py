@@ -6,8 +6,9 @@ falls back to Overpass on PostgisUnavailable. Same inputs and OsmFindResult as t
 - Tables (infra/geo/earthgrep-osm.lua): osm_polygons (closed ways that are areas, multipolygon/boundary relations;
   area_m2), osm_lines (other tagged ways), osm_points (tagged nodes); all tags as jsonb; regions (Census 2024 states).
 - Tag filters (osm.parse_conditions) become SQL: k=v -> tags @> '{"k": "v"}' (GIN jsonb_path_ops); k -> tags ? 'k';
-  k=a|b -> either containment; k~re -> tags->>'k' ~ re; k!=v and k!~re also match objects without the key, as in
-  Overpass. Filters are ORed, the conditions of one filter ANDed.
+  k=a|b -> either containment; k~re -> tags ? 'k' AND tags->>'k' ~ re; k!=v and k!~re also match objects without
+  the key, as in Overpass. Filters are ORed, the conditions of one filter ANDed. Bare keys and regexes use the
+  partial key indexes of infra/geo/indexes.sql (leisure, landuse, amenity, power, man_made, natural, building).
 - Areas as in Overpass (osm.resolve_area): a place belongs to a state when its centre (a node itself, else the centre
   of its bbox, like Overpass `out center`) lies in the state outline; bbox = the outline touches the bbox; CONUS = the
   centre lies in one of the 49 searchable regions. All of CONUS is scanned in one query, so `complete` stays True.
@@ -55,7 +56,8 @@ def conditions_sql(conds: list[Cond]) -> Any:
         elif op == "!=":
             parts.append(sql.SQL("NOT tags @> {}::jsonb").format(sql.Literal(json.dumps({k: v}, ensure_ascii=False))))
         elif op == "~":
-            parts.append(sql.SQL("(tags ->> {}) ~ {}").format(key, sql.Literal(v)))
+            # `tags ? k AND` changes nothing (no key: no match) but lets the partial key indexes (indexes.sql) help
+            parts.append(sql.SQL("tags ? {} AND (tags ->> {}) ~ {}").format(key, key, sql.Literal(v)))
         elif op == "!~":
             parts.append(sql.SQL("NOT coalesce((tags ->> {}) ~ {}, false)").format(key, sql.Literal(v)))
         else:  # parse_conditions only produces the operators above

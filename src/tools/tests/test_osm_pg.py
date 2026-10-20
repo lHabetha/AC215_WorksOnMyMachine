@@ -37,7 +37,7 @@ def sql_text(filter_text: str) -> str:
             "sport=golf|tennis",
             '(tags @> \'{"sport": "golf"}\'::jsonb OR tags @> \'{"sport": "tennis"}\'::jsonb)',
         ),
-        ("name~Airport", "(tags ->> 'name') ~ 'Airport'"),
+        ("name~Airport", "tags ? 'name' AND (tags ->> 'name') ~ 'Airport'"),
         ("access!=private", 'NOT tags @> \'{"access": "private"}\'::jsonb'),
         ("name!~^Old", "NOT coalesce((tags ->> 'name') ~ '^Old', false)"),
         (
@@ -53,7 +53,7 @@ def test_conditions_sql(text, want):
 def test_conditions_sql_quotes_values():
     # values are SQL literals: a quote cannot end the string
     assert sql_text("name=Joe's") == "tags @> '{\"name\": \"Joe''s\"}'::jsonb"
-    assert sql_text("name~a'b") == "(tags ->> 'name') ~ 'a''b'"
+    assert sql_text("name~a'b") == "tags ? 'name' AND (tags ->> 'name') ~ 'a''b'"
 
 
 def test_settings_backend_from_environment(monkeypatch):
