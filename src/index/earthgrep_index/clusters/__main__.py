@@ -50,6 +50,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "build": sub.add_parser("build", help="all steps up to the manifest"),
         "kmeans": sub.add_parser("kmeans", help="select, extract and k-means only"),
         "verify": sub.add_parser("verify", help="structure, source and recall checks of a finished build"),
+        "recall": sub.add_parser("recall", help="recall@50 of scan rules only (fractions, cell floors, exact)"),
         "sample": sub.add_parser("sample", help="Rhode Island, k = 256, public data only, into data/sample"),
     }
     for name, q in cmds.items():
@@ -79,6 +80,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         q.add_argument("--queries", type=int, default=20)
         q.add_argument("--conus-queries", type=int, default=0 if sample else 5)
         q.add_argument("--source-cells", type=int, default=10)
+        q.add_argument("--fracs", type=float, nargs="+", default=[0.001, 0.002, 0.004])
+        q.add_argument("--min-cells", type=int, nargs="*", default=[], help="cell floors to test (recall)")
     return p.parse_args(argv)
 
 
@@ -383,7 +386,7 @@ def verify(a: argparse.Namespace) -> dict:
             region_rows += [(r, cid) for _, cid in vf.random_rows(shards[r], min(200, shards[r].n), rng)]
     out["region_check"] = vf.check_regions(region_rows, b.states)
     log.info("region check", extra=out["region_check"])
-    fracs = (0.001, 0.002, 0.004)
+    fracs = tuple(a.fracs)
     out["recall"] = []
     for r in a.recall_regions:
         if r in shards and shards[r].n:
@@ -398,13 +401,39 @@ def verify(a: argparse.Namespace) -> dict:
     return out
 
 
+def recall(a: argparse.Namespace) -> dict:
+    """Scan-rule comparison on a finished build's local shards (fetched from the store if missing)."""
+    from earthgrep_index.clusters import verify as vf
+
+    store = Store(a.store)
+    out_rel = f"index/l{a.level}-{a.year}/{a.build_id}"
+    m = store.read_json(f"{out_rel}/manifest.json")
+    local = Path(a.scratch) / a.build_id / "out"
+    names = [*(f"{r}.{e}" for r in a.recall_regions for e in ("bin", "offsets")), "centroids.f32"]
+    for n in names:
+        if not (local / n).exists():
+            store.get(f"{out_rel}/{n}", local / n)
+    cents = vf.load_centroids(local / "centroids.f32", m["k"])
+    res = []
+    for r in a.recall_regions:
+        sh = Shard(local / f"{r}.bin", local / f"{r}.offsets")
+        t = vf.recall_table(r, [sh], cents, a.queries, tuple(a.fracs), a.seed + 7, tuple(a.min_cells))
+        log.info("recall", extra=t)
+        res.append(t)
+    out = {"build_id": a.build_id, "recall": res}
+    store.write_json(f"tmp-build/{a.build_id}/recall-rules.json", out)
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
     a = parse_args(argv)
     a.build_id = a.build_id or default_build_id(a)
     with run():
         log.info("start", extra={"cmd": a.cmd, "build_id": a.build_id, "store": a.store})
         if a.cmd == "verify":
-            res = verify(a)
+            res: dict = verify(a)
+        elif a.cmd == "recall":
+            res = recall(a)
         else:
             b = Build(a)
             if a.cmd == "kmeans":
@@ -415,7 +444,8 @@ def main(argv: list[str] | None = None) -> int:
                 if a.cmd == "sample":
                     res = verify(a)
         print(json.dumps(res, indent=1, default=str)[:20000])
-        ok = not res.get("sha256_mismatch") and all(c.get("ok", True) for c in res.get("source_check", []))
+        checks = res.get("source_check") or []
+        ok = not res.get("sha256_mismatch") and all(isinstance(c, dict) and c.get("ok", True) for c in checks)
     return 0 if ok else 1
 
 

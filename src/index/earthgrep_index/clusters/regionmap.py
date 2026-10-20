@@ -37,7 +37,7 @@ def conus_states(cache_dir: Path) -> gpd.GeoDataFrame:
     st = gpd.read_file(f"zip://{path}").to_crs(4326)
     st = st[~st.STUSPS.isin(NOT_CONUS)]
     out = gpd.GeoDataFrame({"region": "US-" + st.STUSPS.values}, geometry=st.geometry.values, crs=4326)
-    return out.sort_values("region").reset_index(drop=True)
+    return gpd.GeoDataFrame(out.sort_values("region").reset_index(drop=True))
 
 
 def region_codes(states: gpd.GeoDataFrame) -> list[str]:

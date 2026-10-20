@@ -145,14 +145,15 @@ def _top(scores: np.ndarray, ids: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 
 
 def cluster_search(
-    shards: list[Shard], centroids: np.ndarray, q: np.ndarray, frac: float
+    shards: list[Shard], centroids: np.ndarray, q: np.ndarray, frac: float, min_cells: int = 0
 ) -> tuple[np.ndarray, np.ndarray, int]:
-    """Top-50 for one query (q [64]) scanning the best-ranked clusters until `frac` of the shards' cells."""
-    counts = sum(s.counts for s in shards)
+    """Top-50 for one query (q [64]) scanning the best-ranked clusters until they hold max(frac of the shards' cells,
+    min_cells) cells ("minimum candidate cells" rule; frac = 1 scans everything, i.e. exact search)."""
+    counts = np.sum([s.counts for s in shards], axis=0)
     total = int(counts.sum())
     order = np.argsort(-(centroids @ q))
     cum = np.cumsum(counts[order])
-    take = order[: int(np.searchsorted(cum, frac * total)) + 1]
+    take = order[: int(np.searchsorted(cum, min(total, max(frac * total, min_cells)))) + 1]
     vecs, idss = [], []
     for s in shards:
         for c in take:
@@ -173,7 +174,10 @@ def recall_table(
     n_queries: int,
     fracs: tuple[float, ...],
     seed: int,
+    min_cells: tuple[int, ...] = (),
 ) -> dict:
+    """recall@50 vs exact for scan rules: each fraction in fracs, and each floor in min_cells (frac 0, i.e. keep
+    adding clusters until at least that many cells). Same queries for every rule."""
     rng = np.random.default_rng(seed)
     weights = np.array([s.n for s in shards], np.float64)
     picks = rng.choice(len(shards), size=n_queries, p=weights / weights.sum())
@@ -193,15 +197,16 @@ def recall_table(
         "exact_s_per_query": round(exact_s, 3),
         "exact_note": f"{n_queries} queries scored together in one parallel pass; time divided by {n_queries}",
     }
-    for frac in fracs:
+    rules = [(f"frac_{f}", f, 0) for f in fracs] + [(f"min_cells_{m}", 0.0, m) for m in min_cells]
+    for label, frac, floor in rules:
         recs, lat, scanned = [], [], []
         for j in range(n_queries):
             t1 = time.time()
-            _, ids, n = cluster_search(shards, centroids, q[j], frac)
+            _, ids, n = cluster_search(shards, centroids, q[j], frac, floor)
             lat.append(time.time() - t1)
             scanned.append(n)
             recs.append(len(np.intersect1d(ids, exact[j][1])) / TOP)
-        res[f"frac_{frac}"] = {
+        res[label] = {
             "recall_mean": round(float(np.mean(recs)), 4),
             "recall_min": round(float(np.min(recs)), 4),
             "latency_ms_median": round(1000 * float(np.median(lat)), 1),

@@ -41,13 +41,13 @@ def centroid_index(cents: np.ndarray, ef: int | None) -> Any:
 
     c = np.ascontiguousarray(cents, np.float32)
     if ef is None:
-        index = faiss.IndexFlatIP(c.shape[1])
-    else:
-        index = faiss.IndexHNSWFlat(c.shape[1], HNSW_M, faiss.METRIC_INNER_PRODUCT)
-        index.hnsw.efConstruction = 200
+        flat = faiss.IndexFlatIP(c.shape[1])
+        flat.add(c)
+        return flat
+    index = faiss.IndexHNSWFlat(c.shape[1], HNSW_M, faiss.METRIC_INNER_PRODUCT)
+    index.hnsw.efConstruction = 200
     index.add(c)
-    if ef is not None:
-        index.hnsw.efSearch = ef
+    index.hnsw.efSearch = ef
     return index
 
 
