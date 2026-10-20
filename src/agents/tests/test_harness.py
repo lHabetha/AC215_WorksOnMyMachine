@@ -377,3 +377,18 @@ async def test_chip_waits_stop_at_the_deadline(monkeypatch):
     out, _ = await h.tool_inspect_places({"places": [p["id"] for p in res["places"]], "question": "golf?"})
     assert all("rate-limiting" in v["reason"] for v in out["verdicts"])
     assert h.chips_skipped == 3
+
+
+async def test_slow_osm_becomes_a_tool_error(monkeypatch):
+    monkeypatch.setattr("earthgrep_agents.harness.OSM_TIMEOUT_S", 0.05)
+
+    class Slow(FakeTools):
+        async def osm_find(self, tags, region, bbox, limit):
+            await asyncio.sleep(1)
+
+    r = fakeredis.FakeAsyncRedis()
+    h = Harness(
+        "j1", await make_job(r), llm=ScriptedLLM(), tools=Slow(), search=FakeSearch(), redis=r, settings=settings()
+    )
+    with pytest.raises(ToolError, match="more specific tags"):
+        await h.tool_find_osm_places({"tags": ["power=generator"], "region": "US-AZ"})

@@ -37,6 +37,7 @@ log = get_logger("agents")
 STATE_NAMES = {r["id"]: r["name"] for r in us_states()} | {"US": "the contiguous US"}
 VISION_TOKENS_PER_IMAGE = {"input": 1200, "output": 80}  # [calc] one 512 px chip + prompt + verdict; budgeting only
 MAX_ORCH_TOKENS = 16000
+OSM_TIMEOUT_S = 60  # public Overpass: a broad tag over a large state can take minutes
 CHIP_RETRIES = 4  # waits ~2, 4, 8, 16 s (+ jitter) when the imagery provider rate-limits
 CHIP_DEADLINE_RESERVE_S = 75  # no chip waits beyond timeout_s - this: the model still gets to call finish
 _RATE_LIMITED = re.compile(r"rate limit|\b429\b|\b403\b", re.I)
@@ -478,7 +479,14 @@ class Harness:
         region = self._check_regions([q.region])[0] if q.region else None
         if region == "US":
             region = None
-        res = await self.tools.osm_find(q.tags, region, q.bbox, q.limit)
+        try:
+            async with asyncio.timeout(OSM_TIMEOUT_S):
+                res = await self.tools.osm_find(q.tags, region, q.bbox, q.limit)
+        except TimeoutError:
+            raise ToolError(
+                f"OpenStreetMap did not answer within {OSM_TIMEOUT_S} s: use more specific tags (e.g. key=value "
+                "pairs that only this kind of place has) or a smaller bbox"
+            ) from None
         out = []
         for row in res["places"][: q.limit]:
             geom = row.get("geometry")

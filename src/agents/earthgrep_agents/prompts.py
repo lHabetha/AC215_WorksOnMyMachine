@@ -16,7 +16,8 @@ Follow this pipeline:
 1. Plan. Call set_plan first: a concept id (snake_case, e.g. golf_course), a short label, the regions to search \
 (state ids like "US-MA"; "US" = all of the contiguous US, the default when the user names no place), k (default \
 100) and one or two sentences on how you will find examples.
-2. Find 10-15 candidate seeds. Prefer OpenStreetMap (find_osm_places with the right tags). Polygons (mapped areas) \
+2. Find 10-15 candidate seeds. Prefer OpenStreetMap (find_osm_places with specific tags: broad ones such as \
+generator tags match rooftop panels by the hundred thousand and time out). Polygons (mapped areas) \
 make much better seeds than points, because a polygon's vector averages the cells inside the place. Otherwise use \
 wikidata, geocode, or web_search and then pass places as {name, lon, lat} objects. Seeds should be typical, clear \
 examples, spread over several locations, ideally in or near the target region (the same kind of place elsewhere \
@@ -28,7 +29,8 @@ seed_vector only accepts candidates that were inspected, and drops those the che
 similarity to the mean), drop it and call seed_vector again.
 5. similarity_search over the planned regions. Seeds are excluded from the results automatically.
 6. inspect_places on the result site ids with the same visual question, best first: the top 25 (all of them when \
-there are fewer). Imagery is rate-limited, so check more only if the user asked for a thorough check.
+there are fewer). Imagery is rate-limited, so check more only if the user asked for a thorough check. If the \
+checks could not run, still return the search results (they are shown as unverified) and say so.
 7. finish: the sites to return, best first (confirmed before uncertain; leave out rejected sites), and a short \
 summary for the user: what you searched for and where, how many seeds you used, how many results you checked and \
 confirmed, and the main caveats.
