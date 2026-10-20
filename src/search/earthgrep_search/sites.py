@@ -56,6 +56,24 @@ def cell_centres(ids: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     return lon, lat, u["level_m"]
 
 
+@cache
+def _utm_to_albers(epsg: int) -> Transformer:
+    return Transformer.from_crs(epsg, ALBERS, always_xy=True)
+
+
+def cell_albers(ids: np.ndarray) -> np.ndarray:
+    """[n, 2] cell centres in EPSG:5070 metres (one projection step, no lon/lat in between)."""
+    u = unpack_ids(ids)
+    x = E0 + (u["col"] + 0.5) * u["level_m"]
+    y = (u["row"] + 0.5) * u["level_m"]
+    out = np.empty((len(x), 2))
+    epsg = np.where(u["south"], 32700, 32600) + u["zone"]
+    for e in np.unique(epsg).tolist():
+        sel = epsg == e
+        out[sel, 0], out[sel, 1] = _utm_to_albers(e).transform(x[sel], y[sel])
+    return out
+
+
 def to_albers(lon: np.ndarray, lat: np.ndarray) -> np.ndarray:
     x, y = _to_albers().transform(lon, lat)
     return np.column_stack([x, y])
@@ -78,8 +96,7 @@ def make_sites(
     order = np.lexsort((ids, -scores))
     scores, ids = np.asarray(scores)[order], np.asarray(ids)[order]
     regions = [regions[i] for i in order]
-    lon, lat, level_m = cell_centres(ids)
-    xy = to_albers(lon, lat)
+    xy = cell_albers(ids)
     n = len(ids)
     if merge_m > 0 and n > 1:
         pairs = KDTree(xy).query_pairs(merge_m + 1e-6, output_type="ndarray")
@@ -97,6 +114,10 @@ def make_sites(
     keep = ~dropped[labels]
     labels, first = labels[keep], first[keep]
     ranked = np.argsort(first, kind="stable")[:k_sites]
+    # lon/lat only for the cells of the returned sites
+    member = np.flatnonzero(np.isin(label, labels[ranked]))
+    lon, lat, level_m = np.zeros(n), np.zeros(n), np.zeros(n, np.int64)
+    lon[member], lat[member], level_m[member] = cell_centres(ids[member])
     half_lat = level_m / 2 / 111_320.0
     half_lon = half_lat / np.cos(np.radians(lat))
     sites = []

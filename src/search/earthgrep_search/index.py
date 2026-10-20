@@ -271,6 +271,10 @@ def merge_top(results: list[tuple[np.ndarray, np.ndarray, np.ndarray]], top: int
     s = np.concatenate([r[0] for r in results])
     ids = np.concatenate([r[1] for r in results])
     reg = np.concatenate([r[2] for r in results])
+    if len(s) > top:  # cut to the best `top` (plus ties at the boundary) before the full sort
+        cut = np.partition(-s, top - 1)[top - 1]
+        keep = -s <= cut
+        s, ids, reg = s[keep], ids[keep], reg[keep]
     order = np.lexsort((ids, -s))[:top]  # ties broken by cell id, so the result does not depend on the split
     return s[order], ids[order], reg[order]
 
