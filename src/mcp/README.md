@@ -1,5 +1,7 @@
 # mcp
 
+**Status: stub, planned for MS3. Not used in MS2.**
+
 **Milestone:** MS3
 
 MCP server exposing the API as tools (find_similar, search, list_concepts, query, export) to Claude or any MCP client. Calls the API over HTTP only.

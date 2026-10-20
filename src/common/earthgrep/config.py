@@ -20,6 +20,8 @@ class Settings(BaseSettings):
 
     data_dir: Path = Path("data")  # local root mirroring the bucket layout (docs/CONTEXT.md 5.13)
     bucket: str | None = None  # gs://earthgrep-<env>; None = local only
+    # Root URL of build inputs/outputs (local path, gs://, s3://), read through fsspec; None = data_dir.
+    store: str | None = None
     years: Annotated[tuple[int, ...], NoDecode] = (2024,)  # EARTHGREP_YEARS=2019,2024
 
     # Search tiers in metres, coarse to fine; all [open] (docs/decisions.md D3). EARTHGREP_COARSE_M=off skips it.
