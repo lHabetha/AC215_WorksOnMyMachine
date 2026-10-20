@@ -1,7 +1,7 @@
 # Geo VM: PostGIS with all of US OpenStreetMap (`eg-geo`)
 
-Built on the night of 20 Oct 2026 (UTC). Goal: `earthgrep_tools.osm_find` answers from our own database in well
-under a second instead of the public Overpass servers (20–60 s per state query, frequent 429/504, CONUS-wide
+Built on the night of 20 Oct 2026 (UTC). Goal: `earthgrep_tools.osm_find` answers from our own database (0.07–0.4 s
+warm, a few seconds cold) instead of the public Overpass servers (20–60 s per state query, frequent 429/504, CONUS-wide
 queries impossible). The App VMs are **not** switched over yet. The PostGIS backend is in the code, behind
 `EARTHGREP_OSM_BACKEND` (default `overpass`), and [Connect](#connect-tomorrows-step) is one script.
 
@@ -183,8 +183,8 @@ for Earthgrep") was filed on 20 Oct 06:27 UTC with Linus's OK and granted automa
 
 ## Connect (tomorrow's step)
 
-Prerequisite: the branch deployed to the App VMs contains `src/tools/earthgrep_tools/osm_pg.py` (this PR) together
-with the agent code (PR #17), e.g. `milestone2` after both are merged.
+Prerequisite: the branch deployed to the App VMs contains `src/tools/earthgrep_tools/osm_pg.py`, i.e. this PR merged
+into `milestone2` (the agent code, PR #17, is there already).
 
 ```bash
 infra/gcp/connect-geo.sh milestone2
@@ -215,7 +215,7 @@ when PostGIS is unreachable, and the result says so (`result.fallback`, and `sum
 | | |
 |---|---|
 | Settings | `EARTHGREP_OSM_BACKEND` = `overpass` (default) or `postgis`; `EARTHGREP_OSM_DSN` (secret, `SecretStr`); `EARTHGREP_TOOLS_OSM_PG_TIMEOUT_S` (20), `…_OSM_PG_CONNECT_TIMEOUT_S` (5), `…_OSM_PG_MAX_CANDIDATES` (20,000) |
-| Tag filters | the same syntax; `k=v` → `tags @> '{"k":"v"}'` (GIN), `k` → `tags ? 'k'`, `k=a\|b` → either containment, `k~re` → `tags->>'k' ~ re`, `k!=v`/`k!~re` also match objects without the key (as in Overpass). Values are SQL literals. |
+| Tag filters | the same syntax; `k=v` → `tags @> '{"k":"v"}'` (GIN), `k` → `tags ? 'k'`, `k=a\|b` → either containment, `k~re` → `tags ? 'k' AND tags->>'k' ~ re`, `k!=v`/`k!~re` also match objects without the key (as in Overpass). Values are SQL literals. |
 | Areas | as in Overpass: state = centre (node, or bbox centre of a way/relation) inside the state outline; bbox = outline touches it; CONUS = centre in one of the 49 searchable regions, **in one query** (Overpass can only sample 3 boxes) |
 | Sampling | step 1: ids + centres of up to 20,000 matches in a seeded hash order with the exact total; step 2: `osm._sample` (ways/relations first, seeded), then tags + outlines of the sample only, simplified to ≤ 200 vertices (`osm.simplify_to`). If step 1 runs past the timeout (millions of matches), it is repeated without counting: `complete=False`, `total` is a lower bound. |
 | Fallback | no DSN, connection refused or timed out, or no OSM tables → Overpass, with `fallback` set and a note. A query error or timeout after connecting is a `ToolError` (the agent sees it). |
@@ -232,16 +232,16 @@ EARTHGREP_TEST_OSM_DSN=postgresql://osm_reader:dev-only-reader@127.0.0.1:5433/os
 They cover polygons, points (wind turbines), lines (runways), `a|b`, regex, bbox, CONUS, sampling of 260k buildings,
 the timeout error, the read-only role, and **equivalence**: golf courses in RI from both backends (the Overpass answer
 recorded on 20 Oct, the Geofabrik RI extract of 20 Oct) share > 90 % of their `osm_id`s, totals within 5 %, areas
-within 1 %. Measured: the same 56 golf courses (56 shared `osm_id`s, Jaccard 1.000), equal totals, areas 0.14–0.15 % apart (spheroid in
-PostGIS vs ellipsoid in pyproj).
+within 1 %. Measured: the same 56 golf courses (56 shared `osm_id`s, Jaccard 1.000), equal totals, areas
+0.14–0.15 % apart (spheroid in PostGIS vs ellipsoid in pyproj).
 
 ## Updating the data later
 
 The middle tables and the flat-node file are kept (no `--drop`), and the extract carries Geofabrik's replication
 URL and sequence, so either works:
 
-- **Weekly re-import** (simplest, ~2.5 h with everything above): delete `/mnt/geo/logs/phases/` and the
-  old extract, run `sudo systemd-run --unit eg-osm-import --collect /opt/earthgrep/repo/infra/geo/import.sh`.
+- **Weekly re-import** (simplest, ~2.5 h with everything above): delete `/mnt/geo/logs/phases/`,
+  `/mnt/geo/osm/EXTRACT` (the cached dated name) and the old extract, run `sudo systemd-run --unit eg-osm-import --collect /opt/earthgrep/repo/infra/geo/import.sh`.
   osm2pgsql `--create` replaces the tables, so `osm_find` sees a half-built database while it runs. To avoid that,
   import into a second schema and swap.
 - **Daily diffs** with `osm2pgsql-replication` (in the osm-tools image):
@@ -288,8 +288,8 @@ Deviations:
    ships, not a finer Census file, so `region` means the same thing everywhere.
 6. **Key indexes.** Built for all 7 keys on all 3 tables, after the measurement showed 124× for bare-key filters.
    Partial (`WHERE tags ? 'k'`) rather than plain expression indexes: 13 MB instead of an index over every row.
-7. **Manifest.** From the PBF header (`osmium fileinfo`); the extended scan (`-e`) failed under `pipefail`. The
-   real cause was a SIGPIPE from `head`; it was fixed, but the header has everything the manifest needs.
+7. **Manifest.** Built from the PBF header (`osmium fileinfo` without `-e`), which has everything the manifest needs.
+   The first upload attempts failed on a SIGPIPE in the script (fixed); the upload itself took 2 min.
 8. **Extra extensions.** The postgis image also installs topology, fuzzystrmatch and the tiger geocoder (empty
    tables) in `osm`.
 9. **CI.** A new job builds the RI PostGIS (`postgis_ri.sh`) and runs the `postgis` tests on every PR.
@@ -301,8 +301,9 @@ Open questions for Linus:
   (`--drop`, weekly re-import only)? pd-ssd cannot shrink, so dropping saves nothing until the disk is recreated.
 - **Updates:** weekly re-import (2.5 h, tables half-built while it runs unless imported into a second schema)
   or daily replication diffs (not tried yet)?
-- **Run 24/7?** eg-geo costs ≈ $11.2/day; stopped, ≈ $2.95/day (disks), and it comes back with everything after a
-  start. Is the VM needed outside demo and agent-test times?
+- **Run 24/7?** eg-geo costs ≈ $11.2/day; stopped, ≈ $2.95/day (disks). Everything lives on the persistent disk and
+  `startup-geo.sh` remounts it by UUID, but a stop/start has not been tried yet. Is the VM needed outside demo and
+  agent-test times?
 - `default-allow-internal` (all ports inside the VPC) still exists, as for eg-core: pg_hba and passwords are the
   real guard. Narrow it?
 - Drop the unused tiger-geocoder extensions from `osm`?
