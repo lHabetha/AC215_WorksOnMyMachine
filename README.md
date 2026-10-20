@@ -2,83 +2,109 @@
 
 Harvard AC215 / APCOMP 215, Advanced Practical Data Science (MLOps & LLMOps), Fall 2026.
 
-> Status: MS1 submitted ([`docs/milestones/ms1/Earthgrep-MS1-Submitted.pdf`](docs/milestones/ms1/Earthgrep-MS1-Submitted.pdf)); feasibility tests 1–8 done ([`docs/feasibility.md`](docs/feasibility.md)); Experiments 1–5 on GCP done ([`docs/experiments.md`](docs/experiments.md)); ingest, ANN index and evaluation working in `src/`, other components are skeletons; working towards MS2 (20 Oct).
-> Everything in this repo is a starting point and open for adjustment.
+> **Status (MS2, 20 Oct 2026):** live at https://app.earthgrep.com (closed preview, shared password). Branch
+> `milestone2`. Start with [`docs/ms2/README.md`](docs/ms2/README.md) (what runs and how to run it) and
+> [`docs/ms2/ground-truth.md`](docs/ms2/ground-truth.md) (the whole MVP in one file, incl. a repository tour).
 
-## What we are building
+## What Earthgrep is
 
-Earthgrep is a search engine for the physical world. Click on a solar farm on a map and get every place in the US that looks like one. Type "greenhouses in Spain built since 2020" and get polygons, a count per region and a confidence, in seconds. The same thing is callable from a REST API and from an AI agent through MCP. The name says what it is: `grep`, but over the ground instead of over text.
+A search engine for the physical world. You type a kind of place ("golf courses in Massachusetts", "quarries in
+Pennsylvania") and get a map of the places in the contiguous US that look most like it, each checked on an aerial image.
 
-The heavy lifting is done by Google's **AlphaEarth Foundations Satellite Embedding** dataset: for every 10 m × 10 m patch of land, for every year 2017–2025, a 64-number unit vector in which physically similar places point in nearly the same direction. We do not train a foundation model. We build the instrument on top of it:
+It builds on Google DeepMind's **AlphaEarth Foundations Satellite Embedding** dataset: every 10 m patch of land has a
+64-number vector per year, and similar places have similar vectors. We do not train a foundation model. For MS2 we
+built:
 
-- **Ingest:** read the public COGs once, write pooled 300 m and 100 m layers for the contiguous US (Europe later), versioned with DVC.
-- **Labels:** OpenStreetMap tags (solar farms, greenhouses, quarries, ports, airfields, …) and EIA generator records, spatially joined to our grid.
-- **Concepts:** tiny logistic-regression "probes" on the 64 numbers, trained from OSM positives, versioned with their evaluation and threshold.
-- **Objects:** connected components of high-scoring cells → polygons with area, centroid and confidence.
-- **Change:** "high concept score in 2025, low in 2019", validated against EIA commissioning dates.
-- **Language:** an LLM planner maps text to tags + region + seeds; a vision-model verifier checks Sentinel-2 chips of the top hits. LLMs never touch the vector layers.
-- **Serving:** FastAPI, MapLibre frontend, MCP server, Docker, GitHub Actions CI, Cloud Run, one index VM, GKE for the final deployment.
+- an **index** of all 5.35 billion 40 m cells of the contiguous US for 2024, clustered with k-means (k = 65,536) and
+  split into one file pair per state, searched in 0.3 s per state and ~2 s for the whole country;
+- an **AI agent** (Claude Sonnet 5.5 + Haiku 5.5 for image checks) that finds 20–30 example places in OpenStreetMap,
+  checks them on NAIP aerial photos, averages their vectors into a query, searches the index and checks the top 100
+  results;
+- the **serving system** on GCP: two stateless App VMs (web app, API, agent workers), a Core VM (search, queue,
+  query log), a Geo VM (PostgreSQL/PostGIS with all US OpenStreetMap), behind a Cloudflare tunnel with no open ports.
 
-The trained model is small and the system around it is large, by design. There is no GPU in the serving path.
+The MS1 proposal ([`docs/milestones/ms1/`](docs/milestones/ms1/)) described a broader plan (probes per concept,
+change detection, MCP server, Cloud Run/GKE); [`docs/ms2/ground-truth.md`](docs/ms2/ground-truth.md) section 14 lists
+what changed and why.
 
-More background: [`docs/CONTEXT.md`](docs/CONTEXT.md) (the shared context for teammates and their coding agents: data specs, architecture, conventions, evaluation, open decisions) and [`docs/README.md`](docs/README.md) (index of all docs). The first narrative description and the idea shortlist are in [`docs/archive/`](docs/archive/).
+## Repository map
 
-## Team
+| Folder | What lives there | Runs where | MS2 status |
+|---|---|---|---|
+| [`src/common/`](src/common/) | `earthgrep` library: AEF decoding, grid, regions, settings, job store (Redis), Postgres helpers + migrations | imported by every component | live |
+| [`src/index/`](src/index/) | the **index build** (`earthgrep_index/clusters/`: k-means, two-pass state shards, verify) + `vm/` build scripts; also the legacy MS1 kNN service | build: batch VM (spot); legacy service: eg-core (health only) | build done 19–20 Oct; service legacy |
+| [`src/search/`](src/search/) | search service: `/v1/search` over the index, `/v1/vectors` (seed vectors from the AEF COGs) | eg-core | live |
+| [`src/tools/`](src/tools/) | the agent's tools: OSM (PostGIS or Overpass), NAIP aerial chips, geocoding, Wikidata, US states | App VMs, inside the agent worker | live |
+| [`src/agents/`](src/agents/) | the agent: arq worker, our loop on the Claude API, prompts, budgets, traces, stuck-job sweeper | App VMs | live |
+| [`src/api/`](src/api/) | public API `/api/v1` (password session, rate limits, jobs + events) and serving the web app | App VMs | live |
+| [`src/frontend/`](src/frontend/) | Alvin's web app (Vite, React, TypeScript, MapLibre), built into the API image | App VMs (via the API) | live |
+| [`src/ingest/`](src/ingest/), [`src/labels/`](src/labels/), [`src/eval/`](src/eval/) | MS1-era research CLIs (per-level layers, USPVDB labels, ANN + solar benchmarks) | laptop / batch VM | not in the MS2 serving path |
+| [`src/probes/`](src/probes/), [`src/mcp/`](src/mcp/) | stubs (probes are in open PR #9; MCP server planned) | — | stub |
+| [`infra/`](infra/) | GCP scripts (create, deploy, secrets, firewall, IAM, connect-geo), compose overlays per VM, PostGIS import, nightly backup | laptop (scripts) → VMs | live; runbook [`infra/README.md`](infra/README.md) |
+| [`docker-compose.yml`](docker-compose.yml) | every service, grouped in profiles (`data`, `search`, `app`, `geo`, `jobs`, …) | each VM runs its profiles; `make up` runs all on a laptop | live |
+| [`scripts/`](scripts/) | contract check, compose smoke test, laptop and live end-to-end tests (API and browser) | CI / laptop | live |
+| [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | CI: 18 checks on every PR ([`docs/ms2/ci.md`](docs/ms2/ci.md)) | GitHub Actions | live |
+| [`docs/`](docs/) | write-ups; **[`docs/ms2/`](docs/ms2/)** is the MS2 material; [`docs/README.md`](docs/README.md) indexes the rest | — | — |
+| [`experiments/`](experiments/) | frozen research (feasibility tests, Experiments 1–5, query analysis); not imported by `src/`, not in CI | batch VMs / laptop | frozen |
+| [`data/`](data/) | git-ignored local data (`data/sample` for `make up` and tests); large data is in `gs://earthgrep-dev-layers/` | — | — |
 
-| Name | GitHub |
-|---|---|
-| Linus Habetha | [@lHabetha](https://github.com/lHabetha) |
-| Luca Grossmann | [@LucaGrossmann](https://github.com/LucaGrossmann) |
-| Anthony Sciola | [@asciola](https://github.com/asciola) |
-| _teammates: add yourselves_ | |
+At the root: `pyproject.toml` + `uv.lock` (uv workspace, Python 3.14, shared ruff/ty/pytest/coverage config),
+`Makefile`, `.env.example` (copy to `.env`, never commit values), `.pre-commit-config.yaml`, `.gitleaksignore`,
+`CLAUDE.md` (instructions for AI coding agents).
 
-## Data and resources
+**One query through the code** (details in [`docs/ms2/ground-truth.md`](docs/ms2/ground-truth.md) section 11.2):
+browser → `src/api` `create_job` → Redis queue → `src/agents` `worker.run_job` → `harness.Harness.run` → tools
+(`src/tools`: `osm_find` on PostGIS, `imagery_chip` from NAIP) → `src/search` `/v1/vectors` + `/v1/search` on eg-core
+→ events back to the browser → `query_runs` row in Postgres + trace in the bucket.
 
-All data is public; sources, compute plan, tooling and prior work are in [`docs/resources.md`](docs/resources.md).
+## Getting started
 
-Required attribution wherever the data or derived layers are shown: *"The AlphaEarth Foundations Satellite Embedding dataset is produced by Google and Google DeepMind."* (CC-BY 4.0)
-
-## Milestones
-
-| Milestone | Due (21:00 ET) | Branch |
-|---|---|---|
-| MS1 Project proposal | 29 Sep 2026 | — (PDF on Canvas) |
-| MS2 MLOps infrastructure | 20 Oct 2026 | `milestone2` |
-| MS3 Integration & deployment | 12 Nov 2026 | `milestone3` |
-| MS4 Design & development | 1 Dec 2026 | `milestone4` |
-| MS5 Deployment & final delivery | 11 Dec 2026 | `main` |
-
-## Where things live
-
-| folder | what is in it |
-|---|---|
-| [`src/`](src/) | the application: one uv workspace, one folder per component, and what runs in MS2 ([`src/README.md`](src/README.md)) |
-| [`experiments/`](experiments/) | frozen research (feasibility tests 1–6, Experiments 1–5); not imported by `src/` ([`experiments/README.md`](experiments/README.md)) |
-| [`docs/`](docs/) | write-ups, decisions, meeting notes, the MS1 proposal and the MS2 runbook ([`docs/README.md`](docs/README.md)) |
-| [`data/`](data/) | git-ignored local data; layout in [`data/README.md`](data/README.md). Large data lives in `gs://earthgrep-dev-layers/` |
-| [`infra/`](infra/) | GCP scripts and manifests |
-| [`scripts/`](scripts/) | repo scripts (`smoke.sh`, the CI compose smoke test) |
-
-At the root: `pyproject.toml` + `uv.lock` (workspace and shared lint/test config), `Makefile`, `docker-compose.yml` (local stack on `data/sample`), `.env.example` (copy to `.env`, never commit values).
-
-**Run MS2:** see [`docs/ms2/README.md`](docs/ms2/README.md).
-
-### Getting started
-
-Needs uv ≥ 0.12 and Docker.
+Needs uv ≥ 0.12 and Docker (Node 22 for the web app alone).
 
 ```bash
 make sync      # uv sync --all-packages (Python 3.14 workspace)
 make hooks     # once per clone: pre-commit hooks (ruff, ty, lock check, large files, private keys)
 make check     # lint + types + lock, as in CI
-make test      # unit tests with coverage floor; `make test-network` for tests that read real data
-make up        # docker compose up --build, then open http://localhost:3000
-make smoke     # compose up, check health end to end, compose down (as in CI)
+make test      # unit tests with the coverage floor (70 %); `make test-network` for tests that read real data
+make up        # whole stack on data/sample with a fake agent: http://localhost:9000, password "dev"
+make e2e       # the same stack, one query through the public API, then down (as in CI)
+make smoke     # compose up, health end to end, compose down (as in CI)
 ```
+
+Cloud deploys (Linus only): [`docs/ms2/README.md`](docs/ms2/README.md) "In the cloud" and [`infra/README.md`](infra/README.md).
 
 ## How we work
 
-- `main` is protected; work on feature branches and open PRs. `milestoneN` branches are tagged at each submission.
-- Every component ships with a Dockerfile, `pyproject.toml`, README and tests, and runs offline on `data/sample/`.
-- Decisions go in `docs/CONTEXT.md` (bump the status line) and `docs/decisions.md`; feasibility results go in `docs/feasibility.md`.
-- Secrets never enter the repo.
+- Feature branch → pull request into `milestone2` → 18 green CI checks → squash merge. Nobody pushes directly to
+  `main` or `milestone2`, no force-pushes (a team rule: branch protection needs GitHub Pro). Details:
+  [`docs/ms2/ci.md`](docs/ms2/ci.md).
+- Every component has a `pyproject.toml`, a README and tests; services have a Dockerfile.
+- Secrets never enter the repo (gitleaks checks the full history in CI); they live in `.env` files on the VMs.
+- Decisions: [`docs/ms2/ground-truth.md`](docs/ms2/ground-truth.md) section 15 (MS2, as built) and
+  [`docs/decisions.md`](docs/decisions.md) (D1–D15, earlier).
+
+## Team
+
+| Name | GitHub | MS2 |
+|---|---|---|
+| Linus Habetha | [@lHabetha](https://github.com/lHabetha) | lead; index, infrastructure, search, tools, agent, PostGIS, imagery, integration; deploys |
+| Alvin | [@alvinekelund](https://github.com/alvinekelund) | web app (`src/frontend`), API contract 1.1.0 |
+| Anthony Sciola | [@asciola](https://github.com/asciola) | ANN index (test 7/8), probes (PR #9) |
+| Luca Grossmann | [@LucaGrossmann](https://github.com/LucaGrossmann) | MS2 checklist (PR #11) |
+| Nic | [@nicbohm](https://github.com/nicbohm) | |
+
+## Milestones
+
+| Milestone | Due (21:00 ET) | Branch |
+|---|---|---|
+| MS1 Project proposal | 29 Sep 2026 | — (PDF on Canvas, copy in [`docs/milestones/ms1/`](docs/milestones/ms1/)) |
+| MS2 MLOps infrastructure | 20 Oct 2026 | `milestone2` |
+| MS3 Integration & deployment | 12 Nov 2026 | `milestone3` |
+| MS4 Design & development | 1 Dec 2026 | `milestone4` |
+| MS5 Deployment & final delivery | 11 Dec 2026 | `main` |
+
+## Data and attribution
+
+All data is public; sources in [`docs/resources.md`](docs/resources.md). Wherever the data or derived layers are shown:
+*"The AlphaEarth Foundations Satellite Embedding dataset is produced by Google and Google DeepMind."* (CC-BY 4.0).
+OpenStreetMap data © OpenStreetMap contributors (ODbL); NAIP imagery USDA Farm Service Agency (public domain).

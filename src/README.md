@@ -1,26 +1,31 @@
 # src
 
-The application: one uv workspace (Python 3.14), one folder per component. Each has its own `README.md`, `pyproject.toml`, `Dockerfile` and `tests/`, and every component imports the shared library in `common/`. Why the split looks like this: [`docs/decisions.md`](../docs/decisions.md) D1–D2.
+The application: one uv workspace (Python 3.14) with one folder per component, plus the web app (`frontend/`, npm).
+Each Python component has its own `README.md`, `pyproject.toml` and `tests/`; the services also have a `Dockerfile`.
+Every component imports the shared library in `common/`. The full tour, file by file, is in
+[`docs/ms2/ground-truth.md`](../docs/ms2/ground-truth.md) section 11.2.
 
-Status as of 19 Oct 2026 (branch `milestone2`):
+State at MS2 (20 Oct 2026, branch `milestone2`):
 
-| component | what it does | MS2 status | where it runs |
-|---|---|---|---|
-| [`common/`](common/) | `earthgrep` library: AEF access, levels, cell grid, layers, regions, objects, run logs, config, API schemas | runs in MS2 (imported by everything) | everywhere |
-| [`ingest/`](ingest/) | reads the AEF COGs once and writes per-level int8 layers | batch job | build VM (c4d spot), laptop for small regions |
-| [`index/`](index/) | builds the 40 m clustered, state-sharded index (`clusters/`, k = 65,536) and serves kNN (`/knn`) | runs in MS2 (service) + batch job (build) | Core VM; build on the build VM (c4d spot) |
-| [`search/`](search/) | search phases: candidates from `index`, re-scoring, object growing | MS2 target (stub on `milestone2` until its PR lands) | Core VM |
-| [`api/`](api/) | public FastAPI under `/api/v1`; also serves the frontend in MS2 | runs in MS2 | App VMs (behind the Cloudflare tunnel) |
-| [`frontend/`](frontend/) | static MapLibre page | runs in MS2, served by the API (a Cloudflare Worker later) | App VMs, via the API (laptop via `make up`) |
-| [`labels/`](labels/) | seed places and ground truth (USPVDB registry today; OSM seeds in open PR #9) | batch job | laptop / build VM |
-| [`eval/`](eval/) | ANN recall/latency benchmark, solar precision vs USPVDB | batch job | laptop / build VM |
-| [`probes/`](probes/) | logistic-regression concept probes | not in MS2 (MS2 queries average the cells inside OSM polygons); real code in open PR #9, planned MS3 | build VM |
-| [`tools/`](tools/) | `earthgrep_tools`: async tools for the agent (OSM places via Overpass, Nominatim geocoding, Wikidata, NAIP chips via Planetary Computer, state regions); docs [`docs/ms2/tools.md`](../docs/ms2/tools.md) | runs in MS2 (library, imported by `agents`) | App VMs |
-| [`agents/`](agents/) | the MS2 agent harness: LLM planner, seed check, verifier | runs in MS2 (code lands from its own PR) | App VMs |
-| [`mcp/`](mcp/) | MCP server exposing the API as tools | stub, planned MS3 | App VMs (planned) |
+| component | package | what it does | MS2 status | where it runs |
+|---|---|---|---|---|
+| [`common/`](common/) | `earthgrep` | shared library: AEF decoding, grid, levels, regions, settings, job store (Redis), Postgres helpers + SQL migrations | live (imported by everything) | everywhere |
+| [`index/`](index/) | `earthgrep_index` | **`clusters/`: the MS2 index build** (k-means k = 65,536, two-pass state shards, verification); `vm/`: build scripts for the batch VM. The rest (`app.py`, `exact.py`, `ann.py`) is the legacy MS1 kNN service | build: done (19–20 Oct); legacy service runs on eg-core but only answers health | batch VM (build); eg-core (`index` container) |
+| [`search/`](search/) | `earthgrep_search` | `/v1/search` over the cluster index, `/v1/vectors` (seed vectors from the AEF COGs) | live | eg-core (`search` behind `search-gate`) |
+| [`tools/`](tools/) | `earthgrep_tools` | the agent's tools: OSM (PostGIS or Overpass), NAIP chips (direct COG reads), geocoding, Wikidata, states | live (library) | App VMs, inside `agents` |
+| [`agents/`](agents/) | `earthgrep_agents` | arq worker + our agent loop on the Claude API (Sonnet 5.5 orchestrator, Haiku 5.5 image checks), traces, sweeper | live | App VMs (`agents`) |
+| [`api/`](api/) | `earthgrep_api` | public API `/api/v1`: password session, rate limits, jobs + events, chips; serves the built web app | live | App VMs (`api`) |
+| [`frontend/`](frontend/) | (npm) | Alvin's web app: password screen at `/`, the app at `/app` | live | built into the `api` image; `worker/` is a future Cloudflare Worker |
+| [`ingest/`](ingest/) | `earthgrep_ingest` | MS1-era: per-level int8 layers from the AEF COGs | not in the MS2 path (the index build reads the COGs itself) | laptop / batch VM |
+| [`labels/`](labels/) | `earthgrep_labels` | USPVDB solar registry download (ground truth for test 8) | not in the MS2 path | laptop |
+| [`eval/`](eval/) | `earthgrep_eval` | ANN recall/latency benchmark (test 7), solar precision vs USPVDB (test 8) | not in the MS2 path | laptop / batch VM |
+| [`probes/`](probes/) | `earthgrep_probes` | logistic-regression concept probes | stub (real code in open PR #9; roadmap after MS2) | — |
+| [`mcp/`](mcp/) | `earthgrep_mcp` | MCP server exposing the API as tools | stub (planned) | — |
 
-**Expected changes:**
-- `search` and `agents` code lands from their own MS2 PRs; the table will be updated once it does. Machines and compose profiles: [`infra/README.md`](../infra/README.md).
-- Folder renames come in a later pass, after the MS2 code is merged.
+How it connects: browser → `api` → Redis queue → `agents` (uses `tools`) → `search` on eg-core and PostGIS on eg-geo
+→ events back through Redis → `api` → browser; every job ends as a `query_runs` row in Postgres and a trace file in
+the bucket.
 
-How to run it: `make sync`, `make test`, `make up` (root [`README.md`](../README.md)); the MS2 runbook will be [`docs/ms2/README.md`](../docs/ms2/README.md).
+How to run it: `make sync`, `make test`, `make up` (root [`README.md`](../README.md)); cloud:
+[`docs/ms2/README.md`](../docs/ms2/README.md). A later tidy pass will merge or rename components to match what runs
+(e.g. `index` build + `search`), after MS2.

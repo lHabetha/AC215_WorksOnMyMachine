@@ -113,7 +113,7 @@ Creating the VMs from scratch, the tunnel, firewall, service accounts and costs:
 
 | File | What |
 |---|---|
-| [ground-truth.md](ground-truth.md), [overview.pdf](overview.pdf) | the whole MVP in one file (architecture, code, numbers, decisions, roadmap), and a 3-page summary; state at the MS2 freeze |
+| [ground-truth.md](ground-truth.md), [overview.pdf](overview.pdf) | the whole MVP in one file (architecture, code, numbers, decisions, roadmap), and a 4-page summary; state at the MS2 freeze |
 | [checklist.md](checklist.md) | the MS2 submission checklist (Luca, 19 Oct): deliverables mapped to files and verify commands; written before the freeze, so some paths and ports predate the live system |
 | [ci.md](ci.md) | CI/CD and the development process: the 18 CI checks, branch → PR → green → squash merge, the GitHub Actions history, what is not automated yet |
 | [integration.md](integration.md) | 20 Oct integration: merges, deploys, PostGIS switch, browser test, parallel run |

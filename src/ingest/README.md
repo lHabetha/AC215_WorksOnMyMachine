@@ -1,5 +1,7 @@
 # ingest
 
+> **MS2 status: not in the serving path.** MS1-era tool for per-level layers on disk; the MS2 index build (`src/index/earthgrep_index/clusters/`) reads the AEF COGs itself. It stays for reference and for MS3; the live MS2 system is described in [`docs/ms2/README.md`](../../docs/ms2/README.md).
+
 **Milestone:** MS2
 
 Reads the AEF COGs once and writes the per-level layers the search tiers use.

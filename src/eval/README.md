@@ -1,5 +1,7 @@
 # eval
 
+> **MS2 status: not in the serving path.** Benchmarks from feasibility tests 7–8 (FAISS ANN recall, solar precision vs USPVDB); MS2 recall checks live in `src/index/earthgrep_index/clusters/verify.py` and `src/search` (`bench.py`). It stays for reference and for MS3; the live MS2 system is described in [`docs/ms2/README.md`](../../docs/ms2/README.md).
+
 **Milestone:** MS2 (ANN benchmark, solar baseline vs USPVDB) / MS3 (probes, more concepts)
 
 Measures what we claim.
