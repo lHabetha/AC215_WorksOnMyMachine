@@ -7,6 +7,7 @@ set -uo pipefail
 BUILD_ID=${1:?build id}
 HERE=$HOME/ms2
 STORE=${EARTHGREP_STORE:-gs://earthgrep-dev-layers}
+EXTRA=${EARTHGREP_BUILD_ARGS:---k 65536}
 LOGS=$HERE/logs
 mkdir -p "$LOGS"
 [[ -e $HERE/finished-$BUILD_ID ]] && { echo "build $BUILD_ID already finished"; exit 0; }
@@ -26,13 +27,13 @@ run() { uv run --no-sync python -u -m earthgrep_index.clusters "$@" --build-id "
 
 ok=0
 for attempt in 1 2 3; do
-  if run build; then ok=1; break; fi
+  if run build $EXTRA; then ok=1; break; fi
   echo "=== $(date -u +%FT%TZ) build attempt $attempt failed; retrying (resumes)"
   sleep 30
 done
 [[ $ok == 1 ]] || exit 1
 echo "=== $(date -u +%FT%TZ) build done"
-run verify > "$LOGS/verify-$BUILD_ID.json" || echo "verify exited non-zero"
+run verify $EXTRA > "$LOGS/verify-$BUILD_ID.json" || echo "verify exited non-zero"
 gcloud storage cp "$LOGS"/* "$STORE/tmp-build/$BUILD_ID/logs/" -q || true
 touch "$HERE/finished-$BUILD_ID"
 echo "=== $(date -u +%FT%TZ) finished"
