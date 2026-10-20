@@ -5,11 +5,13 @@ describes. It has a landing page, a password page and the app. The app keeps the
 satellite imagery fills the window, one column on the left holds the question and the places found, and the
 selected place opens as a card.
 
-![The app: golf courses in Massachusetts, the places beside the satellite map, Meadow Brook Golf Club selected](img/frontend-app.jpg)
+![The app: golf courses in Massachusetts, 311 places beside the satellite map](img/frontend-app-list.jpg)
 
 These are real results. The local stack (our `/api/v1` over the search stand-in) searched Massachusetts at 80 m for
-places like 40 mapped golf courses; of the top 50, 39 are golf courses on OpenStreetMap that the search was not
-shown.
+places like 50 mapped golf courses. It found 310 of the 357 golf courses OpenStreetMap maps there, and one that is
+not on the map; 276 weaker places that are not on the map were left out.
+
+![The golf course that is not on the map, selected: its outline on the imagery and its card](img/frontend-app.jpg)
 
 ![Landing page](img/frontend-landing.png)
 
@@ -37,9 +39,10 @@ EARTHGREP_DEV_BACKEND=http://localhost:9000 npm run dev
 - The question goes in the search box. The URL keeps it (`/app?q=golf+courses+in+Massachusetts`), so a link runs the
   search and a reload shows it again; past searches are in the menu.
 - While the agent works, the column shows each of its steps and the time so far.
-- When the places arrive, the column gives a title, one line on what was searched, the notes (what OpenStreetMap says
-  of the top 50, the agent's checks on aerial images, the agent's own words), downloads as CSV or GeoJSON, and the
-  places, best first. Each has a satellite picture, or the aerial image the agent checked when there is one.
+- When the places arrive, the column gives a title, one line on what was searched, the agent's notes (how many of
+  the mapped places the search found and what it left out, its checks on aerial images, its own words), downloads as
+  CSV or GeoJSON, and the places, best first. Each has a satellite picture, or the aerial image the agent checked
+  when there is one.
 - On the map each place is a pin on the imagery, with its outline when zoomed in: green for an example the search
   learned from, white for a mapped place it was not shown, red for one that is not on the map.
 - A place's card has its picture, what the map and the agent say of it, its coordinates, a Yes or No (kept in this
@@ -57,7 +60,8 @@ EARTHGREP_DEV_BACKEND=http://localhost:9000 npm run dev
    (`message`), the places (`results`, where a later set replaces the earlier one), its verdict per place (`check`)
    and errors. Event types the app does not know are skipped.
 4. Searches stay in this browser's `localStorage`; after a reload, jobs that were still running are polled again from
-   where they stopped.
+   where they stopped. A search for all of a kind can return a thousand places, so only a conversation's last four
+   searches are stored with their places; older ones are fetched again when shown (the API keeps a job for 24 hours).
 
 The session is an HttpOnly cookie that the API sets after the shared password, so the app never reads it. An answer
 that is not JSON, or a redirect, counts as an ended session: the app goes to `/try`, keeps the typed question and
@@ -65,6 +69,14 @@ returns to the same page after the sign-in.
 
 What the map says of a place comes from the backend in `details` (`osm`: `example`, `mapped` or `new`, with `name`
 and `osm_ref`), so a backend that does not send it shows the places without those labels.
+
+The agent asks for up to 1,000 places, so a search returns all of a kind in the area rather than a top 100. The
+local search stand-in keeps every place that is on the map, and keeps places that are not only when it shows it can
+tell the kind from its look-alikes: at least 80% of its strongest matches must be mapped places of that kind. Golf
+courses pass; cemeteries, solar plants and airports do not, so those searches show only mapped places and the note
+says why. Besides the brief's ten kinds, the stand-in knows the other kinds the prototype searched (marinas,
+bridges, lakes, power plants, data centers and about 40 more); when a question names none of them, the app offers
+16 to pick from.
 
 ## Mocks
 
