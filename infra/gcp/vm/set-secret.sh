@@ -12,7 +12,7 @@
 set -euo pipefail
 ENV_FILE=/opt/earthgrep/.env
 ALLOWED=" POSTGRES_PASSWORD REDIS_PASSWORD SEARCH_INTERNAL_TOKEN EARTHGREP_SESSION_SECRET ANTHROPIC_API_KEY \
-CLOUDFLARE_TUNNEL_TOKEN EARTHGREP_APP_PASSWORD_HASH "
+CLOUDFLARE_TUNNEL_TOKEN EARTHGREP_APP_PASSWORD_HASH EG_TEST_SECRET "   # EG_TEST_SECRET: harmless, for testing the path
 
 die() { echo "set-secret: $*" >&2; exit 2; }
 [ "$(id -u)" = 0 ] || die "run with sudo"
