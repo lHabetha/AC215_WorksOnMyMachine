@@ -1,0 +1,759 @@
+/* The app screen, as the prototype had it: satellite imagery fills the window and one column on the left holds the
+   search and the places found. earthgrep.com's colours and type; IBM Plex Mono only for the wordmark and
+   coordinates. */
+.eg {
+  --ground: #0b1014;
+  --panel: #141c22;
+  --raised: #1b252c;
+  --line: rgb(227 236 231 / 0.1);
+  --phosphor: #36f56c;
+  --ink: #e3ece7;
+  --ink-2: #a3b3ab;
+  --muted: #7d8c85;
+  --pin: #ff4a3d;
+  --amber: #f2c14e;
+  --sans: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --col: min(440px, 100vw); /* the search column; the map keeps its places clear of it */
+  height: 100%;
+  overflow: hidden;
+  background: var(--ground);
+  color: var(--ink);
+  font: 400 15px/1.5 var(--sans);
+}
+.eg .num {
+  font-variant-numeric: tabular-nums;
+}
+.eg :focus-visible {
+  outline: 2px solid var(--phosphor);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.eg [hidden] {
+  display: none !important;
+}
+
+/* ---------- map ---------- */
+.eg .map {
+  position: fixed;
+  inset: 0;
+}
+.eg .map-failed {
+  display: grid;
+  place-items: center;
+  padding: 0 40px 0 calc(var(--col) + 40px);
+  text-align: center;
+  color: var(--ink-2);
+}
+.eg .maplibregl-canvas {
+  outline: none;
+}
+.eg .maplibregl-ctrl-group {
+  background: var(--panel);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.eg .maplibregl-ctrl-group button + button {
+  border-top-color: var(--line);
+}
+.eg .maplibregl-ctrl-group button .maplibregl-ctrl-icon {
+  filter: invert(0.9);
+}
+.eg .maplibregl-ctrl-attrib {
+  background: rgb(11 16 20 / 0.75) !important;
+  color: var(--ink-2);
+  font-size: 11px;
+}
+.eg .maplibregl-ctrl-attrib a {
+  color: var(--ink-2);
+}
+.eg .maplibregl-popup-content {
+  background: var(--panel);
+  color: var(--ink);
+  font: 400 13px/1.35 var(--sans);
+  padding: 6px 10px;
+  border-radius: 8px;
+}
+.eg .maplibregl-popup-tip {
+  display: none;
+}
+
+/* ---------- the column ---------- */
+.eg .column {
+  position: fixed;
+  z-index: 3;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--col);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 22px 26px 18px 28px;
+  background: var(--ground);
+  border-right: 1px solid var(--line);
+  scrollbar-width: thin;
+  scrollbar-color: var(--raised) transparent;
+}
+.eg .brand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 22px;
+}
+.eg .home {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+}
+.eg .brand-tools {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.eg .status-line {
+  font-size: 13px;
+  color: var(--pin);
+}
+
+/* the search box */
+.eg .composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 8px 8px 8px 16px;
+  background: var(--panel);
+  border: 1px solid rgb(54 245 108 / 0.3);
+  border-radius: 16px;
+}
+.eg .composer:focus-within {
+  border-color: rgb(54 245 108 / 0.65);
+}
+.eg .composer textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  max-height: 140px;
+  resize: none;
+  padding: 10px 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font: 400 16px/1.5 var(--sans);
+  color: var(--ink);
+  caret-color: var(--phosphor);
+}
+.eg .composer textarea::placeholder {
+  color: var(--muted);
+}
+.eg .send {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 12px;
+  background: var(--phosphor);
+  color: var(--ground);
+  cursor: pointer;
+  transition: transform 160ms var(--ease-out);
+}
+.eg .send:active {
+  transform: scale(0.94);
+}
+.eg .send:disabled {
+  background: var(--raised);
+  color: var(--muted);
+  cursor: default;
+}
+.eg .send svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.eg .count-hint {
+  margin-top: 6px;
+  text-align: right;
+  font-size: 12px;
+  color: var(--muted);
+}
+.eg .link {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--ink);
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: rgb(227 236 231 / 0.35);
+  text-underline-offset: 3px;
+}
+.eg .link:hover {
+  color: var(--phosphor);
+  text-decoration-color: currentColor;
+}
+
+.eg .start {
+  margin-top: 26px;
+}
+.eg .chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.eg .chip {
+  padding: 7px 13px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  cursor: pointer;
+  text-align: left;
+  font-size: 14px;
+  color: var(--ink);
+}
+.eg .chip:hover {
+  border-color: rgb(227 236 231 / 0.3);
+}
+.eg .about {
+  margin-top: 22px;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+/* a search under way */
+.eg .progress {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 24px;
+}
+.eg .spinner {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 3px;
+  border-radius: 50%;
+  border: 2px solid rgb(54 245 108 / 0.25);
+  border-top-color: var(--phosphor);
+  animation: eg-spin 0.9s linear infinite;
+}
+@keyframes eg-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.eg .progress-body {
+  flex: 1;
+  min-width: 0;
+}
+.eg .steps {
+  margin-top: 8px;
+  display: grid;
+  gap: 3px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.eg .steps li {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+}
+.eg .steps .ms {
+  flex: none;
+  color: var(--muted);
+}
+.eg .hint {
+  margin-top: 4px;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.eg .problem {
+  margin-top: 22px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: rgb(255 74 61 / 0.07);
+  border: 1px solid rgb(255 74 61 / 0.35);
+}
+.eg .problem.waiting {
+  background: var(--panel);
+  border-color: var(--line);
+}
+.eg .problem-title {
+  font-weight: 500;
+}
+.eg .problem-text {
+  margin-top: 4px;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.eg .problem .actions {
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* what a search found */
+.eg .summary {
+  margin-top: 26px;
+}
+.eg .summary-title {
+  font: 500 22px/1.25 var(--sans);
+}
+.eg .summary-line {
+  margin-top: 6px;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.eg .notes {
+  margin-top: 12px;
+  display: grid;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--ink);
+}
+.eg .notes .system {
+  color: var(--ink-2);
+}
+.eg .notes p + p {
+  margin-top: 6px;
+}
+.eg .notes a {
+  text-decoration: underline;
+}
+.eg .notes ul,
+.eg .notes ol {
+  margin: 4px 0 4px 18px;
+  list-style: disc;
+}
+.eg .summary-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.eg .how {
+  margin-top: 14px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.eg .how summary {
+  cursor: pointer;
+  width: fit-content;
+}
+.eg .how summary:hover {
+  color: var(--ink);
+}
+.eg .how .steps {
+  margin-top: 10px;
+}
+.eg .examples {
+  margin-top: 12px;
+  display: grid;
+  gap: 2px;
+}
+.eg .examples li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.eg .examples .thumb {
+  width: 40px;
+  height: 40px;
+}
+.eg .examples .set-aside {
+  opacity: 0.6;
+}
+
+.eg .primary,
+.eg .ghost {
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 10px;
+  cursor: pointer;
+  font: 500 14px/1.2 var(--sans);
+}
+.eg .primary {
+  background: var(--phosphor);
+  color: var(--ground);
+}
+.eg .ghost {
+  background: var(--raised);
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+.eg .ghost:hover {
+  border-color: rgb(227 236 231 / 0.3);
+}
+.eg .ghost:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+.eg .wide {
+  width: 100%;
+  margin-top: 12px;
+}
+
+/* the places found */
+.eg .results {
+  margin-top: 8px;
+}
+.eg .group {
+  margin-top: 22px;
+}
+.eg .group-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.eg .group h2 {
+  font: 500 15px/1.3 var(--sans);
+}
+.eg .group .count {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.eg .group .hint {
+  margin: 2px 0 10px;
+}
+.eg .items {
+  display: grid;
+  gap: 2px;
+}
+.eg .item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 10px 6px 6px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  cursor: pointer;
+  text-align: left;
+  color: inherit;
+}
+.eg .item:hover {
+  background: rgb(27 37 44 / 0.8);
+}
+.eg .item[aria-current="true"] {
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px rgb(255 74 61 / 0.55);
+}
+.eg .item.is-wrong,
+.eg .item.is-rejected {
+  opacity: 0.5;
+}
+.eg .thumb {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: 9px;
+  object-fit: cover;
+  background: var(--raised);
+}
+/* the ring has the colour of the place's pin: green an example, white mapped, red not on the map */
+.eg .kind-example .thumb {
+  box-shadow: 0 0 0 2px rgb(54 245 108 / 0.8);
+}
+.eg .kind-mapped .thumb {
+  box-shadow: 0 0 0 2px rgb(244 247 245 / 0.75);
+}
+.eg .kind-new .thumb,
+.eg .kind-found .thumb {
+  box-shadow: 0 0 0 2px rgb(255 74 61 / 0.85);
+}
+.eg .item-main {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+.eg .item-title {
+  font-size: 14.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.eg .item-detail {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.eg .item-side {
+  flex: none;
+  display: grid;
+  justify-items: end;
+  gap: 3px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.eg .tag {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.eg .tag-right {
+  background: rgb(54 245 108 / 0.16);
+  color: var(--phosphor);
+}
+.eg .tag-wrong {
+  background: rgb(255 74 61 / 0.14);
+  color: #ff8a80;
+}
+.eg .empty {
+  margin-top: 16px;
+  color: var(--ink-2);
+}
+/* attribution, required wherever data or derived layers are shown */
+.eg .attrib {
+  margin-top: 26px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+/* ---------- the selected place ---------- */
+.eg .card {
+  position: fixed;
+  z-index: 6;
+  top: 24px;
+  right: 24px;
+  width: 340px;
+  max-height: calc(100% - 48px);
+  overflow-y: auto;
+  background: #10171c;
+  border-radius: 14px;
+  box-shadow:
+    0 0 0 1px rgb(227 236 231 / 0.08),
+    0 18px 48px rgb(0 0 0 / 0.55);
+}
+.eg .card-chip {
+  position: relative;
+  aspect-ratio: 5 / 3;
+  background: var(--raised);
+  border-radius: 14px 14px 0 0;
+  overflow: hidden;
+}
+.eg .card-chip img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.eg .card-chip .chip-failed {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.eg .card-chip .centre {
+  /* the place's point sits at the image's centre */
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 2px var(--pin),
+    0 0 0 4px rgb(0 0 0 / 0.35);
+}
+.eg .card-source {
+  position: absolute;
+  left: 10px;
+  bottom: 8px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: rgb(11 16 20 / 0.72);
+  font-size: 11.5px;
+  color: var(--ink-2);
+}
+.eg .card-close {
+  position: absolute;
+  z-index: 2;
+  top: 10px;
+  right: 10px;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  padding: 0;
+  background: rgb(11 16 20 / 0.72);
+  color: var(--ink);
+  cursor: pointer;
+}
+.eg .card-close svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.eg .card-body {
+  padding: 14px 16px 16px;
+}
+.eg .card-name {
+  font: 500 17px/1.3 var(--sans);
+}
+.eg .card-place {
+  margin-top: 4px;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.eg .card-coords {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 400 13px/1.3 var(--mono);
+  color: var(--ink);
+}
+.eg .copy {
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: none;
+  font: 400 12px/1.4 var(--sans);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.eg .copy:hover {
+  color: var(--ink);
+}
+.eg .verdict {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--raised);
+  font-size: 14px;
+}
+.eg .verdict-buttons {
+  flex: none;
+  display: flex;
+  gap: 6px;
+}
+.eg .pill {
+  padding: 5px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--ink);
+  cursor: pointer;
+}
+.eg .pill.yes[aria-pressed="true"] {
+  background: var(--phosphor);
+  border-color: var(--phosphor);
+  color: var(--ground);
+}
+.eg .pill.no[aria-pressed="true"] {
+  background: var(--pin);
+  border-color: var(--pin);
+  color: var(--ground);
+}
+.eg .card-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-top: 14px;
+  font-size: 13px;
+}
+.eg .card-links a {
+  text-decoration: underline;
+  text-decoration-color: rgb(227 236 231 / 0.3);
+  text-underline-offset: 3px;
+}
+.eg .card-links a:hover {
+  color: var(--phosphor);
+}
+.eg .facts {
+  margin-top: 14px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.eg .facts summary {
+  cursor: pointer;
+  width: fit-content;
+}
+.eg .facts dl {
+  margin-top: 8px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 14px;
+}
+.eg .facts dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+.eg .facts pre {
+  margin: 0;
+  white-space: pre-wrap;
+  font: 400 12px/1.4 var(--mono);
+}
+
+/* ---------- phones and narrow windows: the map on top, the column below it, the card as a sheet ---------- */
+@media (max-width: 899px) {
+  .eg {
+    overflow-y: auto;
+  }
+  .eg .map {
+    position: relative;
+    height: 52svh;
+  }
+  .eg .map-failed {
+    padding: 24px;
+  }
+  .eg .column {
+    position: static;
+    width: auto;
+    overflow: visible;
+    padding: 18px 16px 24px;
+    border-right: 0;
+  }
+  .eg .card {
+    top: auto;
+    left: 12px;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    width: auto;
+    max-height: 64svh;
+  }
+  .eg .card-chip {
+    aspect-ratio: 16 / 7;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eg .spinner {
+    animation: none;
+  }
+  .eg .send {
+    transition: none;
+  }
+}
