@@ -38,6 +38,7 @@ STATE_NAMES = {r["id"]: r["name"] for r in us_states()} | {"US": "the contiguous
 VISION_TOKENS_PER_IMAGE = {"input": 1200, "output": 80}  # [calc] one 512 px chip + prompt + verdict; budgeting only
 MAX_ORCH_TOKENS = 16000
 CHIP_RETRIES = 4  # waits ~2, 4, 8, 16 s (+ jitter) when the imagery provider rate-limits
+CHIP_DEADLINE_RESERVE_S = 75  # no chip waits beyond timeout_s - this: the model still gets to call finish
 _RATE_LIMITED = re.compile(r"rate limit|\b429\b|\b403\b", re.I)
 
 
@@ -224,6 +225,7 @@ class Harness:
         self.vision_model = settings.vision_model
         self._chip_cooldown_until = 0.0
         self.chip_retries = 0
+        self.chips_skipped = 0
         self.container_id: str | None = None  # server-side code execution (web tools' dynamic filtering), reused
         self._counter = 0
 
@@ -577,8 +579,12 @@ class Harness:
         chip fetch of this job waits (shared cooldown, exponential backoff with jitter) and tries again, up to
         CHIP_RETRIES times."""
         size = size_m or self._chip_size(target)
+        deadline = self.t0 + self.s.timeout_s - CHIP_DEADLINE_RESERVE_S  # leave the model time to finish
         for attempt in range(CHIP_RETRIES + 1):
             wait = self._chip_cooldown_until - time.monotonic()
+            if time.monotonic() + max(wait, 0) > deadline:
+                self.chips_skipped += 1
+                raise ChipUnavailable("not checked: the imagery provider is rate-limiting us and time ran short")
             if wait > 0:
                 await asyncio.sleep(wait)
             try:
@@ -1038,6 +1044,7 @@ class Harness:
                     "images": self.images,
                     "usd": round(self.usage.usd, 5),
                     "chip_retries": self.chip_retries,
+                    "chips_skipped": self.chips_skipped,
                 },
                 "hit": self.budget_hit,
             },

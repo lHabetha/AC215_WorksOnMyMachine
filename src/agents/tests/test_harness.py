@@ -358,3 +358,22 @@ async def test_rate_limited_chips_are_retried(monkeypatch):
 
 async def _no_sleep(_s):
     return None
+
+
+async def test_chip_waits_stop_at_the_deadline(monkeypatch):
+    monkeypatch.setattr("earthgrep_agents.harness.asyncio.sleep", _no_sleep)
+
+    class Throttled(FakeTools):
+        async def imagery_chip(self, lon, lat, size_m, px):
+            raise ToolError("pc: HTTP 403: You have exceeded a rate limit.")
+
+    r = fakeredis.FakeAsyncRedis()
+    h = Harness(
+        "j1", await make_job(r), llm=ScriptedLLM(), tools=Throttled(), search=FakeSearch(), redis=r, settings=settings()
+    )
+    h.t0 -= h.s.timeout_s - 80  # 80 s left: the first backoff already runs past the chip deadline (75 s reserve)
+    h._chip_cooldown_until = h.t0 + h.s.timeout_s  # provider still blocking
+    res, _ = await h.tool_find_osm_places({"tags": ["leisure=golf_course"], "region": "US-MA", "limit": 3})
+    out, _ = await h.tool_inspect_places({"places": [p["id"] for p in res["places"]], "question": "golf?"})
+    assert all("rate-limiting" in v["reason"] for v in out["verdicts"])
+    assert h.chips_skipped == 3
