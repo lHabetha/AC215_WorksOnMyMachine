@@ -33,7 +33,7 @@ phase() {  # phase NAME FUNCTION: run once, time it, log duration + disk usage
   if [ -f "$MARK/$name.done" ]; then log "skip $name (done $(cat "$MARK/$name.done"))"; return 0; fi
   log "phase $name: start"
   t0=$(date +%s)
-  set +e; "$fn"; rc=$?; set -e
+  set +e; (set -e; "$fn"); rc=$?; set -e   # errexit (+ pipefail) inside the phase, its status out here
   t1=$(date +%s)
   printf '{"phase": "%s", "start": "%s", "seconds": %d, "rc": %d, "disk": %s}\n' "$name" \
     "$(date -u -d "@$t0" +%FT%TZ)" $((t1 - t0)) $rc "$(disk_json)" >>"$LOGS/import-phases.jsonl"
