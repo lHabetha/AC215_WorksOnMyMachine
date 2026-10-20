@@ -74,7 +74,9 @@ write_pg_hba() {
       else log "WARNING: $host does not resolve; not in pg_hba.conf"; fi
     done
   } >"$tmp"
-  chmod 644 "$tmp" && mv "$tmp" "$EG/pg_hba.conf"
+  # Rewrite in place: postgres bind-mounts this single file, and a `mv` would give it a new inode the
+  # container never sees.
+  touch "$EG/pg_hba.conf" && chmod 644 "$EG/pg_hba.conf" && cat "$tmp" >"$EG/pg_hba.conf" && rm -f "$tmp"
 }
 
 dc() { docker compose "$@"; }
@@ -93,6 +95,8 @@ case $ROLE in
     write_pg_hba
     dc up -d --wait redis postgres
     dc exec -T postgres psql -qU earthgrep -d earthgrep -c 'SELECT pg_reload_conf()' >/dev/null
+    log "pg_hba rules in effect: $(dc exec -T postgres psql -tAqU earthgrep -d earthgrep \
+      -c "SELECT string_agg(coalesce(address, type), ' ') FROM pg_hba_file_rules")"
     dc up -d pg-backup
     dc up -d --force-recreate search-gate   # always: compose does not notice a changed mounted nginx template
     if [ -f /mnt/index/READY ]; then
