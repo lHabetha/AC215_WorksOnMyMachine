@@ -32,6 +32,7 @@ from earthgrep_agents import prompts
 from earthgrep_agents.backends import LLM, ChipUnavailable, LLMUnavailable, Search, SearchError, ToolError, Tools
 from earthgrep_agents.pricing import cost_usd, usage_tokens
 from earthgrep_agents.settings import AgentSettings
+from earthgrep_agents.trace import Trace, prompt_version
 
 log = get_logger("agents")
 STATE_NAMES = {r["id"]: r["name"] for r in us_states()} | {"US": "the contiguous US"}
@@ -229,6 +230,32 @@ class Harness:
         self.chips_skipped = 0
         self.container_id: str | None = None  # server-side code execution (web tools' dynamic filtering), reused
         self._counter = 0
+        self._traced_msgs = 0  # messages already written to the trace
+        self.trace_uri: str | None = None
+        self.trace = Trace(
+            job_id,
+            {
+                "prompt_version": prompt_version(),
+                "models": {
+                    "agent": settings.agent_model,
+                    "vision": settings.vision_model,
+                    "effort": settings.agent_effort,
+                },
+                "budgets": {
+                    "steps": settings.max_steps,
+                    "images": settings.max_images,
+                    "usd": settings.max_usd,
+                    "timeout_s": settings.timeout_s,
+                    "result_cap": settings.result_cap,
+                },
+                "code_version": settings.version,
+                "worker": settings.worker_name,
+                "layer": settings.layer,
+                "text": meta.get("text", ""),
+                "options": meta.get("options") or {},
+                "created_at": meta.get("created_at"),
+            },
+        )
 
     # ---- events ----------------------------------------------------------------------------------------------------
 
@@ -288,13 +315,19 @@ class Harness:
             log.exception("job crashed", extra={"job_id": self.job_id, "error": repr(e)})
             await self._fail("internal", "Something went wrong while answering. Please try again.")
         row = self.query_run_row()
+        try:
+            row["events"] = await store.get_events(self.r, self.job_id)
+        except Exception as e:
+            log.error("reading events failed", extra={"job_id": self.job_id, "error": repr(e)})
+        await self._save_trace(row)
         if self.s.database_url:
             try:
-                from earthgrep.db import insert_query_run
+                from earthgrep.db import insert_agent_trace, insert_query_run
 
                 await insert_query_run(self.s.database_url, row)
+                await insert_agent_trace(self.s.database_url, self.agent_trace_row(row))
             except Exception as e:
-                log.error("query_runs insert failed", extra={"job_id": self.job_id, "error": repr(e)})
+                log.error("query_runs/agent_traces insert failed", extra={"job_id": self.job_id, "error": repr(e)})
         log.info(
             "job finished",
             extra={"job_id": self.job_id, "status": self.status, "usd": round(self.usage.usd, 4), "steps": self.steps},
@@ -342,7 +375,29 @@ class Harness:
             self.step_log.append(
                 {"step": self.steps, "model": model, "stop": resp.stop_reason, "ms": _ms(t), "tokens": tokens}
             )
+            self.trace.add(
+                "llm",
+                step=self.steps,
+                request={
+                    "model": self.s.agent_model,
+                    "effort": self.s.agent_effort,
+                    "max_tokens": MAX_ORCH_TOKENS,
+                    "container": self.container_id,
+                    "tools": [d["name"] for d in tool_defs],
+                    "new_messages": messages[self._traced_msgs :],
+                },
+                response={
+                    "id": getattr(resp, "id", None),
+                    "model": model,
+                    "stop_reason": resp.stop_reason,
+                    "content": resp.content,
+                    "usage": resp.usage,
+                },
+                tokens=tokens,
+                ms=_ms(t),
+            )
             messages.append({"role": "assistant", "content": resp.content})
+            self._traced_msgs = len(messages)
 
             for b in resp.content:
                 if b.type == "text" and b.text.strip():
@@ -440,6 +495,16 @@ class Harness:
             await self.emit("tool", {"name": call.name, "summary": summary[:300], "ms": ms, "ok": not is_error})
         if not isinstance(content, str | list):
             content = json.dumps(content, separators=(",", ":"), default=str)
+        self.trace.add(
+            "tool",
+            name=call.name,
+            id=call.id,
+            input=call.input,
+            result=content,
+            is_error=is_error,
+            summary=summary,
+            ms=ms,
+        )
         return {"type": "tool_result", "tool_use_id": call.id, "content": content, "is_error": is_error}
 
     # ---- tools: plan and seeds -------------------------------------------------------------------------------------
@@ -609,7 +674,9 @@ class Harness:
             await store.store_chip(self.r, chip_id, png)
         return chip_id, png
 
-    async def _vision(self, png: bytes, question: str, target: Place | Site) -> dict[str, Any]:
+    async def _vision(
+        self, png: bytes, question: str, target: Place | Site, chip_id: str | None = None
+    ) -> dict[str, Any]:
         name = target.name if isinstance(target, Place) else f"search result {target.id}"
         params: dict[str, Any] = dict(
             max_tokens=200,
@@ -635,6 +702,7 @@ class Harness:
                 }
             ],
         )
+        t = time.monotonic()
         try:
             resp = await self.llm.create(model=self.vision_model, **params)
         except anthropic.NotFoundError:
@@ -647,7 +715,19 @@ class Harness:
         self.served_models.add(model)
         self.usage.add(model, resp.usage)
         text = "".join(b.text for b in resp.content if b.type == "text")
-        return _parse_verdict(text)
+        verdict = _parse_verdict(text)
+        self.trace.add(
+            "vision",
+            model=model,
+            target=target.id,
+            chip_id=chip_id,
+            question=question,
+            response=text,
+            verdict=verdict,
+            usage=resp.usage,
+            ms=_ms(t),
+        )
+        return verdict
 
     def _images_allowed(self, wanted: int) -> int:
         by_images = self.s.max_images - self.images
@@ -679,7 +759,7 @@ class Harness:
                     v: dict[str, Any] = {"verdict": "unsure", "confidence": 0.0, "reason": why}
                     chip_id = None
                 else:
-                    v = await self._vision(png, q.question, t)
+                    v = await self._vision(png, q.question, t, chip_id)
             t.verdict, t.chip_id = v, chip_id
             self.verdicts.append({"id": t.id, "question": q.question, **v, "chip_id": chip_id})
             if isinstance(t, Site):
@@ -993,7 +1073,40 @@ class Harness:
             await self.status_event("failed", None)
             await store.set_status(self.r, self.job_id, "failed")
 
-    # ---- log row ---------------------------------------------------------------------------------------------------
+    # ---- log row and trace -----------------------------------------------------------------------------------------
+
+    async def _save_trace(self, row: dict[str, Any]) -> None:
+        """Footer line + upload. A failed upload is logged and never fails the job."""
+        self.trace.add(
+            "footer",
+            status=row["status"],
+            error=row["error"],
+            cost_usd=row["cost_usd"],
+            tokens=row["tokens"],
+            budget=row["budget"],
+            total_ms=row["timings"]["total_ms"],
+            served_models=row["models"]["served"],
+        )
+        try:
+            self.trace_uri = await self.trace.save(self.s.store, self.s.trace_dir)
+        except Exception as e:
+            log.error("trace upload failed", extra={"job_id": self.job_id, "error": repr(e)[:300]})
+
+    def agent_trace_row(self, row: dict[str, Any]) -> dict[str, Any]:
+        tok_in = sum(
+            t.get("input", 0) + t.get("cache_read", 0) + t.get("cache_write", 0) for t in self.usage.tokens.values()
+        )
+        tok_out = sum(t.get("output", 0) for t in self.usage.tokens.values())
+        return {
+            "job_id": self.job_id,
+            "trace_uri": self.trace_uri,
+            "prompt_version": prompt_version(),
+            "models": row["models"],
+            "steps": self.steps,
+            "tokens_in": tok_in,
+            "tokens_out": tok_out,
+            "usd": row["cost_usd"],
+        }
 
     def query_run_row(self) -> dict[str, Any]:
         seeds = [

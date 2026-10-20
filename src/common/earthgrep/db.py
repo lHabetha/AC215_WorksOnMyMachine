@@ -29,6 +29,7 @@ QUERY_RUN_JSON = (
     "tokens",
     "timings",
     "budget",
+    "events",
 )
 QUERY_RUN_TEXT = (
     "job_id",
@@ -86,6 +87,25 @@ async def insert_query_run(dsn: str, row: dict[str, Any]) -> None:
     sql = (
         f"INSERT INTO query_runs ({', '.join(cols)}) VALUES ({placeholders}) "
         f"ON CONFLICT (job_id) DO UPDATE SET {updates}, finished_at = now()"
+    )
+    conn = await asyncpg.connect(dsn, timeout=10)
+    try:
+        await conn.execute(sql, *vals)
+    finally:
+        await conn.close()
+
+
+async def insert_agent_trace(dsn: str, row: dict[str, Any]) -> None:
+    """One agent_traces row (job_id, trace_uri, prompt_version, models, steps, tokens_in/out, usd)."""
+    import asyncpg
+
+    cols = ["job_id", "trace_uri", "prompt_version", "models", "steps", "tokens_in", "tokens_out", "usd"]
+    vals = [json.dumps(row.get(c)) if c == "models" else row.get(c) for c in cols]
+    placeholders = ", ".join(f"${i + 1}" + ("::jsonb" if c == "models" else "") for i, c in enumerate(cols))
+    updates = ", ".join(f"{c} = EXCLUDED.{c}" for c in cols[1:])
+    sql = (
+        f"INSERT INTO agent_traces ({', '.join(cols)}) VALUES ({placeholders}) "
+        f"ON CONFLICT (job_id) DO UPDATE SET {updates}"
     )
     conn = await asyncpg.connect(dsn, timeout=10)
     try:

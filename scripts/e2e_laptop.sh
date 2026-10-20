@@ -21,4 +21,12 @@ row=$("${DC[@]}" exec -T postgres psql -U earthgrep -d earthgrep -tA \
   -c "SELECT status || ' ' || jsonb_array_length(sites->'features') || ' ' || cost_usd FROM query_runs ORDER BY id DESC LIMIT 1")
 echo "query_runs: $row"
 case "$row" in done\ *) ;; *) echo "no query_runs row"; exit 1 ;; esac
+# ... with its event list, and the agent trace (agent_traces row + the gzipped JSONL file inside the worker)
+tr=$("${DC[@]}" exec -T postgres psql -U earthgrep -d earthgrep -tA -c "SELECT t.trace_uri || ' ' || t.prompt_version || ' ' || \
+  jsonb_array_length(q.events) FROM agent_traces t JOIN query_runs q USING (job_id) ORDER BY t.created_at DESC LIMIT 1")
+echo "agent_traces: $tr"
+uri=${tr%% *}
+[ -n "$uri" ] || { echo "no agent_traces row"; exit 1; }
+"${DC[@]}" exec -T agents python -c "import gzip, json, sys; l = gzip.open(sys.argv[1]).read().splitlines(); \
+print('trace lines:', len(l), json.loads(l[0])['type'], json.loads(l[-1])['type'])" "$uri"
 echo "e2e passed"
