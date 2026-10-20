@@ -132,3 +132,64 @@ needed.
   `centroids.f32` + `US-TX.offsets` for the Texas background mean. Seed cells are 25 random points inside each polygon
   (seeded), so the replay of the live solar query is close but not byte-identical (top similarity 0.9192 vs 0.9186).
 - Evaluation: `evalexp.py`, `evalexp2.py` (shapely, EPSG:5070, 300 m tolerance).
+
+## Part 2: why golf courses (and quarries) work
+
+Same method on the other runs of 20 Oct (query_runs 27–34, 37): OSM precision@50 of the live results, then on eg-core
+the live seeds rebuilt into the same mean query, plus 120 cells inside 15 other OSM objects of the kind in the same
+region ("target cells", seeds excluded). "Background share" is the share of the region's cells whose cluster
+centroid scores at least as high as the median target cell (an estimate from `centroids.f32` and the region's
+`.offsets` counts, not a scan).
+
+| Run | p@50 (OSM) | checks confirmed | seeds | seed agreement | target cell vs query (median / p90) | p90 − 50th result | background share ≥ median target cell | query vs region mean | target objects agree |
+|---|---|---|---|---|---|---|---|---|---|
+| golf CT | 0.92 | 24/25 | 12 polygons | 0.92 | 0.88 / 0.94 | −0.03 | 1.4 % | 0.69 | 0.90 |
+| golf MA | 0.92 | 24/25 | 12 polygons | 0.90 | 0.87 / 0.92 | −0.05 | 2.3 % | 0.79 | 0.89 |
+| golf US | 0.96 | 25/25 | 9 polygons | 0.56 | 0.62 / 0.86 | −0.06 | 2.6 % | 0.57 | 0.44 |
+| golf RI | 0.68 | 18/25 | 12 polygons | 0.88 | 0.86 / 0.92 | −0.02 | 2.6 % | 0.74 | 0.85 |
+| solar NC | 0.46 | 21/25 | 11 polygons | 0.79 | 0.87 / 0.93 | −0.03 | 1.8 % | 0.78 | 0.81 |
+| quarries OH | 0.48 | 18/25 | 12 polygons | 0.83 | 0.85 / 0.90 | −0.05 | 1.3 % | 0.74 | 0.82 |
+| quarries VT | 0.40 | 18/25 | 11 polygons | 0.87 | 0.87 / 0.91 | −0.04 | 0.6 % | 0.68 | 0.81 |
+| quarries PA | 0.28 | 18/25 | 12 polygons | 0.80 | 0.84 / 0.90 | −0.06 | 1.6 % | 0.69 | 0.78 |
+| solar AZ | 0.12 | 3/25 | 4 polygons + 6 points | 0.78 | 0.81 / 0.90 | −0.06 | 4.3 % | 0.79 | 0.65 |
+| **solar TX** | **0.06** | 7/25 | 8 polygons | 0.53 | **0.66 / 0.78** | **−0.13** | **29 %** | 0.87 | 0.58 |
+| **airports TX** | **0.00** | 0/25 | 7 polygons | 0.53 | **0.54 / 0.72** | **−0.21** | **50 %** | 0.82 | 0.71 (runways) |
+
+(Image checks are more generous than OSM: quarries are 18/25 confirmed against 0.28–0.48 OSM precision, because
+OSM misses many pits and the check accepts gravel works. The golf US run uses all CONUS golf courses as the truth.)
+
+What does **not** separate easy from hard:
+
+| Candidate | Easy runs | Hard runs |
+|---|---|---|
+| Object size (median OSM area) | 4.7–50 ha | TX solar **142 ha**, AZ solar 3.8 ha |
+| Base rate (OSM area / land area) | 0.09–0.90 % | 0.04–0.13 % (TX solar 0.13 % > NC solar 0.09 %) |
+| merge_m | 200–333 m | 267–667 m |
+| Seed agreement alone | 0.79–0.92, but golf US 0.56 works | 0.53–0.78 |
+
+**Why golf works.** A golf course (mown turf, trees, bunkers, water) is a land-cover mosaic that almost nothing else in
+the region has, and its OSM outline traces the course itself, so the 25 random cells of a seed are all golf. Twelve
+seeds in one state agree at 0.90. A typical golf cell scores 0.86–0.88 against the query, and only ~1–3 % of the
+state scores that high. Even the US run, with seeds from AZ, SC and MN that agree only at 0.56, works: there are 15,845
+courses, so the top 50 only needs the courses that match the mean best, and no background cell beats them (top-decile
+golf cells sit 0.06 below the 50th result; for TX solar 0.13, for airports 0.21). Quarries and NC solar behave the same
+way at a lower level: tight outlines (pit, panel block), median 5–31 ha, agreement ≥ 0.79.
+
+**Why TX solar and airports fail.** Their OSM outlines are not the object: TX `power=plant` polygons are project
+boundaries (median 142 ha, 14× NC's 10 ha) that include pasture, roads and unbuilt land, and aerodrome polygons are
+mostly grass. Target objects agree only at 0.58 (TX solar), so the averaged query lands near the region mean (0.87),
+and 29–50 % of the state scores as high as a typical target cell. AZ solar is in between: 6 of 10 seeds were single
+points, target objects agree at 0.65, background share 4.3 %, and 3/25 confirmed.
+
+### Easy vs hard: rules the agent could use
+
+| Rule | Easy concepts | Hard concepts | Check at runtime |
+|---|---|---|---|
+| The seed outline must be the thing, not a fence or parcel around it | golf_course, quarry pit, panel arrays (`generator:source=solar`) | aerodrome, `power=plant` boundary, campus, farm | Prefer tags whose area is the object; for airports use runway points. Today: prompt |
+| Polygons, not points | 11–12 polygons | AZ: 6 of 10 points | Count polygon seeds; ask for ≥ 8 |
+| Seeds agree (mean pairwise) | ≥ 0.79 in a state | 0.53 (AZ 0.78) | Already in `seed_vector` stats: below ~0.75, split by sub-type (one search per seed) or pick more similar seeds |
+| The query is not "average land" | cos to region mean 0.57–0.79 | 0.82–0.87 | Needs the region mean (centroids × counts) in `seed_vector`: above ~0.8, remove background or use per-seed queries. Weak alone (MA golf 0.79) |
+| Held-out seeds score near the results | target p90 within 0.06 of the 50th result | 0.13–0.21 below | Proposed: score each seed against the query of the others, compare with the 50th result; a gap > ~0.06 means re-seed before checking images. The strongest separator here, but measured on OSM objects, not yet on seeds |
+| Many objects, distinct land cover | golf (15,845 in CONUS) works even with diverse seeds | rare objects need tight seeds | — |
+
+Not used as rules: object size and base rate (they do not separate the runs above).
