@@ -19,6 +19,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
+import anthropic
 import numpy as np
 from pydantic import BaseModel, Field, ValidationError
 from redis.asyncio import Redis
@@ -221,6 +222,7 @@ class Harness:
         self.first_results_ms: int | None = None
         self.served_models: set[str] = set()
         self.build_id: str | None = None
+        self.container_id: str | None = None  # server-side code execution (web tools' dynamic filtering), reused
         self._counter = 0
 
     # ---- events ----------------------------------------------------------------------------------------------------
@@ -323,17 +325,11 @@ class Harness:
                 self._append_user_text(messages, note)
 
             t = time.monotonic()
-            resp = await self.llm.create(
-                model=self.s.agent_model,
-                max_tokens=MAX_ORCH_TOKENS,
-                system=[{"type": "text", "text": prompts.SYSTEM}],
-                tools=tool_defs,
-                messages=messages,
-                cache_control={"type": "ephemeral"},
-                output_config={"effort": self.s.agent_effort},
-                _fallbacks=self.s.agent_fallbacks == "default",
-            )
+            resp = await self._orchestrate(messages, tool_defs)
             self.steps += 1
+            container = getattr(resp, "container", None)
+            if container is not None and getattr(container, "id", None):
+                self.container_id = container.id
             model = getattr(resp, "model", None) or self.s.agent_model
             self.served_models.add(model)
             tokens = self.usage.add(model, resp.usage)
@@ -365,6 +361,29 @@ class Harness:
 
             results = await self._run_calls(calls)
             messages.append({"role": "user", "content": results})
+
+    async def _orchestrate(self, messages: list[dict[str, Any]], tool_defs: list[dict[str, Any]]) -> Any:
+        params: dict[str, Any] = {
+            "model": self.s.agent_model,
+            "max_tokens": MAX_ORCH_TOKENS,
+            "system": [{"type": "text", "text": prompts.SYSTEM}],
+            "tools": tool_defs,
+            "messages": messages,
+            "cache_control": {"type": "ephemeral"},
+            "output_config": {"effort": self.s.agent_effort},
+            "_fallbacks": self.s.agent_fallbacks == "default",
+        }
+        if self.container_id:
+            params["container"] = self.container_id
+        try:
+            return await self.llm.create(**params)
+        except anthropic.BadRequestError as e:
+            if "container" not in params or "container" not in str(e).lower():
+                raise
+            log.warning("container rejected, continuing without", extra={"job_id": self.job_id, "error": str(e)[:300]})
+            self.container_id = None
+            params.pop("container")
+            return await self.llm.create(**params)
 
     @staticmethod
     def _append_user_text(messages: list[dict[str, Any]], text: str) -> None:
