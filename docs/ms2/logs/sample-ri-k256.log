@@ -1,0 +1,137 @@
+{"ts": "2026-10-19T22:58:17.821+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261019T225817Z-a22f1331", "msg": "start", "cmd": "sample", "build_id": "sample-ri-t1", "store": "/Users/linushabetha/eg-ms2/store"}
+{"ts": "2026-10-19T22:58:20.305+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261019T225817Z-a22f1331", "msg": "step start", "step": "select"}
+{"ts": "2026-10-19T22:58:23.751+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261019T225817Z-a22f1331", "msg": "step done", "step": "select", "seconds": 3.4}
+{"ts": "2026-10-19T22:58:23.752+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261019T225817Z-a22f1331", "msg": "step start", "step": "extract"}
+{"ts": "2026-10-19T22:58:23.752+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261019T225817Z-a22f1331", "msg": "extract plan", "tiles": 2, "done": 0, "todo": 2, "workers": 6}
+{"ts": "2026-10-19T22:58:48.777+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261019T225817Z-a22f1331", "msg": "extract progress", "done": 2, "of": 2, "s": 25}
+{"ts": "2026-10-19T22:58:48.882+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261019T225817Z-a22f1331", "msg": "step done", "step": "extract", "seconds": 25.1}
+{"ts": "2026-10-19T22:58:48.882+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261019T225817Z-a22f1331", "msg": "step start", "step": "kmeans"}
+{"ts": "2026-10-19T22:58:49.826+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261019T225817Z-a22f1331", "msg": "kmeans sample", "n": 1414079, "k": 256, "s": 0.1}
+{"ts": "2026-10-19T22:58:51.227+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261019T225817Z-a22f1331", "msg": "kmeans", "iter": 1, "objective_mean_cos": 0.9535144567278869, "rel_change": null, "empty_reseeded": 0, "largest_share": 0.016506857113357882, "assign_s": 0.2, "s": 1.4}
+{"ts": "2026-10-19T22:58:51.526+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261019T225817Z-a22f1331", "msg": "kmeans", "iter": 2, "objective_mean_cos": 0.9660926734208563, "rel_change": 0.0131914273603498, "empty_reseeded": 0, "largest_share": 0.013819595652010956, "assign_s": 0.2, "s": 0.3}
+{"ts": "2026-10-19T22:58:51.817+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261019T225817Z-a22f1331", "msg": "kmeans", "iter": 3, "objective_mean_cos": 0.9675406700712015, "rel_change": 0.001498817546372637, "empty_reseeded": 0, "largest_share": 0.012166929853282596, "assign_s": 0.2, "s": 0.3}
+{"ts": "2026-10-19T22:58:52.108+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261019T225817Z-a22f1331", "msg": "kmeans", "iter": 4, "objective_mean_cos": 0.9681560989228184, "rel_change": 0.0006360754339883486, "empty_reseeded": 0, "largest_share": 0.011806978252275863, "assign_s": 0.2, "s": 0.3}
+{"ts": "2026-10-19T22:58:52.396+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261019T225817Z-a22f1331", "msg": "kmeans", "iter": 5, "objective_mean_cos": 0.9684992253643249, "rel_change": 0.00035441231211396165, "empty_reseeded": 0, "largest_share": 0.011647864086801374, "assign_s": 0.2, "s": 0.3}
+{"ts": "2026-10-19T22:58:52.692+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261019T225817Z-a22f1331", "msg": "kmeans", "iter": 6, "objective_mean_cos": 0.9687341536480246, "rel_change": 0.00024256940795319628, "empty_reseeded": 0, "largest_share": 0.011549566891241578, "assign_s": 0.2, "s": 0.3}
+{"ts": "2026-10-19T22:58:52.980+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261019T225817Z-a22f1331", "msg": "kmeans", "iter": 7, "objective_mean_cos": 0.9689053795300144, "rel_change": 0.00017675218876614938, "empty_reseeded": 0, "largest_share": 0.011479556658432803, "assign_s": 0.2, "s": 0.3}
+{"ts": "2026-10-19T22:58:53.270+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261019T225817Z-a22f1331", "msg": "kmeans", "iter": 8, "objective_mean_cos": 0.9690362549507917, "rel_change": 0.00013507554353837958, "empty_reseeded": 0, "largest_share": 0.011386916855423212, "assign_s": 0.2, "s": 0.3}
+{"ts": "2026-10-19T22:58:53.553+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261019T225817Z-a22f1331", "msg": "kmeans", "iter": 9, "objective_mean_cos": 0.969143268188346, "rel_change": 0.00011043264584530678, "empty_reseeded": 0, "largest_share": 0.011222852471467294, "assign_s": 0.2, "s": 0.3}
+{"ts": "2026-10-19T22:58:53.839+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261019T225817Z-a22f1331", "msg": "kmeans", "iter": 10, "objective_mean_cos": 0.969232377510547, "rel_change": 9.194649039625533e-05, "empty_reseeded": 0, "largest_share": 0.011031915472897908, "assign_s": 0.2, "s": 0.3}
+{"ts": "2026-10-19T22:58:54.128+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261019T225817Z-a22f1331", "msg": "kmeans", "iter": 11, "objective_mean_cos": 0.9693017976347417, "rel_change": 7.162381881313684e-05, "empty_reseeded": 0, "largest_share": 0.011067981350405457, "assign_s": 0.2, "s": 0.3}
+{"ts": "2026-10-19T22:58:54.314+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261019T225817Z-a22f1331", "msg": "kmeans", "iter": "final", "objective_mean_cos": 0.969359037075101, "empty": 0, "largest_share": 0.011220730949260968}
+{"ts": "2026-10-19T22:58:54.315+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261019T225817Z-a22f1331", "msg": "step done", "step": "kmeans", "seconds": 5.4}
+{"ts": "2026-10-19T22:58:54.315+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261019T225817Z-a22f1331", "msg": "step start", "step": "assign"}
+{"ts": "2026-10-19T22:58:54.316+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261019T225817Z-a22f1331", "msg": "assign plan", "tiles": 2, "done": 0, "todo": 2}
+{"ts": "2026-10-19T22:58:55.762+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261019T225817Z-a22f1331", "msg": "assign progress", "done": 2, "of": 2, "cells": 5651148, "s": 1}
+{"ts": "2026-10-19T22:58:55.769+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261019T225817Z-a22f1331", "msg": "step done", "step": "assign", "seconds": 1.5}
+{"ts": "2026-10-19T22:58:55.769+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261019T225817Z-a22f1331", "msg": "step start", "step": "shard"}
+{"ts": "2026-10-19T22:58:55.770+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261019T225817Z-a22f1331", "msg": "shard plan", "regions": 1, "done": 0, "todo": 1}
+{"ts": "2026-10-19T22:58:56.676+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261019T225817Z-a22f1331", "msg": "shard done", "region": "US-RI", "cells": 1785994, "s": 1}
+{"ts": "2026-10-19T22:58:56.709+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261019T225817Z-a22f1331", "msg": "step done", "step": "shard", "seconds": 0.9}
+{"ts": "2026-10-19T22:58:56.714+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261019T225817Z-a22f1331", "msg": "manifest", "uri": "/Users/linushabetha/eg-ms2/store/index/l40-2024/sample-ri-t1/manifest.json", "cells": 1785994}
+{"ts": "2026-10-19T23:01:17.663+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261019T225817Z-a22f1331", "msg": "recall", "region": "US-RI", "cells": 1785994, "queries": 20, "exact_s_per_query": 0.008, "exact_note": "20 queries scored together in one parallel pass; time divided by 20", "frac_0.002": {"recall_mean": 0.56, "recall_min": 0.08, "latency_ms_median": 0.4, "latency_ms_max": 1.0, "cells_scanned_median": 8172}, "frac_0.004": {"recall_mean": 0.634, "recall_min": 0.08, "latency_ms_median": 0.6, "latency_ms_max": 0.9, "cells_scanned_median": 14097}}
+{
+ "build_id": "sample-ri-t1",
+ "structure": {
+  "US-RI": {
+   "cells": 1785994,
+   "nonempty_clusters": 202
+  }
+ },
+ "sha256_mismatch": [],
+ "source_check": [
+  {
+   "cell_id": 86133278645427482,
+   "tile": "xic18acyygd22iyoi-0000000000-0000008192",
+   "row": 693,
+   "col": 1098,
+   "ok": true
+  },
+  {
+   "cell_id": 86133291429665643,
+   "tile": "xic18acyygd22iyoi-0000000000-0000008192",
+   "row": 1455,
+   "col": 667,
+   "ok": true
+  },
+  {
+   "cell_id": 86133269183077286,
+   "tile": "xic18acyygd22iyoi-0000000000-0000008192",
+   "row": 129,
+   "col": 726,
+   "ok": true
+  },
+  {
+   "cell_id": 86133276246285428,
+   "tile": "xic18acyygd22iyoi-0000000000-0000008192",
+   "row": 550,
+   "col": 932,
+   "ok": true
+  },
+  {
+   "cell_id": 86133274484677705,
+   "tile": "xic18acyygd22iyoi-0000000000-0000008192",
+   "row": 445,
+   "col": 889,
+   "ok": true
+  },
+  {
+   "cell_id": 86133268461657261,
+   "tile": "xic18acyygd22iyoi-0000000000-0000008192",
+   "row": 86,
+   "col": 989,
+   "ok": true
+  },
+  {
+   "cell_id": 86133265391426309,
+   "tile": "x9q216rgqbfhgvifz-0000008192-0000008192",
+   "row": 1951,
+   "col": 565,
+   "ok": true
+  },
+  {
+   "cell_id": 86133292704734261,
+   "tile": "xic18acyygd22iyoi-0000000000-0000008192",
+   "row": 1531,
+   "col": 869,
+   "ok": true
+  },
+  {
+   "cell_id": 86133291094121657,
+   "tile": "xic18acyygd22iyoi-0000000000-0000008192",
+   "row": 1435,
+   "col": 1001,
+   "ok": true
+  },
+  {
+   "cell_id": 86133266280619129,
+   "tile": "x9q216rgqbfhgvifz-0000008192-0000008192",
+   "row": 2004,
+   "col": 937,
+   "ok": true
+  }
+ ],
+ "recall": [
+  {
+   "region": "US-RI",
+   "cells": 1785994,
+   "queries": 20,
+   "exact_s_per_query": 0.008,
+   "exact_note": "20 queries scored together in one parallel pass; time divided by 20",
+   "frac_0.002": {
+    "recall_mean": 0.56,
+    "recall_min": 0.08,
+    "latency_ms_median": 0.4,
+    "latency_ms_max": 1.0,
+    "cells_scanned_median": 8172
+   },
+   "frac_0.004": {
+    "recall_mean": 0.634,
+    "recall_min": 0.08,
+    "latency_ms_median": 0.6,
+    "latency_ms_max": 0.9,
+    "cells_scanned_median": 14097
+   }
+  }
+ ]
+}

@@ -1,5 +1,5 @@
 # Common tasks. Everything Python goes through uv (one workspace, one lock file). `make check` = what CI runs first.
-.PHONY: sync hooks lint fmt typecheck check test test-network up down build smoke
+.PHONY: sync hooks lint fmt typecheck check test test-network up down build smoke sample sample-docker
 
 sync:            ## install all workspace packages + dev tools into .venv
 	uv sync --all-packages
@@ -39,3 +39,9 @@ build:           ## build every image
 
 smoke:           ## compose up on data/sample, check health end to end, compose down (as in CI)
 	scripts/smoke.sh
+
+sample:          ## Rhode Island cluster index (k = 256) from public data only -> data/sample/index (git-ignored)
+	uv run python -m earthgrep_index.clusters sample --store data/sample --scratch data/sample/work
+
+sample-docker:   ## the same inside the pipeline image
+	docker compose --profile jobs run --rm sample

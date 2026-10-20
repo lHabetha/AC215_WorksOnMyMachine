@@ -1,0 +1,173 @@
+{
+ "build_id": "aef-v1-2024-l40-k65536-20261019T2342Z",
+ "recall": [
+  {
+   "region": "US-MA",
+   "cells": 13328900,
+   "queries": 20,
+   "exact_s_per_query": 0.04,
+   "exact_note": "20 queries scored together in one parallel pass; time divided by 20",
+   "frac_0.002": {
+    "recall_mean": 0.736,
+    "recall_min": 0.22,
+    "latency_ms_median": 3.4,
+    "latency_ms_max": 63.9,
+    "cells_scanned_median": 36765
+   },
+   "frac_0.004": {
+    "recall_mean": 0.854,
+    "recall_min": 0.22,
+    "latency_ms_median": 6.0,
+    "latency_ms_max": 29.7,
+    "cells_scanned_median": 62755
+   },
+   "frac_1.0": {
+    "recall_mean": 1.0,
+    "recall_min": 1.0,
+    "latency_ms_median": 969.2,
+    "latency_ms_max": 1003.2,
+    "cells_scanned_median": 13328900
+   },
+   "min_cells_200000": {
+    "recall_mean": 0.981,
+    "recall_min": 0.78,
+    "latency_ms_median": 17.3,
+    "latency_ms_max": 18.9,
+    "cells_scanned_median": 203604
+   },
+   "min_cells_655360": {
+    "recall_mean": 1.0,
+    "recall_min": 1.0,
+    "latency_ms_median": 55.4,
+    "latency_ms_max": 58.7,
+    "cells_scanned_median": 663573
+   }
+  },
+  {
+   "region": "US-NJ",
+   "cells": 12582349,
+   "queries": 20,
+   "exact_s_per_query": 0.043,
+   "exact_note": "20 queries scored together in one parallel pass; time divided by 20",
+   "frac_0.002": {
+    "recall_mean": 0.803,
+    "recall_min": 0.32,
+    "latency_ms_median": 2.9,
+    "latency_ms_max": 28.7,
+    "cells_scanned_median": 35872
+   },
+   "frac_0.004": {
+    "recall_mean": 0.876,
+    "recall_min": 0.46,
+    "latency_ms_median": 4.8,
+    "latency_ms_max": 9.4,
+    "cells_scanned_median": 61955
+   },
+   "frac_1.0": {
+    "recall_mean": 1.0,
+    "recall_min": 1.0,
+    "latency_ms_median": 933.6,
+    "latency_ms_max": 972.9,
+    "cells_scanned_median": 12582349
+   },
+   "min_cells_200000": {
+    "recall_mean": 0.996,
+    "recall_min": 0.98,
+    "latency_ms_median": 18.1,
+    "latency_ms_max": 21.0,
+    "cells_scanned_median": 203965
+   },
+   "min_cells_655360": {
+    "recall_mean": 1.0,
+    "recall_min": 1.0,
+    "latency_ms_median": 56.6,
+    "latency_ms_max": 98.6,
+    "cells_scanned_median": 663034
+   }
+  },
+  {
+   "region": "US-CT",
+   "cells": 8082477,
+   "queries": 20,
+   "exact_s_per_query": 0.035,
+   "exact_note": "20 queries scored together in one parallel pass; time divided by 20",
+   "frac_0.002": {
+    "recall_mean": 0.654,
+    "recall_min": 0.3,
+    "latency_ms_median": 3.0,
+    "latency_ms_max": 23.9,
+    "cells_scanned_median": 36411
+   },
+   "frac_0.004": {
+    "recall_mean": 0.72,
+    "recall_min": 0.3,
+    "latency_ms_median": 3.9,
+    "latency_ms_max": 10.7,
+    "cells_scanned_median": 40164
+   },
+   "frac_1.0": {
+    "recall_mean": 0.999,
+    "recall_min": 0.98,
+    "latency_ms_median": 602.3,
+    "latency_ms_max": 610.0,
+    "cells_scanned_median": 8082477
+   },
+   "min_cells_200000": {
+    "recall_mean": 0.939,
+    "recall_min": 0.56,
+    "latency_ms_median": 18.2,
+    "latency_ms_max": 22.7,
+    "cells_scanned_median": 206147
+   },
+   "min_cells_655360": {
+    "recall_mean": 0.998,
+    "recall_min": 0.98,
+    "latency_ms_median": 55.7,
+    "latency_ms_max": 59.7,
+    "cells_scanned_median": 664287
+   }
+  },
+  {
+   "region": "US-RI",
+   "cells": 1785994,
+   "queries": 20,
+   "exact_s_per_query": 0.013,
+   "exact_note": "20 queries scored together in one parallel pass; time divided by 20",
+   "frac_0.002": {
+    "recall_mean": 0.638,
+    "recall_min": 0.3,
+    "latency_ms_median": 1.5,
+    "latency_ms_max": 2.1,
+    "cells_scanned_median": 9578
+   },
+   "frac_0.004": {
+    "recall_mean": 0.725,
+    "recall_min": 0.36,
+    "latency_ms_median": 1.6,
+    "latency_ms_max": 2.1,
+    "cells_scanned_median": 11742
+   },
+   "frac_1.0": {
+    "recall_mean": 1.0,
+    "recall_min": 1.0,
+    "latency_ms_median": 147.8,
+    "latency_ms_max": 149.7,
+    "cells_scanned_median": 1785994
+   },
+   "min_cells_200000": {
+    "recall_mean": 0.999,
+    "recall_min": 0.98,
+    "latency_ms_median": 17.6,
+    "latency_ms_max": 19.3,
+    "cells_scanned_median": 203603
+   },
+   "min_cells_655360": {
+    "recall_mean": 1.0,
+    "recall_min": 1.0,
+    "latency_ms_median": 53.4,
+    "latency_ms_max": 57.6,
+    "cells_scanned_median": 658752
+   }
+  }
+ ]
+}

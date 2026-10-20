@@ -1,0 +1,397 @@
+{
+ "build_id": "aef-v1-2024-l40-k65536-20261019T2342Z",
+ "structure": {
+  "US-AL": {
+   "cells": 83674217,
+   "nonempty_clusters": 11919
+  },
+  "US-AR": {
+   "cells": 86068970,
+   "nonempty_clusters": 12401
+  },
+  "US-AZ": {
+   "cells": 184493010,
+   "nonempty_clusters": 11018
+  },
+  "US-CA": {
+   "cells": 256079929,
+   "nonempty_clusters": 19752
+  },
+  "US-CO": {
+   "cells": 168471641,
+   "nonempty_clusters": 12924
+  },
+  "US-CT": {
+   "cells": 8082477,
+   "nonempty_clusters": 4832
+  },
+  "US-DC": {
+   "cells": 110603,
+   "nonempty_clusters": 1046
+  },
+  "US-DE": {
+   "cells": 3277512,
+   "nonempty_clusters": 5120
+  },
+  "US-FL": {
+   "cells": 94613753,
+   "nonempty_clusters": 5892
+  },
+  "US-GA": {
+   "cells": 95387876,
+   "nonempty_clusters": 11925
+  },
+  "US-IA": {
+   "cells": 91055311,
+   "nonempty_clusters": 9588
+  },
+  "US-ID": {
+   "cells": 135227518,
+   "nonempty_clusters": 11940
+  },
+  "US-IL": {
+   "cells": 91193042,
+   "nonempty_clusters": 13965
+  },
+  "US-IN": {
+   "cells": 58540352,
+   "nonempty_clusters": 12839
+  },
+  "US-KS": {
+   "cells": 133165104,
+   "nonempty_clusters": 13173
+  },
+  "US-KY": {
+   "cells": 65404306,
+   "nonempty_clusters": 10438
+  },
+  "US-LA": {
+   "cells": 76808630,
+   "nonempty_clusters": 8309
+  },
+  "US-MA": {
+   "cells": 13328900,
+   "nonempty_clusters": 5269
+  },
+  "US-MD": {
+   "cells": 16830080,
+   "nonempty_clusters": 10096
+  },
+  "US-ME": {
+   "cells": 53541121,
+   "nonempty_clusters": 5468
+  },
+  "US-MI": {
+   "cells": 94447284,
+   "nonempty_clusters": 11283
+  },
+  "US-MN": {
+   "cells": 136569334,
+   "nonempty_clusters": 11244
+  },
+  "US-MO": {
+   "cells": 112799018,
+   "nonempty_clusters": 13759
+  },
+  "US-MS": {
+   "cells": 77260247,
+   "nonempty_clusters": 11035
+  },
+  "US-MT": {
+   "cells": 237918963,
+   "nonempty_clusters": 11458
+  },
+  "US-NC": {
+   "cells": 80764790,
+   "nonempty_clusters": 12476
+  },
+  "US-ND": {
+   "cells": 114397957,
+   "nonempty_clusters": 7322
+  },
+  "US-NE": {
+   "cells": 125177160,
+   "nonempty_clusters": 10949
+  },
+  "US-NH": {
+   "cells": 15028701,
+   "nonempty_clusters": 4138
+  },
+  "US-NJ": {
+   "cells": 12582349,
+   "nonempty_clusters": 9236
+  },
+  "US-NM": {
+   "cells": 196794383,
+   "nonempty_clusters": 12214
+  },
+  "US-NV": {
+   "cells": 178919613,
+   "nonempty_clusters": 12450
+  },
+  "US-NY": {
+   "cells": 79423857,
+   "nonempty_clusters": 10746
+  },
+  "US-OH": {
+   "cells": 66880740,
+   "nonempty_clusters": 12542
+  },
+  "US-OK": {
+   "cells": 113130176,
+   "nonempty_clusters": 14509
+  },
+  "US-OR": {
+   "cells": 157012657,
+   "nonempty_clusters": 13792
+  },
+  "US-PA": {
+   "cells": 73317305,
+   "nonempty_clusters": 11808
+  },
+  "US-RI": {
+   "cells": 1785994,
+   "nonempty_clusters": 1505
+  },
+  "US-SC": {
+   "cells": 50324212,
+   "nonempty_clusters": 10746
+  },
+  "US-SD": {
+   "cells": 124790318,
+   "nonempty_clusters": 12452
+  },
+  "US-TN": {
+   "cells": 68183613,
+   "nonempty_clusters": 11267
+  },
+  "US-TX": {
+   "cells": 429991798,
+   "nonempty_clusters": 18890
+  },
+  "US-UT": {
+   "cells": 137375843,
+   "nonempty_clusters": 13014
+  },
+  "US-VA": {
+   "cells": 65615208,
+   "nonempty_clusters": 12007
+  },
+  "US-VT": {
+   "cells": 15563597,
+   "nonempty_clusters": 4860
+  },
+  "US-WA": {
+   "cells": 109777454,
+   "nonempty_clusters": 10239
+  },
+  "US-WI": {
+   "cells": 90851830,
+   "nonempty_clusters": 11707
+  },
+  "US-WV": {
+   "cells": 39198271,
+   "nonempty_clusters": 8441
+  },
+  "US-WY": {
+   "cells": 158277892,
+   "nonempty_clusters": 11208
+  },
+  "US-NONE": {
+   "cells": 474186245,
+   "nonempty_clusters": 30969
+  }
+ },
+ "sha256_mismatch": [],
+ "source_check": [
+  {
+   "cell_id": 68119053008389802,
+   "tile": "xvau9t0kostoejo2u-0000008192-0000000000",
+   "row": 757,
+   "col": 1498,
+   "ok": true
+  },
+  {
+   "cell_id": 54608374217589304,
+   "tile": "xi9gldfg2i78ly1m9-0000000000-0000000000",
+   "row": 1771,
+   "col": 360,
+   "ok": true
+  },
+  {
+   "cell_id": 86133264602896953,
+   "tile": "x9q216rgqbfhgvifz-0000008192-0000008192",
+   "row": 1904,
+   "col": 361,
+   "ok": true
+  },
+  {
+   "cell_id": 63615336393482513,
+   "tile": "xkyveyyssvsbd7xwg-0000008192-0000000000",
+   "row": 1976,
+   "col": 65,
+   "ok": true
+  },
+  {
+   "cell_id": 77125561679356236,
+   "tile": "xu06dgi8n1s75ik92-0000008192-0000000000",
+   "row": 555,
+   "col": 124,
+   "ok": true
+  },
+  {
+   "cell_id": 77125764885006839,
+   "tile": "x1dwa4c8ejjesqar9-0000008192-0000008192",
+   "row": 379,
+   "col": 295,
+   "ok": true
+  },
+  {
+   "cell_id": 68119091260439044,
+   "tile": "xff6enj30kawni2y8-0000000000-0000008192",
+   "row": 989,
+   "col": 308,
+   "ok": true
+  },
+  {
+   "cell_id": 77125911635308817,
+   "tile": "xoe23ys3s7ucpjb85-0000008192-0000000000",
+   "row": 934,
+   "col": 65,
+   "ok": true
+  },
+  {
+   "cell_id": 77125895814395656,
+   "tile": "xoe23ys3s7ucpjb85-0000000000-0000000000",
+   "row": 2039,
+   "col": 1592,
+   "ok": true
+  },
+  {
+   "cell_id": 59111333106298848,
+   "tile": "xb23pcvmryq7yz3oe-0000000000-0000008192",
+   "row": 444,
+   "col": 1808,
+   "ok": true
+  }
+ ],
+ "region_check": {
+  "checked": 10000,
+  "outside_polygon": 0,
+  "examples": []
+ },
+ "recall": [
+  {
+   "region": "US-MA",
+   "cells": 13328900,
+   "queries": 20,
+   "exact_s_per_query": 0.104,
+   "exact_note": "20 queries scored together in one parallel pass; time divided by 20",
+   "frac_0.001": {
+    "recall_mean": 0.662,
+    "recall_min": 0.22,
+    "latency_ms_median": 2.6,
+    "latency_ms_max": 35.9,
+    "cells_scanned_median": 27158
+   },
+   "frac_0.002": {
+    "recall_mean": 0.736,
+    "recall_min": 0.22,
+    "latency_ms_median": 2.9,
+    "latency_ms_max": 4.3,
+    "cells_scanned_median": 36765
+   },
+   "frac_0.004": {
+    "recall_mean": 0.854,
+    "recall_min": 0.22,
+    "latency_ms_median": 4.7,
+    "latency_ms_max": 10.1,
+    "cells_scanned_median": 62755
+   }
+  },
+  {
+   "region": "US-CO",
+   "cells": 168471641,
+   "queries": 20,
+   "exact_s_per_query": 0.677,
+   "exact_note": "20 queries scored together in one parallel pass; time divided by 20",
+   "frac_0.001": {
+    "recall_mean": 0.934,
+    "recall_min": 0.4,
+    "latency_ms_median": 18.6,
+    "latency_ms_max": 48.0,
+    "cells_scanned_median": 196593
+   },
+   "frac_0.002": {
+    "recall_mean": 0.984,
+    "recall_min": 0.72,
+    "latency_ms_median": 31.2,
+    "latency_ms_max": 39.0,
+    "cells_scanned_median": 365629
+   },
+   "frac_0.004": {
+    "recall_mean": 1.0,
+    "recall_min": 1.0,
+    "latency_ms_median": 58.8,
+    "latency_ms_max": 65.3,
+    "cells_scanned_median": 698741
+   }
+  },
+  {
+   "region": "US-TX",
+   "cells": 429991798,
+   "queries": 20,
+   "exact_s_per_query": 1.538,
+   "exact_note": "20 queries scored together in one parallel pass; time divided by 20",
+   "frac_0.001": {
+    "recall_mean": 0.968,
+    "recall_min": 0.68,
+    "latency_ms_median": 38.6,
+    "latency_ms_max": 62.6,
+    "cells_scanned_median": 470644
+   },
+   "frac_0.002": {
+    "recall_mean": 0.995,
+    "recall_min": 0.9,
+    "latency_ms_median": 72.2,
+    "latency_ms_max": 82.0,
+    "cells_scanned_median": 891031
+   },
+   "frac_0.004": {
+    "recall_mean": 1.0,
+    "recall_min": 1.0,
+    "latency_ms_median": 135.0,
+    "latency_ms_max": 139.9,
+    "cells_scanned_median": 1746438
+   }
+  },
+  {
+   "region": "CONUS",
+   "cells": 4879514916,
+   "queries": 5,
+   "exact_s_per_query": 47.493,
+   "exact_note": "5 queries scored together in one parallel pass; time divided by 5",
+   "frac_0.001": {
+    "recall_mean": 1.0,
+    "recall_min": 1.0,
+    "latency_ms_median": 365.8,
+    "latency_ms_max": 368.1,
+    "cells_scanned_median": 4906511
+   },
+   "frac_0.002": {
+    "recall_mean": 1.0,
+    "recall_min": 1.0,
+    "latency_ms_median": 725.1,
+    "latency_ms_max": 739.9,
+    "cells_scanned_median": 9780207
+   },
+   "frac_0.004": {
+    "recall_mean": 1.0,
+    "recall_min": 1.0,
+    "latency_ms_median": 1436.9,
+    "latency_ms_max": 1459.9,
+    "cells_scanned_median": 19565215
+   }
+  }
+ ]
+}
