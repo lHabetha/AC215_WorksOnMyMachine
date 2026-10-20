@@ -1,0 +1,72 @@
+# In-guest reboot of eg-core and eg-app-1 (local SSD kept), 2026-10-20T04:34:31Z
+eg-core reboot scheduled
+eg-app-1 reboot scheduled
+## public requests during the reboot (dev.earthgrep.com/whoami, one per 3 s for ~90 s):
+  30 200 eg-app-2
+## eg-core after reboot: startup log of this boot
+up 0 minutes
+2026-10-20T04:36:08Z [earthgrep] boot: eg-core (10.128.0.5)
+2026-10-20T04:36:10Z [earthgrep] deploy key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIG9Tgc9nSONnA6pq+1Z20P00ZgjiaEBkhBe6fZD12V2Z eg-core earthgrep deploy key (read-only)
+2026-10-20T04:36:10Z [earthgrep] creating RAID0 over 2 local SSDs: /dev/disk/by-id/google-local-nvme-ssd-0 /dev/disk/by-id/google-local-nvme-ssd-1
+2026-10-20T04:36:10Z [earthgrep] ERROR: RAID/mount failed; search stays in loading state
+2026-10-20T04:36:13Z [deploy-vm] pg_hba rules in effect: local 127.0.0.1 172.16.0.0 10.128.0.6 10.128.0.7
+2026-10-20T04:36:15Z [deploy-vm] index not on /mnt/index yet (startup script is copying it): search stays down, the gate says loading
+2026-10-20T04:36:15Z [earthgrep] startup done
+index: Up 22 seconds (healthy)
+pg-backup: Up 22 seconds
+postgres: Up 22 seconds (healthy)
+redis: Up 22 seconds (healthy)
+search: Up 22 seconds (healthy)
+search-gate: Up 15 seconds
+## eg-app-1 after reboot:
+up 0 minutes
+2026-10-20T04:36:07Z [earthgrep] boot: eg-app-1 (10.128.0.6)
+2026-10-20T04:36:09Z [earthgrep] deploy key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIG3hc114F2nFDkimWRazuFDfH7i7JC0ZffqJW69ZMxfd eg-app-1 earthgrep deplo
+2026-10-20T04:36:10Z [earthgrep] startup done
+agents: Up 33 seconds (healthy)
+api: Up 33 seconds (healthy)
+cloudflared: Up 33 seconds
+whoami: Up 33 seconds
+tunnel connections registered: 4
+## search via the gate from eg-app-1:
+{"status": "degraded", "search": "loading", "component": "search"}
+
+^^ BUG found by this reboot: udev assembled the array as /dev/md/egindex_0, the script looked only for
+   /dev/md/egindex and tried to create a new array on the busy disks (refused, data intact); search stayed 'loading'.
+   Fixed in 8e4ac58 (find egindex*, recreate index/search after the mount, mkfs only a just-created array).
+
+# Second in-guest reboot of eg-core with the fix (2026-10-20T04:37:46Z)
+reboot scheduled
+up 2 minutes
+2026-10-20T04:36:08Z [earthgrep] boot: eg-core (10.128.0.5)
+2026-10-20T04:36:10Z [earthgrep] creating RAID0 over 2 local SSDs: /dev/disk/by-id/google-local-nvme-ssd-0 /dev/disk/by-id/google-local-nvme-ssd-1
+2026-10-20T04:36:10Z [earthgrep] ERROR: RAID/mount failed; search stays in loading state
+2026-10-20T04:36:13Z [deploy-vm] pg_hba rules in effect: local 127.0.0.1 172.16.0.0 10.128.0.6 10.128.0.7
+2026-10-20T04:36:15Z [deploy-vm] index not on /mnt/index yet (startup script is copying it): search stays down, the gate says loading
+2026-10-20T04:36:15Z [earthgrep] startup done
+/mnt/index is not a mountpoint
+index: Up About a minute (healthy)
+pg-backup: Up About a minute
+postgres: Up About a minute (healthy)
+redis: Up About a minute (healthy)
+search: Up About a minute (healthy)
+search-gate: Up 16 seconds
+## search via the gate from eg-app-1:
+{"status": "degraded", "search": "loading", "component": "search"}
+(the first attempt at 04:37:46 did not reboot: the timer was never armed; rebooted at 04:38:20 instead)
+booted at 2026-10-20 04:38:42 UTC
+2026-10-20T04:39:07Z [earthgrep] boot: eg-core (10.128.0.5)
+2026-10-20T04:39:09Z [earthgrep] mounted /dev/md/egindex_0 on /mnt/index:  749G  390G
+2026-10-20T04:39:12Z [deploy-vm] pg_hba rules in effect: local 127.0.0.1 172.16.0.0 10.128.0.6 10.128.0.7
+2026-10-20T04:39:25Z [earthgrep] index aef-v1-2024-l40-k65536-20261019T2342Z already on /mnt/index
+2026-10-20T04:39:26Z [deploy-vm] pg_hba rules in effect: local 127.0.0.1 172.16.0.0 10.128.0.6 10.128.0.7
+2026-10-20T04:39:34Z [earthgrep] startup done
+/mnt/index is a mountpoint
+index: Up 17 seconds (healthy)
+pg-backup: Up 39 seconds
+postgres: Up 39 seconds (healthy)
+redis: Up 39 seconds (healthy)
+search: Up 12 seconds (healthy)
+search-gate: Up 18 seconds
+## search via the gate from eg-app-1:
+{"status":"ok","component":"search","deps":{}}

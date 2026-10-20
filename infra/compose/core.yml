@@ -1,0 +1,59 @@
+# Core VM (eg-core) overlay on docker-compose.yml. Selected by COMPOSE_FILE in /opt/earthgrep/.env:
+#   COMPOSE_FILE=docker-compose.yml:infra/compose/core.yml   COMPOSE_PROFILES=data,search
+# Redis, Postgres and the search gate publish on the VM's internal IP only (CORE_INTERNAL_IP, set by the startup
+# script); index and search themselves only on 127.0.0.1. The GCP firewall admits 6379/5432/9200 from tag eg-app only.
+
+x-core-env: &core-env
+  EARTHGREP_STORE: gs://earthgrep-dev-layers
+  EARTHGREP_LAYER: l40-2024
+  EARTHGREP_INDEX_DIR: /mnt/index   # local copy of gs://.../index/: /mnt/index/l40-2024/<build_id>/, see infra/README.md
+
+services:
+  redis:
+    restart: unless-stopped
+    environment: { REDIS_PASSWORD: "${REDIS_PASSWORD:?REDIS_PASSWORD missing in /opt/earthgrep/.env}" }
+    ports: ["${CORE_INTERNAL_IP:?}:6379:6379"]
+
+  postgres:
+    restart: unless-stopped
+    environment: { POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?POSTGRES_PASSWORD missing in /opt/earthgrep/.env}" }
+    # pg_hba.conf is generated from EG_APP_HOSTS by infra/gcp/vm/deploy-vm.sh: App VM IPs + local Docker networks only.
+    command: ["postgres", "-c", "hba_file=/etc/postgresql/pg_hba.conf"]
+    volumes: ["/opt/earthgrep/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro"]
+    ports: ["${CORE_INTERNAL_IP:?}:5432:5432"]
+
+  pg-backup:
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?}"
+      PG_BACKUP_BUCKET: earthgrep-dev-layers
+
+  index:
+    profiles: [search]
+    restart: unless-stopped
+    environment: *core-env
+    volumes: ["/mnt/index:/mnt/index:ro"]
+    ports: !override ["127.0.0.1:9100:9100"]
+
+  search:
+    profiles: [search]
+    restart: unless-stopped
+    environment: *core-env
+    volumes: ["/mnt/index:/mnt/index:ro"]
+    ports: !override ["127.0.0.1:9201:9200"]
+
+  # Front door of search for the App VMs: requires X-Internal-Token, answers /health with search "loading" until the
+  # startup script has copied the index (marker /mnt/index/READY), then proxies to search:9200.
+  search-gate:
+    image: nginx:1.27-alpine
+    profiles: [search]
+    restart: unless-stopped
+    environment: { SEARCH_INTERNAL_TOKEN: "${SEARCH_INTERNAL_TOKEN:?SEARCH_INTERNAL_TOKEN missing in /opt/earthgrep/.env}" }
+    volumes:
+      - ./infra/compose/search-gate.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - /mnt/index:/mnt/index:ro
+    ports: ["${CORE_INTERNAL_IP:?}:9200:9200"]
+
+  # Not on this VM.
+  api: { profiles: [app] }
+  frontend: { profiles: [frontend] }

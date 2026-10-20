@@ -1,0 +1,10 @@
+# Postgres backup to GCS (2026-10-20T04:33:23Z); schedule: nightly 07:00 UTC (03:00 ET) inside the pg-backup container
+## pg-backup container log:
+pg-backup-1  | nightly backups at 07:00 UTC to gs://earthgrep-dev-layers/backups/postgres/
+## run once now:
+2026-10-20T04:33:28Z backup ok: gs://earthgrep-dev-layers/backups/postgres/earthgrep-20261020T043327Z.sql.gz (388 bytes)
+## objects under gs://earthgrep-dev-layers/backups/:
+       388  2026-10-20T04:33:28Z  gs://earthgrep-dev-layers/backups/postgres/earthgrep-20261020T043327Z.sql.gz
+TOTAL: 1 objects, 388 bytes (388.00B)
+## least privilege: eg-core-sa may create only under backups/ (upload to tmp-acl-test/ must fail):
+HTTP 403

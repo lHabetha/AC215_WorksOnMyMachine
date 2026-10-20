@@ -18,7 +18,77 @@ x-health: &health
   timeout: 3s
   retries: 12
 
+# Redis AOF and Postgres data (on the Core VM: Docker's volume dir on the boot disk, which survives a stop).
+volumes:
+  redis-data:
+  pg-data:
+
 services:
+  # --- MS2 serving infrastructure (infra/README.md). Not started by a plain `docker compose up`.
+  # Profiles: data (Core VM), search (Core VM, the services below get it in infra/compose/core.yml),
+  # app (each App VM), worker (agent workers only). The VM layouts live in infra/compose/{core,app}.yml;
+  # `make up` runs everything except the tunnel on one laptop (infra/compose/laptop.yml).
+  redis:
+    image: redis:7
+    profiles: [data]
+    # Password via a generated config file, so it never shows up in `ps` on the host.
+    command: ["sh", "-c", "printf 'appendonly yes\\nrequirepass %s\\n' \"$$REDIS_PASSWORD\" > /tmp/redis.conf && exec redis-server /tmp/redis.conf"]
+    environment: { REDIS_PASSWORD: "${REDIS_PASSWORD:-dev-only-redis}" }
+    volumes: [redis-data:/data]
+    healthcheck:
+      test: ["CMD", "sh", "-c", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  postgres:
+    image: postgres:16
+    profiles: [data]
+    environment:
+      POSTGRES_USER: earthgrep
+      POSTGRES_DB: earthgrep
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-dev-only-postgres}"
+    volumes: [pg-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "earthgrep", "-d", "earthgrep"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  # Nightly pg_dump -> gs://$PG_BACKUP_BUCKET/backups/postgres/. Idles when PG_BACKUP_BUCKET is empty (laptop).
+  pg-backup:
+    build: { context: infra/pg-backup }
+    profiles: [data]
+    environment:
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-dev-only-postgres}"
+      PG_BACKUP_BUCKET: "${PG_BACKUP_BUCKET:-}"
+    depends_on: { postgres: { condition: service_healthy } }
+
+  # Agent workers (Alvin): any number of copies on any VM, fed through the Redis queue.
+  agents:
+    <<: *service
+    build: { context: ., dockerfile: src/agents/Dockerfile }
+    profiles: [app, worker]
+    environment: { PORT: 9300 }
+    healthcheck: *health
+
+  # Cloudflare Tunnel connector (outbound only; routes are set in the Cloudflare dashboard, e.g. http://api:9000).
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    profiles: [app]
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment: { TUNNEL_TOKEN: "${CLOUDFLARE_TUNNEL_TOKEN:-}" }
+    restart: unless-stopped
+
+  # TEMPORARY (MS2 routing proof): answers with the VM name, so /whoami shows which App VM served a request.
+  whoami:
+    image: traefik/whoami:latest
+    profiles: [app]
+    hostname: "${EG_VM_NAME:-local}"
+    environment: { WHOAMI_NAME: "${EG_VM_NAME:-local}" }
+    labels: { com.earthgrep.temporary: "true" }
+    restart: unless-stopped
+
   index:
     <<: *service
     build: { context: ., dockerfile: src/index/Dockerfile }

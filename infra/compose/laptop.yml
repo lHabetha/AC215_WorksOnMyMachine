@@ -1,0 +1,14 @@
+# Laptop overlay: the whole MS2 stack on one machine with data/sample (`make up`). Everything talks over the compose
+# network by service name; Redis/Postgres use the dev-only defaults from docker-compose.yml unless .env sets them.
+# The tunnel (cloudflared) and whoami are not started: they only make sense on an App VM.
+
+x-laptop-env: &laptop-env
+  DATABASE_URL: "postgresql://earthgrep:${POSTGRES_PASSWORD:-dev-only-postgres}@postgres:5432/earthgrep"
+  REDIS_URL: "redis://:${REDIS_PASSWORD:-dev-only-redis}@redis:6379/0"
+  EARTHGREP_SHARD_MAP: '{"US-*": "http://search:9200"}'
+
+services:
+  api:
+    environment: *laptop-env
+  agents:
+    environment: *laptop-env
