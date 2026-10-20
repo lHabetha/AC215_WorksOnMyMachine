@@ -1,0 +1,32 @@
+TOOLS READY  2026-10-20T05:49Z
+branch ms2/tools, PR https://github.com/lHabetha/WorksOnMyMachine/pull/16 (into milestone2, not merged)
+The API below is stable; the agent session can merge the PR and build on it.
+
+Use from agents:
+  src/agents/pyproject.toml: dependencies += "earthgrep-tools"; [tool.uv.sources] earthgrep-tools = { workspace = true }
+  then: uv lock. The agents Dockerfile already copies src/ (nothing else to change).
+  Env on the App VMs: REDIS_URL (already set by infra/compose) -> shared 24 h cache, chips and the Nominatim 1/s slot.
+  No API keys needed. Do NOT set EARTHGREP_TOOLS_IPV4_ONLY on the VMs (laptop workaround only).
+
+from earthgrep_tools import (osm_find, geocode, wikidata_search, wikidata_sparql, imagery_chip,
+                             get_chip, get_chip_png, regions, get_region, region_of, ToolError)
+
+  await osm_find(tags: list[str], region: str | None = None, bbox: list[float] | None = None, limit: int = 50)
+      -> OsmFindResult{places: [Place{osm_id "way/123", osm_type, name, tags, lon, lat, kind polygon|line|point,
+                       geometry GeoJSON|None (<=200 vertices), area_m2, region}], total, sampled, complete,
+                       filters, area, endpoint, notes, ms, attribution}; .summary() -> one line for the  event
+      tags: "leisure=golf_course", "sport=golf|tennis", "name~Airport", "power=plant,plant:source=solar" (AND); list = OR
+      region: "US-MA" | "MA" | "Massachusetts"; neither region nor bbox = CONUS (sampled boxes, complete=False)
+      latency tonight: 30-45 s per state cold (public Overpass), 65-75 s CONUS, 0.02 s cached
+  await geocode(text, country="us") -> GeocodeResult{name, display_name, lon, lat, bbox (w,s,e,n), region_id, osm_id,
+                                                     category, attribution} | None             ~0.9 s
+  await wikidata_search(text, limit=10) -> WikidataResult{items: [WikidataItem{qid, label, description, lon, lat}]}  ~0.2 s
+  await wikidata_sparql(query) -> WikidataResult{items (qid, label, lon, lat, values), columns, truncated}         ~0.6 s
+  await imagery_chip(lon, lat, size_m=400 (200-2000), px=512 (64-1024))
+      -> Chip{chip_id, png_bytes|None, reason, source "naip", captured date, gsd_m, native_gsd_m, items, coverage,
+              attribution, ok}                                                                   ~1.1 s, cached 1 ms
+  await get_chip_png(chip_id) -> bytes | None     (for GET /api/v1/chips/{chip_id}; any worker, via Redis, 24 h)
+  regions(searchable_only=False) -> [Region{id "US-MA", name, bbox, searchable}]   (sync; 49 searchable = index shards)
+  ToolError(service, message, status): message is written for the model; pass it on as the tool result.
+
+Docs: docs/ms2/tools.md (limits, terms of use, measured latency, deviations from the contract).
