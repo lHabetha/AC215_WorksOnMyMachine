@@ -197,12 +197,18 @@ def test_postgis_timeout_is_a_tool_error(replay_ctx):
 def test_postgis_reader_cannot_write():
     assert DSN
     with psycopg.connect(DSN, autocommit=True) as conn:
+        for stmt in ("CREATE TABLE eg_should_fail (x int)", "DELETE FROM osm_points WHERE osm_id = 1"):
+            with pytest.raises(psycopg.Error, match="read-only transaction"):
+                conn.execute(stmt)
+        # A session can switch read-only off, but the grants alone still deny writes (separate statements: one
+        # multi-statement string would run in a single, still read-only, transaction).
+        conn.execute("SET default_transaction_read_only = off")
         for stmt in (
+            "UPDATE osm_points SET name = 'x' WHERE osm_id = 1",
             "CREATE TABLE eg_should_fail (x int)",
-            "DELETE FROM osm_points WHERE osm_id = 1",
-            "SET default_transaction_read_only = off; UPDATE osm_points SET name = 'x' WHERE osm_id = 1",
+            "DROP TABLE osm_points",
         ):
-            with pytest.raises(psycopg.Error, match=r"read-only|permission denied"):
+            with pytest.raises(psycopg.Error, match=r"permission denied|must be owner"):
                 conn.execute(stmt)
 
 

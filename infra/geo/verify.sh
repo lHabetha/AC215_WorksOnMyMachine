@@ -40,11 +40,16 @@ reader -tAc "SELECT current_user, current_setting('default_transaction_read_only
 reader -tAc "SELECT count(*) AS golf_courses_in_ma FROM osm_polygons
              WHERE tags @> '{\"leisure\": \"golf_course\"}'
                AND ST_Intersects((SELECT geom FROM regions WHERE id = 'US-MA'), ST_PointOnSurface(geom))"
-for stmt in "CREATE TABLE eg_should_fail (x int)" \
-            "DELETE FROM osm_points WHERE osm_id = 1" \
-            "SET default_transaction_read_only = off; UPDATE osm_points SET name = 'x' WHERE osm_id = 1" \
+for stmt in "CREATE TABLE eg_should_fail (x int)" "DELETE FROM osm_points WHERE osm_id = 1" \
             "CREATE SCHEMA eg_should_fail"; do
   if out=$(reader -tAc "$stmt" 2>&1); then echo "UNEXPECTED: write succeeded: $stmt"; else echo "denied as expected: $stmt -> ${out##*ERROR:  }"; fi
+done
+# read-only switched off for the session (a separate -c = a separate transaction): the grants alone must deny it
+for stmt in "UPDATE osm_points SET name = 'x' WHERE osm_id = 1" "CREATE TABLE eg_should_fail (x int)" \
+            "DROP TABLE osm_points"; do
+  if out=$(reader -tA -c "SET default_transaction_read_only = off" -c "$stmt" 2>&1); then
+    echo "UNEXPECTED: write succeeded with read-only off: $stmt"
+  else echo "denied as expected with read-only off: $stmt -> ${out##*ERROR:  }"; fi
 done
 
 echo; echo "## 3. Sockets on 5432 and pg_hba.conf"

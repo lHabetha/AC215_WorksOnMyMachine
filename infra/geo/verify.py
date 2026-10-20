@@ -23,6 +23,7 @@ QUERIES: list[tuple[str, list[str], dict]] = [
     ("solar plants in US-TX", ["power=plant,plant:source=solar"], {"region": "US-TX", "limit": 50}),
     ("quarries across CONUS", ["landuse=quarry"], {"limit": 50}),
     ("random sample: wind turbines across CONUS, LIMIT 50", ["power=generator,generator:source=wind"], {"limit": 50}),
+    ("bare key (partial key index): any leisure=* in US-MA", ["leisure"], {"region": "US-MA", "limit": 50}),
 ]
 
 
