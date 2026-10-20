@@ -1,0 +1,109 @@
+"""Tests on the Rhode Island sample index (k = 256, 1,785,994 cells; `make sample`). Skipped when it is missing."""
+
+import os
+from pathlib import Path
+
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+
+from earthgrep.aef import DIM, decode
+from earthgrep_search.index import Scanner, load_build, plan
+from earthgrep_search.sites import cell_centres
+
+
+@pytest.fixture(scope="module")
+def ri(ri_build):
+    b = load_build(ri_build, "l40-2024")
+    sc = Scanner(b, 2)
+    yield b, sc
+    sc.close()
+
+
+def random_cells(build, n, seed):
+    """n random (int8 vector, cell id) of the build's first region, uniform over cells."""
+    raw = np.memmap(build.path / f"{build.regions[0]}.bin", dtype=np.uint8, mode="r")
+    cum = np.cumsum(build.counts[0])
+    out_v, out_i = [], []
+    for r in np.random.default_rng(seed).choice(int(cum[-1]), n, replace=False):
+        c = int(np.searchsorted(cum, r, side="right"))
+        j = int(r - (cum[c - 1] if c else 0))
+        off, cnt = int(build.offsets[0, c]), int(build.counts[0, c])
+        out_v.append(np.array(raw[off + j * DIM : off + (j + 1) * DIM]).view(np.int8))
+        out_i.append(raw[off + cnt * DIM + j * 8 : off + cnt * DIM + (j + 1) * 8].view("<u8")[0])
+    return np.array(out_v), np.array(out_i, dtype=np.uint64)
+
+
+def test_ri_build(ri):
+    b, _ = ri
+    assert b.regions == ("US-RI",)
+    assert b.cells == 1_785_994
+    assert b.k == 256
+
+
+def test_ri_recall_at_the_serving_rule(ri):
+    """recall@100 of the planned scan (max(0.4 %, 655,360) cells) vs the exact scan, 10 random-cell queries."""
+    b, sc = ri
+    vecs, _ = random_cells(b, 10, seed=7)
+    Q = decode(vecs)
+    exact, _ = sc.run(plan(b, Q[0], [0], 1.0, 0), Q, top=100)
+    recalls = []
+    for qi in range(len(Q)):
+        p = plan(b, Q[qi], [0], 0.004, 655_360)
+        assert not p.exact
+        assert p.cells >= 655_360
+        ((_, ids, _),), _ = sc.run(p, Q[qi : qi + 1], top=100)
+        recalls.append(len(set(ids.tolist()) & set(exact[qi][1].tolist())) / 100)
+    assert np.mean(recalls) >= 0.95, recalls
+
+
+def test_ri_self_query_finds_the_cell(ri):
+    b, sc = ri
+    vecs, ids = random_cells(b, 3, seed=3)
+    for v, cid in zip(vecs, ids, strict=True):
+        q = decode(v[None])[0]
+        ((s, got, _),), _ = sc.run(plan(b, q, [0], 0.004, 655_360), q[None], top=50)
+        assert cid in got.tolist()
+        assert s[0] > 0.9999
+
+
+def test_ri_app_search(ri_build, monkeypatch, tmp_path, loaded):
+    monkeypatch.setenv("EARTHGREP_INDEX_DIR", str(ri_build.parent.parent))
+    monkeypatch.setenv("EARTHGREP_INDEX_BUILD", ri_build.name)
+    monkeypatch.setenv("EARTHGREP_WORKERS", "2")
+    monkeypatch.setenv("EARTHGREP_CACHE_DIR", str(tmp_path))
+    monkeypatch.setenv("SEARCH_INTERNAL_TOKEN", "t")
+    from earthgrep_search.app import app
+
+    b = load_build(ri_build, "l40-2024")
+    vecs, ids = random_cells(b, 1, seed=11)
+    lon, lat, _ = cell_centres(ids)
+    with TestClient(app) as c:
+        loaded(c, timeout=60)
+        body = {"vector": decode(vecs)[0].tolist(), "regions": ["US-RI"], "k_sites": 20}
+        r = c.post("/v1/search", json=body, headers={"X-Internal-Token": "t"}).json()
+        assert r["stats"]["mode"] == "clusters"
+        assert r["stats"]["cells_scanned"] >= 655_360
+        assert len(r["sites"]) == 20
+        top = r["sites"][0]
+        assert top["similarity"] > 0.9999
+        assert top["region"] == "US-RI"
+        excl = c.post("/v1/search", json=body | {"exclude": [[lon[0], lat[0]]]}, headers={"X-Internal-Token": "t"})
+        assert all(s["site_id"] != top["site_id"] for s in excl.json()["sites"])
+
+
+@pytest.mark.network
+def test_ri_vectors_equal_the_index(ri, tmp_path):
+    """/v1/vectors at a cell centre returns exactly the decoded vector the index stores for that cell (reads the
+    cell from Google's public COGs; the first run downloads the 75 MB tile index into tmp_path)."""
+    from earthgrep_search.vectors import VectorReader
+
+    b, _ = ri
+    vecs, ids = random_cells(b, 12, seed=5)
+    lon, lat, _ = cell_centres(ids)
+    vr = VectorReader(Path(os.environ.get("EARTHGREP_TEST_CACHE", tmp_path)), disk_gb=1)
+    items = vr.vectors(
+        [{"id": i, "lon": float(a), "lat": float(o)} for i, (a, o) in enumerate(zip(lon, lat, strict=True))], [], 25
+    )
+    got = np.array([it["vector"] for it in items], dtype=np.float32)
+    assert np.array_equal(got, decode(vecs))

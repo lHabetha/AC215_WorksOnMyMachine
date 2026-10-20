@@ -1,29 +1,288 @@
-"""Multi-tier search: seeds -> query vector -> candidates -> refined objects.
+"""Search service on eg-core (port 9200 behind the search gate): /v1/search and /v1/vectors.
 
-Phases (levels from Settings.tiers, all [open] in docs/decisions.md D3):
-1. coarse (optional, e.g. l320): brute-force score in RAM via index, keep the top regions.
-2. ANN (l80 or l40): kNN candidates from index, restricted to phase-1 regions if any.
-3. fine (l20 or l10): read the candidates' children from the stored fine layer (l20) or the source COGs
-   (l10, range reads), re-score, then grow objects with earthgrep.objects.
-MS2 target: phases 2+3 for a mean-of-seeds query vector over the stored layers, end to end on one command.
+Contract: docs/ms2/agent-contracts.md, "Vector space" and "Search service". Design and measurements:
+docs/ms2/search.md.
+
+- GET  /health      {status: ok | loading | error, component, layer, build_id, loaded}; always HTTP 200 (compose
+                    health checks and the api's probe only look at the status code).
+- POST /v1/search   query vector -> sites, over the clustered state shards (earthgrep_search.index, .sites).
+- POST /v1/vectors  points / polygons -> vectors from the source COGs (earthgrep_search.vectors).
+- POST /search      the old MS1 stub, still 501 (scripts/smoke.sh checks the api's proxy against it).
+
+Every /v1 route needs `X-Internal-Token: $SEARCH_INTERNAL_TOKEN` (401 otherwise); the nginx gate in front checks it
+too. /health is open: it is published only on 127.0.0.1 and, through the gate, behind the same token.
+The index loads in a background thread at start-up (and retries while /mnt/index is still being copied); /v1/search
+answers 503 until it is loaded.
 """
 
-from fastapi import FastAPI, HTTPException
+import hmac
+import math
+import os
+import threading
+import time
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+from typing import Annotated, Any, Literal
 
-from earthgrep.config import Settings
+import numpy as np
+from fastapi import Depends, FastAPI, Header, HTTPException
+from pydantic import BaseModel, Field, field_validator
+
 from earthgrep.runlog import get_logger
-from earthgrep.schemas import Health, SearchRequest, SearchResponse
+from earthgrep.schemas import SearchRequest, SearchResponse
+from earthgrep_search.index import Build, Scanner, load_build, plan, resolve_build_dir
+from earthgrep_search.settings import SearchSettings
+from earthgrep_search.sites import make_sites
+from earthgrep_search.vectors import VectorReader
 
-settings = Settings()
+LAYER = "l40-2024"
+EXCLUDE_M = 200.0  # sites with a cell this close to an `exclude` point are dropped ("~200 m" in the contract)
+
 log = get_logger("search")
-app = FastAPI(title="earthgrep-search", version="0.1.0")
+
+
+# ---- request / response models (docs/ms2/agent-contracts.md) ----
+
+
+class V1SearchRequest(BaseModel):
+    vector: list[float] = Field(min_length=64, max_length=64)
+    regions: list[str] = Field(default_factory=lambda: ["US"], min_length=1, max_length=60)
+    layer: Literal["l40-2024"] = LAYER
+    k_sites: int = Field(100, ge=1, le=100)
+    scan_fraction: float = Field(0.004, gt=0, le=1)
+    min_cells: int = Field(655_360, ge=0)
+    exclude: list[tuple[float, float]] = Field(default_factory=list, max_length=500)
+    merge_m: float = Field(120, ge=0, le=2000)
+
+    @field_validator("vector")
+    @classmethod
+    def _finite_nonzero(cls, v: list[float]) -> list[float]:
+        if not all(math.isfinite(x) for x in v) or not any(v):
+            raise ValueError("vector must be 64 finite numbers, not all zero")
+        return v
+
+
+class Site(BaseModel):
+    site_id: str
+    lon: float
+    lat: float
+    similarity: float
+    cell_count: int
+    area_m2: float
+    region: str
+    bbox: tuple[float, float, float, float]
+
+
+class SearchStats(BaseModel):
+    mode: Literal["clusters", "exact"]
+    regions: list[str]
+    clusters_probed: int
+    cells_scanned: int
+    bytes_read: int
+    ms: float
+    build_id: str
+    processes: int
+
+
+class V1SearchResponse(BaseModel):
+    sites: list[Site]
+    stats: SearchStats
+
+
+class PointIn(BaseModel):
+    id: str | int
+    lon: float = Field(ge=-180, le=180)
+    lat: float = Field(ge=-90, le=90)
+
+
+class PolygonIn(BaseModel):
+    id: str | int
+    geometry: dict[str, Any]
+
+    @field_validator("geometry")
+    @classmethod
+    def _polygon(cls, g: dict[str, Any]) -> dict[str, Any]:
+        from shapely.geometry import shape
+
+        if g.get("type") not in ("Polygon", "MultiPolygon"):
+            raise ValueError("geometry must be a GeoJSON Polygon or MultiPolygon")
+        try:
+            s = shape(g)
+        except Exception as e:
+            raise ValueError(f"invalid GeoJSON geometry: {e}") from e
+        if s.is_empty:
+            raise ValueError("empty geometry")
+        w, so, e, n = s.bounds
+        if not (-180 <= w <= e <= 180 and -90 <= so <= n <= 90):
+            raise ValueError("coordinates must be WGS84 lon/lat")
+        return g
+
+
+class V1VectorsRequest(BaseModel):
+    points: list[PointIn] = Field(default_factory=list, max_length=500)
+    polygons: list[PolygonIn] = Field(default_factory=list, max_length=50)
+    max_cells_per_polygon: int = Field(25, ge=1, le=25)
+    layer: Literal["l40-2024"] = LAYER
+
+
+class VectorItem(BaseModel):
+    id: str | int
+    lon: float
+    lat: float
+    n_cells: int
+    vector: list[float] | None
+    valid: bool
+
+
+class V1VectorsResponse(BaseModel):
+    items: list[VectorItem]
+    layer: str
+    stats: dict[str, float | int]
+
+
+# ---- state ----
+
+
+class State:
+    def __init__(self, settings: SearchSettings) -> None:
+        self.settings = settings
+        self.build: Build | None = None
+        self.scanner: Scanner | None = None
+        self.error: str | None = None
+        self.vectors = VectorReader(
+            settings.cache_root,
+            source=settings.vectors_source,
+            ram_blocks=settings.block_cache_ram,
+            disk_gb=settings.block_cache_disk_gb,
+            threads=settings.read_threads,
+        )
+        self.stop = threading.Event()
+
+    def load(self) -> None:
+        """Load the build (retrying while it is missing), start and warm the scan processes."""
+        s = self.settings
+        while not self.stop.is_set():
+            try:
+                path = resolve_build_dir(s.index_root, s.layer, s.index_build)
+                t0 = time.time()
+                build = load_build(path, s.layer)
+                scanner = Scanner(build, s.workers or os.cpu_count() or 1, s.chunk_cells)
+                scanner.warm_up()
+                self.build, self.scanner, self.error = build, scanner, None
+                log.info(
+                    "index loaded",
+                    extra={"build_id": build.build_id, "regions": len(build.regions), "cells": build.cells}
+                    | {"processes": scanner.processes, "seconds": round(time.time() - t0, 1)},
+                )
+                return
+            except FileNotFoundError as e:
+                self.error = str(e)
+            except Exception as e:  # a broken build: report it on /health, keep retrying (a new copy may land)
+                self.error = repr(e)
+                log.error("index load failed", extra={"error": repr(e)})
+            self.stop.wait(10)
+
+    def prefetch_tiles(self) -> None:
+        try:
+            n = len(self.vectors.tiles.urls)
+            log.info("tile index ready", extra={"tiles": n, "year": self.vectors.year})
+        except Exception as e:  # /v1/vectors retries on its next call
+            log.error("tile index prefetch failed", extra={"error": repr(e)})
+
+
+def _state() -> State:
+    return app.state.search
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
+    settings = SearchSettings()
+    if not settings.internal_token and not settings.allow_no_token:
+        log.warning("SEARCH_INTERNAL_TOKEN is empty: every /v1 request will be refused (EARTHGREP_ALLOW_NO_TOKEN=1)")
+    state = State(settings)
+    app.state.search = state
+    threading.Thread(target=state.load, name="index-load", daemon=True).start()
+    if settings.prefetch_tile_index:
+        threading.Thread(target=state.prefetch_tiles, name="tile-index", daemon=True).start()
+    yield
+    state.stop.set()
+    if state.scanner:
+        state.scanner.close()
+
+
+app = FastAPI(title="earthgrep-search", version="0.2.0", lifespan=lifespan)
+
+
+def require_token(x_internal_token: Annotated[str | None, Header()] = None) -> None:
+    s = _state().settings
+    if s.allow_no_token and not s.internal_token:
+        return
+    if not s.internal_token or not x_internal_token or not hmac.compare_digest(x_internal_token, s.internal_token):
+        raise HTTPException(401, "missing or wrong X-Internal-Token")
 
 
 @app.get("/health")
-def health() -> Health:
-    return Health(status="ok", component="search")
+def health() -> dict:
+    st = _state()
+    b = st.build
+    status = "ok" if b else ("loading" if st.error is None or "no index build" in st.error else "error")
+    out = {"status": status, "component": "search", "layer": st.settings.layer, "loaded": b is not None}
+    out["build_id"] = b.build_id if b else None
+    if st.error and not b:
+        out["detail"] = st.error
+    return out
+
+
+@app.post("/v1/search", dependencies=[Depends(require_token)])
+def v1_search(req: V1SearchRequest) -> V1SearchResponse:
+    st = _state()
+    build, scanner = st.build, st.scanner
+    if build is None or scanner is None:
+        raise HTTPException(503, "index loading")
+    t0 = time.perf_counter()
+    try:
+        regions = build.region_index(req.regions)
+    except KeyError as e:
+        raise HTTPException(422, f"unknown region {e.args[0]!r}; use state ids like US-MA or 'US'") from e
+    q = np.asarray(req.vector, np.float32)
+    q /= np.linalg.norm(q)
+    p = plan(build, q, regions, req.scan_fraction, req.min_cells)
+    ((scores, ids, reg),), scan_stats = scanner.run(p, q[None, :], st.settings.top_cells)
+    reg_names = [build.regions[r] for r in reg.tolist()]
+    sites = make_sites(
+        scores, ids, reg_names, k_sites=req.k_sites, merge_m=req.merge_m, exclude=req.exclude, exclude_m=EXCLUDE_M
+    )
+    ms = (time.perf_counter() - t0) * 1e3
+    stats = SearchStats(
+        mode="exact" if p.exact else "clusters",
+        regions=[build.regions[r] for r in regions],
+        clusters_probed=len(p.clusters),
+        cells_scanned=p.cells,
+        bytes_read=p.cells * 64 + len(ids) * 8,
+        ms=round(ms, 1),
+        build_id=build.build_id,
+        processes=scan_stats["processes"],
+    )
+    log.info("search", extra=stats.model_dump(exclude={"regions"}) | {"n_regions": len(regions), "sites": len(sites)})
+    return V1SearchResponse(sites=[Site(**s) for s in sites], stats=stats)
+
+
+@app.post("/v1/vectors", dependencies=[Depends(require_token)])
+def v1_vectors(req: V1VectorsRequest) -> V1VectorsResponse:
+    st = _state()
+    if not req.points and not req.polygons:
+        raise HTTPException(422, "give at least one point or polygon")
+    t0 = time.perf_counter()
+    before = dict(st.vectors.blocks.stats)
+    items = st.vectors.vectors(
+        [p.model_dump() for p in req.points], [p.model_dump() for p in req.polygons], req.max_cells_per_polygon
+    )
+    after = st.vectors.blocks.stats
+    stats = {k: round(after[k] - before[k], 3) for k in after} | {"ms": round((time.perf_counter() - t0) * 1e3, 1)}
+    log.info("vectors", extra=stats | {"points": len(req.points), "polygons": len(req.polygons)})
+    return V1VectorsResponse(items=[VectorItem(**i) for i in items], layer=req.layer, stats=stats)
 
 
 @app.post("/search")
 def search(req: SearchRequest) -> SearchResponse:
-    raise HTTPException(501, f"search not implemented yet (tiers {settings.tiers.levels}); see src/search/README.md")
+    raise HTTPException(501, "use POST /v1/search (docs/ms2/agent-contracts.md)")
