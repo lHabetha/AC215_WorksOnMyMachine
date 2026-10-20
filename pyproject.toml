@@ -45,6 +45,11 @@ known-first-party = ["earthgrep", "earthgrep_*"]
 [tool.ty.src]
 include = ["src"]  # experiments/ are frozen 3.12 projects, not type-checked
 
+[[tool.ty.overrides]]
+# Tests subscript Optional results right after asserting on them, and pass fakes for protocol-typed arguments.
+include = ["src/*/tests/**"]
+rules = { not-subscriptable = "ignore", invalid-argument-type = "ignore", unresolved-attribute = "ignore" }
+
 [tool.pytest.ini_options]
 # importlib mode: every component has a tests/ dir with no __init__.py; avoids module-name clashes.
 # Tests marked `network` (real reads from Source Cooperative, Overpass, ...) are skipped unless asked for:

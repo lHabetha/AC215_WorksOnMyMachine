@@ -1,4 +1,4 @@
-"""Job store and job events in Redis (docs/ms2/agent-contracts.md, "Queue and job store"; events: frontend contract 4.4).
+"""Job store and job events in Redis (docs/ms2/agent-contracts.md "Queue and job store"; events: frontend contract 4.4).
 
 Keys (all expire 24 h after the last write):
 - `job:{id}` hash: status, session_id, conversation_id, client_msg_id, text, options (JSON), created_at, updated_at,
@@ -62,7 +62,7 @@ async def append_event(r: Redis, job_id: str, type: str, data: dict[str, Any]) -
     """Append one event; returns its seq (0 if the job has expired). Events are never changed after this."""
     at = now_iso()
     body = json.dumps({"type": type, "at": at, "data": data}, separators=(",", ":"), default=str)
-    seq = await r.eval(_APPEND, 2, job_key(job_id), events_key(job_id), body, at, JOB_TTL_S)  # ty: ignore[invalid-await]
+    seq = await r.eval(_APPEND, 2, job_key(job_id), events_key(job_id), body, at, str(JOB_TTL_S))  # ty: ignore[invalid-await]
     return int(seq)
 
 
@@ -112,7 +112,7 @@ async def get_meta(r: Redis, job_id: str) -> dict[str, Any] | None:
     raw = await r.hgetall(job_key(job_id))  # ty: ignore[invalid-await]
     if not raw:
         return None
-    meta: dict[str, Any] = {_s(k): _s(v) for k, v in raw.items()}
+    meta: dict[str, Any] = {str(_s(k)): _s(v) for k, v in raw.items()}
     meta["options"] = json.loads(meta.get("options") or "{}")
     meta["last_seq"] = int(meta.get("last_seq") or 0)
     meta["job_id"] = job_id

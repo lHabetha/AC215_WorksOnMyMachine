@@ -13,7 +13,9 @@ async def test_create_append_read():
     assert meta["status"] == "queued"
     assert await jobs.append_event(r, "j1", "plan", {"concept": "golf_course", "regions": ["US-MA"]}) == 2
     job = await jobs.get_job(r, "j1")
-    assert job["last_seq"] == 2 and job["options"] == {"k": 5} and job["session_id"] == "s1"
+    assert job["last_seq"] == 2
+    assert job["options"] == {"k": 5}
+    assert job["session_id"] == "s1"
     assert [e["seq"] for e in job["events"]] == [1, 2]
     assert job["events"][1] == {
         "seq": 2,
@@ -22,7 +24,8 @@ async def test_create_append_read():
         "data": job["events"][1]["data"],
     }
     assert [e["seq"] for e in (await jobs.get_job(r, "j1", after=1))["events"]] == [2]
-    assert await r.ttl(jobs.job_key("j1")) > 23 * 3600 and await r.ttl(jobs.events_key("j1")) > 23 * 3600
+    assert await r.ttl(jobs.job_key("j1")) > 23 * 3600
+    assert await r.ttl(jobs.events_key("j1")) > 23 * 3600
 
 
 async def test_concurrent_appends_keep_seq_order():
@@ -49,4 +52,5 @@ async def test_status_and_chips():
     await jobs.set_status(r, "missing", "running")
     assert not await r.exists(jobs.job_key("missing"))
     await jobs.store_chip(r, "c1", b"png")
-    assert await jobs.get_chip(r, "c1") == b"png" and await jobs.get_chip(r, "c2") is None
+    assert await jobs.get_chip(r, "c1") == b"png"
+    assert await jobs.get_chip(r, "c2") is None

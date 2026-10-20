@@ -7,7 +7,7 @@ Layout: `app` (root) = /health for the compose healthcheck + the SPA; `v1` (moun
 import asyncio
 import time
 import uuid
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Any
@@ -70,8 +70,10 @@ class SearchProbe:
         try:
             r = await self.client.get(self.url, headers=self.headers, timeout=2.0)
             j = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
-            loading = j.get("search") == "loading" or j.get("loaded") is False or r.status_code == 503
-            state = "loading" if loading else ("up" if r.status_code == 200 else "down")
+            # search service: always 200, status ok|loading|error (+ loaded); the gate alone: 503 / search=loading
+            loading = j.get("search") == "loading" or j.get("status") == "loading" or j.get("loaded") is False
+            ok = r.status_code == 200 and j.get("status") not in ("error", "down")
+            state = "loading" if (loading and j.get("status") != "error") else ("up" if ok else "down")
             self._value = {"search": state, "layer": j.get("layer"), "build_id": j.get("build_id")}
         except httpx.HTTPError, ValueError:
             self._value = {"search": "down", "layer": None, "build_id": None}
@@ -94,7 +96,7 @@ def create_app(
     settings = settings or ApiSettings()
 
     @asynccontextmanager
-    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
         own_http = http is None
         client = http or httpx.AsyncClient()
         v1.state.probe = SearchProbe(settings, client)
@@ -136,7 +138,7 @@ def create_app(
     async def health() -> Health:
         s = await v1.state.probe.get()
         try:
-            await r.ping()  # ty: ignore[invalid-await]
+            await r.ping()
             redis_ok = True
         except RedisError, OSError:
             redis_ok = False

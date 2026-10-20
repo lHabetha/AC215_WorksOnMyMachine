@@ -76,7 +76,8 @@ def test_session_flow(env):
     for part in ("eg_session=", "HttpOnly", "Secure", "SameSite=lax", "Path=/", "Max-Age=604800"):
         assert part.lower() in cookie.lower()
     s = client.get("/api/v1/session").json()
-    assert s["authenticated"] is True and s["expires_at"].endswith("Z")
+    assert s["authenticated"] is True
+    assert s["expires_at"].endswith("Z")
     assert client.delete("/api/v1/session", headers=H).status_code == 204
     assert client.get("/api/v1/session").json()["authenticated"] is False
 
@@ -127,9 +128,12 @@ def test_endpoints_need_session(env, path):
 
 
 def test_health_without_cookie(env):
-    client, state, _ = env
+    client, _state, _ = env
     h = client.get("/api/v1/health").json()
-    assert h["status"] == "ok" and h["search"] == "up" and h["build_id"] == "b1" and h["layer"] == "l40-2024"
+    assert h["status"] == "ok"
+    assert h["search"] == "up"
+    assert h["build_id"] == "b1"
+    assert h["layer"] == "l40-2024"
     assert client.get("/health").json()["status"] == "ok"  # compose healthcheck
 
 
@@ -138,9 +142,12 @@ def test_reference_data(env):
     login(client)
     regions = client.get("/api/v1/regions").json()["regions"]
     ma = next(r for r in regions if r["id"] == "US-MA")
-    assert ma["name"] == "Massachusetts" and len(ma["bbox"]) == 4 and len(regions) == 49
+    assert ma["name"] == "Massachusetts"
+    assert len(ma["bbox"]) == 4
+    assert len(regions) == 49
     concepts = client.get("/api/v1/concepts").json()
-    assert concepts["concepts"] == [] and "golf courses in Massachusetts" in concepts["example_prompts"]
+    assert concepts["concepts"] == []
+    assert "golf courses in Massachusetts" in concepts["example_prompts"]
 
 
 # ---- jobs -----------------------------------------------------------------------------------------------------------
@@ -152,10 +159,14 @@ def test_create_and_read_job(env):
     r = new_job(client)
     assert r.status_code == 202
     job = r.json()
-    assert job["status"] == "queued" and state["enqueued"] == [job["job_id"]]
+    assert job["status"] == "queued"
+    assert state["enqueued"] == [job["job_id"]]
     g = client.get(f"/api/v1/jobs/{job['job_id']}").json()
-    assert g["status"] == "queued" and g["last_seq"] == 1 and g["text"] == "golf courses in Massachusetts"
-    assert g["events"][0]["type"] == "status" and g["events"][0]["data"] == {"phase": "queued", "detail": None}
+    assert g["status"] == "queued"
+    assert g["last_seq"] == 1
+    assert g["text"] == "golf courses in Massachusetts"
+    assert g["events"][0]["type"] == "status"
+    assert g["events"][0]["data"] == {"phase": "queued", "detail": None}
     assert "session_id" not in g
     assert client.get(f"/api/v1/jobs/{job['job_id']}?after=1").json()["events"] == []
     assert_error(client.get(f"/api/v1/jobs/{job['job_id']}?after=-1"), 422, "validation_error")
@@ -194,7 +205,8 @@ def test_job_events_keep_unknown_fields(env):
     assert [e["seq"] for e in ev] == [2, 3]
     assert ev[0]["data"] == {"name": "find_osm_places", "summary": "37", "ms": 5}
     props = ev[1]["data"]["sites"]["features"][0]["properties"]
-    assert props["future_field"] is True and props["details"]["nested"] == {"a": [1, 2]}
+    assert props["future_field"] is True
+    assert props["details"]["nested"] == {"a": [1, 2]}
 
 
 def test_idempotent_create(env):
@@ -203,7 +215,8 @@ def test_idempotent_create(env):
     cmid = str(uuid.uuid4())
     a, b = new_job(client, cmid=cmid), new_job(client, cmid=cmid)
     assert (a.status_code, b.status_code) == (202, 200)
-    assert a.json()["job_id"] == b.json()["job_id"] and len(state["enqueued"]) == 1
+    assert a.json()["job_id"] == b.json()["job_id"]
+    assert len(state["enqueued"]) == 1
 
 
 def test_other_sessions_job_is_404(env):
@@ -271,7 +284,8 @@ def test_search_unavailable(env, search):
     client.app.state.v1.state.probe._at = 0  # drop the cached probe
     assert_error(new_job(client), 503, "search_unavailable")
     h = client.get("/api/v1/health").json()
-    assert h["search"] == search and h["status"] == "degraded"
+    assert h["search"] == search
+    assert h["status"] == "degraded"
 
 
 def test_chips(env):
@@ -279,7 +293,9 @@ def test_chips(env):
     login(client)
     client.portal.call(store.store_chip, client.app.state.redis, "c1", b"\x89PNG fake")
     r = client.get("/api/v1/chips/c1")
-    assert r.status_code == 200 and r.headers["content-type"] == "image/png" and r.content == b"\x89PNG fake"
+    assert r.status_code == 200
+    assert r.headers["content-type"] == "image/png"
+    assert r.content == b"\x89PNG fake"
     assert_error(client.get("/api/v1/chips/nope"), 404, "not_found")
 
 
@@ -289,7 +305,8 @@ def test_chips(env):
 def test_placeholder_when_no_frontend_build(env):
     client, _, _ = env
     r = client.get("/app/anything")
-    assert r.status_code == 200 and "<title>Earthgrep</title>" in r.text
+    assert r.status_code == 200
+    assert "<title>Earthgrep</title>" in r.text
     assert_error(client.get("/api/v1/nope"), 404, "not_found")
     assert_error(client.get("/api/v2/jobs"), 404, "not_found")
 

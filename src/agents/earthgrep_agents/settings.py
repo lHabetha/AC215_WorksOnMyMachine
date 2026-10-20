@@ -1,0 +1,30 @@
+"""Agent worker settings (docs/ms2/agent-contracts.md, "Agent worker"). Budget names are the contract's, unprefixed."""
+
+from typing import Literal
+
+from pydantic import Field
+
+from earthgrep.config import Settings
+
+
+class AgentSettings(Settings):
+    agent_model: str = Field("claude-sonnet-5-5", validation_alias="AGENT_MODEL")
+    # The contract says "Claude Haiku 5.5"; no such model exists (20 Oct 2026). Haiku 4.5 is the current Haiku.
+    vision_model: str = Field("claude-haiku-4-5", validation_alias="VISION_MODEL")
+    agent_effort: Literal["low", "medium", "high"] = Field("medium", validation_alias="AGENT_EFFORT")
+    # Server-side refusal fallback ("default" routes by refusal category); "off" sends no fallback parameter.
+    agent_fallbacks: Literal["default", "off"] = Field("default", validation_alias="AGENT_FALLBACKS")
+
+    # Budgets per job, enforced in code (harness.Budget)
+    max_steps: int = Field(30, ge=3, validation_alias="AGENT_MAX_STEPS")  # orchestrator Messages API calls
+    max_images: int = Field(150, ge=0, validation_alias="AGENT_MAX_IMAGES")  # chips sent to any model
+    max_usd: float = Field(0.75, gt=0, validation_alias="AGENT_MAX_USD")
+    timeout_s: float = Field(300, gt=30, validation_alias="AGENT_TIMEOUT_S")
+    result_cap: int = Field(100, ge=1, le=100, validation_alias="RESULT_CAP")
+
+    inflight_limit: int = Field(20, ge=1, validation_alias="CLAUDE_INFLIGHT_LIMIT")  # Redis claude:inflight, all VMs
+    worker_jobs: int = Field(4, ge=1, validation_alias="AGENT_WORKER_JOBS")  # jobs in parallel per worker process
+    vision_concurrency: int = Field(8, ge=1)
+    web_max_uses: int = Field(4, ge=0)  # per orchestrator request, for web_search and web_fetch each
+    chip_px: int = Field(512, ge=128, le=1024)
+    fakes: bool = False  # EARTHGREP_FAKES=1: scripted LLM + fake tools + fake search (make up, e2e test)
