@@ -10,8 +10,10 @@ from earthgrep.config import Settings
 
 class AgentSettings(Settings):
     agent_model: str = Field("claude-sonnet-5-5", validation_alias="AGENT_MODEL")
-    # The contract says "Claude Haiku 5.5"; no such model exists (20 Oct 2026). Haiku 4.5 is the current Haiku.
-    vision_model: str = Field("claude-haiku-4-5", validation_alias="VISION_MODEL")
+    # Checked with the Models API on 20 Oct 2026: claude-haiku-5-5 is listed (created 7 Oct 2026). If the API ever
+    # answers 404 for it, the harness falls back to vision_fallback_model for the rest of the job.
+    vision_model: str = Field("claude-haiku-5-5", validation_alias="VISION_MODEL")
+    vision_fallback_model: str = "claude-haiku-4-5"
     agent_effort: Literal["low", "medium", "high"] = Field("medium", validation_alias="AGENT_EFFORT")
     # Server-side refusal fallback ("default" routes by refusal category); "off" sends no fallback parameter.
     agent_fallbacks: Literal["default", "off"] = Field("default", validation_alias="AGENT_FALLBACKS")

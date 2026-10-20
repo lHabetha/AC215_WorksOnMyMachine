@@ -86,7 +86,7 @@ def _results_by_tool(messages: list[dict]) -> dict[str, list[Any]]:
 class ScriptedLLM:
     """A rule-following stand-in for the orchestrator and the vision checker. Records every call in `.calls`."""
 
-    def __init__(self, vision_model: str = "claude-haiku-4-5", no_rate: int = 8) -> None:
+    def __init__(self, vision_model: str = "claude-haiku-5-5", no_rate: int = 8) -> None:
         self.vision_model, self.no_rate = vision_model, no_rate
         self.calls: list[dict[str, Any]] = []
 

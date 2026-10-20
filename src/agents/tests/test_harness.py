@@ -94,7 +94,7 @@ async def test_full_pipeline_with_scripted_llm():
     assert all(c["output_config"] == {"effort": "medium"} for c in orch)
     assert row["status"] == "done"
     assert row["cost_usd"] > 0
-    assert set(row["tokens"]) == {"claude-sonnet-5-5", "claude-haiku-4-5"}
+    assert set(row["tokens"]) == {"claude-sonnet-5-5", "claude-haiku-5-5"}
     assert row["budget"]["hit"] is None
     assert row["query_vector_stats"]["n_valid"] == len(h.seed_ids)
     assert row["sites"]["features"] == final
@@ -300,3 +300,22 @@ def test_prompt_treats_fetched_content_as_data():
     assert "finish" in names
     assert "web_search" in names
     assert [t["name"] for t in prompts.tools(0)][-1] == "finish"
+
+
+async def test_vision_falls_back_when_haiku_5_5_is_missing():
+    import anthropic
+    import httpx
+
+    class NoHaiku55(ScriptedLLM):
+        async def create(self, **params):
+            if params["model"] == "claude-haiku-5-5":
+                req = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+                raise anthropic.NotFoundError("model not found", response=httpx.Response(404, request=req), body=None)
+            return await super().create(**params)
+
+    llm = NoHaiku55()
+    _, row, job, _ = await run(llm)
+    assert job["status"] == "done"
+    assert row["models"]["vision"] == "claude-haiku-4-5"
+    vision_calls = [c for c in llm.calls if "tools" not in c]
+    assert all(c["thinking"] == {"type": "disabled"} for c in vision_calls)

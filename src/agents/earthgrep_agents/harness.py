@@ -34,7 +34,7 @@ from earthgrep_agents.settings import AgentSettings
 
 log = get_logger("agents")
 STATE_NAMES = {r["id"]: r["name"] for r in us_states()} | {"US": "the contiguous US"}
-VISION_USD_PER_IMAGE = 0.0015  # [calc] Haiku 4.5: ~1.1k input + ~60 output tokens per 512 px chip; for budgeting only
+VISION_TOKENS_PER_IMAGE = {"input": 1200, "output": 80}  # [calc] one 512 px chip + prompt + verdict; budgeting only
 MAX_ORCH_TOKENS = 16000
 
 
@@ -222,6 +222,7 @@ class Harness:
         self.first_results_ms: int | None = None
         self.served_models: set[str] = set()
         self.build_id: str | None = None
+        self.vision_model = settings.vision_model
         self.container_id: str | None = None  # server-side code execution (web tools' dynamic filtering), reused
         self._counter = 0
 
@@ -574,10 +575,10 @@ class Harness:
 
     async def _vision(self, png: bytes, question: str, target: Place | Site) -> dict[str, Any]:
         name = target.name if isinstance(target, Place) else f"search result {target.id}"
-        resp = await self.llm.create(
-            model=self.s.vision_model,
+        params: dict[str, Any] = dict(
             max_tokens=200,
             system=prompts.VISION_SYSTEM,
+            thinking={"type": "disabled"},  # a short JSON verdict; both Haikus accept disabled thinking
             messages=[
                 {
                     "role": "user",
@@ -598,7 +599,15 @@ class Harness:
                 }
             ],
         )
-        model = getattr(resp, "model", None) or self.s.vision_model
+        try:
+            resp = await self.llm.create(model=self.vision_model, **params)
+        except anthropic.NotFoundError:
+            if self.vision_model == self.s.vision_fallback_model:
+                raise
+            log.warning("vision model not found, falling back", extra={"model": self.vision_model})
+            self.vision_model = self.s.vision_fallback_model
+            resp = await self.llm.create(model=self.vision_model, **params)
+        model = getattr(resp, "model", None) or self.vision_model
         self.served_models.add(model)
         self.usage.add(model, resp.usage)
         text = "".join(b.text for b in resp.content if b.type == "text")
@@ -606,7 +615,8 @@ class Harness:
 
     def _images_allowed(self, wanted: int) -> int:
         by_images = self.s.max_images - self.images
-        by_usd = int(max(self.s.max_usd * 0.95 - self.usage.usd, 0) / VISION_USD_PER_IMAGE)
+        per_image = cost_usd(self.vision_model, VISION_TOKENS_PER_IMAGE)
+        by_usd = int(max(self.s.max_usd * 0.95 - self.usage.usd, 0) / per_image)
         return max(0, min(wanted, by_images, by_usd))
 
     async def tool_inspect_places(self, inp: dict) -> tuple[Any, str]:
@@ -969,7 +979,7 @@ class Harness:
             "verdicts": self.verdicts,
             "models": {
                 "agent": self.s.agent_model,
-                "vision": self.s.vision_model,
+                "vision": self.vision_model,
                 "served": sorted(self.served_models),
                 "effort": self.s.agent_effort,
             },
