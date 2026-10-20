@@ -15,8 +15,8 @@ npm ci
 npm run dev
 ```
 
-That serves http://localhost:5173 and passes `/api` to the team's test backend, https://dev.earthgrep.com; sign in
-with the shared password. Another backend, such as the local stack's API, is named like this:
+That serves http://localhost:5173 and passes `/api` to the team's API, https://app.earthgrep.com; sign in with
+the shared password. Another backend, such as the local stack's API, is named like this:
 
 ```bash
 EARTHGREP_DEV_BACKEND=http://localhost:9000 npm run dev
