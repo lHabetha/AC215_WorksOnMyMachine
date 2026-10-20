@@ -18,9 +18,9 @@ Logs: `docs/ms2/logs/imagery-*.txt` / `*.jsonl`. Tests: `src/tools/tests/test_na
 
 The agent checks every seed and the top 25 results with a NAIP image (~40–60 images per job). The `pc_tiler` method
 needs 2 Planetary Computer API requests per image (point lookup + server-side crop). Planetary Computer blocks an IP
-after about 85 requests in 90 s. On 19–20 Oct the block lasted ~3 minutes; on 20 Oct from 07:39 UTC it lasted
-**more than 25 minutes on both App VMs** (the token endpoint polled once a minute from eg-app-1 answered 403 the whole
-time, while the live jobs kept hitting the API). Blocked checks become `unsure` / unverified, and jobs took 3–4
+after about 85 requests in 90 s. On 19–20 Oct the block lasted ~3 minutes; on 20 Oct it lasted **about 40 minutes on
+both App VMs** (the token endpoint, polled once a minute from eg-app-1, answered 403 from 07:39 to 08:19 UTC and 200 at
+08:20, while the evaluation jobs kept hitting the API). Blocked checks become `unsure` / unverified, and jobs took 3–4
 minutes instead of ~2.
 
 ### How (`src/tools/earthgrep_tools/naip.py`)
@@ -80,7 +80,7 @@ cannot help), 512 px, PNG encoding included. Script: prototype of `naip.py` with
 | direct, production code (`imagery_chip`) | 2,000 m | 8 | 4.27 | 1.58 | 3.80 | 0 | 0 | 44 |
 | pc_tiler (tools session, laptop, 20 Oct 01:00 ET) | 400 m | 1 | ~0.9 | 1.08 | 3.41 | – | – | – |
 | pc_tiler (tools session, laptop) | 1 km | 4 | 1.7 | – | – | – | – | – |
-| pc_tiler on eg-app-1, 20 Oct 07:40–08:15 UTC | any | any | 0 | – | – | all | all | – |
+| pc_tiler on eg-app-1, 20 Oct 07:39–08:19 UTC | any | any | 0 | – | – | all | all | – |
 
 One point per 200 had no imagery (open water inside a state outline). The production runs are 100 chips each; the
 first chip of a process also loads the index (4.8–5.1 s including the download).
@@ -151,7 +151,54 @@ then gets the events every failed job ends with (`error` `{code: internal, messa
 
 ## 4. Before / after on app.earthgrep.com
 
-EVAL_PLACEHOLDER
+Same four queries as on 19–20 Oct, one at a time, through the public API (`scripts/e2e_query.py`), numbers from
+each job's `query_runs` row (`docs/ms2/logs/imagery-eval-summary.txt`, events in `imagery-{before,after,after2}-*`).
+"Checks done" = result sites the vision model actually saw an image of (the rest were "not checked": rate limit or
+time ran short).
+
+| Query | Code | Worker | Time s | Cost $ | Sites returned | Checks done / asked | Confirmed | Rejected | Unsure | Returned unverified |
+|---|---|---|---|---|---|---|---|---|---|---|
+| golf courses in Massachusetts | before (66f3f72) | eg-app-1 | 216 | 0.083 | 32 | 12 / 25 | 10 | 2 | 0 | 9 |
+| | **after (b235560)** | eg-app-1 | **32** | 0.079 | 23 | **25 / 25** | **21** | 2 | 2 | 0 |
+| quarries in Pennsylvania | before | eg-app-1 | 179 | 0.077 | 27 | 17 / 25 | 13 | 3 | 1 | 5 |
+| | **after** | eg-app-1 | **32** | 0.074 | 23 | **25 / 25** | **21** | 2 | 2 | 0 |
+| airports in Colorado | before | eg-app-1 | 233 | 0.100 | 3 | 27 / 40 | 2 | 24 | 1 | 0 |
+| | **after** | eg-app-1 | **32** | 0.073 | 2 | **25 / 25** | 2 | 23 | 0 | 0 |
+| solar farms in Arizona | before | eg-app-1 | 223 | 0.087 | 21 | 7 / 33 | 1 | 4 | 2 | 0 (26 shown as unsure) |
+| | **after** | eg-app-1 | **34** | 0.075 | 6 | **25 / 25** | **5** | 19 | 1 | 0 |
+| **all four** | before | | 179–233 | 0.347 | 83 | 63 / 123 | 26 | 33 | 4 | 14 |
+| | **after** | | **32–34** | **0.301** | 54 | **100 / 100** | **49** | 46 | 5 | **0** |
+
+- **Before** ran 07:57–08:11 UTC while Planetary Computer blocked both App VMs (the token endpoint polled from
+  eg-app-1 answered 403 from at least 07:39 to 08:19). It is the worst case, but it is the state the live site
+  was in. Three extra runs of the old code on eg-app-2 after its block had lifted (08:15–08:25, `after1` rows in the
+  summary file) still left 4, 5 and 22 of 25 checks undone and took 124–228 s.
+- **After:** no job failed, every requested check ran, no chip was retried, and jobs finish in ~32 s instead of
+  3–4 minutes (first results after 13–17 s in the `after2` runs). Cost per job is unchanged ($0.07–0.08: the orchestrator dominates).
+- **Quality** (judged from the verdict reasons): golf courses and quarries double their confirmed sites, because
+  the checks now happen. Solar farms in Arizona: 5 confirmed, and the 19 rejections are now visible ("desert
+  subdivisions", graded lots) instead of hiding among 26 unchecked results; the agent returns 6 sites, not 21
+  unverified ones. **Airports stay poor** (2 confirmed of 25 before and after), as the fragment analysis above predicted.
+- Plans in the after runs: `typical_size_m` golf 1,000, quarry 800, airport 2,000, solar 800 → `merge_m` 333, 267,
+  667, 267 m.
+- Deployed: eg-app-1 at 08:14 UTC, eg-app-2 at 08:29 UTC (both `b235560`, `/api/v1/health` ok on each VM and on
+  app.earthgrep.com). To run the `after` jobs on the new code before eg-app-2 was updated, eg-app-2's worker
+  container was stopped for the three `after2` queries (08:25–08:27 UTC) and started again.
+
+**Sweeper, live check** (`docs/ms2/logs/imagery-sweeper-check.txt`): a fake job planted in Redis as `running` with
+its last update 20 minutes old was failed by the cron within 60 s, with events `error` (`internal`, "worker
+stopped") and `status: failed`, and a `query_runs` row (`timings.swept: true`, text "sweeper self-test …").
+
+## What's left
+
+- **Airports (and other concepts that are not distinct at 40 m).** The fragment fix is in, but 23 of 25 checked
+  airport results are still not airports. Options: seeds from runways (`aeroway=runway` outlines) rather than
+  whole aerodrome polygons, which are mostly grass; a negative-seed or probe step (CONTEXT: logistic-regression
+  probes) to push away from generic flat land; or a finer layer (20 m) for this concept.
+- **NAIP 2024+** is not on Planetary Computer yet (newest items 2023). Rebuild the index when it appears (above).
+- **Two VMs read the same COG blocks** for repeated chips only through the 24 h chip cache; a shared block cache is
+  not needed at this volume.
+- The `pc_tiler` backend is only a fallback now; `docs/ms2/tools.md` keeps its measurements.
 
 ## Deviations from the plan
 

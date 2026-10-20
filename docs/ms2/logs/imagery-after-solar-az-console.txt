@@ -1,0 +1,51 @@
+health: {'status': 'ok', 'search': 'up', 'layer': 'l40-2024', 'build_id': 'aef-v1-2024-l40-k65536-20261019T2342Z', 'version': '66f3f72'}
+job: 1a658cab59e34c17b31d950c31ee7780
+    0.8s #1   status   {"phase": "queued", "detail": null}
+    0.8s #2   status   {"phase": "parsing", "detail": "Understanding your question"}
+    2.8s #3   plan     {"concept": "solar_farm", "concept_label": "Solar farm", "regions": ["US-AZ"], "k": 50, "layer": "l40-2024", "approach": "Find mapped utility-scale solar plant polygons in OSM (plant:source=solar) in 
+    2.8s #4   status   {"phase": "parsing", "detail": "Finding examples: Solar farm"}
+    2.8s #5   tool     {"name": "set_plan", "summary": "Plan: Solar farm in Arizona", "ms": 1, "ok": true}
+   32.1s #6   tool     {"name": "find_osm_places", "summary": "Found 278 OSM places in US-AZ, returned 5 (random sample): 5 outlines, 0 points (5 usable outlines)", "ms": 29452, "ok": true}
+   34.3s #7   tool     {"name": "find_osm_places", "summary": "Found 177 OSM places in US-AZ, returned 30 (random sample): 30 outlines, 0 points (30 usable outlines)", "ms": 70, "ok": true}
+   77.0s #8   tool     {"name": "inspect_places", "summary": "Checked 10 candidates: 5 yes, 4 no, 1 unsure", "ms": 40431, "ok": true}
+  124.6s #9   tool     {"name": "inspect_places", "summary": "Checked 6 candidates: 3 yes, 0 no, 3 unsure", "ms": 46099, "ok": true}
+  124.6s #10  message  {"role": "agent", "text": "Eight confirmed seeds.", "format": "markdown"}
+  124.6s #11  seeds    8 kept of 15
+  124.6s #12  status   {"phase": "searching", "detail": "Query vector from 8 examples"}
+  124.6s #13  tool     {"name": "seed_vector", "summary": "Built the query vector from 8 seeds (0 without data)", "ms": 59, "ok": true}
+  126.9s #14  status   {"phase": "searching", "detail": "Searching Arizona"}
+  126.9s #15  results  50 sites (replaces None)
+  126.9s #16  tool     {"name": "similarity_search", "summary": "Found 50 sites in Arizona, best similarity 0.98", "ms": 173, "ok": true}
+  129.1s #17  status   {"phase": "verifying", "detail": "Checking 25 results with aerial imagery"}
+  129.1s #18  check    {"site_id": "s1_002", "status": "confirmed", "confidence": 0.95, "reason": "Large grid of dark rectangular panel rows in arid terrain, typical utility-scale solar farm layout.", "chip_id": "0271e4e70d
+  129.1s #19  check    {"site_id": "s1_004", "status": "rejected", "confidence": 0.9, "reason": "Image shows airport runways, warehouses, rail lines and fields; no rows of photovoltaic panels visible.", "chip_id": "8a03d236
+  129.1s #20  check    {"site_id": "s1_001", "status": "rejected", "confidence": 0.85, "reason": "Rectangular fields with striped crop-like rows and irrigation edges; looks like agricultural plots, not photovoltaic panel ar
+  166.0s #21  check    {"site_id": "s1_003", "status": "uncertain", "confidence": 0.0, "reason": "pc: HTTP 403: You have exceeded a rate limit. Contact planetarycomputer@microsoft.com", "chip_id": null}
+  166.0s #22  check    {"site_id": "s1_005", "status": "uncertain", "confidence": 0.0, "reason": "pc: HTTP 403: You have exceeded a rate limit. Contact planetarycomputer@microsoft.com", "chip_id": null}
+  168.2s #23  check    {"site_id": "s1_007", "status": "uncertain", "confidence": 0.0, "reason": "pc: HTTP 403: You have exceeded a rate limit. Contact planetarycomputer@microsoft.com", "chip_id": null}
+  176.6s #24  check    {"site_id": "s1_006", "status": "uncertain", "confidence": 0.0, "reason": "pc: HTTP 403: You have exceeded a rate limit. Contact planetarycomputer@microsoft.com", "chip_id": null}
+  213.2s #25  check    {"site_id": "s1_010", "status": "uncertain", "confidence": 0.0, "reason": "pc: HTTP 403: You have exceeded a rate limit. Contact planetarycomputer@microsoft.com", "chip_id": null}
+  215.3s #26  check    {"site_id": "s1_008", "status": "uncertain", "confidence": 0.0, "reason": "pc: HTTP 403: You have exceeded a rate limit. Contact planetarycomputer@microsoft.com", "chip_id": null}
+  215.3s #27  check    {"site_id": "s1_011", "status": "uncertain", "confidence": 0.0, "reason": "pc: HTTP 403: You have exceeded a rate limit. Contact planetarycomputer@microsoft.com", "chip_id": null}
+  219.9s #28  check    {"site_id": "s1_009", "status": "uncertain", "confidence": 0.0, "reason": "pc: HTTP 403: You have exceeded a rate limit. Contact planetarycomputer@microsoft.com", "chip_id": null}
+  222.0s #29  check    {"site_id": "s1_013", "status": "uncertain", "confidence": 0.0, "reason": "not checked: the imagery provider is rate-limiting us and time ran short", "chip_id": null}
+  222.0s #30  check    {"site_id": "s1_016", "status": "uncertain", "confidence": 0.0, "reason": "not checked: the imagery provider is rate-limiting us and time ran short", "chip_id": null}
+  222.0s #31  check    {"site_id": "s1_017", "status": "uncertain", "confidence": 0.0, "reason": "not checked: the imagery provider is rate-limiting us and time ran short", "chip_id": null}
+  222.0s #32  check    {"site_id": "s1_018", "status": "uncertain", "confidence": 0.0, "reason": "not checked: the imagery provider is rate-limiting us and time ran short", "chip_id": null}
+  222.0s #33  check    {"site_id": "s1_019", "status": "uncertain", "confidence": 0.0, "reason": "not checked: the imagery provider is rate-limiting us and time ran short", "chip_id": null}
+  222.0s #34  check    {"site_id": "s1_020", "status": "uncertain", "confidence": 0.0, "reason": "not checked: the imagery provider is rate-limiting us and time ran short", "chip_id": null}
+  222.0s #35  check    {"site_id": "s1_021", "status": "uncertain", "confidence": 0.0, "reason": "not checked: the imagery provider is rate-limiting us and time ran short", "chip_id": null}
+  222.0s #36  check    {"site_id": "s1_022", "status": "uncertain", "confidence": 0.0, "reason": "not checked: the imagery provider is rate-limiting us and time ran short", "chip_id": null}
+  222.0s #37  check    {"site_id": "s1_023", "status": "uncertain", "confidence": 0.0, "reason": "not checked: the imagery provider is rate-limiting us and time ran short", "chip_id": null}
+  222.0s #38  check    {"site_id": "s1_024", "status": "uncertain", "confidence": 0.0, "reason": "not checked: the imagery provider is rate-limiting us and time ran short", "chip_id": null}
+  222.0s #39  check    {"site_id": "s1_025", "status": "uncertain", "confidence": 0.0, "reason": "not checked: the imagery provider is rate-limiting us and time ran short", "chip_id": null}
+  222.0s #40  check    {"site_id": "s1_015", "status": "uncertain", "confidence": 0.0, "reason": "not checked: the imagery provider is rate-limiting us and time ran short", "chip_id": null}
+  222.0s #41  check    {"site_id": "s1_014", "status": "uncertain", "confidence": 0.0, "reason": "not checked: the imagery provider is rate-limiting us and time ran short", "chip_id": null}
+  222.0s #42  check    {"site_id": "s1_012", "status": "uncertain", "confidence": 0.0, "reason": "not checked: the imagery provider is rate-limiting us and time ran short", "chip_id": null}
+  222.0s #43  tool     {"name": "inspect_places", "summary": "Checked 25 results: 1 yes, 2 no, 22 unsure", "ms": 94777, "ok": true}
+  228.5s #44  message  {"role": "agent", "text": "Imagery is rate-limited; returning what I have.", "format": "markdown"}
+  228.5s #45  results  23 sites (replaces r1)
+  228.5s #46  message  {"role": "agent", "text": "I searched Arizona for solar farms using 8 seeds. Each seed was an OpenStreetMap solar plant polygon that the imagery check confirmed (for example Solana, Sun Streams 2, Mes
+  228.5s #47  status   {"phase": "done", "detail": null}
+status done after 228.5 s
+final sites: 23

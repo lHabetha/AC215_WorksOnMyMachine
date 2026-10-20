@@ -1,0 +1,47 @@
+health: {'status': 'ok', 'search': 'up', 'layer': 'l40-2024', 'build_id': 'aef-v1-2024-l40-k65536-20261019T2342Z', 'version': '66f3f72'}
+job: bffb869ae1a6465484019b907f5819a6
+    0.8s #1   status   {"phase": "queued", "detail": null}
+    0.8s #2   status   {"phase": "parsing", "detail": "Understanding your question"}
+    3.3s #3   plan     {"concept": "quarry", "concept_label": "Quarry", "regions": ["US-PA"], "k": 50, "layer": "l40-2024", "approach": "Use OSM landuse=quarry polygons in Pennsylvania as seeds, verify with imagery, then si
+    3.3s #4   status   {"phase": "parsing", "detail": "Finding examples: Quarry"}
+    3.3s #5   tool     {"name": "set_plan", "summary": "Plan: Quarry in Pennsylvania", "ms": 2, "ok": true}
+    4.0s #6   tool     {"name": "find_osm_places", "summary": "Found 855 OSM places in US-PA, returned 30 (random sample): 30 outlines, 0 points (30 usable outlines)", "ms": 173, "ok": true}
+   14.7s #7   tool     {"name": "inspect_places", "summary": "Checked 12 candidates: 11 yes, 0 no, 1 unsure", "ms": 8281, "ok": true}
+   16.9s #8   seeds    11 kept of 12
+   16.9s #9   status   {"phase": "searching", "detail": "Query vector from 11 examples"}
+   16.9s #10  tool     {"name": "seed_vector", "summary": "Built the query vector from 11 seeds (0 without data)", "ms": 59, "ok": true}
+   16.9s #11  status   {"phase": "searching", "detail": "Searching Pennsylvania"}
+   16.9s #12  results  50 sites (replaces None)
+   16.9s #13  tool     {"name": "similarity_search", "summary": "Found 50 sites in Pennsylvania, best similarity 0.97", "ms": 185, "ok": true}
+   19.0s #14  status   {"phase": "verifying", "detail": "Checking 25 results with aerial imagery"}
+   21.1s #15  check    {"site_id": "s1_007", "status": "confirmed", "confidence": 0.95, "reason": "Large excavated pit with exposed rock walls, quarry processing structures, and stockpiles clearly visible in centre.", "chip
+   21.1s #16  check    {"site_id": "s1_001", "status": "confirmed", "confidence": 0.97, "reason": "Large excavated pit with exposed pale rock benches, haul roads, and water-filled sections in the centre.", "chip_id": "200ef
+   21.1s #17  check    {"site_id": "s1_005", "status": "confirmed", "confidence": 0.97, "reason": "Large excavated area with exposed pale rock, benches, and dark water-filled pits typical of an open-pit mine.", "chip_id": "
+   21.1s #18  check    {"site_id": "s1_002", "status": "confirmed", "confidence": 0.9, "reason": "Large excavated area with exposed rock and bare earth in the upper-middle, consistent with a quarry.", "chip_id": "99268b1a87
+   21.1s #19  check    {"site_id": "s1_008", "status": "confirmed", "confidence": 0.95, "reason": "Large excavated area with exposed bare earth, pit lake, and processing/stockpile areas typical of a quarry.", "chip_id": "28
+   21.1s #20  check    {"site_id": "s1_004", "status": "confirmed", "confidence": 0.97, "reason": "Large terraced excavated pit with exposed pale rock and benches in the centre of the image.", "chip_id": "c94f23feca9f00ae2d
+   23.3s #21  check    {"site_id": "s1_003", "status": "confirmed", "confidence": 0.95, "reason": "Large excavated pit with exposed rock benches, processing plant and haul roads visible; clearly an open-pit quarry.", "chip_
+   23.3s #22  check    {"site_id": "s1_009", "status": "rejected", "confidence": 0.2, "reason": "Mostly forest and grassy field with a dirt track; no obvious excavated pit or exposed rock quarry visible.", "chip_id": "b080d
+   23.3s #23  check    {"site_id": "s1_011", "status": "confirmed", "confidence": 0.9, "reason": "Large bare excavated area with exposed rock, pits, and processing structures in the centre of the image.", "chip_id": "40254c
+   23.3s #24  check    {"site_id": "s1_010", "status": "confirmed", "confidence": 0.8, "reason": "Large pale excavated area with exposed bare earth and rock, consistent with a quarry or mine pit.", "chip_id": "0d82c04300aa0
+   23.3s #25  check    {"site_id": "s1_013", "status": "uncertain", "confidence": 0.3, "reason": "Bare excavated-looking area near top right and right edge, but unclear if quarry or mine; mostly forest and roads.", "chip_id
+   23.3s #26  check    {"site_id": "s1_014", "status": "confirmed", "confidence": 0.95, "reason": "Large excavated area with exposed bare rock, quarry benches, haul roads, and pit ponds visible.", "chip_id": "0994b4a0a43982
+   25.4s #27  check    {"site_id": "s1_016", "status": "uncertain", "confidence": 0.35, "reason": "A bare excavated area with sandy/gravel piles near the road center; could be a quarry or just a cleared lot.", "chip_id": "9
+   25.4s #28  check    {"site_id": "s1_006", "status": "confirmed", "confidence": 0.97, "reason": "Large excavated open pit with terraced benches and exposed pale rock surrounded by forest.", "chip_id": "2d7668743fdf34644b8
+   25.4s #29  check    {"site_id": "s1_012", "status": "confirmed", "confidence": 0.97, "reason": "Large excavated pit with exposed rock benches, haul roads, and processing structures clearly visible in the center.", "chip_
+   25.4s #30  check    {"site_id": "s1_017", "status": "confirmed", "confidence": 0.8, "reason": "Large excavated area with exposed bare soil and rock, terraced cut slopes beside a road, and a water-filled pit.", "chip_id":
+   25.4s #31  check    {"site_id": "s1_015", "status": "confirmed", "confidence": 0.93, "reason": "Large excavated pit with exposed rock benches, haul roads, and quarry infrastructure in the centre.", "chip_id": "291b9e3a26
+   25.4s #32  check    {"site_id": "s1_019", "status": "confirmed", "confidence": 0.97, "reason": "Large excavated terraced pits with exposed pale rock faces and haul roads; clearly an open-pit quarry.", "chip_id": "d887ac6
+   27.5s #33  check    {"site_id": "s1_021", "status": "confirmed", "confidence": 0.95, "reason": "Large excavated pit with exposed rock, quarry benches, stone piles, and processing structures visible in center.", "chip_id"
+   27.5s #34  check    {"site_id": "s1_018", "status": "confirmed", "confidence": 0.85, "reason": "Large exposed excavated earth and rock pit with bare slopes in center-left area.", "chip_id": "5cb9c7cd8a92ca01b032dc34"}
+   27.5s #35  check    {"site_id": "s1_024", "status": "confirmed", "confidence": 0.93, "reason": "Large excavated area with exposed bare rock, pit floor, and spoil piles in the centre.", "chip_id": "08d4219c992bc440510bc7b
+   27.5s #36  check    {"site_id": "s1_023", "status": "rejected", "confidence": 0.8, "reason": "Large cleared industrial/construction site with flat gravel pad and buildings; no exposed rock pit or quarry walls visible.", 
+   27.5s #37  check    {"site_id": "s1_020", "status": "confirmed", "confidence": 0.93, "reason": "Large excavated terraced pit with dark exposed rock and benches on right side, consistent with open-pit mine.", "chip_id": "
+   27.5s #38  check    {"site_id": "s1_025", "status": "confirmed", "confidence": 0.93, "reason": "Large excavated pit with exposed grey rock faces, stockpiles and processing area in the centre.", "chip_id": "cda8c9cb023cb7
+   27.5s #39  check    {"site_id": "s1_022", "status": "confirmed", "confidence": 0.85, "reason": "Large exposed orange-brown excavated earth with pit-like terrain and pond, typical of quarry or mine workings.", "chip_id": 
+   27.5s #40  tool     {"name": "inspect_places", "summary": "Checked 25 results: 21 yes, 2 no, 2 unsure", "ms": 9791, "ok": true}
+   31.8s #41  results  23 sites (replaces r1)
+   31.8s #42  message  {"role": "agent", "text": "I searched Pennsylvania for quarries. I used 11 seeds: OpenStreetMap quarry polygons, all confirmed by aerial imagery. The search returned 50 sites, and I checked the top 25
+   31.8s #43  status   {"phase": "done", "detail": null}
+status done after 31.8 s
+final sites: 23
