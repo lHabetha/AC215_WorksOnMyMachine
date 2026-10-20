@@ -52,7 +52,7 @@ Everything that was 🔄 at 04:00 is finished and live. Verified at ~21:00 UTC a
 - **Alvin:** frontend (Vite + React + TypeScript + MapLibre, `src/frontend`, PR #21) and the 1.1.0 contract draft (PR #20), built against the API contract with mocks; Linus integrated and deployed it.
 - **Anthony:** earlier ANN index work (80 m FAISS IVF-PQ per UTM zone, test 7/8, decision D3) and PR #9 (probes, MLP, strict metric; on hold until after MS2).
 - **Nic:** team member (role for the remaining MS2 work: assigned by Linus).
-- **Luca Grossmann:** PR #11 (MS2 checklist; kept open as a working document, not merged).
+- **Luca Grossmann:** PR #11 (MS2 checklist, merged at the freeze as [checklist.md](checklist.md)).
 
 ---
 
@@ -599,7 +599,7 @@ CI grew with the code: tests + Docker matrix in the structure PR; lint/types/loc
 | #28 | milestone2 | frontend: password screen at `/`, the app's landing page removed (earthgrep.com is the landing page); e2e script step removed | 17:35 |
 | #29 | milestone2 | docs: CI/CD write-up `docs/ms2/ci.md`, final copies of this file and the PDF (`1e0aa67`) | ~17:55 |
 
-**Open on purpose:** #9 (Anthony: probes, MLP, D16–D18) held until after MS2; #11 (Luca: checklist) kept as a working document.
+**Open on purpose:** #9 (Anthony: probes, MLP, D16–D18) held until after MS2. #11 (Luca: checklist) merged at the freeze as [checklist.md](checklist.md).
 
 - **Branch rules:** feature branches → PR into `milestone2` → squash merge after green CI. Never push directly to `main` or `milestone2`, never force-push. Branch protection is not available (private repo without GitHub Pro), so this is a team rule.
 - **Decision record gap:** `docs/decisions.md` still says D3 = 80 m FAISS per UTM zone and D12 = 20 m proposal; the actual MS2 decision (40 m, k = 65,536, state shards) is not yet recorded as **D19** (D16–D18 are taken by #9). Section 15 below is the current record.
