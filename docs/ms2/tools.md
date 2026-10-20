@@ -9,10 +9,10 @@ at the end. All latencies below were measured on 20 Oct 2026, 01:00–02:30 ET, 
 from earthgrep_tools import osm_find, geocode, wikidata_search, wikidata_sparql, imagery_chip, regions, ToolError
 
 res = await osm_find(["leisure=golf_course"], region="US-MA", limit=20)
-event_line = res.summary()      # "Found 360 OSM places in US-MA, returned 20 (random sample): 20 outlines, 0 points"
+event_line = res.summary()  # "Found 360 OSM places in US-MA, returned 20 (random sample): 20 outlines, 0 points"
 chip = await imagery_chip(res.places[0].lon, res.places[0].lat, size_m=800)
 if chip.ok:
-    png = chip.png_bytes        # also served later by chip_id: await get_chip_png(chip.chip_id)
+    png = chip.png_bytes  # also served later by chip_id: await get_chip_png(chip.chip_id)
 ```
 
 ## Common behaviour
@@ -63,10 +63,10 @@ OSM features matching **any** of the tag filters, inside a state (`region="US-MA
 
 | Measured (uncached, limit 20) | Latency |
 |---|---|
-| golf courses, US-MA (360 found) | 21 s (mail.ru) to 41 s (primary slow, hedge after 20 s; now 10 s) |
+| golf courses, US-MA (360 found), 3 runs | 41, 41, 44 s; the answering server itself took 20–34 s, the rest was waiting for the slow primary before the hedge |
 | golf US-CO (269), aerodromes US-NE (248), quarries US-VT (335), solar plants US-NC (812) | 41, 32, 39, 38 s; median 38 s |
 | aerodromes, CONUS, 6 boxes, no budget (before the fix) | 297 s, 2,854 found |
-| aerodromes / golf courses, CONUS, 3 boxes, 90 s budget | CONUS_RESULT |
+| aerodromes / golf courses, CONUS, 3 boxes, 90 s budget | 65 s (1,089 found) / 75 s (738 found), 20 returned from 4–8 states |
 | the same call again (cache) | 0.02 s |
 
 The public Overpass servers were the bottleneck all night: 504s, 429s and 20–45 s per state query, while the same

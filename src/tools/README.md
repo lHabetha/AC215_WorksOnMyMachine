@@ -11,7 +11,7 @@ Full reference, limits, terms of use and measured latency: [`docs/ms2/tools.md`]
 ```python
 from earthgrep_tools import osm_find, geocode, wikidata_search, wikidata_sparql, imagery_chip, regions
 
-res = await osm_find(["leisure=golf_course"], region="US-MA", limit=20)   # OsmFindResult, res.summary()
+res = await osm_find(["leisure=golf_course"], region="US-MA", limit=20)  # OsmFindResult, res.summary()
 chip = await imagery_chip(res.places[0].lon, res.places[0].lat, size_m=600)  # Chip: png_bytes, captured, ...
 ```
 

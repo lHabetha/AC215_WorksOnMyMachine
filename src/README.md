@@ -15,6 +15,7 @@ Status as of 19 Oct 2026 (branch `milestone2`):
 | [`labels/`](labels/) | seed places and ground truth (USPVDB registry today; OSM seeds in open PR #9) | batch job | laptop / build VM |
 | [`eval/`](eval/) | ANN recall/latency benchmark, solar precision vs USPVDB | batch job | laptop / build VM |
 | [`probes/`](probes/) | logistic-regression concept probes | not in MS2 (MS2 queries average the cells inside OSM polygons); real code in open PR #9, planned MS3 | build VM |
+| [`tools/`](tools/) | `earthgrep_tools`: async tools for the agent (OSM places via Overpass, Nominatim geocoding, Wikidata, NAIP chips via Planetary Computer, state regions); docs [`docs/ms2/tools.md`](../docs/ms2/tools.md) | runs in MS2 (library, imported by `agents`) | App VMs |
 | [`agents/`](agents/) | the MS2 agent harness: LLM planner, seed check, verifier | runs in MS2 (code lands from its own PR) | App VMs |
 | [`mcp/`](mcp/) | MCP server exposing the API as tools | stub, planned MS3 | App VMs (planned) |
 
