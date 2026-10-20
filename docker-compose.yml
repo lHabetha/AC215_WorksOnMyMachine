@@ -22,6 +22,7 @@ x-health: &health
 volumes:
   redis-data:
   pg-data:
+  search-cache:   # /v1/vectors: AEF tile index + COG block cache (EARTHGREP_BLOCK_CACHE_DISK_GB, default 20 GB)
   geo-data:   # laptop only; on the Geo VM PostGIS lives on the data disk (/mnt/geo/pg, infra/compose/geo.yml)
 
 services:
@@ -65,13 +66,17 @@ services:
       PG_BACKUP_BUCKET: "${PG_BACKUP_BUCKET:-}"
     depends_on: { postgres: { condition: service_healthy } }
 
-  # Agent workers (Alvin): any number of copies on any VM, fed through the Redis queue.
+  # Agent workers: arq on the Redis queue earthgrep:jobs, 4 jobs at a time per copy, any number of copies on any VM.
   agents:
     <<: *service
-    build: { context: ., dockerfile: src/agents/Dockerfile }
+    build: { context: ., dockerfile: src/agents/Dockerfile, args: { GIT_SHA: "${EG_GIT_SHA:-dev}" } }
     profiles: [app, worker]
-    environment: { PORT: 9300 }
-    healthcheck: *health
+    healthcheck:
+      test: ["CMD", "python", "-m", "earthgrep_agents", "--check"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
 
   # Cloudflare Tunnel connector (outbound only; routes are set in the Cloudflare dashboard, e.g. http://api:9000).
   cloudflared:
@@ -134,13 +139,20 @@ services:
     environment:
       PORT: 9200
       EARTHGREP_INDEX_URL: http://index:9100
+      EARTHGREP_CACHE_DIR: /cache
+      EARTHGREP_PREFETCH_TILE_INDEX: "1"
+      # /v1/* require X-Internal-Token (src/search/earthgrep_search/app.py); the VMs' .env sets the real token.
+      SEARCH_INTERNAL_TOKEN: "${SEARCH_INTERNAL_TOKEN:-dev-only-search-token}"
+    volumes:
+      - ${EARTHGREP_HOST_DATA:-./data/sample}:/data
+      - search-cache:/cache
     healthcheck: *health
     depends_on: { index: { condition: service_healthy } }
     ports: ["9200:9200"]
 
   api:
     <<: *service
-    build: { context: ., dockerfile: src/api/Dockerfile }
+    build: { context: ., dockerfile: src/api/Dockerfile, args: { GIT_SHA: "${EG_GIT_SHA:-dev}" } }
     environment:
       PORT: 9000
       EARTHGREP_SEARCH_URL: http://search:9200

@@ -1,0 +1,15 @@
+# search on the Rhode Island sample (k = 256, 1,785,994 cells), MacBook (Apple silicon, 18 CPUs, EARTHGREP_WORKERS=8), 2026-10-20T05:07:08Z, git dca3c29 + the speed-ups committed with this log
+# NOT eg-core: the deploy to eg-core is pending; these numbers only show the code path works end to end
+## recall (in-process, 20 random-cell queries, rule max(0.4 %, 655,360 cells), exact = every cell of RI)
+{"summary": "recall", "region": "US-RI", "queries": 20, "exact_scan_s_all_queries": 0.18140506744384766, "cells_in_region": 1785994, "cells_scanned_median": 660881, "recall@50_mean": 1.0, "recall@50_min": 1.0, "recall@100_mean": 1.0, "recall@100_min": 1.0, "site_overlap@100_mean": 1.0, "site_overlap@100_min": 1.0}
+{"summary": "recall gate", "target": "mean recall@50 >= 0.95", "pass": true}
+## /v1/search latency over HTTP (k_sites 100), 10 queries x 2 passes; US = RI here (the only shard in the sample)
+{"summary": "latency", "pass": 1, "region": "US-RI", "queries": 10, "client_ms": {"median": 36.4, "p90": 40.6, "max": 59.6}, "server_ms": {"median": 35.0, "p90": 39.0, "max": 57.2}}
+{"summary": "latency", "pass": 1, "region": "US", "queries": 10, "client_ms": {"median": 34.8, "p90": 37.4, "max": 37.9}, "server_ms": {"median": 33.5, "p90": 36.1, "max": 36.6}}
+{"summary": "latency", "pass": 2, "region": "US-RI", "queries": 10, "client_ms": {"median": 34.4, "p90": 36.6, "max": 37.4}, "server_ms": {"median": 33.1, "p90": 35.4, "max": 36.1}}
+{"summary": "latency", "pass": 2, "region": "US", "queries": 10, "client_ms": {"median": 35.9, "p90": 38.3, "max": 38.6}, "server_ms": {"median": 34.6, "p90": 36.6, "max": 36.8}}
+## /v1/vectors over HTTP: 20 index cell centres + 10 squares (200-800 m); the RI blocks were already in the disk cache
+{"pass": 1, "kind": "points", "n": 20, "client_ms": 49.4, "valid": 20, "server": {"ram_hits": 0, "disk_hits": 5, "fetched": 0, "fetch_s": 0.0, "ms": 47.4}, "equal_to_index": 20}
+{"pass": 1, "kind": "polygons", "n": 10, "client_ms": 3.4, "valid": 10, "server": {"ram_hits": 4, "disk_hits": 0, "fetched": 0, "fetch_s": 0.0, "ms": 2.1}, "n_cells": [25, 25, 25, 25, 25, 25, 25, 25, 25, 25]}
+{"pass": 2, "kind": "points", "n": 20, "client_ms": 1.4, "valid": 20, "server": {"ram_hits": 5, "disk_hits": 0, "fetched": 0, "fetch_s": 0.0, "ms": 0.4}, "equal_to_index": 20}
+{"pass": 2, "kind": "polygons", "n": 10, "client_ms": 2.5, "valid": 10, "server": {"ram_hits": 4, "disk_hits": 0, "fetched": 0, "fetch_s": 0.0, "ms": 1.7}, "n_cells": [25, 25, 25, 25, 25, 25, 25, 25, 25, 25]}

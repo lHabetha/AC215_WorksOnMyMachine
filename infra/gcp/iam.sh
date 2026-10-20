@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Service accounts for the serving VMs (idempotent). Least privilege:
 #   eg-core-sa: read the bucket; create objects only under backups/ (IAM condition); write logs + metrics.
-#   eg-app-sa:  no storage access; write logs + metrics.
+#   eg-app-sa:  create objects only under traces/ (agent traces, IAM condition), no reads; write logs + metrics.
 #   eg-geo-sa:  read the bucket; create objects only under osm/ (IAM condition); write logs + metrics.
 set -euo pipefail
 source "$(dirname "$0")/config.sh"
@@ -44,5 +44,12 @@ gc storage buckets add-iam-policy-binding "gs://$BUCKET" --member "serviceAccoun
   --condition "title=osm-only,expression=resource.name.startsWith(\"projects/_/buckets/$BUCKET/objects/osm/\")" \
   >/dev/null
 
-echo "IAM ok: $CORE_SA (bucket read, create under backups/), $APP_SA (no storage)," \
+# Agent traces (src/agents/earthgrep_agents/trace.py): the App VMs create gs://$BUCKET/traces/YYYY/MM/DD/<job>.jsonl.gz,
+# nothing else (no read, no overwrite, no delete).
+gc storage buckets add-iam-policy-binding "gs://$BUCKET" --member "serviceAccount:$APP_SA" \
+  --role roles/storage.objectCreator \
+  --condition "title=traces-only,expression=resource.name.startsWith(\"projects/_/buckets/$BUCKET/objects/traces/\")" \
+  >/dev/null
+
+echo "IAM ok: $CORE_SA (bucket read, create under backups/), $APP_SA (create under traces/)," \
   "$GEO_SA (bucket read, create under osm/); all logs + metrics writer"

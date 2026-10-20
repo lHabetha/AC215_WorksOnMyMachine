@@ -49,6 +49,13 @@ build:           ## build every image
 smoke:           ## compose up on data/sample, check health end to end, compose down (as in CI)
 	scripts/smoke.sh
 
+.PHONY: e2e openapi
+e2e:             ## `make up` stack with the fake agent: login, one query, poll to done, query_runs row (as in CI)
+	scripts/e2e_laptop.sh
+
+openapi:         ## FastAPI's generated spec vs docs/ms2/api/openapi.yaml (oasdiff breaking + missing paths)
+	scripts/check_openapi.sh
+
 sample:          ## Rhode Island cluster index (k = 256) from public data only -> data/sample/index (git-ignored)
 	uv run python -m earthgrep_index.clusters sample --store data/sample --scratch data/sample/work
 

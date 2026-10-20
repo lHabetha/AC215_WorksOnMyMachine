@@ -21,6 +21,9 @@ dev = [
     "httpx>=0.27",  # FastAPI TestClient
     "ty>=0.0.85",
     "pre-commit>=4.0",
+    "fakeredis[lua]>=2.26",  # Redis in unit tests (job store, rate limits, arq)
+    "pytest-asyncio>=0.24",
+    "pyyaml>=6.0",  # earthgrep_api.openapi_check reads the contract
 ]
 
 [tool.ruff]
@@ -42,6 +45,11 @@ known-first-party = ["earthgrep", "earthgrep_*"]
 [tool.ty.src]
 include = ["src"]  # experiments/ are frozen 3.12 projects, not type-checked
 
+[[tool.ty.overrides]]
+# Tests subscript Optional results right after asserting on them, and pass fakes for protocol-typed arguments.
+include = ["src/*/tests/**"]
+rules = { not-subscriptable = "ignore", invalid-argument-type = "ignore", unresolved-attribute = "ignore" }
+
 [tool.pytest.ini_options]
 # importlib mode: every component has a tests/ dir with no __init__.py; avoids module-name clashes.
 # Tests marked `network` (real reads from Source Cooperative, Overpass, ...) are skipped unless asked for:
@@ -52,6 +60,8 @@ markers = [
     "network: needs internet access to public data sources; skipped by default",
     "postgis: needs the local Rhode Island PostGIS (src/tools/tests/postgis_ri.sh, EARTHGREP_TEST_OSM_DSN); skipped without it",
 ]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 
 [tool.coverage.run]
 source = ["src"]

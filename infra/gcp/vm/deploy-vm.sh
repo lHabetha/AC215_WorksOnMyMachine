@@ -109,6 +109,7 @@ write_geo_pg_hba() {
 }
 
 dc() { docker compose "$@"; }
+export EG_GIT_SHA=$(git rev-parse --short HEAD)   # baked into the images: /api/v1/health "version"
 if [ -z "$MODE" ]; then
   log "build ($ROLE, $(git log -1 --format='%h %s'))"
   dc build
