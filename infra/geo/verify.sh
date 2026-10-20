@@ -3,7 +3,8 @@
 #   sudo infra/geo/verify.sh [--warm]       docs/ms2/logs/geo-verify.txt is one such report
 # 1. exact row counts and sizes (osm_admin); 2. osm_reader can read but not write; 3. listening sockets;
 # 4. unless --warm: drop the page cache and restart PostGIS (cold start); 5. infra/geo/verify.py: timed osm_find
-# queries through the real PostGIS backend, in a throwaway uv container on the host network, as osm_reader.
+# queries through the real PostGIS backend, in a throwaway uv container on the host network, as osm_reader; then
+# infra/geo/compare.py postgis (the totals to set against docs/ms2/logs/geo-compare-overpass.txt).
 set -euo pipefail
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$REPO"
@@ -63,6 +64,7 @@ GEO_IP=$(env_get GEO_INTERNAL_IP)
 export EARTHGREP_OSM_DSN="postgresql://osm_reader:${OSM_READER_PASSWORD}@127.0.0.1:5432/osm"
 docker run --rm --network host -e EARTHGREP_OSM_DSN -e UV_PROJECT_ENVIRONMENT=/tmp/venv -e UV_LINK_MODE=copy \
   -v "$REPO:/repo:ro" -w /repo ghcr.io/astral-sh/uv:0.12.24-python3.14-trixie-slim \
-  sh -c 'uv sync -q --frozen --no-dev --package earthgrep-tools && /tmp/venv/bin/python infra/geo/verify.py' \
+  sh -c 'uv sync -q --frozen --no-dev --package earthgrep-tools && /tmp/venv/bin/python infra/geo/verify.py && echo &&
+             /tmp/venv/bin/python infra/geo/compare.py postgis' \
   </dev/null 2>&1 | grep -v -e '"msg": "http'
 echo; echo "(internal IP $GEO_IP; App VMs reach PostGIS at $GEO_IP:5432 as osm_reader)"
