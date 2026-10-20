@@ -74,6 +74,9 @@ class WorkerSettings:
     queue_name = store.QUEUE_NAME
     redis_settings = RedisSettings.from_dsn(SETTINGS.redis_url)
     max_jobs = SETTINGS.worker_jobs
+    # Take one job per poll (every 0.5 s), so jobs queued together spread over the App VMs instead of all landing on
+    # the worker that polled first (each VM also has its own imagery rate limit, which is per IP).
+    queue_read_limit = 1
     job_timeout = int(SETTINGS.timeout_s + 90)  # the harness stops itself at timeout_s; this is the hard backstop
     max_tries = 1  # a job costs money: never retry it automatically
     keep_result = 3600
