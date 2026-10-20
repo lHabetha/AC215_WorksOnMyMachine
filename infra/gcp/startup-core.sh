@@ -10,24 +10,32 @@
 BUCKET=earthgrep-dev-layers
 INDEX_MNT=/mnt/index
 
+# The array may come back under another name: udev auto-assembles it at boot as /dev/md/egindex_0 when the homehost
+# does not match. Never create over existing members; mkfs only an array created in this run.
+find_md() { ls -d /dev/md/egindex /dev/md/egindex_* 2>/dev/null | head -n 1; }
 setup_raid() {
-  local md=/dev/md/egindex devs
+  local md devs created=0
   mkdir -p "$INDEX_MNT"
   mountpoint -q "$INDEX_MNT" && return 0
-  [ -e $md ] || mdadm --assemble --scan >/dev/null 2>&1 || true
-  if [ ! -e $md ]; then
+  md=$(find_md)
+  if [ -z "$md" ]; then mdadm --assemble --scan >/dev/null 2>&1; udevadm settle; md=$(find_md); fi
+  if [ -z "$md" ]; then
     devs=(/dev/disk/by-id/google-local-nvme-ssd-*)
     [ -e "${devs[0]}" ] || { log "ERROR: no local NVMe SSDs found"; return 1; }
     log "creating RAID0 over ${#devs[@]} local SSDs: ${devs[*]}"
+    md=/dev/md/egindex
     # --run answers mdadm's questions; no `yes |` (with pipefail its SIGPIPE status fails the step)
     mdadm --create $md --name=egindex --level=0 --raid-devices=${#devs[@]} --force --run "${devs[@]}" </dev/null || return 1
     udevadm settle
+    created=1
   fi
-  if ! blkid -s TYPE -o value $md | grep -q ext4; then
+  if ! blkid -s TYPE -o value "$md" | grep -q ext4; then
+    # Only on an array made just now (empty local SSD after a stop); never on an assembled one.
+    [ $created = 1 ] || { log "ERROR: $md has no ext4 but was not just created; refusing mkfs"; return 1; }
     log "mkfs.ext4 on $md"
-    mkfs.ext4 -F -q -m 0 -T largefile4 -L egindex $md || return 1   # few, large files: small inode tables
+    mkfs.ext4 -F -q -m 0 -T largefile4 -L egindex "$md" || return 1   # few, large files: small inode tables
   fi
-  mount -o noatime $md "$INDEX_MNT" || return 1
+  mount -o noatime "$md" "$INDEX_MNT" || return 1
   log "mounted $md on $INDEX_MNT: $(df -h --output=size,avail "$INDEX_MNT" | tail -1)"
 }
 
@@ -105,6 +113,7 @@ env_set CORE_INTERNAL_IP "$INTERNAL_IP"
 setup_raid || log "ERROR: RAID/mount failed; search stays in loading state"
 if repo_ready; then "$REPO_DIR/infra/gcp/vm/deploy-vm.sh" --boot || log "deploy-vm --boot failed (secrets missing?)"; fi
 if mountpoint -q "$INDEX_MNT"; then copy_index; fi
-if repo_ready && [ -f "$INDEX_MNT/READY" ]; then "$REPO_DIR/infra/gcp/vm/deploy-vm.sh" --up; fi
+# --boot, not --up: Docker restarted index/search before the RAID was mounted, so their bind mounts are stale.
+if repo_ready && [ -f "$INDEX_MNT/READY" ]; then "$REPO_DIR/infra/gcp/vm/deploy-vm.sh" --boot; fi
 repo_ready || log "repo not cloned yet: add the deploy key in GitHub, then run infra/gcp/deploy.sh $VM_NAME"
 log "startup done"
