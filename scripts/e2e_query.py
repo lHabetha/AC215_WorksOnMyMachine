@@ -2,8 +2,8 @@
 
     python3 scripts/e2e_query.py BASE_URL "query text" [--password-env VAR] [--out FILE.jsonl]
 
-The password comes from the environment variable named by --password-env (default EG_PASSWORD; "dev" if unset, the
-laptop password). It is never printed."""
+The password comes from --password-file (e.g. ~/.config/earthgrep/app-password, mode 600), else from the environment
+variable named by --password-env (default EG_PASSWORD), else "dev" (the laptop password). It is never printed."""
 
 import argparse
 import http.cookiejar
@@ -23,6 +23,7 @@ def main() -> None:
     ap.add_argument("base")
     ap.add_argument("text")
     ap.add_argument("--password-env", default="EG_PASSWORD")
+    ap.add_argument("--password-file")
     ap.add_argument("--out", help="also write every event as JSON lines here")
     ap.add_argument("--timeout", type=float, default=420)
     a = ap.parse_args()
@@ -44,7 +45,13 @@ def main() -> None:
             return e.code, json.loads(e.read() or b"{}")
 
     print("health:", call("GET", "/health")[1])
-    code, _ = call("POST", "/session", {"password": os.environ.get(a.password_env, "dev")})
+    if a.password_file:
+        with open(os.path.expanduser(a.password_file)) as f:
+            password = f.read().strip()
+    else:
+        password = os.environ.get(a.password_env, "dev")
+    code, _ = call("POST", "/session", {"password": password})
+    del password
     assert code == 204, f"login failed: {code}"
     t0 = time.monotonic()
     code, job = call(
