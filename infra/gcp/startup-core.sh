@@ -19,7 +19,8 @@ setup_raid() {
     devs=(/dev/disk/by-id/google-local-nvme-ssd-*)
     [ -e "${devs[0]}" ] || { log "ERROR: no local NVMe SSDs found"; return 1; }
     log "creating RAID0 over ${#devs[@]} local SSDs: ${devs[*]}"
-    yes | mdadm --create $md --name=egindex --level=0 --raid-devices=${#devs[@]} --force --run "${devs[@]}" || return 1
+    # --run answers mdadm's questions; no `yes |` (with pipefail its SIGPIPE status fails the step)
+    mdadm --create $md --name=egindex --level=0 --raid-devices=${#devs[@]} --force --run "${devs[@]}" </dev/null || return 1
     udevadm settle
   fi
   if ! blkid -s TYPE -o value $md | grep -q ext4; then
