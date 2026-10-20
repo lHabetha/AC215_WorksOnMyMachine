@@ -1,5 +1,5 @@
 # Common tasks. Everything Python goes through uv (one workspace, one lock file). `make check` = what CI runs first.
-.PHONY: sync hooks lint fmt typecheck check test test-network up down build smoke
+.PHONY: sync hooks lint fmt typecheck check test test-network up down build smoke up-core up-app
 
 sync:            ## install all workspace packages + dev tools into .venv
 	uv sync --all-packages
@@ -27,11 +27,19 @@ test:            ## unit tests with coverage (fails under the floor in pyproject
 test-network:    ## tests that read real public data (Source Cooperative, ...); downloads to data/cache
 	uv run pytest -m network
 
-up:              ## local stack on data/sample: map :3000, API :9000
-	docker compose up --build
+LAPTOP := docker compose -f docker-compose.yml -f infra/compose/laptop.yml --profile data --profile worker
+
+up:              ## whole stack on one machine with data/sample (all profiles but the tunnel): map :3000, API :9000
+	$(LAPTOP) up --build
 
 down:
-	docker compose down
+	$(LAPTOP) down
+
+up-core:         ## on the Core VM (as root, in /opt/earthgrep/repo): data + search; .env sets COMPOSE_FILE/PROFILES
+	infra/gcp/vm/deploy-vm.sh
+
+up-app:          ## on an App VM (as root, in /opt/earthgrep/repo): api, agents, tunnel, whoami
+	infra/gcp/vm/deploy-vm.sh
 
 build:           ## build every image
 	docker compose --profile jobs build
