@@ -241,7 +241,8 @@ The middle tables and the flat-node file are kept (no `--drop`), and the extract
 URL and sequence, so either works:
 
 - **Weekly re-import** (simplest, ~2.5 h with everything above): delete `/mnt/geo/logs/phases/`,
-  `/mnt/geo/osm/EXTRACT` (the cached dated name) and the old extract, run `sudo systemd-run --unit eg-osm-import --collect /opt/earthgrep/repo/infra/geo/import.sh`.
+  `/mnt/geo/osm/EXTRACT` (the cached dated name) and the old extract, then run
+  `sudo systemd-run --unit eg-osm-import --collect /opt/earthgrep/repo/infra/geo/import.sh`.
   osm2pgsql `--create` replaces the tables, so `osm_find` sees a half-built database while it runs. To avoid that,
   import into a second schema and swap.
 - **Daily diffs** with `osm2pgsql-replication` (in the osm-tools image):
