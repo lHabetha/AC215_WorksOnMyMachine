@@ -20,18 +20,18 @@ Browser ──HTTPS──> app.earthgrep.com (Cloudflare; no Access, the API's s
    500 GB pd-ssd eg-geo-data at /mnt/geo), profile geo: postgis :5432 (osm_find of both App VMs since 20 Oct)
 ```
 
-## Live state (20 Oct 2026, 18:02 UTC, after the MS2 integration)
+## Live state (20 Oct 2026, 21:40 UTC, MS2 final)
 
 | VM | Branch @ commit | Health | Notes |
 |---|---|---|---|
-| `eg-core` | `milestone2` @ `800da6e` (#19; #20 changed only API/docs/frontend) | search `ok`, build `aef-v1-2024-l40-k65536-20261019T2342Z` | redis, postgres, pg-backup, search-gate, search, index |
-| `eg-app-1` | `milestone2` @ `800cc77` | `/api/v1/health` ok, version `800cc77` | serves the built web app (`src/frontend`) at `/`; `EARTHGREP_OSM_BACKEND=postgis` |
-| `eg-app-2` | `milestone2` @ `800cc77` | same | same |
+| `eg-core` | `milestone2` @ `500c56f` (#24; later merges touched only agent, frontend and docs) | search `ok`, build `aef-v1-2024-l40-k65536-20261019T2342Z` | redis, postgres, pg-backup, search-gate, search, index (legacy, health only) |
+| `eg-app-1` | `milestone2` @ `3b0a099` (#28) | `/api/v1/health` ok, version `3b0a099` | serves the built web app (`src/frontend`): password screen at `/`, app at `/app`; `EARTHGREP_OSM_BACKEND=postgis` |
+| `eg-app-2` | `milestone2` @ `3b0a099` | same | same |
 | `eg-geo` | `ms2/geo` (PostGIS, all US OSM) | answers `osm_find` from both App VMs (`connect-geo.sh` smoke: 359 golf courses in MA, 286/311 ms) | rollback: `infra/gcp/connect-geo.sh --rollback` |
 
 Imagery: direct NAIP COG reads ([docs/ms2/imagery.md](../docs/ms2/imagery.md)). Hostnames: `app.earthgrep.com` (app +
-API, password gate); `dev.earthgrep.com` is gone (no DNS); `earthgrep.com`/`www` still serve the Cloudflare Pages
-landing page until the tunnel routes below are added. Integration log: [docs/ms2/integration.md](../docs/ms2/integration.md).
+API, password gate); `dev.earthgrep.com` is gone (no DNS); `earthgrep.com`/`www` serve the Cloudflare Pages
+landing page (`earthgrep-site/`, outside this repo) with a "Try now" link to `app.earthgrep.com`. Integration log: [docs/ms2/integration.md](../docs/ms2/integration.md).
 
 ## What runs where
 

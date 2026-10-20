@@ -1,5 +1,7 @@
 # probes
 
+**Status: stub, not used in MS2.** The MS2 agent averages seed vectors instead of training probes. Real probe code is in open PR #9 (Anthony); probes retrained on the agent's image checks are on the roadmap after MS2.
+
 **Milestone:** MS3
 
 Logistic-regression concept probes on the 64-d vectors (CONTEXT §5.5): train, evaluate, version.
