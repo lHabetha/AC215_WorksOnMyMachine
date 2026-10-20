@@ -13,7 +13,9 @@ copied to `docs/ms2/agent-contracts.md`. Runs on `eg-core` behind the search gat
 > - **BLAS threads:** US scan 2.85 s → 1.0 s warm, MA 210 → 55 ms.
 > - **Per-band COG reads:** a cold `/v1/vectors` block takes ~0.65 s instead of up to 5.5 s.
 >
-> After the redeploy, the numbers below are re-measured with the same commands.
+> **Deployed build: `e81a274`.** The fixes (`f4642e0`, on this branch) deploy on 21 Oct 2026. Until then, a
+> US-wide search takes ~3 s, which the team accepted for MS2: the agent pipeline around it takes minutes. After that
+> deploy, the numbers below are re-measured with the same commands.
 
 ## Endpoints
 
