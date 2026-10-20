@@ -7,7 +7,7 @@ import pytest
 
 from earthgrep import jobs as store
 from earthgrep_agents import prompts
-from earthgrep_agents.backends import InflightGate, LLMUnavailable
+from earthgrep_agents.backends import InflightGate, LLMUnavailable, ToolError
 from earthgrep_agents.fakes import FakeSearch, FakeTools, ReplayLLM, ScriptedLLM, message, snapshot
 from earthgrep_agents.harness import Harness, _parse_verdict
 from earthgrep_agents.settings import AgentSettings
@@ -319,3 +319,42 @@ async def test_vision_falls_back_when_haiku_5_5_is_missing():
     assert row["models"]["vision"] == "claude-haiku-4-5"
     vision_calls = [c for c in llm.calls if "tools" not in c]
     assert all(c["thinking"] == {"type": "disabled"} for c in vision_calls)
+
+
+async def test_seed_vector_refuses_uninspected_and_drops_rejected_seeds():
+    r = fakeredis.FakeAsyncRedis()
+    h = Harness(
+        "j1", await make_job(r), llm=ScriptedLLM(), tools=FakeTools(), search=FakeSearch(), redis=r, settings=settings()
+    )
+    res, _ = await h.tool_find_osm_places({"tags": ["leisure=golf_course"], "region": "US-MA", "limit": 6})
+    ids = [p["id"] for p in res["places"]]
+    with pytest.raises(ToolError, match="inspect_places first"):
+        await h.tool_seed_vector({"seed_ids": ids})
+    for i, pid in enumerate(ids):
+        v = "no" if i == 0 else "yes"
+        h.places[pid].verdict = {"verdict": v, "confidence": 0.9, "reason": "test"}
+    stats, _ = await h.tool_seed_vector({"seed_ids": ids})
+    assert stats["dropped_rejected_by_image"] == [ids[0]]
+    assert ids[0] not in h.seed_ids
+
+
+async def test_rate_limited_chips_are_retried(monkeypatch):
+    monkeypatch.setattr("earthgrep_agents.harness.asyncio.sleep", _no_sleep)
+
+    class Flaky(FakeTools):
+        fails = 3
+
+        async def imagery_chip(self, lon, lat, size_m, px):
+            if self.fails:
+                self.fails -= 1
+                raise ToolError("pc: HTTP 403: You have exceeded a rate limit.")
+            return await super().imagery_chip(lon, lat, size_m, px)
+
+    h, row, job, _ = await run(ScriptedLLM(), tools=Flaky())
+    assert job["status"] == "done"
+    assert row["budget"]["used"]["chip_retries"] == 3
+    assert all(v["chip_id"] for v in h.verdicts)
+
+
+async def _no_sleep(_s):
+    return None

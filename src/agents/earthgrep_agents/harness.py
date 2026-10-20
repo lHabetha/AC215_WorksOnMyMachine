@@ -14,6 +14,7 @@ import base64
 import contextlib
 import json
 import math
+import random
 import re
 import time
 from dataclasses import dataclass, field
@@ -36,6 +37,8 @@ log = get_logger("agents")
 STATE_NAMES = {r["id"]: r["name"] for r in us_states()} | {"US": "the contiguous US"}
 VISION_TOKENS_PER_IMAGE = {"input": 1200, "output": 80}  # [calc] one 512 px chip + prompt + verdict; budgeting only
 MAX_ORCH_TOKENS = 16000
+CHIP_RETRIES = 4  # waits ~2, 4, 8, 16 s (+ jitter) when the imagery provider rate-limits
+_RATE_LIMITED = re.compile(r"rate limit|\b429\b|\b403\b", re.I)
 
 
 # ---- tool inputs (validated before running; a validation error goes back to the model) ----------------------------
@@ -219,6 +222,8 @@ class Harness:
         self.served_models: set[str] = set()
         self.build_id: str | None = None
         self.vision_model = settings.vision_model
+        self._chip_cooldown_until = 0.0
+        self.chip_retries = 0
         self.container_id: str | None = None  # server-side code execution (web tools' dynamic filtering), reused
         self._counter = 0
 
@@ -568,8 +573,23 @@ class Harness:
         return 600
 
     async def _chip(self, target: Place | Site, size_m: int | None) -> tuple[str, bytes]:
+        """One chip. The imagery provider (Planetary Computer) answers bursts with 403/429 "rate limit": then every
+        chip fetch of this job waits (shared cooldown, exponential backoff with jitter) and tries again, up to
+        CHIP_RETRIES times."""
         size = size_m or self._chip_size(target)
-        c = await self.tools.imagery_chip(target.lon, target.lat, size, self.s.chip_px)
+        for attempt in range(CHIP_RETRIES + 1):
+            wait = self._chip_cooldown_until - time.monotonic()
+            if wait > 0:
+                await asyncio.sleep(wait)
+            try:
+                c = await self.tools.imagery_chip(target.lon, target.lat, size, self.s.chip_px)
+                break
+            except ToolError as e:
+                if attempt == CHIP_RETRIES or not _RATE_LIMITED.search(str(e)):
+                    raise
+                backoff = min(2.0 * 2**attempt, 20.0) * (1 + random.random() * 0.5)
+                self._chip_cooldown_until = max(self._chip_cooldown_until, time.monotonic() + backoff)
+                self.chip_retries += 1
         chip_id, png = str(c["chip_id"]), c["png_bytes"]
         if not getattr(self.tools, "stores_chips", False):
             await store.store_chip(self.r, chip_id, png)
@@ -693,12 +713,23 @@ class Harness:
 
     async def tool_seed_vector(self, inp: dict) -> tuple[Any, str]:
         q = SeedIn.model_validate(inp)
-        seeds = []
+        seeds, unseen, rejected = [], [], []
         for sid in dict.fromkeys(q.seed_ids):
             t = self._resolve(sid)
             if isinstance(t, Site):
                 raise ToolError(f"{sid} is a search result, not a seed")
-            seeds.append(t)
+            if t.verdict is None:
+                unseen.append(sid)
+            elif t.verdict["verdict"] == "no":
+                rejected.append(sid)
+            else:
+                seeds.append(t)
+        if unseen:  # pipeline step 3: look at every seed before it shapes the query vector
+            raise ToolError(
+                f"look at these candidates with inspect_places first, then call seed_vector again: {unseen}"
+            )
+        if not seeds:
+            raise ToolError(f"every seed was rejected by the image check: {rejected}; find other candidates")
         polygons = [{"id": p.id, "geometry": p.geometry} for p in seeds if p.geometry][:50]
         poly_ids = {p["id"] for p in polygons}
         points = [{"id": p.id, "lon": p.lon, "lat": p.lat} for p in seeds if p.id not in poly_ids][:500]
@@ -720,7 +751,8 @@ class Harness:
         self.query_vector = [float(x) for x in mean]
         self.seed_ids = [p.id for p, _ in valid]
         self.vector_stats = {
-            "n_requested": len(seeds),
+            "n_requested": len(seeds) + len(rejected),
+            "dropped_rejected_by_image": rejected,
             "n_valid": len(valid),
             "invalid": invalid,
             "mean_pairwise_cos": round(float(pair.mean()), 3),
@@ -1001,7 +1033,12 @@ class Harness:
                     "timeout_s": self.s.timeout_s,
                     "result_cap": self.s.result_cap,
                 },
-                "used": {"steps": self.steps, "images": self.images, "usd": round(self.usage.usd, 5)},
+                "used": {
+                    "steps": self.steps,
+                    "images": self.images,
+                    "usd": round(self.usage.usd, 5),
+                    "chip_retries": self.chip_retries,
+                },
                 "hit": self.budget_hit,
             },
             "layer": self.s.layer,

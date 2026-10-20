@@ -26,7 +26,13 @@ def main() -> None:
     ap.add_argument("--password-file")
     ap.add_argument("--out", help="also write every event as JSON lines here")
     ap.add_argument("--timeout", type=float, default=420)
+    ap.add_argument("--ipv4", action="store_true", help="resolve IPv4 only (networks where IPv6 is black-holed)")
     a = ap.parse_args()
+    if a.ipv4:
+        import socket
+
+        orig = socket.getaddrinfo
+        socket.getaddrinfo = lambda host, port, family=0, *args, **kw: orig(host, port, socket.AF_INET, *args, **kw)
     jar = http.cookiejar.CookieJar()
     op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
 
