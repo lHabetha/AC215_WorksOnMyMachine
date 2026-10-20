@@ -48,7 +48,10 @@ include = ["src"]  # experiments/ are frozen 3.12 projects, not type-checked
 #   uv run pytest -m network      (or: make test-network)
 addopts = ["--import-mode=importlib", "-m", "not network"]
 testpaths = ["src"]
-markers = ["network: needs internet access to public data sources; skipped by default"]
+markers = [
+    "network: needs internet access to public data sources; skipped by default",
+    "postgis: needs the local Rhode Island PostGIS (src/tools/tests/postgis_ri.sh, EARTHGREP_TEST_OSM_DSN); skipped without it",
+]
 
 [tool.coverage.run]
 source = ["src"]

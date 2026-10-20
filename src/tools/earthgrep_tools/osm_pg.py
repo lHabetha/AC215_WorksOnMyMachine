@@ -1,0 +1,257 @@
+"""osm_find on PostGIS: the Geo VM's US OpenStreetMap database (infra/geo/, docs/ms2/geo.md).
+
+Selected with EARTHGREP_OSM_BACKEND=postgis and EARTHGREP_OSM_DSN (role osm_reader); osm.osm_find dispatches here and
+falls back to Overpass on PostgisUnavailable. Same inputs and OsmFindResult as the Overpass backend:
+
+- Tables (infra/geo/earthgrep-osm.lua): osm_polygons (closed ways that are areas, multipolygon/boundary relations;
+  area_m2), osm_lines (other tagged ways), osm_points (tagged nodes); all tags as jsonb; regions (Census 2024 states).
+- Tag filters (osm.parse_conditions) become SQL: k=v -> tags @> '{"k": "v"}' (GIN jsonb_path_ops); k -> tags ? 'k';
+  k=a|b -> either containment; k~re -> tags->>'k' ~ re; k!=v and k!~re also match objects without the key, as in
+  Overpass. Filters are ORed, the conditions of one filter ANDed.
+- Areas as in Overpass (osm.resolve_area): a place belongs to a state when its centre (a node itself, else the centre
+  of its bbox, like Overpass `out center`) lies in the state outline; bbox = the outline touches the bbox; CONUS = the
+  centre lies in one of the 49 searchable regions. All of CONUS is scanned in one query, so `complete` stays True.
+- Step 1 fetches ids + centres of up to osm_pg_max_candidates matches, in a seeded hash order, with the exact total.
+  Step 2 samples them with osm._sample (ways/relations first, seeded) and fetches tags and outlines of the sample only;
+  outlines are simplified with osm.simplify_to (<= 200 vertices). When step 1 runs past osm_pg_timeout_s (millions of
+  matches), it is repeated without counting: the sample then comes from the first matches found, `total` is a lower
+  bound and `complete` is False.
+"""
+
+import json
+import time
+from typing import Any
+
+from earthgrep_tools import states as rg
+from earthgrep_tools.cache import key_hash
+from earthgrep_tools.context import ToolContext, ToolError
+from earthgrep_tools.models import OsmFindResult, Place
+from earthgrep_tools.osm import MAX_LIMIT, Cond, _sample, check_tags, parse_conditions, resolve_area, simplify_to
+
+OSM_TYPES = {"N": "node", "W": "way", "R": "relation"}
+# (table, kind of its places)
+TABLES = (("osm_polygons", "polygon"), ("osm_lines", "line"), ("osm_points", "point"))
+
+
+class PostgisUnavailable(Exception):
+    """The database cannot be used at all (no DSN, unreachable, not imported): osm_find falls back to Overpass."""
+
+
+def conditions_sql(conds: list[Cond]) -> Any:
+    """AND of one filter's conditions on the jsonb column `tags` (psycopg sql.Composed; values are SQL literals)."""
+    from psycopg import sql
+
+    parts = []
+    for k, op, v in conds:
+        key = sql.Literal(k)
+        if op is None or v is None:
+            parts.append(sql.SQL("tags ? {}").format(key))
+        elif op == "=":
+            alts = [
+                sql.SQL("tags @> {}::jsonb").format(sql.Literal(json.dumps({k: one}, ensure_ascii=False)))
+                for one in v.split("|")
+            ]
+            parts.append(alts[0] if len(alts) == 1 else sql.SQL("({})").format(sql.SQL(" OR ").join(alts)))
+        elif op == "!=":
+            parts.append(sql.SQL("NOT tags @> {}::jsonb").format(sql.Literal(json.dumps({k: v}, ensure_ascii=False))))
+        elif op == "~":
+            parts.append(sql.SQL("(tags ->> {}) ~ {}").format(key, sql.Literal(v)))
+        elif op == "!~":
+            parts.append(sql.SQL("NOT coalesce((tags ->> {}) ~ {}, false)").format(key, sql.Literal(v)))
+        else:  # parse_conditions only produces the operators above
+            raise ToolError("osm_find", f"unsupported operator {op!r}")
+    return sql.SQL(" AND ").join(parts)
+
+
+def _centre_sql(table: str) -> Any:
+    from psycopg import sql
+
+    if table == "osm_points":
+        return sql.SQL("geom")
+    return sql.SQL("ST_Point((ST_XMin(geom) + ST_XMax(geom)) / 2, (ST_YMin(geom) + ST_YMax(geom)) / 2, 4326)")
+
+
+def _area_sql(table: str, area: str, keep: set[str] | None, box: tuple[float, float, float, float]) -> Any:
+    from psycopg import sql
+
+    env = sql.SQL("ST_MakeEnvelope({}, {}, {}, {}, 4326)").format(*(sql.Literal(float(x)) for x in box))
+    c = _centre_sql(table)
+    if keep is None:  # plain bbox: the outline touches it
+        return sql.SQL("ST_Intersects(geom, {})").format(env)
+    if area == "CONUS":
+        return sql.SQL(
+            "geom && {env} AND EXISTS (SELECT 1 FROM regions r WHERE r.searchable AND r.geom && {c} "
+            "AND ST_Intersects(r.geom, {c}))"
+        ).format(env=env, c=c)
+    (rid,) = keep
+    return sql.SQL("geom && {env} AND ST_Intersects((SELECT r.geom FROM regions r WHERE r.id = {rid}), {c})").format(
+        env=env, rid=sql.Literal(rid), c=c
+    )
+
+
+def candidates_sql(
+    conds: list[list[Cond]],
+    area: str,
+    keep: set[str] | None,
+    box: tuple[float, float, float, float],
+    seed: str,
+    cap: int,
+    count: bool,
+) -> Any:
+    """Step 1: kind, osm_type, osm_id, centre (cx, cy) and (count=True) the total of all matches, in seeded order."""
+    from psycopg import sql
+
+    tag_sql = sql.SQL(" OR ").join(sql.SQL("({})").format(conditions_sql(c)) for c in conds)
+    selects = []
+    for table, kind in TABLES:
+        c = _centre_sql(table)
+        selects.append(
+            sql.SQL(
+                "SELECT {kind} AS kind, osm_type, osm_id, ST_X({c}) AS cx, ST_Y({c}) AS cy FROM {t} "
+                "WHERE ({tags}) AND {area}"
+            ).format(
+                kind=sql.Literal(kind),
+                c=c,
+                t=sql.Identifier(table),
+                tags=tag_sql,
+                area=_area_sql(table, area, keep, box),
+            )
+        )
+    union = sql.SQL(" UNION ALL ").join(selects)
+    if count:
+        return sql.SQL(
+            "SELECT kind, osm_type, osm_id, cx, cy, count(*) OVER () AS total FROM ({u}) m "
+            "ORDER BY md5({seed} || osm_type || osm_id::text) LIMIT {cap}"
+        ).format(u=union, seed=sql.Literal(seed), cap=sql.Literal(cap))
+    return sql.SQL("SELECT kind, osm_type, osm_id, cx, cy, NULL::bigint AS total FROM ({u}) m LIMIT {cap}").format(
+        u=union, cap=sql.Literal(cap + 1)
+    )
+
+
+def details_sql(table: str, ids: list[tuple[str, int]]) -> Any:
+    """Step 2: tags (+ outline WKB and area for polygons) of the sampled places of one table."""
+    from psycopg import sql
+
+    values = sql.SQL(", ").join(sql.SQL("({}, {})").format(sql.Literal(t), sql.Literal(i)) for t, i in ids)
+    cols = "ST_AsBinary(geom) AS wkb, area_m2" if table == "osm_polygons" else "NULL::bytea AS wkb, NULL AS area_m2"
+    return sql.SQL(
+        "SELECT osm_type, osm_id, tags, " + cols + " FROM {t} WHERE (osm_type, osm_id) IN (VALUES {v})"
+    ).format(t=sql.Identifier(table), v=values)
+
+
+def _endpoint(dsn: str) -> str:
+    from psycopg.conninfo import conninfo_to_dict
+
+    d = conninfo_to_dict(dsn)
+    return f"postgis://{d.get('host', 'localhost')}:{d.get('port', 5432)}/{d.get('dbname', '')}"
+
+
+async def osm_find_postgis(
+    tags: list[str],
+    region: str | None = None,
+    bbox: list[float] | None = None,
+    limit: int = 50,
+    ctx: ToolContext | None = None,
+) -> OsmFindResult:
+    """osm_find on PostGIS (see the module docstring). Raises PostgisUnavailable when the database cannot be used."""
+    import psycopg
+    import shapely
+    from shapely.geometry import mapping
+
+    from earthgrep_tools.context import resolve
+
+    ctx = resolve(ctx)
+    s = ctx.settings
+    t0 = time.monotonic()
+    filters = check_tags(tags)
+    conds = [parse_conditions(t) for t in tags]
+    limit = max(1, min(int(limit), MAX_LIMIT))
+    notes: list[str] = []
+    area, keep, box = resolve_area(region, bbox, notes)
+    seed = key_hash(filters, area, box)
+    if s.osm_dsn is None or not s.osm_dsn.get_secret_value():
+        raise PostgisUnavailable("EARTHGREP_OSM_DSN is not set")
+    dsn = s.osm_dsn.get_secret_value()
+    try:
+        conn = await psycopg.AsyncConnection.connect(
+            dsn,
+            connect_timeout=s.osm_pg_connect_timeout_s,
+            autocommit=True,
+            options=f"-c statement_timeout={int(1000 * s.osm_pg_timeout_s)}",
+        )
+    except psycopg.Error as e:
+        raise PostgisUnavailable(f"cannot connect: {str(e).strip()[:200]}") from e
+
+    complete = True
+    try:
+        async with conn:
+            cap = s.osm_pg_max_candidates
+            try:
+                cur = await conn.execute(candidates_sql(conds, area, keep, box, seed, cap, count=True))
+                rows = await cur.fetchall()
+                total = int(rows[0][5]) if rows else 0
+                if total > cap:
+                    notes.append(f"{total} matches: sample drawn from {cap} of them (seeded)")
+            except psycopg.errors.QueryCanceled:
+                cur = await conn.execute(candidates_sql(conds, area, keep, box, seed, cap, count=False))
+                rows = await cur.fetchall()
+                total = len(rows)
+                complete = False
+                notes.append(
+                    f"too many matches to count in {s.osm_pg_timeout_s:.0f} s: total is a lower bound and the sample "
+                    "comes from the first matches found; narrow the region or the tags"
+                )
+            cands = [
+                {"type": OSM_TYPES[t], "id": int(i), "_t": t, "_kind": kind, "_c": (float(x), float(y))}
+                for kind, t, i, x, y, _ in rows
+            ]
+            cands.sort(key=lambda c: (c["_t"], c["id"]))  # order-independent seeded sample
+            chosen = _sample(cands, limit, seed)
+            details: dict[tuple[str, int], tuple[dict[str, Any], Any, float | None]] = {}
+            for table, kind in TABLES:
+                ids = [(c["_t"], c["id"]) for c in chosen if c["_kind"] == kind]
+                if not ids:
+                    continue
+                cur = await conn.execute(details_sql(table, ids))
+                for t, i, tg, wkb, a in await cur.fetchall():
+                    details[(t, int(i))] = (tg, shapely.from_wkb(bytes(wkb)) if wkb is not None else None, a)
+    except psycopg.errors.UndefinedTable as e:
+        raise PostgisUnavailable(f"database has no OSM tables ({str(e).strip()[:120]})") from e
+    except psycopg.errors.QueryCanceled as e:
+        raise ToolError("osm_find", f"PostGIS query timed out after {s.osm_pg_timeout_s:.0f} s; narrow the area") from e
+    except psycopg.OperationalError as e:
+        raise PostgisUnavailable(f"connection lost: {str(e).strip()[:200]}") from e
+    except psycopg.Error as e:
+        raise ToolError("osm_find", f"PostGIS query failed: {str(e).strip()[:300]}") from e
+
+    places = []
+    for c in chosen:
+        tg, poly, a = details.get((c["_t"], c["id"]), ({}, None, None))
+        tags_ = {str(k): str(v) for k, v in (tg or {}).items()}
+        places.append(
+            Place(
+                osm_id=f"{c['type']}/{c['id']}",
+                osm_type=c["type"],
+                name=tags_.get("name"),
+                tags=tags_,
+                lon=round(c["_c"][0], 7),
+                lat=round(c["_c"][1], 7),
+                kind=c["_kind"],
+                geometry=mapping(simplify_to(poly)) if poly is not None else None,
+                area_m2=round(float(a), 1) if a is not None else None,
+                region=rg.region_of(*c["_c"]),
+            )
+        )
+    places.sort(key=lambda p: (p.kind != "polygon", -(p.area_m2 or 0)))
+    return OsmFindResult(
+        places=places,
+        total=total,
+        sampled=total > limit,
+        complete=complete,
+        filters=filters,
+        area=area,
+        endpoint=_endpoint(dsn),
+        notes=notes,
+        ms=int(1000 * (time.monotonic() - t0)),
+        backend="postgis",
+    )
