@@ -111,6 +111,24 @@ def dequantise(arr: np.ndarray) -> np.ndarray:
     return (a / 127.5) ** 2 * np.sign(a)
 
 
+# float32 value of every int8 code, indexed by the code's uint8 view (code -1 -> 255, masked -128 -> 128). Built with
+# dequantise itself, so a table lookup gives bit-identical values, about 5x faster on large arrays.
+DECODE_LUT = dequantise(np.arange(256, dtype=np.uint8).view(np.int8))
+
+
+def decode(vectors: np.ndarray) -> np.ndarray:
+    """int8 [..., 64] -> float32 [..., 64] L2-normalised vectors: the one decoding of the MS2 vector space
+    (docs/ms2/agent-contracts.md: de-quantise per the README, then normalise; similarity = dot product).
+    Masked rows (-128) come out as zeros; callers that need validity check `vectors[..., 0] == MASKED`."""
+    v = np.asarray(vectors, dtype=np.int8)
+    if v.shape[-1] != DIM:
+        raise ValueError(f"expected {DIM} channels last, got shape {v.shape}")
+    f = DECODE_LUT[v.view(np.uint8)]
+    f[v[..., 0] == MASKED] = 0
+    n = np.sqrt(np.einsum("...i,...i->...", f, f))[..., None]
+    return f / np.where(n > 0, n, 1).astype(np.float32)
+
+
 def quantise(x: np.ndarray) -> np.ndarray:
     """float -> int8, the inverse of dequantise. OURS, not from the README: used to store layers we derive
     (e.g. re-pooled cells) in the same encoding as the source. -128 is never produced (reserved for masked)."""

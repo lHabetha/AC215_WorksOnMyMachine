@@ -1,0 +1,46 @@
+"""Settings of the search service (EARTHGREP_* environment, like earthgrep.config.Settings, plus the shared token).
+
+On eg-core (infra/compose/core.yml): EARTHGREP_INDEX_DIR=/mnt/index, EARTHGREP_LAYER=l40-2024, and the build is
+/mnt/index/l40-2024/current/ (a symlink the startup script points at the newest copied build). On a laptop the RI
+sample from `make sample` lives at data/sample/index/l40-2024/<build_id>/ and is found without a `current` link.
+"""
+
+from pathlib import Path
+
+from pydantic import AliasChoices, Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class SearchSettings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="EARTHGREP_", env_file=".env", extra="ignore", frozen=True)
+
+    data_dir: Path = Path("data")
+    index_dir: Path | None = None  # None = data_dir / "index"
+    layer: str = "l40-2024"
+    index_build: str | None = None  # pin a build id; None = `current`, else the newest build directory
+
+    # /v1/search
+    workers: int = Field(0, ge=0)  # scan processes; 0 = one per CPU
+    top_cells: int = Field(20_000, ge=100)  # best cells kept per query before merging them into sites
+    chunk_cells: int = Field(1 << 18, ge=1024)  # cells decoded and scored per matrix product in a worker
+
+    # /v1/vectors
+    vectors_source: str = "gcs"  # tile index whose files are read: "gcs" (Google's bucket) or "sourcecoop"
+    cache_dir: Path | None = None  # None = data_dir / "cache"; tile index + block cache (aef-blocks/)
+    block_cache_ram: int = Field(24, ge=0)  # raw int8 blocks (1024 x 1024 x 64 = 64 MiB each) kept in RAM
+    block_cache_disk_gb: float = Field(20.0, ge=0)  # block cache on local disk; 0 = off
+    read_threads: int = Field(16, ge=1)  # COG blocks read in parallel
+    band_threads: int = Field(64, ge=1)  # band requests in flight over all those blocks (64 bands per block)
+    prefetch_tile_index: bool = False  # load the AEF tile index (75 MB download once) at start-up, not on first use
+
+    # X-Internal-Token: SEARCH_INTERNAL_TOKEN (the name every VM's .env uses), required unless explicitly disabled
+    internal_token: str = Field("", validation_alias=AliasChoices("SEARCH_INTERNAL_TOKEN", "EARTHGREP_INTERNAL_TOKEN"))
+    allow_no_token: bool = False  # EARTHGREP_ALLOW_NO_TOKEN=1: laptop/CI stacks without a token accept any request
+
+    @property
+    def index_root(self) -> Path:
+        return self.index_dir if self.index_dir is not None else self.data_dir / "index"
+
+    @property
+    def cache_root(self) -> Path:
+        return self.cache_dir if self.cache_dir is not None else self.data_dir / "cache"

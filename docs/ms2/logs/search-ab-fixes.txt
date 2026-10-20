@@ -1,0 +1,30 @@
+# A/B of two fixes on eg-core (n2d-standard-8), 2026-10-20 ~05:50Z, inside the running search container (git e81a274),
+# build aef-v1-2024-l40-k65536-20261019T2342Z. Scripts: ab_search.py / ab_reads.py (one-off, quoted in docs/ms2/search.md).
+#
+# 1) Scan with 8 processes, in-process (no HTTP), 4 random-cell queries per region, each run twice: the 2nd run
+#    (page cache warm for that query) is timed. Same code, only the BLAS thread count differs.
+OPENBLAS_NUM_THREADS = None          (numpy's OpenBLAS: one thread per CPU in each of the 8 processes)
+US-MA warm scan ms [186, 218, 207, 228]
+US-TX warm scan ms [362, 325, 323, 292]
+US warm scan ms [2922, 2815, 2853, 2836]
+OPENBLAS_NUM_THREADS = 1             (OMP_NUM_THREADS = 1 too)
+US-MA warm scan ms [54, 57, 56, 54]
+US-TX warm scan ms [128, 104, 130, 123]
+US warm scan ms [1033, 981, 1011, 1164]
+#
+# 2) One 1024 x 1024 block of the 40 m overview (64 bands), 6 random CONUS tiles each, read one after another from
+#    storage.googleapis.com; different tiles per method (no cache shared).
+whole 4.74 s   (src.read(window=...): GDAL fetches the 64 band blocks one after another)
+whole 4.98 s
+whole 3.83 s
+whole 0.58 s
+whole 5.51 s
+whole 0.86 s
+whole total 20.5 s for 6 blocks, one after another
+band 1.74 s    (64 threads, one src.read(band, window=...) each)
+band 0.83 s
+band 0.54 s
+band 0.68 s
+band 0.67 s
+band 0.65 s
+band total 5.1 s for 6 blocks, one after another
