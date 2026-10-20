@@ -1,6 +1,7 @@
 # Local bring-up on the offline sample (course requirement: one command, sample data).
 #   docker compose up --build        -> map http://localhost:3000, API docs http://localhost:9000/docs
 #   docker compose run --rm ingest --year 2024 --bbox -120.5 35 -119.5 36   (batch jobs, profile "jobs")
+#   docker compose run --rm sample   -> Rhode Island cluster index (k = 256) from public data into data/sample/index
 # Data: ./data/sample is mounted at /data by default; set EARTHGREP_HOST_DATA=./data to use full local layers.
 
 x-service: &service
@@ -139,4 +140,26 @@ services:
   labels:
     <<: *service
     build: { context: ., dockerfile: src/labels/Dockerfile }
+    profiles: [jobs]
+
+  # Cluster-index pipeline (docs/ms2/index-build.md): ONE image (the index component, with ingest and common as
+  # libraries) and three entry points. Extra arguments go after the service name, e.g.
+  #   docker compose run --rm build --store gs://earthgrep-dev-layers --scratch /data/work --regions US-RI US-CT
+  sample:
+    <<: *service
+    build: { context: ., dockerfile: src/index/Dockerfile }
+    entrypoint: ["python", "-m", "earthgrep_index.clusters"]
+    command: ["sample", "--store", "/data", "--scratch", "/data/work"]
+    profiles: [jobs]
+
+  kmeans:
+    <<: *service
+    build: { context: ., dockerfile: src/index/Dockerfile }
+    entrypoint: ["python", "-m", "earthgrep_index.clusters", "kmeans"]
+    profiles: [jobs]
+
+  build:
+    <<: *service
+    build: { context: ., dockerfile: src/index/Dockerfile }
+    entrypoint: ["python", "-m", "earthgrep_index.clusters", "build"]
     profiles: [jobs]

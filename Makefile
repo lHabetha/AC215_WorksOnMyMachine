@@ -1,5 +1,5 @@
 # Common tasks. Everything Python goes through uv (one workspace, one lock file). `make check` = what CI runs first.
-.PHONY: sync hooks lint fmt typecheck check test test-network up down build smoke
+.PHONY: sync hooks lint fmt typecheck check test test-network up down build smoke sample sample-docker
 
 sync:            ## install all workspace packages + dev tools into .venv
 	uv sync --all-packages
@@ -55,3 +55,9 @@ e2e:             ## `make up` stack with the fake agent: login, one query, poll 
 
 openapi:         ## FastAPI's generated spec vs docs/ms2/api/openapi.yaml (oasdiff breaking + missing paths)
 	scripts/check_openapi.sh
+
+sample:          ## Rhode Island cluster index (k = 256) from public data only -> data/sample/index (git-ignored)
+	uv run python -m earthgrep_index.clusters sample --store data/sample --scratch data/sample/work
+
+sample-docker:   ## the same inside the pipeline image
+	docker compose --profile jobs run --rm sample

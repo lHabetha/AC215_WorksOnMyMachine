@@ -34,8 +34,7 @@ repos:
     rev: v6.0.0
     hooks:
       - id: check-added-large-files   # data belongs in DVC, not git
-        args: [--maxkb=2048]
-        exclude: ^docs/reports/        # finished report PDFs are committed on purpose
+        args: [--maxkb=2048]            # stricter than the 5 MB repo rule; PDFs over that live in the bucket (docs/archive/README.md)
       - id: check-merge-conflict
       - id: check-toml
       - id: check-yaml
