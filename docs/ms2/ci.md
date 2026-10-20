@@ -42,8 +42,8 @@ branch from milestone2 ──> commit (pre-commit: ruff, ty, uv.lock, large file
 | `gitleaks (full history)` | gitleaks 8.30 over the whole git history | no secret ever enters the repo, not even in an old commit |
 | `build <component>` × 10 | `docker build` of `ingest`, `labels`, `index`, `search`, `api`, `agents`, `mcp`, `probes`, `eval`, `frontend` (layer cache in GitHub Actions) | every Dockerfile builds from a clean checkout |
 | `API contract (oasdiff)` | `scripts/check_openapi.sh`: exports FastAPI's generated spec, runs `oasdiff breaking` against `docs/ms2/api/openapi.yaml`, fails if a contract path or schema is missing | the API keeps the contract the frontend is built against |
-| `end-to-end (fake agent)` | `scripts/e2e_laptop.sh`: the whole stack with `docker compose` on the sample index, one query through the public API (session, job, events), checks the `query_runs` row | the full request path works: API → Redis queue → agent worker → search → Postgres |
-| `compose smoke test` | `scripts/smoke.sh`: compose up on `data/sample`, health of every service end to end, compose down | the compose file and the service wiring start cleanly |
+| `end-to-end (fake agent)` | `scripts/e2e_laptop.sh`: the whole stack with `docker compose`, fake agent and fake search (no index data), one query through the public API (session, job, events), checks the `query_runs` and `agent_traces` rows | the request path works: API → Redis queue → agent worker → Postgres (the real search is covered by unit tests on a synthetic index) |
+| `compose smoke test` | `scripts/smoke.sh`: compose up (no index data), healthchecks, the web page and the API's health/session/401 answers through the proxy, compose down | the compose file and the service wiring start cleanly |
 
 CI grew with the code: the repo-structure PR set up tests and the Docker matrix; the tooling commit added lint/types/lock,
 gitleaks and the compose smoke test; #17 (API + agent) added the API contract check and the end-to-end test; #21 (web

@@ -46,7 +46,7 @@ what changed and why.
 | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | CI: 18 checks on every PR ([`docs/ms2/ci.md`](docs/ms2/ci.md)) | GitHub Actions | live |
 | [`docs/`](docs/) | write-ups; **[`docs/ms2/`](docs/ms2/)** is the MS2 material; [`docs/README.md`](docs/README.md) indexes the rest | — | — |
 | [`experiments/`](experiments/) | frozen research (feasibility tests, Experiments 1–5, query analysis); not imported by `src/`, not in CI | batch VMs / laptop | frozen |
-| [`data/`](data/) | git-ignored local data (`data/sample` for `make up` and tests); large data is in `gs://earthgrep-dev-layers/` | — | — |
+| [`data/`](data/) | git-ignored local data (`data/sample`, empty in git; `make sample` builds a Rhode Island index there); large data is in `gs://earthgrep-dev-layers/` | — | — |
 
 At the root: `pyproject.toml` + `uv.lock` (uv workspace, Python 3.14, shared ruff/ty/pytest/coverage config),
 `Makefile`, `.env.example` (copy to `.env`, never commit values), `.pre-commit-config.yaml`, `.gitleaksignore`,
@@ -66,7 +66,7 @@ make sync      # uv sync --all-packages (Python 3.14 workspace)
 make hooks     # once per clone: pre-commit hooks (ruff, ty, lock check, large files, private keys)
 make check     # lint + types + lock, as in CI
 make test      # unit tests with the coverage floor (70 %); `make test-network` for tests that read real data
-make up        # whole stack on data/sample with a fake agent: http://localhost:9000, password "dev"
+make up        # whole stack with a fake agent + fake search (no keys, no data): http://localhost:9000, password "dev"
 make e2e       # the same stack, one query through the public API, then down (as in CI)
 make smoke     # compose up, health end to end, compose down (as in CI)
 ```

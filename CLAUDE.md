@@ -6,16 +6,18 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Earthgrep (Harvard AC215, team "Works on my Machine"): a search engine over Google's AlphaEarth Satellite Embedding dataset (64-d int8 unit vectors per 10 m pixel per year, 2017–2025). Concepts (solar farm, airport, …) are tiny logistic-regression probes or seed-vector dot products over pooled layers; no foundation model is trained and LLMs (planner, verifier) never touch the vector layers.
 
-MS1 is submitted (`docs/milestones/ms1/Earthgrep-MS1-Submitted.pdf` is the scope reference; it differs from `docs/milestones/ms1/proposal.html`). Component skeletons exist in `src/` as one uv workspace; most endpoints and jobs are stubs (501 / `NotImplementedError`) awaiting MS2 work. Structure and tooling decisions are D1–D10 in `docs/decisions.md`.
+**MS2 state (20 Oct 2026):** the system that runs is described in `docs/ms2/README.md` and `docs/ms2/ground-truth.md` (a live agent plus a 40 m k-means index; no probes in MS2). Where this file disagrees with those, they win; `src/README.md` gives each component's status (live, MS1-era or stub).
+
+MS1 is submitted (`docs/milestones/ms1/Earthgrep-MS1-Submitted.pdf` is the scope reference; it differs from `docs/milestones/ms1/proposal.html`). `src/` is one uv workspace; `ingest`, `labels`, `eval` are MS1-era CLIs and `probes`, `mcp` are stubs (`NotImplementedError`). Structure and tooling decisions are D1–D15 in `docs/decisions.md`; MS2 decisions are in `docs/ms2/ground-truth.md` section 15.
 
 **Read `docs/CONTEXT.md` before design work.** It is the team's shared spec for coding agents: data specs, component table, cell-id and storage-layout conventions, evaluation protocol, open decisions, and agent rules (§16). Its legend matters: **[fact] / [calc] / [decision] / [open] / [verify]** — never silently assume an [open] or [verify] item; make the assumption explicit in a comment and in `docs/decisions.md`, and bump the CONTEXT status line when a decision is made.
 
 ## Layout
 
 - `src/common/` — the `earthgrep` library every component imports (never copy helpers into a component): `aef` (COG access, `read_level` for any 10·2^k m level via overviews, de-/quantise), `levels` (`SearchTiers`), `grid` (provisional cell ids), `objects`, `runlog` (JSON logs with `run_id`), `config` (`Settings`, pydantic-settings), `schemas` (pydantic API models), `links`.
-- `src/<component>/` — `ingest`, `labels`, `index`, `search`, `api`, `agents`, `mcp`, `probes`, `eval` (Python, package `earthgrep_<component>`), plus `frontend` (static MapLibre page, no build step; served by the API in MS2). Services expose `app.py` (FastAPI, `/health`); jobs expose `__main__.py` (argparse). Dockerfiles build from the repo root.
+- `src/<component>/` — `ingest`, `labels`, `index`, `search`, `api`, `agents`, `mcp`, `probes`, `eval` (Python, package `earthgrep_<component>`), `tools`, plus `frontend` (Vite + React + TypeScript + MapLibre, built into the API image). Services expose `app.py` (FastAPI, `/health`); jobs expose `__main__.py` (argparse). Dockerfiles build from the repo root.
 - Conventions enforced by ruff (incl. `ANN`: every function in `src/` is annotated; tests exempt) and ty (`make typecheck`). Config comes from `earthgrep.config.Settings` (pydantic-settings, `EARTHGREP_*` env / `.env`); in tests build it with `Settings(_env_file=None)`. Validate LLM replies against `earthgrep.schemas` models (e.g. `QueryPlan`). Mark tests that touch the internet `@pytest.mark.network`.
-- Search is multi-tier (coarse l320 optional → ANN l80/l40 → fine l20/l10); tier levels and the ANN library are [open] (D3), so always read them from `Settings.tiers`, never hard-code.
+- MS2 search is `src/search` over the 40 m k-means cluster index (`docs/ms2/search.md`). The multi-tier settings (`Settings.tiers`, D3) belong to the MS1-era `ingest`/`index` code; read them from settings there, never hard-code.
 - `docs/CONTEXT.md` — shared spec (above). `docs/feasibility.md` — results of tests 1–6. `docs/speed-plan.md` — why country-wide runs take ~1 h (HTTPS COG download, not compute) and the plan to pool once to disk/RAM. `docs/reports/` — finished test reports (`.html`, `.md`; PDFs over 5 MB live in `gs://earthgrep-dev-layers/reports/`, see `docs/archive/README.md`). `docs/README.md` indexes all docs; `docs/archive/` holds superseded ones. `src/README.md` and `experiments/README.md` give the per-folder status.
 - `experiments/first-tests/` — tests 1–5 (solar, single tiles → 117 tiles). `aef.py` is the shared AEF helper module (tile lookup in `aef_index.parquet`, s3→HTTPS mapping, overview/window reads, de-quantisation, connected components, folium/Esri-chip/maps-link helpers).
 - `experiments/first-osm-tests/` — test 6 (50 OSM airport seeds scored over all 1,532 contiguous-US tiles). Imports `aef` via `sys.path.insert(0, "../first-tests")`, so **scripts must be run from inside their own directory**. `osm.py` = Overpass client (cached, chunked, never bulk-`bb`) + OSM API v0.6 for outlines; `objects.py` = object-growing/ranking rules from test 5.
@@ -33,7 +35,7 @@ make check                                   # ruff lint + format check, ty, uv 
 make test                                    # pytest with coverage floor (70 %); network tests skipped
 make test-network                            # tests marked @pytest.mark.network (real Source Cooperative reads)
 uv run pytest src/search                     # one component
-make up / make smoke                         # compose stack on data/sample (:3000 map, :9000 API) / CI smoke test
+make up / make e2e / make smoke              # laptop stack with a fake agent (:9000, password "dev") / one query / CI smoke test
 docker build -f src/api/Dockerfile .         # images build from the repo root
 ```
 

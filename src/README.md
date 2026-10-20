@@ -29,3 +29,21 @@ the bucket.
 How to run it: `make sync`, `make test`, `make up` (root [`README.md`](../README.md)); cloud:
 [`docs/ms2/README.md`](../docs/ms2/README.md). A later tidy pass will merge or rename components to match what runs
 (e.g. `index` build + `search`), after MS2.
+
+## Course template → our folders
+
+The course template ([dlops-io/project-setup-template](https://github.com/dlops-io/project-setup-template/tree/milestone2))
+has one folder per service. Ours has the same shape (`pyproject.toml`, `README.md`, `tests/`, and a `Dockerfile` for
+everything that runs as a container; `common` and `tools` are libraries) under different names:
+
+| template | ours | note |
+|---|---|---|
+| `data-collector` | `index` (`clusters/`: reads the AEF COGs), `infra/geo` (OSM import into PostGIS) | `ingest`, `labels` are the MS1-era collectors |
+| `data-processor` | `index` (`clusters/`: k-means, state shards, verification) + `common/earthgrep` | runs as a batch job (`docker compose --profile jobs run --rm build …`) |
+| `model-training` | `index` k-means (the MS2 baseline model, [`docs/ms2/model.md`](../docs/ms2/model.md)) | no trained classifier in MS2; `probes` is a stub |
+| `model-deploy` | `search` (serves the index on eg-core) | the "model" served is the clustered embedding index |
+| `api-service` | `api` (+ `agents` workers, `tools`) | |
+| `frontend-app` | `frontend` | built into the `api` image |
+| `deployment` | [`infra/`](../infra/) (GCP scripts, compose overlays per VM) | |
+| `docker-shell.sh` per container | `make up`, `docker compose run --rm <job>` | one compose file for every container |
+| `mcp-service`, `ml-workflow` | `mcp` (stub) | MS3 and later |

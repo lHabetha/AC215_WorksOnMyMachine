@@ -238,7 +238,7 @@ Postgres survive on the boot disk. Details and actual start times: `docs/ms2/cos
 docker-compose.yml          services + profiles (data, search, app, worker); plain `up` = the laptop stack
 infra/compose/core.yml      Core VM overlay: ports on the internal IP, /mnt/index, search gate, pg_hba
 infra/compose/app.yml       App VM overlay: settings pointing at eg-core, api on 127.0.0.1
-infra/compose/laptop.yml    `make up`: everything (but the tunnel) on one machine with data/sample
+infra/compose/laptop.yml    `make up`: everything (but the tunnel) on one machine, fake agent + fake search
 infra/pg-backup/            nightly pg_dump → gs://earthgrep-dev-layers/backups/postgres/
 infra/gcp/config.sh         names (project, zone, VMs, service accounts)
 infra/gcp/iam.sh            service accounts + bucket bindings
