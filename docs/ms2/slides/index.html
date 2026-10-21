@@ -130,10 +130,13 @@ a:focus-visible, .nav:focus-visible { outline: 2px solid var(--phosphor); outlin
   .foot, .nav { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .foot .bar { transition: none; } }
+@page { size: 1190px 902px; margin: 0; }
 @media print {
+  html, body { background: var(--ground); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body { overflow: visible; font-size: 15px; }
+  .body { flex-direction: row; }
   .deck { height: auto; }
-  .slide { position: relative; display: flex; height: 100vh; page-break-after: always; }
+  .slide { position: relative; display: flex; height: 902px; box-sizing: border-box; overflow: hidden; break-after: page; page-break-after: always; }
   .foot, .nav { display: none; }
 }
 </style>
