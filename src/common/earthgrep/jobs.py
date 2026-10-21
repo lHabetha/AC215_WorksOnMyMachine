@@ -16,11 +16,28 @@ from datetime import UTC, datetime
 from typing import Any
 
 from redis.asyncio import Redis
+from redis.asyncio.retry import Retry
+from redis.backoff import ExponentialBackoff
+from redis.exceptions import ConnectionError as RedisConnectionError
+from redis.exceptions import TimeoutError as RedisTimeoutError
 
 QUEUE_NAME = "earthgrep:jobs"  # arq queue; the API enqueues run_job(job_id)
 JOB_TTL_S = 24 * 3600
 INFLIGHT_KEY = "claude:inflight"  # shared count of Anthropic calls in flight (all workers)
 TERMINAL = frozenset({"done", "failed"})
+
+
+def connection_options() -> dict[str, Any]:
+    """Options for every Redis client on the App VMs (pass to `from_url`). Pooled connections to eg-core that sat idle
+    for hours come back as "Connection reset by peer" on first use (21 Oct 2026: every result thumbnail 404'd after a
+    quiet morning). PING a connection before reusing it after 30 s idle, and on a connection error reconnect and retry
+    the command (twice) instead of failing the request."""
+    return {
+        "health_check_interval": 30,
+        "socket_keepalive": True,
+        "retry": Retry(ExponentialBackoff(cap=0.5, base=0.05), 2),
+        "retry_on_error": [RedisConnectionError, RedisTimeoutError],
+    }
 
 
 def job_key(job_id: str) -> str:

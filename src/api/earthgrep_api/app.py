@@ -83,7 +83,9 @@ class SearchProbe:
 
 def redis_from_url(url: str) -> ArqRedis:
     """One lazy client for the job store, rate limits and the arq queue (bytes mode, as arq needs)."""
-    return ArqRedis(connection_pool=ConnectionPool.from_url(url), default_queue_name=store.QUEUE_NAME)
+    return ArqRedis(
+        connection_pool=ConnectionPool.from_url(url, **store.connection_options()), default_queue_name=store.QUEUE_NAME
+    )
 
 
 def create_app(
