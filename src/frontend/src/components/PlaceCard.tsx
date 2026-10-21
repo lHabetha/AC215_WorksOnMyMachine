@@ -5,7 +5,7 @@ import { useState } from "react";
 import type { Region } from "../api/client";
 import { regionName } from "../lib/catalog";
 import { fmtCoord, fmtHa, fmtSim, isUrl } from "../lib/format";
-import { gmapsUrl, placeImage } from "../lib/imagery";
+import { gmapsUrl, placeImages } from "../lib/imagery";
 import { placeAbout, placeTitle, question } from "../lib/words";
 import type { Mark } from "../state/marks";
 import { osmUrl, type Place } from "../state/places";
@@ -103,21 +103,24 @@ export default function PlaceCard({ place, noun, regions, mark, onMark, onClose 
 }
 
 function Picture({ place, title }: { place: Place; title: string }) {
+  const srcs = placeImages(place, 0.8, 600);
+  const [i, setI] = useState(0); // which source; the satellite view stands in when the agent's chip fails
   const [state, setState] = useState<"loading" | "ok" | "failed">("loading");
+  const chip = place.check.chipId !== null && i === 0;
   return (
     <div className="card-chip">
       {state !== "failed" && (
         <img
-          src={placeImage(place, 0.8, 600)}
+          src={srcs[i]}
           alt={`Aerial picture of ${title}`}
           onLoad={() => setState("ok")}
-          onError={() => setState("failed")}
+          onError={() => (i + 1 < srcs.length ? setI(i + 1) : setState("failed"))}
           style={{ opacity: state === "ok" ? 1 : 0 }}
         />
       )}
       {state === "failed" && <span className="chip-failed">No picture of this place</span>}
-      {!place.check.chipId && <span className="centre" aria-hidden="true" />}
-      {place.check.chipId && <span className="card-source">The picture the agent checked</span>}
+      {!chip && <span className="centre" aria-hidden="true" />}
+      {chip && state === "ok" && <span className="card-source">The picture the agent checked</span>}
     </div>
   );
 }

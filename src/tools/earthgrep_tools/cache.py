@@ -82,7 +82,13 @@ class Cache:
         if redis_url:
             import redis.asyncio as redis
 
-            self._redis = redis.Redis.from_url(redis_url, socket_timeout=2, socket_connect_timeout=2)
+            from earthgrep.jobs import connection_options
+
+            # A stale pooled connection is retried on a fresh one, so one reset no longer sends every chip to memory
+            # for REDIS_RETRY_S (where the API, a different process, cannot find it).
+            self._redis = redis.Redis.from_url(
+                redis_url, socket_timeout=2, socket_connect_timeout=2, **connection_options()
+            )
 
     @property
     def backend(self) -> str:

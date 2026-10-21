@@ -67,3 +67,45 @@ def test_memory_slot_spaces_calls():
         return time.monotonic() - t0
 
     assert asyncio.run(go()) >= 0.09
+
+
+async def test_cache_survives_a_reset_pooled_connection():
+    """21 Oct 2026: an idle pooled connection to eg-core came back "Connection reset by peer"; the cache fell back to
+    memory for REDIS_RETRY_S and every chip the API served in that window was a 404. Now it reconnects and retries."""
+    import socket
+    import struct
+
+    conns = []
+
+    async def serve(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        conns.append(writer)
+        first = len(conns) == 1
+        while line := await reader.readline():  # RESP arrays: *<n>, then $<len> + value per argument
+            if not line.startswith(b"*"):
+                continue
+            args = []
+            for _ in range(int(line[1:])):
+                await reader.readline()
+                args.append((await reader.readline()).strip())
+            if args[0].upper() == b"GET" and first:  # the stale connection: reset on the first real command
+                sock = writer.get_extra_info("socket")
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+                writer.transport.abort()
+                return
+            replies = {b"GET": b"$3\r\npng\r\n", b"PING": b"+PONG\r\n"}
+            writer.write(replies.get(args[0].upper(), b"+OK\r\n"))
+            await writer.drain()
+
+    server = await asyncio.start_server(serve, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    c = Cache(f"redis://127.0.0.1:{port}/0")
+    try:
+        got = await asyncio.wait_for(c.get("chip", "abc"), 10)
+    finally:
+        await c._redis.aclose()
+        for w in conns:
+            w.close()
+        server.close()
+    assert got == b"png"
+    assert c.backend == "redis"
+    assert len(conns) == 2

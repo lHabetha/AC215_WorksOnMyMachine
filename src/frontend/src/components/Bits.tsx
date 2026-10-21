@@ -98,3 +98,18 @@ export function Menu({
     </div>
   );
 }
+
+/** A small picture that moves on to the next source when one fails, so a list never shows broken images. */
+export function Thumb({ srcs }: { srcs: string[] }) {
+  const [i, setI] = useState(0);
+  return (
+    <img
+      className="thumb"
+      loading="lazy"
+      decoding="async"
+      alt=""
+      src={srcs[Math.min(i, srcs.length - 1)]}
+      onError={() => setI((n) => Math.min(n + 1, srcs.length - 1))}
+    />
+  );
+}

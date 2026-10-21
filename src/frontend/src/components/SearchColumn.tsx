@@ -6,14 +6,14 @@ import remarkGfm from "remark-gfm";
 import type { Concept, Health, Region } from "../api/client";
 import { regionWords } from "../lib/catalog";
 import { fmtHa, fmtMs, useCountdown } from "../lib/format";
-import { placeImage } from "../lib/imagery";
+import { placeImages } from "../lib/imagery";
 import { capitalise, checkNote, count, nounOf, placeLine, placeTitle, plural, yearOf } from "../lib/words";
 import type { Turn } from "../state/conversations";
 import { draft } from "../state/conversations";
 import { phaseText, type JobView } from "../state/events";
 import type { Mark } from "../state/marks";
 import { placeKey, type Place } from "../state/places";
-import { Menu, Wordmark } from "./Bits";
+import { Menu, Thumb, Wordmark } from "./Bits";
 
 const MAX = 500; // characters per question (contract 4.3)
 const MORE_K = 200; // the most places a search may ask for (contract 4.3)
@@ -499,7 +499,7 @@ function Found(props: Props & { turn: Turn; view: JobView }) {
                     aria-current={p.id === selectedId}
                     onClick={() => props.onSelect(p.id)}
                   >
-                    <img className="thumb" loading="lazy" decoding="async" alt="" src={placeImage(p, 0.5, 160)} />
+                    <Thumb srcs={placeImages(p, 0.5, 160)} />
                     <span className="item-main">
                       <span className="item-title">{placeTitle(p, noun)}</span>
                       <span className="item-detail">{placeLine(p)}</span>
@@ -541,12 +541,7 @@ function How({ view }: { view: JobView }) {
         <ul className="examples">
           {[...kept, ...aside].map((s) => (
             <li key={s.id} className={s.kept ? "" : "set-aside"} title={s.reason ?? undefined}>
-              <img
-                className="thumb"
-                loading="lazy"
-                alt=""
-                src={placeImage({ lat: s.lat, lon: s.lon, check: { chipId: s.chip_id ?? null } }, 0.5, 120)}
-              />
+              <Thumb srcs={placeImages({ lat: s.lat, lon: s.lon, check: { chipId: s.chip_id ?? null } }, 0.5, 120)} />
               <span>
                 {s.name ?? "Example place"}
                 {!s.kept && s.reason ? `: set aside, ${s.reason.charAt(0).toLowerCase()}${s.reason.slice(1)}` : ""}

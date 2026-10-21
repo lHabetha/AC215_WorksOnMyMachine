@@ -16,13 +16,15 @@ export function esriChip(lat: number, lon: number, halfKm = 0.5, size = 160) {
   );
 }
 
-/** The picture of a place: the aerial image the agent looked at when there is one, else the satellite view. */
-export function placeImage(
+/** The pictures of a place, best first: the aerial image the agent looked at when there is one, then the satellite
+ * view. The satellite view is the fallback when the chip fails to load (expired, or the API could not reach Redis). */
+export function placeImages(
   p: { lat: number; lon: number; check: { chipId: string | null } },
   halfKm: number,
   size: number,
-) {
-  return p.check.chipId ? chipUrl(p.check.chipId) : esriChip(p.lat, p.lon, halfKm, size);
+): string[] {
+  const satellite = esriChip(p.lat, p.lon, halfKm, size);
+  return p.check.chipId ? [chipUrl(p.check.chipId), satellite] : [satellite];
 }
 
 export function gmapsUrl(lat: number, lon: number, altM = 3000) {
