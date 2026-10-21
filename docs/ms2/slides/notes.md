@@ -195,20 +195,25 @@ Where docs disagreed, `docs/ms2/README.md` and `docs/ms2/ground-truth.md` won; t
 
 ## 8. What's next
 
-- **Headline:** A dev site and accounts first, then better queries
+- **Headline:** What's next (eyebrow: Upcoming)
 - **Body:**
-  - One search per seed, and a probe trained on the seeds
-  - Password-protected dev site, image registry, deploys from CI
-  - User accounts and per-user spend tracking
+  - Password-protected dev site, then user accounts and per-user spend
+  - Query optimisation: one search per seed, seeds that are the object itself, a probe trained on the seeds
+  - User feedback on results to find better seeds and retrain the probe
+  - Robust benchmarking: precision against OSM for more concepts and seed sets
   - Coarser 160 m and 320 m levels, more years, Europe
+  - Images built in CI, deploys from CI, Secret Manager instead of .env files
 - **Brief:** Brief §4 "planned next iteration"; presentation "what's next".
-- **Speaker notes:** The query analysis already measured the next search changes: one search per seed with the results interleaved, and a probe, a logistic regression trained on the seed cells against the background, then retrained on the image verdicts. On the infrastructure side, we want a password-protected dev site next to the app, images built once in CI and pushed to Artifact Registry, and Secret Manager instead of the .env files. The shared password becomes user accounts, and the query log already stores cost per session, so per-user spend is mostly bookkeeping. After that come coarser levels for large objects like airports, other years, and more regions.
+- **Speaker notes:** On the infrastructure side, we want a password-protected dev site next to the app; the shared password becomes user accounts, and the query log already stores cost per session, so per-user spend is mostly bookkeeping. The query analysis already measured the next search changes: one search per seed with the results interleaved, seeds that are the object itself such as runway points instead of aerodrome outlines, and a probe, a logistic regression trained on the seed cells against the background. The probe then learns from feedback: Experiment 5 retrained it on five rounds of twenty marked results and precision went from 0.145 to 0.20, so marks on results become the way to find better seeds. Today's benchmark is precision at 50 against OSM for two concepts, solar and airports, and the probe result swings between seed sets, so we need a wider benchmark before we trust any of these changes. After that come coarser levels for large objects like airports, other years, and more regions, plus images built once in CI, CI deploys and Secret Manager instead of the .env files.
 - **Sources:**
   - Roadmap order (Linus): `docs/ms2/ground-truth.md:631-652`
   - Multi-query and probe with feedback: `docs/ms2/ground-truth.md:639-642`
   - dev.earthgrep.com, password protected: `docs/ms2/ground-truth.md:635`
   - Artifact Registry, CI deploys, Secret Manager: `docs/ms2/ground-truth.md:651`, `docs/ms2/ci.md:89-92`
   - Accounts and per-user spend (`query_runs` stores session, cost): `docs/ms2/ground-truth.md:636-637`
+  - Seeds that are the object itself: `docs/ms2/ground-truth.md:640`
+  - Feedback: 5 rounds of 20 marked results, 0.145 → 0.20: `docs/ms2/ground-truth.md:112`, `docs/ms2/ground-truth.md:642`
+  - Benchmark today: precision@50 vs OSM, solar and airports, probe unstable across seed sets: `docs/ms2/ground-truth.md:383`, `docs/ms2/query-analysis-2026-10-20.md:120`; fold `eval` into a benchmark package: `docs/ms2/ground-truth.md:536`
   - 160 m / 320 m levels: `docs/ms2/ground-truth.md:646`; other years, Europe: `docs/ms2/ground-truth.md:650`
   - MCP: stub, "build or drop" after MS2: `src/README.md:23`, `docs/ms2/ground-truth.md:536` (left off the slide, see Open questions)
 
@@ -344,7 +349,9 @@ If you want port numbers on the internal arrows: App VMs reach eg-core on 6379, 
 
 ---
 
-## Slide B: "What runs on each machine"
+## Slide B: "What runs on each machine" (cut from the deck on 21 Oct)
+
+The table slide was dropped to shorten the deck; the diagram on "Where it runs" carries the VMs. Say lines 3 to 5 below (IAP, root-only `.env`, service accounts) out loud on the "One command brings up the whole stack" slide, since the brief asks how containers get credentials.
 
 **Eyebrow:** Brief §1 and §2: VMs and the containerized pipeline
 
