@@ -42,7 +42,9 @@ EARTHGREP_DEV_BACKEND=http://localhost:9000 npm run dev
   picture, or the aerial image the agent checked when there is one.
 - On the map each place is a pin on the imagery, with its outline when zoomed in. When the backend labels places
   from OpenStreetMap, green marks an example the search learned from, white a mapped place it was not shown and red
-  one that is not on the map; places without those labels are red.
+  one that is not on the map; places without those labels are red. The states a search covers are outlined (not for a
+  search of the whole country), from `public/us-states.json`, which `scripts/us_states.py` makes from the Census
+  outlines in `src/tools`.
 - A place's card has its picture, what the map and the agent say of it, its coordinates, a Yes or No (kept in this
   browser and written into the downloads), links to Google Maps and OpenStreetMap, and every field the backend sent.
 
