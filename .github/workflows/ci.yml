@@ -1,9 +1,13 @@
 name: CI
 
+# Docs-only changes skip this workflow and run docs.yml instead (no branch protection requires these checks, so a
+# skipped run blocks nothing). The API contract lives under docs/ but is code: changes to it always run CI.
 on:
   pull_request:
+    paths-ignore: ["docs/**", "**/*.md", "!docs/ms2/api/**"]
   push:
     branches: [main, "milestone*"]
+    paths-ignore: ["docs/**", "**/*.md", "!docs/ms2/api/**"]
 
 concurrency:
   group: ci-${{ github.ref }}

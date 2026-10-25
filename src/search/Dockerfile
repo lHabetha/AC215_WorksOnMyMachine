@@ -17,5 +17,8 @@ COPY src/ src/
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --package earthgrep-search
 
 ENV PATH="/app/.venv/bin:$PATH" EARTHGREP_DATA_DIR=/data
+# Run as an unprivileged user (uid 10001); /cache (named volume search-cache) is created owned by it.
+RUN useradd --system --uid 10001 --no-create-home earthgrep && mkdir -p /cache && chown earthgrep /cache
+USER earthgrep
 EXPOSE 9200
 CMD ["uvicorn", "earthgrep_search.app:app", "--host", "0.0.0.0", "--port", "9200"]

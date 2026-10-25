@@ -65,6 +65,12 @@ services:
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-dev-only-postgres}"
       PG_BACKUP_BUCKET: "${PG_BACKUP_BUCKET:-}"
     depends_on: { postgres: { condition: service_healthy } }
+    # Healthy while the database it dumps answers; a failed nightly dump shows in the logs ("backup FAILED").
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -q -h \"$${PGHOST:-postgres}\" -U earthgrep -d earthgrep"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
 
   # Agent workers: arq on the Redis queue earthgrep:jobs, 4 jobs at a time per copy, any number of copies on any VM.
   agents:
@@ -79,12 +85,19 @@ services:
       start_period: 30s
 
   # Cloudflare Tunnel connector (outbound only; routes are set in the Cloudflare dashboard, e.g. http://api:9000).
+  # Pinned (not :latest) so a VM rebuild never pulls an untested connector; the image already runs as non-root.
   cloudflared:
-    image: cloudflare/cloudflared:latest
+    image: cloudflare/cloudflared:2026.10.3
     profiles: [app]
-    command: ["tunnel", "--no-autoupdate", "run"]
+    command: ["tunnel", "--no-autoupdate", "--metrics", "127.0.0.1:20241", "run"]
     environment: { TUNNEL_TOKEN: "${CLOUDFLARE_TUNNEL_TOKEN:-}" }
     restart: unless-stopped
+    healthcheck:   # /ready on the metrics port: healthy once at least one connection to Cloudflare is up
+      test: ["CMD", "cloudflared", "tunnel", "--metrics", "127.0.0.1:20241", "ready"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
 
   # --- Geo VM (eg-geo, profile geo): PostGIS with US OpenStreetMap, read by earthgrep_tools.osm_find
   # (EARTHGREP_OSM_BACKEND=postgis). Design and runbook: docs/ms2/geo.md; the VM layout is infra/compose/geo.yml.
@@ -117,28 +130,11 @@ services:
       PGPASSWORD: "${OSM_ADMIN_PASSWORD:-dev-only-osm}"
     volumes: ["./infra/geo:/geo:ro"]
 
-  # TEMPORARY (MS2 routing proof): answers with the VM name, so /whoami shows which App VM served a request.
-  whoami:
-    image: traefik/whoami:latest
-    profiles: [app]
-    hostname: "${EG_VM_NAME:-local}"
-    environment: { WHOAMI_NAME: "${EG_VM_NAME:-local}" }
-    labels: { com.earthgrep.temporary: "true" }
-    restart: unless-stopped
-
-  index:
-    <<: *service
-    build: { context: ., dockerfile: src/index/Dockerfile }
-    environment: { PORT: 9100 }
-    healthcheck: *health
-    ports: ["9100:9100"]
-
   search:
     <<: *service
     build: { context: ., dockerfile: src/search/Dockerfile }
     environment:
       PORT: 9200
-      EARTHGREP_INDEX_URL: http://index:9100
       EARTHGREP_CACHE_DIR: /cache
       EARTHGREP_PREFETCH_TILE_INDEX: "1"
       # /v1/* require X-Internal-Token (src/search/earthgrep_search/app.py); the VMs' .env sets the real token.
@@ -147,7 +143,6 @@ services:
       - ${EARTHGREP_HOST_DATA:-./data/sample}:/data
       - search-cache:/cache
     healthcheck: *health
-    depends_on: { index: { condition: service_healthy } }
     ports: ["9200:9200"]
 
   api:
@@ -156,7 +151,6 @@ services:
     environment:
       PORT: 9000
       EARTHGREP_SEARCH_URL: http://search:9200
-      EARTHGREP_INDEX_URL: http://index:9100
     healthcheck: *health
     depends_on: { search: { condition: service_healthy } }
     ports: ["9000:9000"]

@@ -19,4 +19,7 @@ RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --packag
 ARG GIT_SHA=dev
 ENV PATH="/app/.venv/bin:$PATH" EARTHGREP_DATA_DIR=/data EARTHGREP_VERSION=$GIT_SHA
 # arq worker on the Redis queue earthgrep:jobs (no HTTP port); `python -m earthgrep_agents --check` = healthcheck
+# Run as an unprivileged user (uid 10001); /app/data/traces holds traces when no gs:// store is set.
+RUN useradd --system --uid 10001 --no-create-home earthgrep && mkdir -p /app/data/traces && chown -R earthgrep /app/data
+USER earthgrep
 CMD ["python", "-m", "earthgrep_agents"]

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Integration smoke test: bring the compose stack up on data/sample, check that the frontend serves the page and
-# that the API (through the nginx proxy) reports search and index as healthy. Used by `make smoke` and CI.
+# that the API (through the nginx proxy) reports itself as healthy. Used by `make smoke` and CI.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

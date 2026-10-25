@@ -38,7 +38,6 @@ class Settings(BaseSettings):
     index_mmap: bool = True  # memory-map inverted lists; RAM need not hold the whole index (test 7)
     index_rerank: int = Field(10, ge=0)  # re-rank rerank * k ANN candidates exactly; 0 = off
 
-    index_url: str = "http://localhost:9100"
     search_url: str = "http://localhost:9200"
     request_timeout_s: float = Field(120, gt=0)
 

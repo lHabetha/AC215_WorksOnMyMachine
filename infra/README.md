@@ -9,12 +9,12 @@ Browser ──HTTPS──> app.earthgrep.com (Cloudflare; no Access, the API's s
                       │ Cloudflare Tunnel "earthgrep-app" (outbound connections from both App VMs)
           ┌───────────┴───────────┐
    eg-app-1 (e2-standard-2)   eg-app-2 (e2-standard-2)        profile app: cloudflared, api :9000,
-   cloudflared → api, whoami   cloudflared → api, whoami       agents, whoami (temporary)
+   cloudflared → api           cloudflared → api               agents
           └───────────┬───────────┘
                       │ VPC only: tcp 6379, 5432, 9200 (firewall: tag eg-app → tag eg-core)
               eg-core (n2d-standard-8, 2×375 GB local NVMe RAID0 at /mnt/index)
               profile data:   redis :6379, postgres :5432, pg-backup (nightly → gs://…/backups/postgres/)
-              profile search: search-gate :9200 (X-Internal-Token) → search, index :9100 (VM-local only)
+              profile search: search-gate :9200 (X-Internal-Token) → search :9201 (VM-local only)
 
    App VMs ──VPC only: tcp 5432 (firewall: tag eg-app → tag eg-geo), role osm_reader──> eg-geo (n2d-standard-8,
    500 GB pd-ssd eg-geo-data at /mnt/geo), profile geo: postgis :5432 (osm_find of both App VMs since 20 Oct)
@@ -38,8 +38,8 @@ landing page (`earthgrep-site/`, outside this repo) with a "Try now" link to `ap
 | VM | Profiles | Services and ports | Reachable from |
 |---|---|---|---|
 | `eg-core` | `data`, `search` | redis 6379, postgres 5432, search-gate 9200: published on the internal IP only | App VMs (firewall + pg_hba + passwords + token) |
-| | | index 9100, search 9201 (direct, no token): `127.0.0.1` only | the VM itself |
-| `eg-app-1`, `eg-app-2` | `app` | api 9000 on `127.0.0.1`; agents, cloudflared, whoami unpublished | Cloudflare tunnel only (dashboard routes `http://api:9000`, `http://whoami:80`) |
+| | | search 9201 (direct, no token): `127.0.0.1` only | the VM itself |
+| `eg-app-1`, `eg-app-2` | `app` | api 9000 on `127.0.0.1`; agents, cloudflared unpublished | Cloudflare tunnel only (dashboard route `http://api:9000`) |
 | `eg-geo` | `geo` | postgis 5432 on the internal IP and `127.0.0.1` | App VMs as `osm_reader` (firewall + pg_hba + password); `osm_admin` only on the VM |
 | (later) `eg-worker-N` | `worker` | agents only | n/a |
 
@@ -69,7 +69,7 @@ Local SSD is empty after every stop, so the startup script (`startup-core.sh`) r
    `/mnt/index/l40-2024/current` at it;
 4. check every file size against `manifest.json` and the sha256 of `centroids.f32`, DC, RI and MA; write
    `/mnt/index/READY` (= build id) and log the copy time to `/var/log/earthgrep/index-copy.jsonl`;
-5. start index and search. Search reads the build from `$EARTHGREP_INDEX_DIR/$EARTHGREP_LAYER/current/`.
+5. start search. Search reads the build from `$EARTHGREP_INDEX_DIR/$EARTHGREP_LAYER/current/`.
 
 After an in-guest reboot the local SSD keeps its data. udev re-assembles the array (as `/dev/md/egindex_0`), the
 script mounts it, sees that `READY` matches the newest build and skips the copy. Search was healthy again about 50 s
@@ -84,7 +84,7 @@ application routes, in this order:
 
 | # | Hostname | Path | Service | Protection |
 |---|---|---|---|---|
-| 1 | `app.earthgrep.com` | `^/whoami` | `http://whoami:80` | none (open; temporary service, see step 4 below) |
+| 1 | `app.earthgrep.com` | `^/whoami` | `http://whoami:80` | service removed after MS2; delete the route (step 4 below) |
 | 2 | `app.earthgrep.com` | (none) | `http://api:9000` | the API's password gate (no Cloudflare Access since 20 Oct 2026) |
 | ~~3~~ | ~~`dev.earthgrep.com`~~ | `^/whoami` | `http://whoami:80` | deleted 20 Oct 2026 (no DNS answer at 18:05 UTC) |
 | ~~4~~ | ~~`dev.earthgrep.com`~~ | (none) | `http://api:9000` | deleted 20 Oct 2026 |
@@ -111,8 +111,7 @@ Remaining steps (Linus, in the Cloudflare dashboard):
 1. ~~Access app for `app.earthgrep.com`~~: replaced by the API's password gate (Access removed, 20 Oct 2026).
 2. ~~Password and key~~: done 20 Oct 2026 (`EARTHGREP_APP_PASSWORD_HASH` and `ANTHROPIC_API_KEY` set on both App VMs).
 3. ~~Remove `dev.earthgrep.com`~~: done (20 Oct 2026).
-4. Delete the temporary `whoami` service and routes 1 and 3 after MS2 (`docker-compose.yml`, label
-   `com.earthgrep.temporary`).
+4. Delete route 1 (`^/whoami`). The `whoami` service itself was removed from `docker-compose.yml` after MS2.
 
 ## Secrets
 

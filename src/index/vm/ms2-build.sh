@@ -16,7 +16,7 @@ echo "=== $(date -u +%FT%TZ) start $BUILD_ID"
 
 rm -rf "$HERE/repo" && mkdir -p "$HERE/repo" && tar -xzf "$HERE/repo.tgz" -C "$HERE/repo" || exit 1
 # local NVMe RAID0 at /mnt/data (blank after a stop or preemption), packages, uv
-bash "$HERE/repo/experiments/bench-40m/vm/setup.sh" || exit 1
+bash "$HERE/repo/src/index/vm/setup.sh" || exit 1
 source "$HOME/.local/bin/env"
 cd "$HERE/repo"
 export UV_PROJECT_ENVIRONMENT=$HERE/venv EARTHGREP_GIT_SHA=$(cat "$HERE/GIT_SHA") EARTHGREP_DATA_DIR=/mnt/data/ms2

@@ -4,7 +4,7 @@
 #   3. start Redis, Postgres, backups and the search gate (search reports "loading")
 #   4. copy the newest index build gs://$BUCKET/index/$LAYER/<build_id>/ -> /mnt/index/$LAYER/<build_id>/, check
 #      sizes against manifest.json and the sha256 of a few files, write /mnt/index/READY (= build id)
-#   5. start index + search
+#   5. start search
 # Pin a build with EARTHGREP_INDEX_BUILD=<build_id> in /opt/earthgrep/.env; otherwise the newest manifest wins.
 
 BUCKET=earthgrep-dev-layers
