@@ -1,0 +1,42 @@
+"""Agent worker settings (docs/ms2/agent-contracts.md, "Agent worker"). Budget names are the contract's, unprefixed."""
+
+import socket
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field
+
+from earthgrep.config import Settings
+
+
+class AgentSettings(Settings):
+    agent_model: str = Field("claude-sonnet-5-5", validation_alias="AGENT_MODEL")
+    # Checked with the Models API on 20 Oct 2026: claude-haiku-5-5 is listed (created 7 Oct 2026). If the API ever
+    # answers 404 for it, the harness falls back to vision_fallback_model for the rest of the job.
+    vision_model: str = Field("claude-haiku-5-5", validation_alias="VISION_MODEL")
+    vision_fallback_model: str = "claude-haiku-4-5"
+    agent_effort: Literal["low", "medium", "high"] = Field("medium", validation_alias="AGENT_EFFORT")
+    # Server-side refusal fallback ("default" routes by refusal category); "off" sends no fallback parameter.
+    agent_fallbacks: Literal["default", "off"] = Field("default", validation_alias="AGENT_FALLBACKS")
+
+    # Budgets per job, enforced in code (harness.Budget)
+    max_steps: int = Field(40, ge=3, validation_alias="AGENT_MAX_STEPS")  # orchestrator Messages API calls
+    max_images: int = Field(300, ge=0, validation_alias="AGENT_MAX_IMAGES")  # chips sent to any model
+    max_usd: float = Field(1.0, gt=0, validation_alias="AGENT_MAX_USD")
+    timeout_s: float = Field(420, gt=30, validation_alias="AGENT_TIMEOUT_S")
+    result_cap: int = Field(100, ge=1, le=100, validation_alias="RESULT_CAP")
+
+    inflight_limit: int = Field(40, ge=1, validation_alias="CLAUDE_INFLIGHT_LIMIT")  # Redis claude:inflight, all VMs
+    worker_jobs: int = Field(4, ge=1, validation_alias="AGENT_WORKER_JOBS")  # jobs in parallel per worker process
+    # chips fetched at once per job. 8 since direct NAIP reads (no per-IP limit; 4.3-4.7 chips/s at 8 in
+    # parallel on an App VM vs 3.1-3.8 at 4, docs/ms2/imagery.md). With EARTHGREP_IMAGERY_BACKEND=pc_tiler use 4.
+    vision_concurrency: int = Field(8, ge=1, validation_alias="AGENT_VISION_CONCURRENCY")
+    # vision model calls at once per job, separate from the chip limit: a chip slot is freed as soon as its image is
+    # read, so chips keep flowing while Haiku answers (100 result checks + 20-40 seed checks per job since 20 Oct).
+    vision_llm_concurrency: int = Field(16, ge=1, validation_alias="AGENT_VISION_LLM_CONCURRENCY")
+    web_max_uses: int = Field(4, ge=0)  # per orchestrator request, for web_search and web_fetch each
+    chip_px: int = Field(512, ge=128, le=1024)
+    worker_name: str = Field(default_factory=socket.gethostname, validation_alias="EG_VM_NAME")  # in query_runs
+    store: str | None = None  # EARTHGREP_STORE: gs://earthgrep-dev-layers on the VMs -> traces go to <store>/traces/
+    trace_dir: Path = Path("data/traces")  # EARTHGREP_TRACE_DIR: where traces go without a gs:// store
+    fakes: bool = False  # EARTHGREP_FAKES=1: scripted LLM + fake tools + fake search (make up, e2e test)

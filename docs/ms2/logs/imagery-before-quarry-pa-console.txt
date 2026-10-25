@@ -1,0 +1,48 @@
+health: {'status': 'ok', 'search': 'up', 'layer': 'l40-2024', 'build_id': 'aef-v1-2024-l40-k65536-20261019T2342Z', 'version': '66f3f72'}
+job: 110254106238405eafa463cef29d32f3
+    0.8s #1   status   {"phase": "queued", "detail": null}
+    0.8s #2   status   {"phase": "parsing", "detail": "Understanding your question"}
+   12.5s #3   plan     {"concept": "quarry", "concept_label": "Quarry", "regions": ["US-PA"], "k": 50, "layer": "l40-2024", "approach": "Use OSM landuse=quarry polygons in Pennsylvania as seeds, verify with imagery, then si
+   12.5s #4   status   {"phase": "parsing", "detail": "Finding examples: Quarry"}
+   12.5s #5   tool     {"name": "set_plan", "summary": "Plan: Quarry in Pennsylvania", "ms": 1, "ok": true}
+   12.5s #6   tool     {"name": "find_osm_places", "summary": "Found 855 OSM places in US-PA, returned 30 (random sample): 30 outlines, 0 points (30 usable outlines)", "ms": 106, "ok": true}
+   25.3s #7   tool     {"name": "inspect_places", "summary": "Checked 14 candidates: 14 yes, 0 no, 0 unsure", "ms": 5145, "ok": true}
+   36.0s #8   seeds    13 kept of 14
+   36.0s #9   status   {"phase": "searching", "detail": "Query vector from 13 examples"}
+   36.0s #10  tool     {"name": "seed_vector", "summary": "Built the query vector from 13 seeds (0 without data)", "ms": 1410, "ok": true}
+   38.2s #11  status   {"phase": "searching", "detail": "Searching Pennsylvania"}
+   38.2s #12  results  50 sites (replaces None)
+   38.2s #13  tool     {"name": "similarity_search", "summary": "Found 50 sites in Pennsylvania, best similarity 0.97", "ms": 233, "ok": true}
+   40.3s #14  status   {"phase": "verifying", "detail": "Checking 25 results with aerial imagery"}
+   40.3s #15  check    {"site_id": "s1_002", "status": "confirmed", "confidence": 0.97, "reason": "Large excavated open-pit quarry with exposed rock faces, benches, and water-filled pits in the upper-left.", "chip_id": "578
+   40.3s #16  check    {"site_id": "s1_004", "status": "confirmed", "confidence": 0.95, "reason": "Large excavated area with bare rock, pit lakes and quarry benches at top-left of image.", "chip_id": "a8d8cabb913cd7077fb2d3
+   40.3s #17  check    {"site_id": "s1_003", "status": "confirmed", "confidence": 0.85, "reason": "Large bare excavated earth area with cut slopes and pits, consistent with a quarry or mine.", "chip_id": "3eacee8dee376a9efc
+   42.5s #18  check    {"site_id": "s1_001", "status": "confirmed", "confidence": 0.85, "reason": "Large excavated bare rock pit with exposed stone faces and cleared earthen areas in center.", "chip_id": "3c02c739b07e0b1d25
+   42.5s #19  check    {"site_id": "s1_005", "status": "rejected", "confidence": 0.8, "reason": "Forested hills, roads, residential clusters and meadows; no visible excavated pit, quarry face, or bare stone workings.", "chi
+   42.5s #20  check    {"site_id": "s1_007", "status": "confirmed", "confidence": 0.85, "reason": "Large bare excavated area with piles of rock and pit-like cleared ground near center.", "chip_id": "84166b753229ab8d8a1e4a50
+   44.7s #21  check    {"site_id": "s1_008", "status": "rejected", "confidence": 0.8, "reason": "Green grassland, forest edge, dirt track and small pond; no excavated rock face or quarry pit visible.", "chip_id": "8658562cc
+   44.7s #22  check    {"site_id": "s1_010", "status": "confirmed", "confidence": 0.95, "reason": "Large excavated rock face, bare stone pits, quarry benches and processing area clearly visible in center.", "chip_id": "3221
+   51.1s #23  check    {"site_id": "s1_012", "status": "confirmed", "confidence": 0.9, "reason": "Large excavated pit with bare rock faces, spoil piles, and haul roads in center-bottom.", "chip_id": "a926e7ddc327e13a3dfee8d
+   51.1s #24  check    {"site_id": "s1_011", "status": "confirmed", "confidence": 0.95, "reason": "Large excavated pit with exposed bare rock faces, haul roads, and quarry workings visible in center-left.", "chip_id": "2f28
+   61.8s #25  check    {"site_id": "s1_014", "status": "confirmed", "confidence": 0.8, "reason": "Large bare pale excavated area with cut slopes and pit-like terrain, plus settling ponds, suggests a quarry or mine.", "chip_
+   64.0s #26  check    {"site_id": "s1_013", "status": "confirmed", "confidence": 0.97, "reason": "Large excavated quarry with exposed bare rock benches, pits, and processing plant visible.", "chip_id": "1a919f7513ca011bf9c
+   85.5s #27  check    {"site_id": "s1_006", "status": "uncertain", "confidence": 0.0, "reason": "pc: HTTP 403: You have exceeded a rate limit. Contact planetarycomputer@microsoft.com", "chip_id": null}
+   85.5s #28  check    {"site_id": "s1_015", "status": "confirmed", "confidence": 0.93, "reason": "Large bare excavated pit with exposed rock and haul road, plus a small water pond inside.", "chip_id": "7db5d47da0d2141661df
+   87.6s #29  check    {"site_id": "s1_009", "status": "uncertain", "confidence": 0.0, "reason": "pc: HTTP 403: You have exceeded a rate limit. Contact planetarycomputer@microsoft.com", "chip_id": null}
+   87.6s #30  check    {"site_id": "s1_017", "status": "confirmed", "confidence": 0.9, "reason": "Large excavated bare earth area with exposed rock faces, pits, and haul roads typical of a surface mine or quarry.", "chip_id
+   87.6s #31  check    {"site_id": "s1_018", "status": "uncertain", "confidence": 0.5, "reason": "Large bare excavated area with dark ponds and exposed soil, possibly a landfill or quarry; no clear rock face visible.", "chi
+  126.2s #32  check    {"site_id": "s1_016", "status": "uncertain", "confidence": 0.0, "reason": "pc: HTTP 403: You have exceeded a rate limit. Contact planetarycomputer@microsoft.com", "chip_id": null}
+  130.5s #33  check    {"site_id": "s1_021", "status": "uncertain", "confidence": 0.0, "reason": "pc: HTTP 403: You have exceeded a rate limit. Contact planetarycomputer@microsoft.com", "chip_id": null}
+  130.5s #34  check    {"site_id": "s1_019", "status": "uncertain", "confidence": 0.0, "reason": "pc: HTTP 403: You have exceeded a rate limit. Contact planetarycomputer@microsoft.com", "chip_id": null}
+  132.6s #35  check    {"site_id": "s1_020", "status": "uncertain", "confidence": 0.0, "reason": "pc: HTTP 403: You have exceeded a rate limit. Contact planetarycomputer@microsoft.com", "chip_id": null}
+  132.6s #36  check    {"site_id": "s1_023", "status": "rejected", "confidence": 0.9, "reason": "Image shows an electrical substation with gravel/asphalt yard, industrial plant, and vegetation; no excavated pit or rock face
+  134.7s #37  check    {"site_id": "s1_022", "status": "confirmed", "confidence": 0.85, "reason": "Large bare excavated area with exposed earth and rock, pit-like cuts and a water-filled basin, consistent with a quarry.", "
+  173.6s #38  check    {"site_id": "s1_024", "status": "uncertain", "confidence": 0.0, "reason": "pc: HTTP 403: You have exceeded a rate limit. Contact planetarycomputer@microsoft.com", "chip_id": null}
+  173.6s #39  check    {"site_id": "s1_025", "status": "uncertain", "confidence": 0.0, "reason": "pc: HTTP 403: You have exceeded a rate limit. Contact planetarycomputer@microsoft.com", "chip_id": null}
+  173.6s #40  tool     {"name": "inspect_places", "summary": "Checked 25 results: 13 yes, 3 no, 9 unsure", "ms": 134115, "ok": true}
+  180.0s #41  message  {"role": "agent", "text": "Imagery got rate-limited; finishing with what I have.", "format": "markdown"}
+  180.0s #42  results  27 sites (replaces r1)
+  180.0s #43  message  {"role": "agent", "text": "I searched Pennsylvania using 13 OSM quarry polygons as seeds. All 13 were confirmed as quarries by aerial imagery. The search returned 50 sites, and I checked the top 25 be
+  180.0s #44  status   {"phase": "done", "detail": null}
+status done after 180.0 s
+final sites: 27

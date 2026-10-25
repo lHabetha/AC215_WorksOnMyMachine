@@ -1,6 +1,6 @@
 # common: the `earthgrep` library
 
-**Milestone:** MS2
+**Milestone:** MS2 (live: imported by every component)
 
 Shared code every component imports. No container of its own.
 
@@ -8,6 +8,12 @@ Shared code every component imports. No container of its own.
 
 | module | contents |
 |---|---|
+| `jobs` | **MS2:** the job store in Redis shared by `api` and `agents`: `create_job`, `append_event` (atomic Lua append, numbered `seq`), `get_job`, chips, `stale_running_jobs` for the sweeper; queue name `earthgrep:jobs` |
+| `db` | **MS2:** Postgres helpers: `migrate` (runs `migrations/*.sql`), `insert_query_run`, `insert_agent_trace` |
+| `migrations/` | **MS2:** `0001_query_runs.sql`, `0002_agent_traces.sql` |
+| `regions` | US state ids and names (`US-MA`, …) used by the index, search, tools and API |
+| `layers` | per-level layer metadata (`TileMeta`) |
+| `testing` | test helpers |
 | `aef` | tile index, s3 to HTTPS mapping, `read_level` (any 10·2^k m level from the COG overviews), `read_window`, de-/quantisation. Specs cited from the dataset README. |
 | `levels` | level sizes (`l10` … `l320`), overview index, `SearchTiers` (coarse / ANN / fine) |
 | `grid` | cell identity and 64-bit packing (provisional, D6) |

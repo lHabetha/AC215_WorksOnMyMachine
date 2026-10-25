@@ -1,5 +1,7 @@
 # ingest
 
+> **MS2 status: not in the serving path.** MS1-era tool for per-level layers on disk; the MS2 index build (`src/index/earthgrep_index/clusters/`) reads the AEF COGs itself. It stays for reference and for MS3; the live MS2 system is described in [`docs/ms2/README.md`](../../docs/ms2/README.md).
+
 **Milestone:** MS2
 
 Reads the AEF COGs once and writes the per-level layers the search tiers use.
@@ -27,4 +29,4 @@ Works for any region and level. Measured on CONUS 2024 at l320 + l80 with 8 read
 
 ## Open
 
-Ingest of the fine tier (l20 stored vs l10 on demand, D3). Upload to the team bucket and DVC tracking once the bucket exists.
+Ingest of the fine tier (l20 stored vs l10 on demand, D3). Not in the MS2 path: the MS2 index build reads the COGs itself, and MS2 does not use DVC (`data/README.md`).

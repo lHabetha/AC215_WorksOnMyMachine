@@ -2,6 +2,11 @@
 
 One entry per decision or explicitly open question, newest last. Legend as in `docs/CONTEXT.md`: **[fact] / [calc] / [decision] / [open] / [verify]**. When an entry changes something in CONTEXT.md, update CONTEXT.md too and bump its status line.
 
+> **MS2 as built (20 Oct 2026):** the serving design that was actually built (40 m instead of the D12 proposal of 20 m;
+> one global k-means with k = 65,536; state-sharded files; a live agent instead of probes) is recorded with reasons in
+> [`ms2/ground-truth.md`](ms2/ground-truth.md) section 15. It will be added here as D19 after MS2 (D16–D18 are
+> reserved by open PR #9).
+
 ## D1. Monorepo as one uv workspace with a shared library [decision, 9 Oct 2026]
 
 - `src/<component>/` each has `pyproject.toml`, `Dockerfile`, `README.md`, `earthgrep_<component>/`, `tests/` (course requirement, CONTEXT §9).
@@ -96,7 +101,7 @@ Plain HTML + JS with MapLibre GL from a CDN, served by nginx. nginx passes `/api
 
 ## D8. The submitted MS1 PDF is the scope reference [decision, 9 Oct 2026]
 
-`MS1/Earthgrep-MS1-Submitted.pdf` differs from `MS1/proposal.html` (v2) and from `MS1/change-notes.md`. Where they disagree, the submitted PDF wins:
+`docs/milestones/ms1/Earthgrep-MS1-Submitted.pdf` differs from `docs/milestones/ms1/proposal.html` (v2) and from `docs/milestones/ms1/change-notes.md`. Where they disagree, the submitted PDF wins:
 - 320 m and 80 m layers;
 - an LLM seed check;
 - MCP in core scope;

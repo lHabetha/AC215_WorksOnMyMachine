@@ -1,0 +1,650 @@
+{
+ "_note": "Recorded from earthgrep_agents.fakes.ScriptedLLM (orchestrator + vision calls in call order) for golf courses in Massachusetts against FakeTools/FakeSearch. Regenerate if the tool shapes change.",
+ "responses": [
+  {
+   "id": "msg_fake_878341331",
+   "content": [
+    {
+     "text": "Looking for examples.",
+     "type": "text"
+    },
+    {
+     "id": "toolu_0_set_plan",
+     "input": {
+      "concept": "golf_courses",
+      "concept_label": "Golf courses",
+      "regions": [
+       "US-MA"
+      ],
+      "k": 20,
+      "approach": "Mapped examples from OpenStreetMap, checked with aerial imagery."
+     },
+     "name": "set_plan",
+     "type": "tool_use"
+    },
+    {
+     "id": "toolu_0_find_osm_places",
+     "input": {
+      "tags": [
+       "leisure=golf_course"
+      ],
+      "region": "US-MA",
+      "limit": 15
+     },
+     "name": "find_osm_places",
+     "type": "tool_use"
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "role": "assistant",
+   "stop_reason": "tool_use",
+   "type": "message",
+   "usage": {
+    "cache_read_input_tokens": 4000,
+    "input_tokens": 1500,
+    "output_tokens": 300
+   }
+  },
+  {
+   "id": "msg_fake_679663984",
+   "content": [
+    {
+     "id": "toolu_1_inspect_places",
+     "input": {
+      "places": [
+       "osm:way/9457020",
+       "osm:way/9170640",
+       "osm:way/9710219",
+       "osm:way/9383236",
+       "osm:way/9106582",
+       "osm:way/9709725",
+       "osm:way/9276497",
+       "osm:way/9923956",
+       "osm:way/9048023",
+       "osm:way/9206024",
+       "osm:way/9195899",
+       "osm:way/9701917",
+       "osm:way/9914694",
+       "osm:way/9467545",
+       "osm:way/9359809"
+      ],
+      "question": "Is there a golf course in this image?"
+     },
+     "name": "inspect_places",
+     "type": "tool_use"
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "role": "assistant",
+   "stop_reason": "tool_use",
+   "type": "message",
+   "usage": {
+    "cache_read_input_tokens": 4000,
+    "input_tokens": 1500,
+    "output_tokens": 300
+   }
+  },
+  {
+   "id": "msg_fake_879054629",
+   "content": [
+    {
+     "text": "{\"verdict\": \"yes\", \"confidence\": 0.85, \"reason\": \"fake check: yes\"}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-haiku-4-5",
+   "role": "assistant",
+   "stop_reason": "end_turn",
+   "type": "message",
+   "usage": {
+    "input_tokens": 1100,
+    "output_tokens": 40
+   }
+  },
+  {
+   "id": "msg_fake_879054629",
+   "content": [
+    {
+     "text": "{\"verdict\": \"yes\", \"confidence\": 0.85, \"reason\": \"fake check: yes\"}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-haiku-4-5",
+   "role": "assistant",
+   "stop_reason": "end_turn",
+   "type": "message",
+   "usage": {
+    "input_tokens": 1100,
+    "output_tokens": 40
+   }
+  },
+  {
+   "id": "msg_fake_450815410",
+   "content": [
+    {
+     "text": "{\"verdict\": \"no\", \"confidence\": 0.6, \"reason\": \"fake check: no\"}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-haiku-4-5",
+   "role": "assistant",
+   "stop_reason": "end_turn",
+   "type": "message",
+   "usage": {
+    "input_tokens": 1100,
+    "output_tokens": 40
+   }
+  },
+  {
+   "id": "msg_fake_879054629",
+   "content": [
+    {
+     "text": "{\"verdict\": \"yes\", \"confidence\": 0.85, \"reason\": \"fake check: yes\"}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-haiku-4-5",
+   "role": "assistant",
+   "stop_reason": "end_turn",
+   "type": "message",
+   "usage": {
+    "input_tokens": 1100,
+    "output_tokens": 40
+   }
+  },
+  {
+   "id": "msg_fake_879054629",
+   "content": [
+    {
+     "text": "{\"verdict\": \"yes\", \"confidence\": 0.85, \"reason\": \"fake check: yes\"}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-haiku-4-5",
+   "role": "assistant",
+   "stop_reason": "end_turn",
+   "type": "message",
+   "usage": {
+    "input_tokens": 1100,
+    "output_tokens": 40
+   }
+  },
+  {
+   "id": "msg_fake_879054629",
+   "content": [
+    {
+     "text": "{\"verdict\": \"yes\", \"confidence\": 0.85, \"reason\": \"fake check: yes\"}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-haiku-4-5",
+   "role": "assistant",
+   "stop_reason": "end_turn",
+   "type": "message",
+   "usage": {
+    "input_tokens": 1100,
+    "output_tokens": 40
+   }
+  },
+  {
+   "id": "msg_fake_879054629",
+   "content": [
+    {
+     "text": "{\"verdict\": \"yes\", \"confidence\": 0.85, \"reason\": \"fake check: yes\"}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-haiku-4-5",
+   "role": "assistant",
+   "stop_reason": "end_turn",
+   "type": "message",
+   "usage": {
+    "input_tokens": 1100,
+    "output_tokens": 40
+   }
+  },
+  {
+   "id": "msg_fake_450815410",
+   "content": [
+    {
+     "text": "{\"verdict\": \"no\", \"confidence\": 0.6, \"reason\": \"fake check: no\"}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-haiku-4-5",
+   "role": "assistant",
+   "stop_reason": "end_turn",
+   "type": "message",
+   "usage": {
+    "input_tokens": 1100,
+    "output_tokens": 40
+   }
+  },
+  {
+   "id": "msg_fake_879054629",
+   "content": [
+    {
+     "text": "{\"verdict\": \"yes\", \"confidence\": 0.85, \"reason\": \"fake check: yes\"}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-haiku-4-5",
+   "role": "assistant",
+   "stop_reason": "end_turn",
+   "type": "message",
+   "usage": {
+    "input_tokens": 1100,
+    "output_tokens": 40
+   }
+  },
+  {
+   "id": "msg_fake_157785029",
+   "content": [
+    {
+     "text": "{\"verdict\": \"unsure\", \"confidence\": 0.6, \"reason\": \"fake check: unsure\"}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-haiku-4-5",
+   "role": "assistant",
+   "stop_reason": "end_turn",
+   "type": "message",
+   "usage": {
+    "input_tokens": 1100,
+    "output_tokens": 40
+   }
+  },
+  {
+   "id": "msg_fake_879054629",
+   "content": [
+    {
+     "text": "{\"verdict\": \"yes\", \"confidence\": 0.85, \"reason\": \"fake check: yes\"}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-haiku-4-5",
+   "role": "assistant",
+   "stop_reason": "end_turn",
+   "type": "message",
+   "usage": {
+    "input_tokens": 1100,
+    "output_tokens": 40
+   }
+  },
+  {
+   "id": "msg_fake_879054629",
+   "content": [
+    {
+     "text": "{\"verdict\": \"yes\", \"confidence\": 0.85, \"reason\": \"fake check: yes\"}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-haiku-4-5",
+   "role": "assistant",
+   "stop_reason": "end_turn",
+   "type": "message",
+   "usage": {
+    "input_tokens": 1100,
+    "output_tokens": 40
+   }
+  },
+  {
+   "id": "msg_fake_879054629",
+   "content": [
+    {
+     "text": "{\"verdict\": \"yes\", \"confidence\": 0.85, \"reason\": \"fake check: yes\"}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-haiku-4-5",
+   "role": "assistant",
+   "stop_reason": "end_turn",
+   "type": "message",
+   "usage": {
+    "input_tokens": 1100,
+    "output_tokens": 40
+   }
+  },
+  {
+   "id": "msg_fake_879054629",
+   "content": [
+    {
+     "text": "{\"verdict\": \"yes\", \"confidence\": 0.85, \"reason\": \"fake check: yes\"}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-haiku-4-5",
+   "role": "assistant",
+   "stop_reason": "end_turn",
+   "type": "message",
+   "usage": {
+    "input_tokens": 1100,
+    "output_tokens": 40
+   }
+  },
+  {
+   "id": "msg_fake_879054629",
+   "content": [
+    {
+     "text": "{\"verdict\": \"yes\", \"confidence\": 0.85, \"reason\": \"fake check: yes\"}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-haiku-4-5",
+   "role": "assistant",
+   "stop_reason": "end_turn",
+   "type": "message",
+   "usage": {
+    "input_tokens": 1100,
+    "output_tokens": 40
+   }
+  },
+  {
+   "id": "msg_fake_453825291",
+   "content": [
+    {
+     "id": "toolu_2_seed_vector",
+     "input": {
+      "seed_ids": [
+       "osm:way/9457020",
+       "osm:way/9170640",
+       "osm:way/9383236",
+       "osm:way/9106582",
+       "osm:way/9709725",
+       "osm:way/9276497",
+       "osm:way/9048023",
+       "osm:way/9195899",
+       "osm:way/9701917",
+       "osm:way/9914694",
+       "osm:way/9467545",
+       "osm:way/9359809"
+      ]
+     },
+     "name": "seed_vector",
+     "type": "tool_use"
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "role": "assistant",
+   "stop_reason": "tool_use",
+   "type": "message",
+   "usage": {
+    "cache_read_input_tokens": 4000,
+    "input_tokens": 1500,
+    "output_tokens": 300
+   }
+  },
+  {
+   "id": "msg_fake_387389701",
+   "content": [
+    {
+     "id": "toolu_3_similarity_search",
+     "input": {},
+     "name": "similarity_search",
+     "type": "tool_use"
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "role": "assistant",
+   "stop_reason": "tool_use",
+   "type": "message",
+   "usage": {
+    "cache_read_input_tokens": 4000,
+    "input_tokens": 1500,
+    "output_tokens": 300
+   }
+  },
+  {
+   "id": "msg_fake_696023321",
+   "content": [
+    {
+     "id": "toolu_4_inspect_places",
+     "input": {
+      "places": [
+       "s1_001",
+       "s1_002",
+       "s1_003",
+       "s1_004",
+       "s1_005",
+       "s1_006",
+       "s1_007",
+       "s1_008",
+       "s1_009",
+       "s1_010"
+      ],
+      "question": "Is there a golf course in this image?"
+     },
+     "name": "inspect_places",
+     "type": "tool_use"
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "role": "assistant",
+   "stop_reason": "tool_use",
+   "type": "message",
+   "usage": {
+    "cache_read_input_tokens": 4000,
+    "input_tokens": 1500,
+    "output_tokens": 300
+   }
+  },
+  {
+   "id": "msg_fake_879054629",
+   "content": [
+    {
+     "text": "{\"verdict\": \"yes\", \"confidence\": 0.85, \"reason\": \"fake check: yes\"}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-haiku-4-5",
+   "role": "assistant",
+   "stop_reason": "end_turn",
+   "type": "message",
+   "usage": {
+    "input_tokens": 1100,
+    "output_tokens": 40
+   }
+  },
+  {
+   "id": "msg_fake_450815410",
+   "content": [
+    {
+     "text": "{\"verdict\": \"no\", \"confidence\": 0.6, \"reason\": \"fake check: no\"}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-haiku-4-5",
+   "role": "assistant",
+   "stop_reason": "end_turn",
+   "type": "message",
+   "usage": {
+    "input_tokens": 1100,
+    "output_tokens": 40
+   }
+  },
+  {
+   "id": "msg_fake_879054629",
+   "content": [
+    {
+     "text": "{\"verdict\": \"yes\", \"confidence\": 0.85, \"reason\": \"fake check: yes\"}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-haiku-4-5",
+   "role": "assistant",
+   "stop_reason": "end_turn",
+   "type": "message",
+   "usage": {
+    "input_tokens": 1100,
+    "output_tokens": 40
+   }
+  },
+  {
+   "id": "msg_fake_450815410",
+   "content": [
+    {
+     "text": "{\"verdict\": \"no\", \"confidence\": 0.6, \"reason\": \"fake check: no\"}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-haiku-4-5",
+   "role": "assistant",
+   "stop_reason": "end_turn",
+   "type": "message",
+   "usage": {
+    "input_tokens": 1100,
+    "output_tokens": 40
+   }
+  },
+  {
+   "id": "msg_fake_879054629",
+   "content": [
+    {
+     "text": "{\"verdict\": \"yes\", \"confidence\": 0.85, \"reason\": \"fake check: yes\"}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-haiku-4-5",
+   "role": "assistant",
+   "stop_reason": "end_turn",
+   "type": "message",
+   "usage": {
+    "input_tokens": 1100,
+    "output_tokens": 40
+   }
+  },
+  {
+   "id": "msg_fake_879054629",
+   "content": [
+    {
+     "text": "{\"verdict\": \"yes\", \"confidence\": 0.85, \"reason\": \"fake check: yes\"}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-haiku-4-5",
+   "role": "assistant",
+   "stop_reason": "end_turn",
+   "type": "message",
+   "usage": {
+    "input_tokens": 1100,
+    "output_tokens": 40
+   }
+  },
+  {
+   "id": "msg_fake_879054629",
+   "content": [
+    {
+     "text": "{\"verdict\": \"yes\", \"confidence\": 0.85, \"reason\": \"fake check: yes\"}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-haiku-4-5",
+   "role": "assistant",
+   "stop_reason": "end_turn",
+   "type": "message",
+   "usage": {
+    "input_tokens": 1100,
+    "output_tokens": 40
+   }
+  },
+  {
+   "id": "msg_fake_879054629",
+   "content": [
+    {
+     "text": "{\"verdict\": \"yes\", \"confidence\": 0.85, \"reason\": \"fake check: yes\"}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-haiku-4-5",
+   "role": "assistant",
+   "stop_reason": "end_turn",
+   "type": "message",
+   "usage": {
+    "input_tokens": 1100,
+    "output_tokens": 40
+   }
+  },
+  {
+   "id": "msg_fake_879054629",
+   "content": [
+    {
+     "text": "{\"verdict\": \"yes\", \"confidence\": 0.85, \"reason\": \"fake check: yes\"}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-haiku-4-5",
+   "role": "assistant",
+   "stop_reason": "end_turn",
+   "type": "message",
+   "usage": {
+    "input_tokens": 1100,
+    "output_tokens": 40
+   }
+  },
+  {
+   "id": "msg_fake_879054629",
+   "content": [
+    {
+     "text": "{\"verdict\": \"yes\", \"confidence\": 0.85, \"reason\": \"fake check: yes\"}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-haiku-4-5",
+   "role": "assistant",
+   "stop_reason": "end_turn",
+   "type": "message",
+   "usage": {
+    "input_tokens": 1100,
+    "output_tokens": 40
+   }
+  },
+  {
+   "id": "msg_fake_911942279",
+   "content": [
+    {
+     "id": "toolu_5_finish",
+     "input": {
+      "sites": [
+       {
+        "site_id": "s1_001"
+       },
+       {
+        "site_id": "s1_003"
+       },
+       {
+        "site_id": "s1_005"
+       },
+       {
+        "site_id": "s1_006"
+       },
+       {
+        "site_id": "s1_007"
+       },
+       {
+        "site_id": "s1_008"
+       },
+       {
+        "site_id": "s1_009"
+       },
+       {
+        "site_id": "s1_010"
+       }
+      ],
+      "summary": "Found 8 candidate sites; 8 look right in the aerial images. (Fake run.)"
+     },
+     "name": "finish",
+     "type": "tool_use"
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "role": "assistant",
+   "stop_reason": "tool_use",
+   "type": "message",
+   "usage": {
+    "cache_read_input_tokens": 4000,
+    "input_tokens": 1500,
+    "output_tokens": 300
+   }
+  }
+ ]
+}

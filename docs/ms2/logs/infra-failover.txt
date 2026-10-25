@@ -1,0 +1,19 @@
+# Tunnel failover through https://dev.earthgrep.com/whoami (2026-10-20T04:27:33Z); 20 requests per step
+## 0. both connectors up
+  20 200 eg-app-2
+## stop cloudflared on eg-app-1 (04:27:41)
+ Container repo-cloudflared-1 Stopped 
+## requests with only the other connector up (04:27:48)
+  20 200 eg-app-2
+## start cloudflared on eg-app-1 again
+ Container repo-cloudflared-1 Started 
+connections registered: 4
+## stop cloudflared on eg-app-2 (04:28:11)
+ Container repo-cloudflared-1 Stopped 
+## requests with only the other connector up (04:28:18)
+  20 200 eg-app-1
+## start cloudflared on eg-app-2 again
+ Container repo-cloudflared-1 Started 
+connections registered: 4
+## both up again (04:28:42)
+  20 200 eg-app-2

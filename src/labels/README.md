@@ -1,5 +1,7 @@
 # labels
 
+> **MS2 status: not in the serving path.** Downloads the USPVDB solar registry used as ground truth in feasibility test 8; in MS2 the agent finds seeds live through `src/tools` (PostGIS OSM). It stays for reference and for MS3; the live MS2 system is described in [`docs/ms2/README.md`](../../docs/ms2/README.md).
+
 **Milestone:** MS2
 
 Seed places and ground truth.

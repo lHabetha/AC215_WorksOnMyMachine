@@ -1,0 +1,47 @@
+health: {'status': 'ok', 'search': 'up', 'layer': 'l40-2024', 'build_id': 'aef-v1-2024-l40-k65536-20261019T2342Z', 'version': '66f3f72'}
+job: 4b668bccb7c2406b985e91d9118fd81b
+    0.9s #1   status   {"phase": "queued", "detail": null}
+    0.9s #2   status   {"phase": "parsing", "detail": "Understanding your question"}
+    3.2s #3   plan     {"concept": "golf_course", "concept_label": "Golf course", "regions": ["US-MA"], "k": 100, "layer": "l40-2024", "approach": "Use OSM leisure=golf_course polygons in Massachusetts as seeds, verify with
+    3.2s #4   status   {"phase": "parsing", "detail": "Finding examples: Golf course"}
+    3.2s #5   tool     {"name": "set_plan", "summary": "Plan: Golf course in Massachusetts", "ms": 2, "ok": true}
+    3.2s #6   tool     {"name": "find_osm_places", "summary": "Found 360 OSM places in US-MA, returned 15 (random sample): 15 outlines, 0 points (15 usable outlines)", "ms": 119, "ok": true}
+    9.2s #7   tool     {"name": "inspect_places", "summary": "Checked 12 candidates: 12 yes, 0 no, 0 unsure", "ms": 4047, "ok": true}
+   10.5s #8   seeds    12 kept of 12
+   10.5s #9   status   {"phase": "searching", "detail": "Query vector from 12 examples"}
+   10.5s #10  tool     {"name": "seed_vector", "summary": "Built the query vector from 12 seeds (0 without data)", "ms": 51, "ok": true}
+   12.7s #11  status   {"phase": "searching", "detail": "Searching Massachusetts"}
+   12.7s #12  results  100 sites (replaces None)
+   12.7s #13  tool     {"name": "similarity_search", "summary": "Found 100 sites in Massachusetts, best similarity 0.97", "ms": 162, "ok": true}
+   14.9s #14  status   {"phase": "verifying", "detail": "Checking 25 results with aerial imagery"}
+   14.9s #15  check    {"site_id": "s1_002", "status": "confirmed", "confidence": 0.95, "reason": "Manicured fairways, putting greens and tee boxes with winding cart paths visible among forest.", "chip_id": "4bd424ae8304e6b
+   19.2s #16  check    {"site_id": "s1_001", "status": "confirmed", "confidence": 0.9, "reason": "Winding light-green fairways with pale bunker-like patches weave through a residential area, consistent with a golf course la
+   21.3s #17  check    {"site_id": "s1_005", "status": "confirmed", "confidence": 0.92, "reason": "Green fairways and putting greens with ponds visible at top-left and centre; golf course layout evident.", "chip_id": "278de
+   23.5s #18  check    {"site_id": "s1_003", "status": "confirmed", "confidence": 0.95, "reason": "Manicured fairways, greens, and sand bunkers visible across the center-left of the image.", "chip_id": "a40862caccc608b398a7
+   25.6s #19  check    {"site_id": "s1_007", "status": "confirmed", "confidence": 0.85, "reason": "Large manicured area with fairways and greens, tree-lined; light-colored patches resembling bunkers visible in center.", "ch
+   56.0s #20  check    {"site_id": "s1_004", "status": "uncertain", "confidence": 0.0, "reason": "pc: HTTP 403: You have exceeded a rate limit. Contact planetarycomputer@microsoft.com", "chip_id": null}
+   66.7s #21  check    {"site_id": "s1_006", "status": "uncertain", "confidence": 0.0, "reason": "pc: HTTP 403: You have exceeded a rate limit. Contact planetarycomputer@microsoft.com", "chip_id": null}
+   75.2s #22  check    {"site_id": "s1_008", "status": "uncertain", "confidence": 0.0, "reason": "pc: HTTP 403: You have exceeded a rate limit. Contact planetarycomputer@microsoft.com", "chip_id": null}
+   75.2s #23  check    {"site_id": "s1_011", "status": "confirmed", "confidence": 0.93, "reason": "Manicured fairways and greens with bunkers visible in center-right of image, golf course layout clear.", "chip_id": "42cdadd
+   75.2s #24  check    {"site_id": "s1_010", "status": "confirmed", "confidence": 0.97, "reason": "Manicured fairways, putting greens and sand bunkers visible across the center and bottom of the image.", "chip_id": "bcefc83
+   92.4s #25  check    {"site_id": "s1_009", "status": "uncertain", "confidence": 0.0, "reason": "pc: HTTP 403: You have exceeded a rate limit. Contact planetarycomputer@microsoft.com", "chip_id": null}
+   94.5s #26  check    {"site_id": "s1_014", "status": "confirmed", "confidence": 0.93, "reason": "Manicured fairways, putting greens and a water hazard visible in the center-left of the image.", "chip_id": "5a48fdb072d7436
+   94.5s #27  check    {"site_id": "s1_012", "status": "confirmed", "confidence": 0.93, "reason": "Manicured fairways, putting greens and sand bunkers visible across the image, amid residential housing.", "chip_id": "27ddae
+   94.5s #28  check    {"site_id": "s1_015", "status": "rejected", "confidence": 0.85, "reason": "Residential streets, houses, a tennis court and park; no fairways, greens or bunkers visible.", "chip_id": "60b987d5da8e4ecee
+   94.5s #29  check    {"site_id": "s1_013", "status": "confirmed", "confidence": 0.9, "reason": "Manicured fairways, putting greens and a pond-side course are visible on the right side of the image.", "chip_id": "f1472d5b4
+   94.5s #30  check    {"site_id": "s1_019", "status": "confirmed", "confidence": 0.95, "reason": "Multiple manicured green fairways and putting greens visible among housing, with golf course layout clearly present.", "chip
+   94.5s #31  check    {"site_id": "s1_017", "status": "confirmed", "confidence": 0.95, "reason": "Visible golf course with green fairways, putting greens and tee areas winding through residential neighborhood.", "chip_id":
+   98.8s #32  check    {"site_id": "s1_020", "status": "confirmed", "confidence": 0.9, "reason": "Manicured fairways, putting greens, and sand bunkers visible in lower part of image.", "chip_id": "239079bf6484828041e176ae"}
+   98.8s #33  check    {"site_id": "s1_016", "status": "confirmed", "confidence": 0.95, "reason": "Manicured fairways, putting greens and bunkers visible across the left and upper-centre of the image.", "chip_id": "7a16d4d3
+  100.9s #34  check    {"site_id": "s1_021", "status": "confirmed", "confidence": 0.95, "reason": "Manicured fairways, putting greens and sand bunkers visible across the left side of the image.", "chip_id": "e6da32a94547a07
+  103.1s #35  check    {"site_id": "s1_022", "status": "rejected", "confidence": 0.85, "reason": "Large open grass field with no visible greens, bunkers, or golf-course layout; looks like a sports field.", "chip_id": "5a013
+  105.3s #36  check    {"site_id": "s1_023", "status": "confirmed", "confidence": 0.95, "reason": "Clear golf course with manicured fairways, putting greens, and tee boxes winding through wooded terrain beside lakes.", "chi
+  113.9s #37  check    {"site_id": "s1_018", "status": "confirmed", "confidence": 0.93, "reason": "Golf course visible at top-left with green fairways, putting greens and tee areas amid dense woodland.", "chip_id": "a58d5fb
+  120.3s #38  check    {"site_id": "s1_025", "status": "confirmed", "confidence": 0.9, "reason": "Large manicured open grass area with fairways and green patches in center-left, typical golf course layout.", "chip_id": "b23
+  120.3s #39  check    {"site_id": "s1_024", "status": "confirmed", "confidence": 0.93, "reason": "Visible manicured green fairway and putting green with surrounding rough, typical of a golf course.", "chip_id": "e46c8857d3
+  120.3s #40  tool     {"name": "inspect_places", "summary": "Checked 25 results: 19 yes, 2 no, 4 unsure", "ms": 105591, "ok": true}
+  124.6s #41  results  23 sites (replaces r1)
+  124.6s #42  message  {"role": "agent", "text": "I searched Massachusetts for golf courses. I used 12 OpenStreetMap golf course polygons as seeds, and aerial imagery confirmed all of them. The seeds' average pairwise simil
+  124.6s #43  status   {"phase": "done", "detail": null}
+status done after 124.6 s
+final sites: 23

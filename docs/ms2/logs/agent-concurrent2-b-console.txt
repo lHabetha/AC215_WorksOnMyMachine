@@ -1,0 +1,48 @@
+health: {'status': 'ok', 'search': 'up', 'layer': 'l40-2024', 'build_id': 'aef-v1-2024-l40-k65536-20261019T2342Z', 'version': '42e297a'}
+job: 3660109c9884479fafd218fabed8209d
+    0.8s #1   status   {"phase": "queued", "detail": null}
+  111.7s #2   status   {"phase": "parsing", "detail": "Understanding your question"}
+  113.8s #3   plan     {"concept": "airport", "concept_label": "Airport", "regions": ["US-CO"], "k": 100, "layer": "l40-2024", "approach": "Use OSM aerodrome polygons in Colorado as seeds, verify with imagery, then similari
+  113.8s #4   status   {"phase": "parsing", "detail": "Finding examples: Airport"}
+  113.8s #5   tool     {"name": "set_plan", "summary": "Plan: Airport in Colorado", "ms": 1, "ok": true}
+  113.8s #6   tool     {"name": "find_osm_places", "summary": "Found 310 OSM places in US-CO, returned 30 (random sample): 30 outlines, 0 points (30 usable outlines)", "ms": 30, "ok": true}
+  220.8s #7   tool     {"name": "inspect_places", "summary": "Checked 13 candidates: 7 yes, 0 no, 6 unsure", "ms": 103975, "ok": true}
+  222.9s #8   message  {"role": "agent", "text": "Seven confirmed so far; try the vector with those.", "format": "markdown"}
+  222.9s #9   seeds    7 kept of 13
+  222.9s #10  status   {"phase": "searching", "detail": "Query vector from 7 examples"}
+  222.9s #11  tool     {"name": "seed_vector", "summary": "Built the query vector from 7 seeds (0 without data)", "ms": 32, "ok": true}
+  225.1s #12  status   {"phase": "searching", "detail": "Searching Colorado"}
+  225.1s #13  results  40 sites (replaces None)
+  225.1s #14  tool     {"name": "similarity_search", "summary": "Found 40 sites in Colorado, best similarity 0.98", "ms": 317, "ok": true}
+  227.3s #15  status   {"phase": "verifying", "detail": "Checking 25 results with aerial imagery"}
+  266.8s #16  check    {"site_id": "s1_002", "status": "uncertain", "confidence": 0.0, "reason": "pc: HTTP 403: You have exceeded a rate limit. Contact planetarycomputer@microsoft.com", "chip_id": null}
+  266.8s #17  check    {"site_id": "s1_001", "status": "uncertain", "confidence": 0.0, "reason": "pc: HTTP 403: You have exceeded a rate limit. Contact planetarycomputer@microsoft.com", "chip_id": null}
+  266.8s #18  check    {"site_id": "s1_004", "status": "uncertain", "confidence": 0.0, "reason": "pc: HTTP 403: You have exceeded a rate limit. Contact planetarycomputer@microsoft.com", "chip_id": null}
+  266.8s #19  check    {"site_id": "s1_003", "status": "uncertain", "confidence": 0.0, "reason": "pc: HTTP 403: You have exceeded a rate limit. Contact planetarycomputer@microsoft.com", "chip_id": null}
+  314.3s #20  check    {"site_id": "s1_005", "status": "rejected", "confidence": 0.93, "reason": "Shows highway interchange, parking lot, commercial buildings, and houses; no runways or hangars visible.", "chip_id": "2d1c43
+  314.3s #21  check    {"site_id": "s1_008", "status": "rejected", "confidence": 0.95, "reason": "Shows a highway, residential houses, grassland and a dirt trail; no runways or hangars visible.", "chip_id": "b8fc8b1504af717
+  314.3s #22  check    {"site_id": "s1_007", "status": "uncertain", "confidence": 0.4, "reason": "Large paved apron at top-left and a loop road, but no clear runway visible; could be a facility rather than airfield.", "chip
+  314.3s #23  check    {"site_id": "s1_006", "status": "rejected", "confidence": 0.95, "reason": "Shows a divided highway, curving residential street, a house and a cul-de-sac; no runways or hangars visible.", "chip_id": "7
+  316.6s #24  check    {"site_id": "s1_011", "status": "rejected", "confidence": 0.9, "reason": "Grassland, rural roads, a small farmstead and solar panel arrays; no runways or hangars visible.", "chip_id": "cfd252834c3152b
+  316.6s #25  check    {"site_id": "s1_009", "status": "rejected", "confidence": 0.93, "reason": "Shows a highway, school athletic track and field, parking lot, and grassland; no runways or hangars.", "chip_id": "c0b7baba65
+  316.6s #26  check    {"site_id": "s1_012", "status": "rejected", "confidence": 0.9, "reason": "Rural grassland with a dirt road, scattered farmsteads and houses; no runways or hangars visible.", "chip_id": "7584717770b42f
+  318.7s #27  check    {"site_id": "s1_013", "status": "rejected", "confidence": 0.95, "reason": "Shows roads, a roundabout, residential areas, and grassland; no runways or hangars visible.", "chip_id": "b08da482a98cf20b420
+  318.7s #28  check    {"site_id": "s1_010", "status": "rejected", "confidence": 0.9, "reason": "Shows highway, sports fields, residential subdivisions, and a fenced lot; no runways or hangars visible.", "chip_id": "33401c4
+  320.9s #29  check    {"site_id": "s1_016", "status": "rejected", "confidence": 0.95, "reason": "Shows a highway, residential streets, houses, and grassland; no runways or hangars visible.", "chip_id": "35dcbba29b4e214f9e8
+  320.9s #30  check    {"site_id": "s1_014", "status": "confirmed", "confidence": 0.9, "reason": "Visible runway with threshold markings labeled 28 and taxiway/apron pavement, consistent with an airfield.", "chip_id": "23bd
+  320.9s #31  check    {"site_id": "s1_015", "status": "confirmed", "confidence": 0.9, "reason": "Multiple long runways with taxiways, a paved apron and hangar-like buildings visible.", "chip_id": "bd99888dcc58975008f2f978"
+  325.1s #32  check    {"site_id": "s1_020", "status": "rejected", "confidence": 0.95, "reason": "Shows grassland, a highway, a lake, and a dirt track; no runways or hangars visible.", "chip_id": "d82cdf9ccf4d2b2ad5bf0da5"}
+  329.5s #33  check    {"site_id": "s1_019", "status": "rejected", "confidence": 0.95, "reason": "Shows rural grassland, a two-lane road, a small farmstead and fields; no runways or hangars visible.", "chip_id": "cdfa1396c1
+  331.6s #34  check    {"site_id": "s1_018", "status": "rejected", "confidence": 0.9, "reason": "Shows highways, a rail/road corridor, and fields with some farm plots; no runways or hangars visible.", "chip_id": "cba630320d
+  331.6s #35  check    {"site_id": "s1_021", "status": "rejected", "confidence": 0.9, "reason": "Rural farmland with highways, farm buildings and a pond; no runways or hangars visible.", "chip_id": "618fd88ad101cdf90358dab8
+  331.6s #36  check    {"site_id": "s1_017", "status": "rejected", "confidence": 0.9, "reason": "Shows roads, parking lots, commercial buildings, sports fields, and grassland; no runways or hangars visible.", "chip_id": "46
+  333.7s #37  check    {"site_id": "s1_022", "status": "rejected", "confidence": 0.95, "reason": "Shows a road intersection, residential houses, and grassy open land; no runways or hangars visible.", "chip_id": "b35e6c0d6fb
+  333.7s #38  check    {"site_id": "s1_023", "status": "rejected", "confidence": 0.95, "reason": "Residential subdivision, roads, a school with tennis courts; no runways or hangars visible.", "chip_id": "48bceabd8499cfbbe25
+  333.7s #39  check    {"site_id": "s1_024", "status": "rejected", "confidence": 0.95, "reason": "Shows grassland with paths, a highway, parking lots and commercial buildings; no runways or hangars.", "chip_id": "bb03aec278
+  333.7s #40  check    {"site_id": "s1_025", "status": "rejected", "confidence": 0.9, "reason": "Rural grassland with a paved road, a couple of farm buildings and a dirt track; no runways or hangars.", "chip_id": "e85eff9f6
+  333.7s #41  tool     {"name": "inspect_places", "summary": "Checked 25 results: 2 yes, 18 no, 5 unsure", "ms": 106286, "ok": true}
+  341.1s #42  results  2 sites (replaces r1)
+  341.1s #43  message  {"role": "agent", "text": "I searched Colorado for airports using 7 seeds from OpenStreetMap aerodrome polygons. Imagery confirmed all 7 as airports (Centennial, Northern Colorado Regional, Meadow Lak
+  341.1s #44  status   {"phase": "done", "detail": null}
+status done after 341.1 s
+final sites: 2

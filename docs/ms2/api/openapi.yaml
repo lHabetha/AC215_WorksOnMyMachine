@@ -1,0 +1,469 @@
+openapi: 3.1.0
+info:
+  title: Earthgrep API
+  version: 1.1.0-ms2
+  description: >
+    Contract between the Earthgrep frontend and the API (MS2). Additive changes only within v1.
+    Clients must ignore unknown fields, event types and enum values.
+    1.1.0: schemas for the agent's events tool, seeds and check (docs/ms2/agent-contracts.md) and details.chip_id;
+    Event.data is anyOf (a oneOf with an any-object branch matched no event).
+servers:
+  - url: /api/v1
+security:
+  - sessionCookie: []
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      security: []
+      responses:
+        "200":
+          description: Service health
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+  /session:
+    get:
+      operationId: getSession
+      security: []
+      responses:
+        "200":
+          description: Whether this browser has a valid session
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Session" }
+    post:
+      operationId: createSession
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SessionCreate" }
+      responses:
+        "204":
+          description: Logged in; sets the eg_session cookie
+          headers:
+            Set-Cookie:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteSession
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "204": { description: Logged out }
+  /concepts:
+    get:
+      operationId: listConcepts
+      responses:
+        "200":
+          description: Concepts available in the current layer
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConceptList" }
+        "401": { $ref: "#/components/responses/Error" }
+  /regions:
+    get:
+      operationId: listRegions
+      responses:
+        "200":
+          description: Searchable regions
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RegionList" }
+        "401": { $ref: "#/components/responses/Error" }
+  /jobs:
+    post:
+      operationId: createJob
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/JobCreate" }
+      responses:
+        "202":
+          description: Job queued
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/JobCreated" }
+        "200":
+          description: Duplicate client_msg_id from the same session; the existing job
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/JobCreated" }
+        "401": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /jobs/{job_id}:
+    get:
+      operationId: getJob
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: after
+          in: query
+          required: false
+          schema: { type: integer, minimum: 0, default: 0 }
+      responses:
+        "200":
+          description: The job with events whose seq > after
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  # Additive (docs/ms2/agent-contracts.md): the imagery chip an agent looked at (seeds/check events, details.chip_id).
+  /chips/{chip_id}:
+    get:
+      operationId: getChip
+      parameters:
+        - name: chip_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: The chip as a PNG image
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: eg_session
+  parameters:
+    ClientHeader:
+      name: X-Earthgrep-Client
+      in: header
+      required: true
+      schema: { type: string, example: web/1 }
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error: { $ref: "#/components/schemas/ErrorBody" }
+    ErrorBody:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          description: >
+            unauthenticated | invalid_password | not_found | validation_error | rate_limited |
+            search_unavailable | concept_unknown | region_unknown | llm_unavailable | internal.
+            More may be added; show unknown codes with their message.
+        message: { type: string }
+        retry_after_s: { type: [integer, "null"] }
+        details:
+          type: object
+          additionalProperties: true
+    Health:
+      type: object
+      required: [status, search]
+      properties:
+        status: { type: string, enum: [ok, degraded, down] }
+        search: { type: string, enum: [up, loading, down] }
+        layer: { type: [string, "null"] }
+        build_id: { type: [string, "null"] }
+        version: { type: [string, "null"] }
+    Session:
+      type: object
+      required: [authenticated]
+      properties:
+        authenticated: { type: boolean }
+        expires_at: { type: [string, "null"], format: date-time }
+    SessionCreate:
+      type: object
+      required: [password]
+      additionalProperties: false
+      properties:
+        password: { type: string, minLength: 1, maxLength: 200 }
+    Concept:
+      type: object
+      required: [id, label, example_prompts]
+      properties:
+        id: { type: string, example: golf_course }
+        label: { type: string, example: Golf course }
+        description: { type: [string, "null"] }
+        example_prompts:
+          type: array
+          items: { type: string }
+    ConceptList:
+      type: object
+      required: [concepts]
+      properties:
+        layer: { type: [string, "null"] }
+        concepts:
+          type: array
+          items: { $ref: "#/components/schemas/Concept" }
+    Region:
+      type: object
+      required: [id, name, country]
+      properties:
+        id: { type: string, example: US-MA }
+        name: { type: string, example: Massachusetts }
+        country: { type: string, example: US }
+        bbox: { $ref: "#/components/schemas/BBox" }
+    RegionList:
+      type: object
+      required: [regions]
+      properties:
+        regions:
+          type: array
+          items: { $ref: "#/components/schemas/Region" }
+    BBox:
+      type: array
+      description: "[minLon, minLat, maxLon, maxLat], WGS84"
+      items: { type: number }
+      minItems: 4
+      maxItems: 4
+    JobCreate:
+      type: object
+      required: [text, conversation_id, client_msg_id]
+      additionalProperties: false
+      properties:
+        text: { type: string, minLength: 1, maxLength: 500 }
+        conversation_id: { type: string, format: uuid }
+        client_msg_id: { type: string, format: uuid }
+        options:
+          type: [object, "null"]
+          additionalProperties: false
+          properties:
+            regions:
+              type: [array, "null"]
+              maxItems: 10
+              items: { type: string }
+            k: { type: [integer, "null"], minimum: 1, maximum: 200 }
+    JobStatus:
+      type: string
+      enum: [queued, running, done, failed]
+    JobCreated:
+      type: object
+      required: [job_id, status, conversation_id, client_msg_id, created_at]
+      properties:
+        job_id: { type: string }
+        status: { $ref: "#/components/schemas/JobStatus" }
+        conversation_id: { type: string, format: uuid }
+        client_msg_id: { type: string, format: uuid }
+        created_at: { type: string, format: date-time }
+    Job:
+      type: object
+      required: [job_id, conversation_id, client_msg_id, text, status, created_at, updated_at, last_seq, events]
+      properties:
+        job_id: { type: string }
+        conversation_id: { type: string, format: uuid }
+        client_msg_id: { type: string, format: uuid }
+        text: { type: string }
+        status: { $ref: "#/components/schemas/JobStatus" }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        last_seq: { type: integer, minimum: 0 }
+        events:
+          type: array
+          items: { $ref: "#/components/schemas/Event" }
+    Event:
+      type: object
+      description: >
+        Append-only job event. Known types: status, plan, message, results, error, tool, seeds, check.
+        Clients must ignore unknown types.
+      required: [seq, type, at, data]
+      properties:
+        seq: { type: integer, minimum: 1 }
+        type: { type: string }
+        at: { type: string, format: date-time }
+        data:
+          anyOf:
+            - $ref: "#/components/schemas/StatusData"
+            - $ref: "#/components/schemas/PlanData"
+            - $ref: "#/components/schemas/MessageData"
+            - $ref: "#/components/schemas/ResultsData"
+            - $ref: "#/components/schemas/ErrorBody"
+            - $ref: "#/components/schemas/ToolData"
+            - $ref: "#/components/schemas/SeedsData"
+            - $ref: "#/components/schemas/CheckData"
+            - type: object
+              additionalProperties: true
+    StatusData:
+      type: object
+      required: [phase]
+      properties:
+        phase: { type: string, description: "queued | parsing | searching | verifying | done | failed (more may be added)" }
+        detail: { type: [string, "null"] }
+    PlanData:
+      type: object
+      required: [concept, regions]
+      properties:
+        concept: { type: string }
+        concept_label: { type: [string, "null"] }
+        regions:
+          type: array
+          items: { type: string }
+        k: { type: [integer, "null"] }
+        layer: { type: [string, "null"] }
+    MessageData:
+      type: object
+      required: [role, text]
+      properties:
+        role: { type: string, enum: [agent, system] }
+        text: { type: string }
+        format: { type: string, enum: [plain, markdown], default: plain }
+    ToolData:
+      type: object
+      description: One step of the agent, as a progress line ("Found 37 golf courses in OSM").
+      required: [name, summary]
+      properties:
+        name: { type: string }
+        summary: { type: string }
+        ms: { type: [integer, "null"] }
+    Seed:
+      type: object
+      required: [id, lon, lat, source, kept]
+      properties:
+        id: { type: string }
+        name: { type: [string, "null"] }
+        lon: { type: number }
+        lat: { type: number }
+        source: { type: string, description: "osm | wikidata | web | ... (more may be added)" }
+        kept: { type: boolean }
+        reason: { type: [string, "null"] }
+        chip_id: { type: [string, "null"] }
+    SeedsData:
+      type: object
+      description: The example places the agent picked (kept) or rejected, with why.
+      required: [seeds]
+      properties:
+        seeds:
+          type: array
+          items: { $ref: "#/components/schemas/Seed" }
+    CheckData:
+      type: object
+      description: The agent's verdict on one result after looking at its aerial image.
+      required: [site_id, status]
+      properties:
+        site_id: { type: string }
+        status: { type: string, description: "confirmed | rejected | uncertain (more may be added)" }
+        confidence: { type: [number, "null"], minimum: 0, maximum: 1 }
+        reason: { type: [string, "null"] }
+        chip_id: { type: [string, "null"] }
+    ResultsData:
+      type: object
+      required: [result_id, sites]
+      properties:
+        result_id: { type: string }
+        replaces: { type: [string, "null"] }
+        sites: { $ref: "#/components/schemas/SiteCollection" }
+        bbox:
+          oneOf:
+            - $ref: "#/components/schemas/BBox"
+            - type: "null"
+        truncated: { type: boolean, default: false }
+        stats: { $ref: "#/components/schemas/ResultStats" }
+    ResultStats:
+      type: object
+      properties:
+        layer: { type: [string, "null"] }
+        build_id: { type: [string, "null"] }
+        mode: { type: [string, "null"], description: "exact | clusters" }
+        regions:
+          type: array
+          items: { type: string }
+        cells_scanned: { type: [integer, "null"] }
+        bytes_read: { type: [integer, "null"] }
+        ms_total: { type: [integer, "null"] }
+        ms_search: { type: [integer, "null"] }
+    SiteCollection:
+      type: object
+      required: [type, features]
+      properties:
+        type: { type: string, const: FeatureCollection }
+        features:
+          type: array
+          items: { $ref: "#/components/schemas/Site" }
+    Site:
+      type: object
+      required: [type, id, geometry, properties]
+      properties:
+        type: { type: string, const: Feature }
+        id: { type: string }
+        geometry: { $ref: "#/components/schemas/PointGeometry" }
+        properties: { $ref: "#/components/schemas/SiteProperties" }
+    PointGeometry:
+      type: object
+      required: [type, coordinates]
+      properties:
+        type: { type: string, const: Point }
+        coordinates:
+          type: array
+          description: "[lon, lat], WGS84"
+          items: { type: number }
+          minItems: 2
+          maxItems: 2
+    PolygonGeometry:
+      type: object
+      required: [type, coordinates]
+      properties:
+        type: { type: string, const: Polygon }
+        coordinates:
+          type: array
+          items:
+            type: array
+            items:
+              type: array
+              items: { type: number }
+              minItems: 2
+              maxItems: 2
+    SiteProperties:
+      type: object
+      required: [site_id, rank, similarity, region, cell_count, area_m2, verification]
+      properties:
+        site_id: { type: string }
+        rank: { type: integer, minimum: 1 }
+        similarity:
+          type: number
+          minimum: -1
+          maximum: 1
+          description: Cosine similarity to the concept vector. Not a probability.
+        region: { type: string }
+        cell_count: { type: integer, minimum: 1 }
+        area_m2: { type: number }
+        outline:
+          oneOf:
+            - $ref: "#/components/schemas/PolygonGeometry"
+            - type: "null"
+        verification: { $ref: "#/components/schemas/Verification" }
+        links:
+          type: object
+          additionalProperties: { type: string }
+        details:
+          type: object
+          additionalProperties: true
+          properties:
+            chip_id: { type: [string, "null"], description: "the aerial image the agent checked (GET /chips/{chip_id})" }
+    Verification:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, description: "unverified | confirmed | rejected | uncertain (more may be added)" }
+        confidence: { type: [number, "null"], minimum: 0, maximum: 1 }
+        reason: { type: [string, "null"] }

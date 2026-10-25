@@ -1,6 +1,7 @@
 # Local bring-up on the offline sample (course requirement: one command, sample data).
 #   docker compose up --build        -> map http://localhost:3000, API docs http://localhost:9000/docs
 #   docker compose run --rm ingest --year 2024 --bbox -120.5 35 -119.5 36   (batch jobs, profile "jobs")
+#   docker compose run --rm sample   -> Rhode Island cluster index (k = 256) from public data into data/sample/index
 # Data: ./data/sample is mounted at /data by default; set EARTHGREP_HOST_DATA=./data to use full local layers.
 
 x-service: &service
@@ -17,7 +18,114 @@ x-health: &health
   timeout: 3s
   retries: 12
 
+# Redis AOF and Postgres data (on the Core VM: Docker's volume dir on the boot disk, which survives a stop).
+volumes:
+  redis-data:
+  pg-data:
+  search-cache:   # /v1/vectors: AEF tile index + COG block cache (EARTHGREP_BLOCK_CACHE_DISK_GB, default 20 GB)
+  geo-data:   # laptop only; on the Geo VM PostGIS lives on the data disk (/mnt/geo/pg, infra/compose/geo.yml)
+
 services:
+  # --- MS2 serving infrastructure (infra/README.md). Not started by a plain `docker compose up`.
+  # Profiles: data (Core VM), search (Core VM, the services below get it in infra/compose/core.yml),
+  # app (each App VM), worker (agent workers only). The VM layouts live in infra/compose/{core,app}.yml;
+  # `make up` runs everything except the tunnel on one laptop (infra/compose/laptop.yml).
+  redis:
+    image: redis:7
+    profiles: [data]
+    # Password via a generated config file, so it never shows up in `ps` on the host.
+    command: ["sh", "-c", "printf 'appendonly yes\\nrequirepass %s\\n' \"$$REDIS_PASSWORD\" > /tmp/redis.conf && exec redis-server /tmp/redis.conf"]
+    environment: { REDIS_PASSWORD: "${REDIS_PASSWORD:-dev-only-redis}" }
+    volumes: [redis-data:/data]
+    healthcheck:
+      test: ["CMD", "sh", "-c", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  postgres:
+    image: postgres:16
+    profiles: [data]
+    environment:
+      POSTGRES_USER: earthgrep
+      POSTGRES_DB: earthgrep
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-dev-only-postgres}"
+    volumes: [pg-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "earthgrep", "-d", "earthgrep"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  # Nightly pg_dump -> gs://$PG_BACKUP_BUCKET/backups/postgres/. Idles when PG_BACKUP_BUCKET is empty (laptop).
+  pg-backup:
+    build: { context: infra/pg-backup }
+    profiles: [data]
+    environment:
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-dev-only-postgres}"
+      PG_BACKUP_BUCKET: "${PG_BACKUP_BUCKET:-}"
+    depends_on: { postgres: { condition: service_healthy } }
+
+  # Agent workers: arq on the Redis queue earthgrep:jobs, 4 jobs at a time per copy, any number of copies on any VM.
+  agents:
+    <<: *service
+    build: { context: ., dockerfile: src/agents/Dockerfile, args: { GIT_SHA: "${EG_GIT_SHA:-dev}" } }
+    profiles: [app, worker]
+    healthcheck:
+      test: ["CMD", "python", "-m", "earthgrep_agents", "--check"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  # Cloudflare Tunnel connector (outbound only; routes are set in the Cloudflare dashboard, e.g. http://api:9000).
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    profiles: [app]
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment: { TUNNEL_TOKEN: "${CLOUDFLARE_TUNNEL_TOKEN:-}" }
+    restart: unless-stopped
+
+  # --- Geo VM (eg-geo, profile geo): PostGIS with US OpenStreetMap, read by earthgrep_tools.osm_find
+  # (EARTHGREP_OSM_BACKEND=postgis). Design and runbook: docs/ms2/geo.md; the VM layout is infra/compose/geo.yml.
+  # On a laptop: `docker compose --profile geo up -d postgis` (port 5433) for the Rhode Island test database.
+  postgis:
+    image: postgis/postgis:18-3.6
+    platform: linux/amd64   # the image has no arm64 build; Apple-silicon laptops run it under emulation
+    profiles: [geo]
+    environment:
+      POSTGRES_USER: osm_admin
+      POSTGRES_DB: osm
+      POSTGRES_PASSWORD: "${OSM_ADMIN_PASSWORD:-dev-only-osm}"
+    shm_size: 2gb   # parallel query workers use /dev/shm; Docker's default 64 MB fails them
+    volumes: [geo-data:/var/lib/postgresql]
+    ports: ["127.0.0.1:5433:5432"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "osm_admin", "-d", "osm"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  # osm2pgsql 2.x, osmium, ogr2ogr and psql for the import (infra/geo/import.sh). Batch only: `run --rm osm-tools ...`.
+  osm-tools:
+    build: { context: infra/geo }
+    profiles: [geo-jobs]
+    environment:
+      PGHOST: postgis
+      PGDATABASE: osm
+      PGUSER: osm_admin
+      PGPASSWORD: "${OSM_ADMIN_PASSWORD:-dev-only-osm}"
+    volumes: ["./infra/geo:/geo:ro"]
+
+  # TEMPORARY (MS2 routing proof): answers with the VM name, so /whoami shows which App VM served a request.
+  whoami:
+    image: traefik/whoami:latest
+    profiles: [app]
+    hostname: "${EG_VM_NAME:-local}"
+    environment: { WHOAMI_NAME: "${EG_VM_NAME:-local}" }
+    labels: { com.earthgrep.temporary: "true" }
+    restart: unless-stopped
+
   index:
     <<: *service
     build: { context: ., dockerfile: src/index/Dockerfile }
@@ -31,13 +139,20 @@ services:
     environment:
       PORT: 9200
       EARTHGREP_INDEX_URL: http://index:9100
+      EARTHGREP_CACHE_DIR: /cache
+      EARTHGREP_PREFETCH_TILE_INDEX: "1"
+      # /v1/* require X-Internal-Token (src/search/earthgrep_search/app.py); the VMs' .env sets the real token.
+      SEARCH_INTERNAL_TOKEN: "${SEARCH_INTERNAL_TOKEN:-dev-only-search-token}"
+    volumes:
+      - ${EARTHGREP_HOST_DATA:-./data/sample}:/data
+      - search-cache:/cache
     healthcheck: *health
     depends_on: { index: { condition: service_healthy } }
     ports: ["9200:9200"]
 
   api:
     <<: *service
-    build: { context: ., dockerfile: src/api/Dockerfile }
+    build: { context: ., dockerfile: src/api/Dockerfile, args: { GIT_SHA: "${EG_GIT_SHA:-dev}" } }
     environment:
       PORT: 9000
       EARTHGREP_SEARCH_URL: http://search:9200
@@ -65,4 +180,26 @@ services:
   labels:
     <<: *service
     build: { context: ., dockerfile: src/labels/Dockerfile }
+    profiles: [jobs]
+
+  # Cluster-index pipeline (docs/ms2/index-build.md): ONE image (the index component, with ingest and common as
+  # libraries) and three entry points. Extra arguments go after the service name, e.g.
+  #   docker compose run --rm build --store gs://earthgrep-dev-layers --scratch /data/work --regions US-RI US-CT
+  sample:
+    <<: *service
+    build: { context: ., dockerfile: src/index/Dockerfile }
+    entrypoint: ["python", "-m", "earthgrep_index.clusters"]
+    command: ["sample", "--store", "/data", "--scratch", "/data/work"]
+    profiles: [jobs]
+
+  kmeans:
+    <<: *service
+    build: { context: ., dockerfile: src/index/Dockerfile }
+    entrypoint: ["python", "-m", "earthgrep_index.clusters", "kmeans"]
+    profiles: [jobs]
+
+  build:
+    <<: *service
+    build: { context: ., dockerfile: src/index/Dockerfile }
+    entrypoint: ["python", "-m", "earthgrep_index.clusters", "build"]
     profiles: [jobs]

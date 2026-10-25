@@ -1,0 +1,544 @@
+{
+ "_source": "US Census Bureau cartographic boundary file cb_2024_us_state_20m (public domain); bbox = [minLon, minLat, maxLon, maxLat] WGS84, rounded to 0.001 deg. Contiguous US + DC.",
+ "regions": [
+  {
+   "id": "US-AL",
+   "name": "Alabama",
+   "country": "US",
+   "bbox": [
+    -88.469,
+    30.228,
+    -84.892,
+    35.008
+   ]
+  },
+  {
+   "id": "US-AZ",
+   "name": "Arizona",
+   "country": "US",
+   "bbox": [
+    -114.814,
+    31.332,
+    -109.045,
+    37.003
+   ]
+  },
+  {
+   "id": "US-AR",
+   "name": "Arkansas",
+   "country": "US",
+   "bbox": [
+    -94.618,
+    33.004,
+    -89.647,
+    36.5
+   ]
+  },
+  {
+   "id": "US-CA",
+   "name": "California",
+   "country": "US",
+   "bbox": [
+    -124.41,
+    32.534,
+    -114.139,
+    42.009
+   ]
+  },
+  {
+   "id": "US-CO",
+   "name": "Colorado",
+   "country": "US",
+   "bbox": [
+    -109.06,
+    36.992,
+    -102.042,
+    41.003
+   ]
+  },
+  {
+   "id": "US-CT",
+   "name": "Connecticut",
+   "country": "US",
+   "bbox": [
+    -73.728,
+    40.985,
+    -71.789,
+    42.05
+   ]
+  },
+  {
+   "id": "US-DE",
+   "name": "Delaware",
+   "country": "US",
+   "bbox": [
+    -75.789,
+    38.451,
+    -75.049,
+    39.839
+   ]
+  },
+  {
+   "id": "US-DC",
+   "name": "District of Columbia",
+   "country": "US",
+   "bbox": [
+    -77.12,
+    38.792,
+    -76.909,
+    38.996
+   ]
+  },
+  {
+   "id": "US-FL",
+   "name": "Florida",
+   "country": "US",
+   "bbox": [
+    -87.635,
+    24.498,
+    -80.032,
+    31.001
+   ]
+  },
+  {
+   "id": "US-GA",
+   "name": "Georgia",
+   "country": "US",
+   "bbox": [
+    -85.605,
+    30.361,
+    -80.843,
+    35.001
+   ]
+  },
+  {
+   "id": "US-ID",
+   "name": "Idaho",
+   "country": "US",
+   "bbox": [
+    -117.243,
+    41.989,
+    -111.044,
+    49.001
+   ]
+  },
+  {
+   "id": "US-IL",
+   "name": "Illinois",
+   "country": "US",
+   "bbox": [
+    -91.512,
+    36.982,
+    -87.499,
+    42.508
+   ]
+  },
+  {
+   "id": "US-IN",
+   "name": "Indiana",
+   "country": "US",
+   "bbox": [
+    -88.067,
+    37.768,
+    -84.786,
+    41.76
+   ]
+  },
+  {
+   "id": "US-IA",
+   "name": "Iowa",
+   "country": "US",
+   "bbox": [
+    -96.625,
+    40.378,
+    -90.141,
+    43.501
+   ]
+  },
+  {
+   "id": "US-KS",
+   "name": "Kansas",
+   "country": "US",
+   "bbox": [
+    -102.052,
+    36.993,
+    -94.592,
+    40.003
+   ]
+  },
+  {
+   "id": "US-KY",
+   "name": "Kentucky",
+   "country": "US",
+   "bbox": [
+    -89.571,
+    36.498,
+    -81.968,
+    39.147
+   ]
+  },
+  {
+   "id": "US-LA",
+   "name": "Louisiana",
+   "country": "US",
+   "bbox": [
+    -94.043,
+    28.934,
+    -89.014,
+    33.019
+   ]
+  },
+  {
+   "id": "US-ME",
+   "name": "Maine",
+   "country": "US",
+   "bbox": [
+    -71.084,
+    43.06,
+    -66.95,
+    47.457
+   ]
+  },
+  {
+   "id": "US-MD",
+   "name": "Maryland",
+   "country": "US",
+   "bbox": [
+    -79.487,
+    37.917,
+    -75.049,
+    39.723
+   ]
+  },
+  {
+   "id": "US-MA",
+   "name": "Massachusetts",
+   "country": "US",
+   "bbox": [
+    -73.508,
+    41.238,
+    -69.928,
+    42.885
+   ]
+  },
+  {
+   "id": "US-MI",
+   "name": "Michigan",
+   "country": "US",
+   "bbox": [
+    -90.418,
+    41.696,
+    -82.416,
+    48.211
+   ]
+  },
+  {
+   "id": "US-MN",
+   "name": "Minnesota",
+   "country": "US",
+   "bbox": [
+    -97.229,
+    43.5,
+    -89.489,
+    49.384
+   ]
+  },
+  {
+   "id": "US-MS",
+   "name": "Mississippi",
+   "country": "US",
+   "bbox": [
+    -91.644,
+    30.181,
+    -88.098,
+    34.996
+   ]
+  },
+  {
+   "id": "US-MO",
+   "name": "Missouri",
+   "country": "US",
+   "bbox": [
+    -95.766,
+    35.996,
+    -89.099,
+    40.614
+   ]
+  },
+  {
+   "id": "US-MT",
+   "name": "Montana",
+   "country": "US",
+   "bbox": [
+    -116.049,
+    44.38,
+    -104.039,
+    49.001
+   ]
+  },
+  {
+   "id": "US-NE",
+   "name": "Nebraska",
+   "country": "US",
+   "bbox": [
+    -104.053,
+    40.0,
+    -95.308,
+    43.001
+   ]
+  },
+  {
+   "id": "US-NV",
+   "name": "Nevada",
+   "country": "US",
+   "bbox": [
+    -120.005,
+    35.002,
+    -114.04,
+    42.0
+   ]
+  },
+  {
+   "id": "US-NH",
+   "name": "New Hampshire",
+   "country": "US",
+   "bbox": [
+    -72.556,
+    42.697,
+    -70.704,
+    45.305
+   ]
+  },
+  {
+   "id": "US-NJ",
+   "name": "New Jersey",
+   "country": "US",
+   "bbox": [
+    -75.559,
+    38.929,
+    -73.894,
+    41.357
+   ]
+  },
+  {
+   "id": "US-NM",
+   "name": "New Mexico",
+   "country": "US",
+   "bbox": [
+    -109.05,
+    31.332,
+    -103.002,
+    37.0
+   ]
+  },
+  {
+   "id": "US-NY",
+   "name": "New York",
+   "country": "US",
+   "bbox": [
+    -79.762,
+    40.502,
+    -71.856,
+    45.015
+   ]
+  },
+  {
+   "id": "US-NC",
+   "name": "North Carolina",
+   "country": "US",
+   "bbox": [
+    -84.322,
+    33.851,
+    -75.459,
+    36.588
+   ]
+  },
+  {
+   "id": "US-ND",
+   "name": "North Dakota",
+   "country": "US",
+   "bbox": [
+    -104.049,
+    45.935,
+    -96.555,
+    49.001
+   ]
+  },
+  {
+   "id": "US-OH",
+   "name": "Ohio",
+   "country": "US",
+   "bbox": [
+    -84.82,
+    38.404,
+    -80.519,
+    41.978
+   ]
+  },
+  {
+   "id": "US-OK",
+   "name": "Oklahoma",
+   "country": "US",
+   "bbox": [
+    -103.003,
+    33.622,
+    -94.432,
+    37.002
+   ]
+  },
+  {
+   "id": "US-OR",
+   "name": "Oregon",
+   "country": "US",
+   "bbox": [
+    -124.552,
+    41.993,
+    -116.464,
+    46.269
+   ]
+  },
+  {
+   "id": "US-PA",
+   "name": "Pennsylvania",
+   "country": "US",
+   "bbox": [
+    -80.52,
+    39.72,
+    -74.695,
+    42.27
+   ]
+  },
+  {
+   "id": "US-RI",
+   "name": "Rhode Island",
+   "country": "US",
+   "bbox": [
+    -71.863,
+    41.146,
+    -71.121,
+    42.019
+   ]
+  },
+  {
+   "id": "US-SC",
+   "name": "South Carolina",
+   "country": "US",
+   "bbox": [
+    -83.353,
+    32.035,
+    -78.541,
+    35.202
+   ]
+  },
+  {
+   "id": "US-SD",
+   "name": "South Dakota",
+   "country": "US",
+   "bbox": [
+    -104.058,
+    42.483,
+    -96.439,
+    45.945
+   ]
+  },
+  {
+   "id": "US-TN",
+   "name": "Tennessee",
+   "country": "US",
+   "bbox": [
+    -90.309,
+    34.983,
+    -81.647,
+    36.678
+   ]
+  },
+  {
+   "id": "US-TX",
+   "name": "Texas",
+   "country": "US",
+   "bbox": [
+    -106.636,
+    25.84,
+    -93.531,
+    36.5
+   ]
+  },
+  {
+   "id": "US-UT",
+   "name": "Utah",
+   "country": "US",
+   "bbox": [
+    -114.053,
+    36.998,
+    -109.042,
+    42.002
+   ]
+  },
+  {
+   "id": "US-VT",
+   "name": "Vermont",
+   "country": "US",
+   "bbox": [
+    -73.437,
+    42.727,
+    -71.494,
+    45.015
+   ]
+  },
+  {
+   "id": "US-VA",
+   "name": "Virginia",
+   "country": "US",
+   "bbox": [
+    -83.675,
+    36.541,
+    -75.242,
+    39.466
+   ]
+  },
+  {
+   "id": "US-WA",
+   "name": "Washington",
+   "country": "US",
+   "bbox": [
+    -124.726,
+    45.544,
+    -116.916,
+    49.002
+   ]
+  },
+  {
+   "id": "US-WV",
+   "name": "West Virginia",
+   "country": "US",
+   "bbox": [
+    -82.626,
+    37.202,
+    -77.72,
+    40.639
+   ]
+  },
+  {
+   "id": "US-WI",
+   "name": "Wisconsin",
+   "country": "US",
+   "bbox": [
+    -92.888,
+    42.492,
+    -86.806,
+    47.055
+   ]
+  },
+  {
+   "id": "US-WY",
+   "name": "Wyoming",
+   "country": "US",
+   "bbox": [
+    -111.057,
+    40.996,
+    -104.052,
+    45.006
+   ]
+  }
+ ]
+}

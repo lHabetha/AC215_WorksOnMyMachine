@@ -1,0 +1,21 @@
+# Index copy on eg-core at first boot (startup-core.sh), from /var/log/earthgrep/ (2026-10-20T04:33:49Z)
+2026-10-20T02:24:00Z [earthgrep] creating RAID0 over 2 local SSDs: /dev/disk/by-id/google-local-nvme-ssd-0 /dev/disk/by-id/google-local-nvme-ssd-1
+2026-10-20T02:25:16Z [earthgrep] mkfs.ext4 on /dev/md/egindex
+2026-10-20T02:25:23Z [earthgrep] mounted /dev/md/egindex on /mnt/index:  749G  749G
+2026-10-20T02:25:26Z [earthgrep] index copy start: gs://earthgrep-dev-layers/index/l40-2024/aef-v1-2024-l40-k65536-20261019T2342Z -> /mnt/index/l40-2024/aef-v1-2024-l40-k65536-20261019T2342Z
+2026-10-20T02:33:24Z [earthgrep] index copy done: 385535712425 bytes in 477.8s
+## index-copy.jsonl:
+{"at": "2026-10-20T02:33:26Z", "vm": "eg-core", "build_id": "aef-v1-2024-l40-k65536-20261019T2342Z", "bytes": 385535712425, "seconds": 477.8, "MBps": 807, "verify": {"files_size_checked": 100, "sha256_ok": ["centroids.f32", "US-DC.bin", "US-DC.offsets", "US-RI.bin", "US-RI.offsets", "US-MA.bin"], "bad": []}}
+## disk:
+md127 : active raid0 nvme0n2[1] nvme0n1[0]
+      786167808 blocks super 1.2 512k chunks
+/dev/md127      749G  360G  390G  48% /mnt/index
+READY = aef-v1-2024-l40-k65536-20261019T2342Z
+drwxr-xr-x 2 root root 4096 Oct 20 02:33 aef-v1-2024-l40-k65536-20261019T2342Z
+lrwxrwxrwx 1 root root   37 Oct 20 02:33 current -> aef-v1-2024-l40-k65536-20261019T2342Z
+files: 102  (50 .bin, 50 .offsets, centroids.f32, manifest.json)
+
+# The search gate while the index is missing (READY hidden for a moment, then restored), from eg-app-1:
+health: {"status": "degraded", "search": "loading", "component": "search"}
+search: HTTP 503 {"detail": "index loading", "search": "loading"}
+restored, health: {"status":"ok","component":"search","deps":{}}

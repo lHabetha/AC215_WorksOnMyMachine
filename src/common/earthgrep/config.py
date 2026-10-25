@@ -16,10 +16,14 @@ _DEFAULT_TIERS = SearchTiers()
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="EARTHGREP_", env_file=".env", extra="ignore", frozen=True)
+    model_config = SettingsConfigDict(
+        env_prefix="EARTHGREP_", env_file=".env", extra="ignore", frozen=True, populate_by_name=True
+    )
 
     data_dir: Path = Path("data")  # local root mirroring the bucket layout (docs/CONTEXT.md 5.13)
     bucket: str | None = None  # gs://earthgrep-<env>; None = local only
+    # Root URL of build inputs/outputs (local path, gs://, s3://), read through fsspec; None = data_dir.
+    store: str | None = None
     years: Annotated[tuple[int, ...], NoDecode] = (2024,)  # EARTHGREP_YEARS=2019,2024
 
     # Search tiers in metres, coarse to fine; all [open] (docs/decisions.md D3). EARTHGREP_COARSE_M=off skips it.
@@ -37,6 +41,13 @@ class Settings(BaseSettings):
     index_url: str = "http://localhost:9100"
     search_url: str = "http://localhost:9200"
     request_timeout_s: float = Field(120, gt=0)
+
+    # MS2 serving (infra/README.md). The un-prefixed names are what infra/compose/{app,laptop}.yml set.
+    layer: str = "l40-2024"  # EARTHGREP_LAYER
+    redis_url: str = Field("redis://localhost:6379/0", validation_alias="REDIS_URL")
+    database_url: str | None = Field(None, validation_alias="DATABASE_URL")
+    search_internal_token: str | None = Field(None, validation_alias="SEARCH_INTERNAL_TOKEN")  # X-Internal-Token
+    version: str = "dev"  # EARTHGREP_VERSION: git sha, baked into the images at build time
 
     @field_validator("years", mode="before")
     @classmethod

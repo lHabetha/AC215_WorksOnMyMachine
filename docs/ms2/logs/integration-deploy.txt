@@ -1,0 +1,51 @@
+# MS2 integration, 20 Oct 2026 (UTC): merges, deploys, PostGIS switch. Excerpts of the command output.
+
+## Before
+eg-core   milestone2 @ 66f3f72
+eg-app-1  ms2/imagery @ b235560
+eg-app-2  ms2/imagery @ b235560
+https://app.earthgrep.com/api/v1/health -> {"status":"ok","search":"up","layer":"l40-2024","build_id":"aef-v1-2024-l40-k65536-20261019T2342Z","version":"b235560"}
+
+## Merges into milestone2 (squash, every CI job green, each branch updated from milestone2 first)
+17:34  #18 ms2/imagery   -> f92cd62
+17:44  #19 ms2/geo       -> 800da6e   (head 37cc529 = ms2/geo + milestone2 after #18; 18/18 checks pass)
+17:53  #20 ms2/contract-1.1 -> 800cc77 (head e40222a; 18/18 checks pass incl. API contract (oasdiff), gitleaks)
+Local on the merged state (#18 + #19 + #20): make check ok; pytest 290 passed, 10 skipped; scripts/check_openapi.sh:
+"every contract path and schema is present", oasdiff 0 errors, 1 warning (details.chip_id is in the contract but the
+generated spec types `details` as a free object; the harness does send it).
+
+## eg-core: infra/gcp/deploy.sh eg-core milestone2   (17:45:41 -> 17:47:08)
+ Container repo-search-gate-1 Recreated / Started
+ Container repo-index-1 Recreated / Started / Healthy
+ Container repo-search-1 Recreated / Started
+index         Up 5 seconds (healthy)                     127.0.0.1:9100->9100/tcp
+pg-backup     Up 13 hours                                5432/tcp
+postgres      Up 13 hours (healthy)                      10.128.0.5:5432->5432/tcp
+redis         Up 13 hours (healthy)                      10.128.0.5:6379->6379/tcp
+search        Up Less than a second (health: starting)   127.0.0.1:9201->9200/tcp
+search-gate   Up 8 seconds                               80/tcp, 10.128.0.5:9200->9200/tcp
+search /health -> {"status":"ok","component":"search","layer":"l40-2024","loaded":true,"build_id":"aef-v1-2024-l40-k65536-20261019T2342Z"}
+repo @ 800da6e
+
+## eg-app-1: infra/gcp/deploy.sh eg-app-1 milestone2   (17:53:58 -> 17:57:03)
+health after 10 s: {"status":"ok","search":"up","layer":"l40-2024","build_id":"aef-v1-2024-l40-k65536-20261019T2342Z","version":"800cc77"}
+GET / -> <title>Earthgrep, assets/index-BvdTdGWK.js (the built web app, not the placeholder page)
+
+## eg-app-2: infra/gcp/deploy.sh eg-app-2 milestone2   (17:57:12 -> 18:01:34)
+health after 10 s: {"status":"ok","search":"up","layer":"l40-2024","build_id":"aef-v1-2024-l40-k65536-20261019T2342Z","version":"800cc77"}
+GET / -> <title>Earthgrep, assets/index-BvdTdGWK.js
+
+## infra/gcp/connect-geo.sh milestone2   (18:01:47 -> 18:02:23, exit 0)
+eg-app-1: EARTHGREP_OSM_DSN written (159 chars)
+eg-app-1: EARTHGREP_OSM_BACKEND written (7 chars)
+eg-app-2: EARTHGREP_OSM_DSN written (159 chars)
+eg-app-2: EARTHGREP_OSM_BACKEND written (7 chars)
+(both App VMs redeployed: api and agents recreated)
+eg-app-1: SMOKE postgis fallback=None 286 ms | Found 359 OSM places in US-MA, returned 3 (random sample): 3 outlines, 0 points
+eg-app-2: SMOKE postgis fallback=None 311 ms | Found 359 OSM places in US-MA, returned 3 (random sample): 3 outlines, 0 points
+connected: osm_find on eg-app-1 eg-app-2 reads PostGIS on eg-geo
+https://app.earthgrep.com/api/v1/health -> {"status":"ok",...,"version":"800cc77"}
+
+## Hostnames (18:05)
+https://dev.earthgrep.com            -> no DNS answer (route and record deleted earlier)
+https://earthgrep.com/api/v1/health  -> the Cloudflare Pages landing page HTML (tunnel routes for earthgrep.com not added yet)
