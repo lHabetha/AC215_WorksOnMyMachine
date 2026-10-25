@@ -30,5 +30,8 @@ COPY --from=web /web/dist /app/frontend/dist
 ARG GIT_SHA=dev
 ENV PATH="/app/.venv/bin:$PATH" EARTHGREP_DATA_DIR=/data EARTHGREP_VERSION=$GIT_SHA \
     EARTHGREP_FRONTEND_DIST=/app/frontend/dist
+# Run as an unprivileged user (uid 10001); nothing in the image or its mounts needs root.
+RUN useradd --system --uid 10001 --no-create-home earthgrep
+USER earthgrep
 EXPOSE 9000
 CMD ["uvicorn", "earthgrep_api.app:app", "--host", "0.0.0.0", "--port", "9000", "--no-server-header"]

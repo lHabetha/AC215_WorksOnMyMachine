@@ -130,13 +130,13 @@ case $ROLE in
     dc up -d pg-backup
     dc up -d --force-recreate search-gate   # always: compose does not notice a changed mounted nginx template
     if [ -f /mnt/index/READY ]; then
-      dc up -d $RECREATE index search
+      dc up -d $RECREATE search
     else
       log "index not on /mnt/index yet (startup script is copying it): search stays down, the gate says loading"
     fi
     ;;
   app)
-    dc up -d api agents whoami
+    dc up -d api agents
     if [ -n "$(env_get CLOUDFLARE_TUNNEL_TOKEN)" ]; then
       dc up -d cloudflared
     else

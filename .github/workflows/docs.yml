@@ -1,0 +1,33 @@
+name: Docs
+
+# The light check for docs-only changes, which skip ci.yml: ruff formats the code blocks in .md files, and a secret
+# pasted into a doc is still a leaked secret.
+on:
+  pull_request:
+    paths: ["docs/**", "**/*.md"]
+  push:
+    branches: [main, "milestone*"]
+    paths: ["docs/**", "**/*.md"]
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  format:
+    name: ruff format (markdown)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with: { version: "0.12.24" }
+      # Same ruff as uv.lock, without syncing the whole workspace.
+      - run: uvx ruff@0.16.10 format --check .
+
+  secrets:
+    name: gitleaks (full history)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.0 git --redact -v /repo

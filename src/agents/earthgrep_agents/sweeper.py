@@ -2,9 +2,10 @@
 
 A job runs at most once (worker.run_job), so when its worker process or VM dies mid-job nothing ever finishes it and
 the browser keeps polling a job that says "running". A running job writes an event every few seconds and arq kills
-it after timeout_s + 90 s (390 s), so 10 minutes of silence means nobody is working on it. The sweep runs as an arq
-cron job on every worker, once a minute (arq's `unique` cron: one worker per minute); the claim itself is a
-compare-and-set in Redis (earthgrep.jobs.fail_if_unchanged), so two sweeps can never fail the same job twice.
+it after timeout_s + 90 s (510 s with the default AGENT_TIMEOUT_S = 420), so 10 minutes of silence means nobody is
+working on it. The sweep runs as an arq cron job on every worker, once a minute (arq's `unique` cron: one worker per
+minute); the claim itself is a compare-and-set in Redis (earthgrep.jobs.fail_if_unchanged), so two sweeps can never
+fail the same job twice.
 
 A swept job gets the events a failed job always ends with (`error` with code `internal`, message "worker stopped",
 then `status: failed`) and a `query_runs` row with what Redis still knows (text, ids, events)."""

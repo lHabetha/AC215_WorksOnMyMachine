@@ -1,7 +1,7 @@
 # Core VM (eg-core) overlay on docker-compose.yml. Selected by COMPOSE_FILE in /opt/earthgrep/.env:
 #   COMPOSE_FILE=docker-compose.yml:infra/compose/core.yml   COMPOSE_PROFILES=data,search
 # Redis, Postgres and the search gate publish on the VM's internal IP only (CORE_INTERNAL_IP, set by the startup
-# script); index and search themselves only on 127.0.0.1. The GCP firewall admits 6379/5432/9200 from tag eg-app only.
+# script); search itself only on 127.0.0.1. The GCP firewall admits 6379/5432/9200 from tag eg-app only.
 
 x-core-env: &core-env
   EARTHGREP_STORE: gs://earthgrep-dev-layers
@@ -27,13 +27,6 @@ services:
     environment:
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?}"
       PG_BACKUP_BUCKET: earthgrep-dev-layers
-
-  index:
-    profiles: [search]
-    restart: unless-stopped
-    environment: *core-env
-    volumes: ["/mnt/index:/mnt/index:ro"]
-    ports: !override ["127.0.0.1:9100:9100"]
 
   search:
     profiles: [search]

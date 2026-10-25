@@ -29,8 +29,8 @@ uv run python -m earthgrep_index.clusters verify --build-id ID
 
 ## 2. Legacy: the MS1 kNN service (`app.py`, `exact.py`, `ann.py`, `backend.py`, `layerview.py`)
 
-Still built and started as the `index` container on eg-core (`127.0.0.1:9100`), where it only answers `/health`; the
-MS2 search path does not use it. It will be removed in the post-MS2 tidy pass. Its original description follows.
+No longer deployed: its `index` container (health only on eg-core, unused by MS2 search) was removed after MS2. The
+`src/index` image is still built, for the `sample`, `kmeans` and `build` jobs. The code stays until PR #9 lands. Its original description follows.
 
 **Milestone:** MS1/MS2 (exact) / MS3 (ANN, superseded by the cluster index)
 

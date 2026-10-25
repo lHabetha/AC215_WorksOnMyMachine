@@ -39,7 +39,7 @@ down:
 up-core:         ## on the Core VM (as root, in /opt/earthgrep/repo): data + search; .env sets COMPOSE_FILE/PROFILES
 	infra/gcp/vm/deploy-vm.sh
 
-up-app:          ## on an App VM (as root, in /opt/earthgrep/repo): api, agents, tunnel, whoami
+up-app:          ## on an App VM (as root, in /opt/earthgrep/repo): api, agents, tunnel
 	infra/gcp/vm/deploy-vm.sh
 
 build:           ## build every image

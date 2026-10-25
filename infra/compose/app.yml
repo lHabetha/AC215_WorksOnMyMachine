@@ -1,7 +1,7 @@
 # App VM (eg-app-N) overlay on docker-compose.yml. Selected by COMPOSE_FILE in /opt/earthgrep/.env:
 #   COMPOSE_FILE=docker-compose.yml:infra/compose/app.yml   COMPOSE_PROFILES=app   (worker-only copies: worker)
 # Nothing here is reachable from outside: cloudflared dials out to Cloudflare, and the dashboard routes
-# app.earthgrep.com to http://api:9000 (and /whoami to http://whoami:80) over this compose network.
+# app.earthgrep.com to http://api:9000 over this compose network.
 # Services find the Core VM only through these settings, never localhost (EG_CORE_HOST defaults to eg-core).
 
 x-app-env: &app-env
@@ -29,6 +29,5 @@ services:
   # cloudflared reads CLOUDFLARE_TUNNEL_TOKEN (docker-compose.yml); deploy-vm.sh leaves it stopped while it is empty.
 
   # Not on this VM.
-  index: { profiles: [search] }
   search: { profiles: [search] }
   frontend: { profiles: [frontend] }

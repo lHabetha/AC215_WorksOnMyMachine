@@ -1,6 +1,6 @@
 # Laptop overlay: the whole MS2 stack on one machine with data/sample (`make up`). Everything talks over the compose
 # network by service name; Redis/Postgres use the dev-only defaults from docker-compose.yml unless .env sets them.
-# The tunnel (cloudflared) and whoami are not started: they only make sense on an App VM.
+# The tunnel (cloudflared) is not started: it only makes sense on an App VM.
 # The agent runs on FAKES (scripted LLM, fake tools, fake search: no keys, no network); the app password is "dev".
 # Set EARTHGREP_FAKES=0 and ANTHROPIC_API_KEY in .env to run the real agent locally.
 
