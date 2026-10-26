@@ -39,7 +39,8 @@ what changed and why.
 | [`src/api/`](src/api/) | public API `/api/v1` (password session, rate limits, jobs + events) and serving the web app | App VMs | live |
 | [`src/frontend/`](src/frontend/) | Alvin's web app (Vite, React, TypeScript, MapLibre), built into the API image | App VMs (via the API) | live |
 | [`src/ingest/`](src/ingest/), [`src/labels/`](src/labels/), [`src/eval/`](src/eval/) | MS1-era research CLIs (per-level layers, USPVDB labels, ANN + solar benchmarks) | laptop / batch VM | not in the MS2 serving path |
-| [`src/probes/`](src/probes/), [`src/mcp/`](src/mcp/) | stubs (probes are in open PR #9; MCP server planned) | — | stub |
+| [`src/probes/`](src/probes/) | MS1-era research CLI: concept probes (logistic, MLP, seed ensembles; feasibility tests 9–13) | — | not in the MS2 path |
+| [`src/mcp/`](src/mcp/) | MCP server (planned) | — | stub |
 | [`infra/`](infra/) | GCP scripts (create, deploy, secrets, firewall, IAM, connect-geo), compose overlays per VM, PostGIS import, nightly backup | laptop (scripts) → VMs | live; runbook [`infra/README.md`](infra/README.md) |
 | [`docker-compose.yml`](docker-compose.yml) | every service, grouped in profiles (`data`, `search`, `app`, `geo`, `jobs`, …) | each VM runs its profiles; `make up` runs all on a laptop | live |
 | [`scripts/`](scripts/) | contract check, compose smoke test, laptop and live end-to-end tests (API and browser) | CI / laptop | live |

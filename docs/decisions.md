@@ -5,7 +5,7 @@ One entry per decision or explicitly open question, newest last. Legend as in `d
 > **MS2 as built (20 Oct 2026):** the serving design that was actually built (40 m instead of the D12 proposal of 20 m;
 > one global k-means with k = 65,536; state-sharded files; a live agent instead of probes) is recorded with reasons in
 > [`ms2/ground-truth.md`](ms2/ground-truth.md) section 15. It will be added here as D19 after MS2 (D16–D18 are
-> reserved by open PR #9).
+> the probe decisions from PR #9).
 
 ## D1. Monorepo as one uv workspace with a shared library [decision, 9 Oct 2026]
 
@@ -50,7 +50,7 @@ Levels are config (`EARTHGREP_COARSE_M`, `EARTHGREP_ANN_M`, `EARTHGREP_FINE_M`; 
   - recall@100 0.989 for seed prototypes, 0.998 for seed cells, 0.993 for random cells (re-measured 13 Oct after the orientation fix);
   - 26 ms p50 with a warm page cache, against 85 s for exact search.
 - **Exact search remains the reference.** Use it for small regions (2.3 s for 123 M cells in RAM) and for full-scan scoring such as probes and counts, where top-k is not the question.
-- **Which queries use the ANN** (tests 12–13, 14–15 Oct; proposed, team to confirm):
+- **Which queries use the ANN** (tests 12–13, 14–15 Oct; proposed, team to confirm; written in parallel with the D12 proposal, before MS2 built the 40 m k-means index of `ms2/ground-truth.md` §15):
   - **concept in a region:** scan the region exactly or read the concept's score layer. An exact scan of a state takes 1–2 s, while a region-filtered ANN search needs nprobe 2048 for full recall and takes 1.4–7.7 s;
   - **national, small K** ("more like this", the top 1,000): the ANN;
   - **national, whole category:** a precomputed score layer per concept, because a national top K is barely faster than a scan and leaves out states that score low nationally.

@@ -118,6 +118,6 @@ def test_faiss_region_search_matches_exact_region_scan(layer_dir, tmp_path, mmap
 def test_region_selector_merges_consecutive_tiles():
     sel, keep = ann.region_selector([5, 3, 4, 9])
     ids = [(t << 32) | 7 for t in range(12)]
-    member = [t for t, i in zip(range(12), ids, strict=True) if sel.is_member(i)]  # ty: ignore[unresolved-attribute]
+    member = [t for t, i in zip(range(12), ids, strict=True) if sel.is_member(i)]
     assert member == [3, 4, 5, 9]
     assert len(keep) == 3  # two ranges and one OR
