@@ -80,3 +80,16 @@ def test_auc_and_build_year():
     assert build_year(np.array([0.1, 0.2, 0.6, 0.4, 0.7, 0.8, 0.9, 0.9, 0.9]), line) == 2021
     assert build_year(np.full(9, 0.9), line) == 2017
     assert build_year(np.array([0.9] * 8 + [0.1]), line) is None
+
+
+def test_drift_identical_and_opposite():
+    from multiyear_ne.drift import summarise
+
+    rng = np.random.default_rng(1)
+    a = rng.integers(-127, 128, size=(10, 64)).astype(np.int8)
+    s = summarise(a, a.copy())
+    assert s["identical"] == 10
+    assert s["pct"]["1"] > 0.9999
+    neg = summarise(a, (-a.astype(np.int16)).astype(np.int8))
+    assert neg["mean"] < -0.9999
+    assert sum(neg["hist"]) == 10
