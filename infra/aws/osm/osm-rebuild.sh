@@ -24,10 +24,9 @@ REPO_URL=git@github.com:lHabetha/AC215_WorksOnMyMachine.git
 ACCOUNT=094028239533
 BUCKET=earthgrep-data-$ACCOUNT-usw2
 OPS_BUCKET=earthgrep-ops-$ACCOUNT-usw2
-TEST_BUCKET=earthgrep-test-$ACCOUNT-usw2
-# The world build's 590 regions (regionsets.py): our own copy first, else the world build's original.
+# The index's 590 regions with names (python -m earthgrep_index.clusters.regionsets americas-europe; ids checked
+# against the region files of index/l40-2025/), uploaded once by hand (README).
 REGIONS=s3://$BUCKET/osm/regions.parquet
-REGIONS_WORLDBUILD=s3://$TEST_BUCKET/worldtest/regions.parquet
 PG_IMAGE=postgis/postgis:18-3.6
 DATA_IP=10.40.1.11
 AZ=us-west-2b
@@ -105,10 +104,7 @@ log "build $BUILD_ID: $TYPE, ${SIZE} GB volume, extracts: ${EXTRACTS:-extracts.t
 KIT=$(mktemp -d)
 cp "$R"/infra/aws/osm/{build.sh,extracts.txt,regions.sql} "$R"/infra/geo/{Dockerfile,earthgrep-osm.lua,indexes.sql,roles.sql} "$KIT/"
 echo "$COMMIT" >"$KIT/COMMIT"
-if ! aws s3 cp --only-show-errors "$REGIONS" "$KIT/regions.parquet" 2>/dev/null; then
-  aws s3 cp --only-show-errors "$REGIONS_WORLDBUILD" "$KIT/regions.parquet"
-  aws s3 cp --only-show-errors "$KIT/regions.parquet" "$REGIONS"
-fi
+aws s3 cp --only-show-errors "$REGIONS" "$KIT/regions.parquet" || { log "missing $REGIONS (see README)"; exit 1; }
 aws s3 cp --only-show-errors --recursive "$KIT" "$PREFIX/kit/"
 rm -rf "$KIT"
 

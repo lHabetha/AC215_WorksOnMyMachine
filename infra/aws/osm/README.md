@@ -30,6 +30,13 @@ tables and indexes), the database is ~330 GB (±30 %); hence 600 GB.
 
 ## Rebuild (also the first build)
 
+Once: the regions file with names, ids checked against the index's region files, at `s3://earthgrep-data-…/osm/regions.parquet`:
+
+```bash
+uv run python -m earthgrep_index.clusters.regionsets americas-europe regions.parquet   # 590 regions, 43 countries
+aws s3 cp regions.parquet s3://earthgrep-data-094028239533-usw2/osm/regions.parquet
+```
+
 From the Mac (`aws login --profile earthgrep-mgmt` first); the job runs on the data box with its role:
 
 ```bash
