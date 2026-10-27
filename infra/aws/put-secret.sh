@@ -12,6 +12,9 @@
 set -euo pipefail
 export AWS_PROFILE="${AWS_PROFILE:-earthgrep-mgmt}" AWS_REGION="${AWS_REGION:-us-west-2}" AWS_PAGER=""
 ACCOUNT=094028239533   # Earthgrep Management Account; never Linus's personal account (5085...)
+# IPv6 to AWS is black-holed on this Mac's network: the CLI would wait 60 s per IPv6 address (several per endpoint,
+# times retries) before trying IPv4. A short connect timeout makes it fall through to IPv4 in seconds.
+aws() { command aws --cli-connect-timeout 2 "$@"; }
 
 got="$(aws sts get-caller-identity --query Account --output text)" || {
   echo "not logged in: run  aws login --profile $AWS_PROFILE" >&2; exit 1; }
