@@ -111,7 +111,8 @@ rm -rf "$KIT"
 # --- volume + VM ------------------------------------------------------------------------------------------------------
 ec2() { aws ec2 "$@"; }
 tagspec() { echo "ResourceType=$1,Tags=[{Key=Name,Value=$2},{Key=Project,Value=earthgrep},{Key=Role,Value=$3},{Key=OsmBuild,Value=$BUILD_ID}]"; }
-VOL=$(ec2 create-volume --availability-zone "$AZ" --size "$SIZE" --volume-type gp3 --iops 16000 --throughput 1000 \
+BUILD_IOPS=$((SIZE * 500 < 16000 ? SIZE * 500 : 16000))   # gp3: at most 500 IOPS per GiB
+VOL=$(ec2 create-volume --availability-zone "$AZ" --size "$SIZE" --volume-type gp3 --iops "$BUILD_IOPS" --throughput 1000 \
   --encrypted --tag-specifications "$(tagspec volume "eg-osm-$BUILD_ID" osm)" --query VolumeId --output text)
 ec2 create-tags --resources "$VOL" --tags Key=State,Value=building
 ec2 wait volume-available --volume-ids "$VOL"
