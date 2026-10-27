@@ -4,7 +4,7 @@
 #   infra/aws/ops/run.sh status osm-rebuild                           progress
 # Options:
 #   --ref REF          repo commit/branch whose infra/aws/osm + infra/geo files the build uses (default origin/main)
-#   --test             small build: Uruguay only, r7i.2xlarge, 20 GB volume, no PBF upload (exercises every step)
+#   --test             small build: Uruguay only, r7i.2xlarge, 20 GB volume, 150 GB scratch, no PBF upload (every step)
 #   --type TYPE        import VM instance type (default r7i.8xlarge: 32 vCPU, 256 GB)
 #   --size GB          OSM volume size (default 600)
 #   --extracts "A B"   Geofabrik paths instead of extracts.txt (e.g. "south-america/uruguay")
@@ -36,7 +36,7 @@ REF=origin/main TEST=0 TYPE=r7i.8xlarge SIZE=600 EXTRACTS="" SWAP=1 TIMER=0 UPLO
 while [ $# -gt 0 ]; do
   case $1 in
     --ref) REF=$2; shift ;;
-    --test) TEST=1 TYPE=r7i.2xlarge SIZE=20 EXTRACTS=south-america/uruguay UPLOAD_PBF=0 SCRATCH_GB=50 ;;
+    --test) TEST=1 TYPE=r7i.2xlarge SIZE=20 EXTRACTS=south-america/uruguay UPLOAD_PBF=0 SCRATCH_GB=150 ;;   # flat-node file: ~110 GB for any extract (max node id)
     --type) TYPE=$2; shift ;;
     --size) SIZE=$2; shift ;;
     --extracts) EXTRACTS=$2; shift ;;
