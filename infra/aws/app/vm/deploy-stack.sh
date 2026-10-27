@@ -60,6 +60,12 @@ if [ "$PROFILE" = app ]; then
   S_SEARCH=$(secret earthgrep/shared/SEARCH_INTERNAL_TOKEN)
   S_KEY=$(secret earthgrep/shared/ANTHROPIC_API_KEY "")
   S_KEY2=$(secret earthgrep/shared/ANTHROPIC_API_KEY_FALLBACK "")
+  # NAIP footprint index for the imagery checks (~6 MB, earthgrep_tools.naip): s3://<data bucket>/imagery/naip-index/
+  # -> /opt/earthgrep/data, mounted at /data in the containers. The newest file wins (its name is in every chip_id).
+  mkdir -p "$EG/data/imagery/naip-index"
+  aws s3 sync --only-show-errors --region "$AWS_REGION" "$EARTHGREP_STORE/imagery/naip-index/" \
+    "$EG/data/imagery/naip-index/" || log "WARNING: NAIP index not synced from $EARTHGREP_STORE (imagery checks fail)"
+  NAIP_INDEX=$(ls "$EG/data/imagery/naip-index/" | grep '\.parquet$' | sort | tail -n 1 || true)
 fi
 TMP=$(mktemp "$DIR/.env.XXXXXX")
 chmod 600 "$TMP"
@@ -88,6 +94,8 @@ q() {   # single quotes: compose never interpolates the `$` in an argon2 hash. P
     q SEARCH_INTERNAL_TOKEN "$S_SEARCH"
     q ANTHROPIC_API_KEY "$S_KEY"
     q ANTHROPIC_API_KEY_FALLBACK "$S_KEY2"
+    q EARTHGREP_HOST_DATA "$EG/data"
+    [ -z "$NAIP_INDEX" ] || q EARTHGREP_TOOLS_NAIP_INDEX_PATH "/data/imagery/naip-index/$NAIP_INDEX"
   fi
 } >"$TMP"
 mv "$TMP" "$DIR/.env"
