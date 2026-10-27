@@ -42,8 +42,13 @@ fi
 value="${value//[[:space:]]/}"   # tokens and keys never contain whitespace; a pasted newline would break them
 [ -n "$value" ] || { echo "empty, nothing written" >&2; exit 2; }
 
-# The value reaches the CLI on stdin (file:///dev/stdin), never in argv.
-printf '%s' "$value" | aws secretsmanager put-secret-value --secret-id "$ID" --secret-string file:///dev/stdin \
-  --query VersionId --output text >/dev/null
+# The value reaches the CLI through a file in a private temp dir (mode 700, deleted on exit), never in argv.
+# Not file:///dev/stdin: the macOS aws CLI reads a pipe there as empty or hangs.
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+(umask 077; printf '%s' "$value" > "$tmp/v")
 unset value
+aws secretsmanager put-secret-value --secret-id "$ID" --secret-string "file://$tmp/v" \
+  --query VersionId --output text >/dev/null
+rm -rf "$tmp"
 echo "$ID: stored (value not shown)"
