@@ -76,7 +76,7 @@ q() {   # single quotes: compose never interpolates the `$` in an argon2 hash. P
   q EG_DATA_HOST "$EG_DATA_HOST"
   q EG_SEARCH_HOST "$EG_SEARCH_HOST"
   q EARTHGREP_STORE "$EARTHGREP_STORE"
-  q EARTHGREP_LAYER "${EARTHGREP_LAYER:-l40-2024}"
+  q EARTHGREP_LAYER "${EARTHGREP_LAYER:-l40-2025}"
   q EG_DB_NAME "earthgrep_$STACK"
   q EG_DB_USER "earthgrep_$STACK"
   q EG_REDIS_DB "$REDIS_DB"
