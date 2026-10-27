@@ -19,10 +19,12 @@ cp -f "$0" /opt/earthgrep/boot/search.sh 2>/dev/null || true
 dnf install -y -q docker git xfsprogs mdadm
 systemctl enable --now docker
 mkdir -p /usr/local/lib/docker/cli-plugins
-if [ ! -x /usr/local/lib/docker/cli-plugins/docker-compose ]; then
-  curl -fsSL -o /usr/local/lib/docker/cli-plugins/docker-compose \
-    https://github.com/docker/compose/releases/download/v2.39.4/docker-compose-linux-x86_64
-  chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
+COMPOSE=/usr/local/lib/docker/cli-plugins/docker-compose
+COMPOSE_SHA256=7af95166a730b87e172d4fc9aefea8725d3c6c7327d59149267b452114ddb7d4  # v2.39.4 release .sha256
+if ! echo "$COMPOSE_SHA256  $COMPOSE" | sha256sum -c --status 2>/dev/null; then
+  curl -fsSL -o "$COMPOSE.tmp" https://github.com/docker/compose/releases/download/v2.39.4/docker-compose-linux-x86_64
+  echo "$COMPOSE_SHA256  $COMPOSE.tmp" | sha256sum -c --status || { echo "docker-compose checksum mismatch" >&2; exit 1; }
+  chmod +x "$COMPOSE.tmp" && mv "$COMPOSE.tmp" "$COMPOSE"
 fi
 aws configure set default.s3.preferred_transfer_client crt
 
@@ -35,17 +37,34 @@ mapfile -t disks < <(ls /dev/disk/by-id/nvme-Amazon_EC2_NVMe_Instance_Storage_* 
   xargs -r -n1 readlink -f | sort -u)
 [ "${#disks[@]}" -gt 0 ] || { echo "no instance-store disks" >&2; exit 1; }
 if [ "${#disks[@]}" -eq 1 ]; then dev=${disks[0]}; else
-  dev=/dev/md0
-  [ -e $dev ] || mdadm --create $dev --run --level=0 --raid-devices="${#disks[@]}" "${disks[@]}"
+  # After a reboot the array comes back on its own, often as /dev/md127; after a stop/start the disks are blank.
+  dev=$(ls /dev/md[0-9]* 2>/dev/null | head -1 || true)
+  [ -n "$dev" ] || { dev=/dev/md0; mdadm --create $dev --run --level=0 --raid-devices="${#disks[@]}" "${disks[@]}"; }
 fi
 blkid "$dev" >/dev/null || mkfs.xfs -q -f -L egindex "$dev"
 mkdir -p /mnt/index
 mount -o noatime "$dev" /mnt/index
+mkdir -p /mnt/index/.remote && chown 10001 /mnt/index/.remote   # S3 mirror, written by the search image (uid 10001)
 MOUNT
 chmod 755 /opt/earthgrep/mount-nvme.sh
 
 # Newest build of each layer the box keeps locally: l40-<current year> and l320-<every year>. A build counts once its
 # manifest.json exists. Older 40 m years stay in S3 and are read on demand.
+cat >/etc/systemd/system/nvme-mount.service <<'UNIT'
+[Unit]
+Description=Earthgrep: mount the instance-store NVMe at /mnt/index
+Before=docker.service index-sync.service
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/opt/earthgrep/mount-nvme.sh
+[Install]
+WantedBy=multi-user.target
+UNIT
+# Docker (the search containers bind-mount /mnt/index) must never start on the root disk's empty /mnt/index.
+mkdir -p /etc/systemd/system/docker.service.d
+printf '[Unit]\nRequires=nvme-mount.service\nAfter=nvme-mount.service\n' >/etc/systemd/system/docker.service.d/nvme.conf
+
 cat >/opt/earthgrep/index-sync.sh <<SYNC
 #!/usr/bin/env bash
 set -euo pipefail
@@ -65,9 +84,10 @@ SYNC
 chmod 755 /opt/earthgrep/index-sync.sh
 cat >/etc/systemd/system/index-sync.service <<'UNIT'
 [Unit]
-Description=Earthgrep: mount instance-store NVMe and copy the index from S3
-After=network-online.target
+Description=Earthgrep: copy the index from S3 to the NVMe
+After=network-online.target nvme-mount.service
 Wants=network-online.target
+Requires=nvme-mount.service
 [Service]
 Type=oneshot
 RemainAfterExit=yes
@@ -89,6 +109,8 @@ umask 077
 umask 022
 
 systemctl daemon-reload
+systemctl enable --now nvme-mount.service
+systemctl restart docker
 systemctl enable index-sync.service
 systemctl start --no-block index-sync.service
 echo "$(date -u +%FT%TZ) search boot done (index sync running: journalctl -u index-sync -f)"

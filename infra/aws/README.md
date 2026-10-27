@@ -49,3 +49,18 @@ pulumi up
 
 `aws login --profile earthgrep-mgmt` refreshes the console session (about once a day). Never use the default profile
 (`cs2680-cli`, Linus's personal account); `Pulumi.prod.yaml` pins `aws:allowedAccountIds`.
+
+## Search box
+
+`boot/search.sh` mounts the instance-store NVMe at `/mnt/index` (`nvme-mount.service`; Docker waits for it) and
+`index-sync.service` copies the newest finished build of `l40-<currentYear>` and every `l320-<year>` from the data
+bucket at every boot, then writes `/mnt/index/READY`. Layers only in S3 (older 40 m years) are read on demand by the
+search service into `/mnt/index/.remote/` (`src/search/earthgrep_search/remote.py`).
+
+```bash
+infra/aws/search/deploy.sh            # search service at origin/main (or: deploy.sh <ref>), over SSM
+infra/aws/search/deploy.sh status     # deployed commit, containers, index state, /health through the gate
+```
+
+The box clones the repo with the read-only deploy key `earthgrep/shared/GITHUB_DEPLOY_KEY_B64` (also used by the
+App VMs) and runs `infra/compose/aws-search.yml`: search on `127.0.0.1:9201`, the token gate on `10.40.1.10:9200`.
