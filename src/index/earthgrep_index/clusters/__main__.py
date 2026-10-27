@@ -32,7 +32,13 @@ from earthgrep.aef import INDEX_SOURCES
 from earthgrep.config import Settings
 from earthgrep.runlog import get_logger, run
 from earthgrep_index.clusters import kmeans as km
-from earthgrep_index.clusters.regionmap import CENSUS_STATES_5M_URL, NONE, conus_states, region_codes
+from earthgrep_index.clusters.regionmap import (
+    CENSUS_STATES_5M_URL,
+    DROP_NONE_ENV,
+    REGIONS_FILE_ENV,
+    load_regions,
+    region_codes,
+)
 from earthgrep_index.clusters.shard import Shard, file_sha256, shard_all
 from earthgrep_index.clusters.store import Store
 from earthgrep_index.clusters.tiles import BuildPaths, TileJob, assign_all, extract_all, gather_sample, load_records
@@ -63,6 +69,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         q.add_argument("--level", type=int, default=40, help="cell size in metres (an AEF overview level)")
         q.add_argument("--source", choices=sorted(INDEX_SOURCES), default="sourcecoop" if sample else "gcs")
         q.add_argument("--regions", nargs="+", default=SAMPLE_REGIONS if sample else ["all"])
+        q.add_argument(
+            "--regions-file",
+            default=None,
+            help="GeoParquet (region, geometry) of the regions to shard by; default: the CONUS states",
+        )
         q.add_argument("--k", type=int, default=256 if sample else 16_384)
         q.add_argument("--sample-size", type=int, default=20_000_000)
         q.add_argument("--sample-frac", type=float, default=0.25 if sample else 0.005, help="pass-1 Bernoulli rate")
@@ -105,9 +116,19 @@ class Build:
         self.paths = BuildPaths(a.store, a.build_id, str(a.scratch))
         self.tmp = f"tmp-build/{a.build_id}"
         self.out = f"index/l{a.level}-{a.year}/{a.build_id}"
-        self.states = conus_states(a.cache_dir)
-        self.codes = region_codes(self.states)
-        self.wanted = [r for r in self.codes if r != NONE] + [NONE] if a.regions == ["all"] else list(a.regions)
+        if a.regions_file:  # the extract worker processes load the same regions (tiles._states)
+            os.environ[REGIONS_FILE_ENV] = str(a.regions_file)
+        self.states, self.none = load_regions(a.cache_dir, a.regions_file)
+        self.codes = region_codes(self.states, self.none)
+        none = self.none
+        # "served": every region but the none region, which is then labelled and clustered but never written
+        # (outside the chosen countries it can hold billions of cells of neighbouring land and sea).
+        if a.regions == ["served"]:
+            os.environ[DROP_NONE_ENV] = "1"
+        if a.regions in (["all"], ["served"]):
+            self.wanted = [r for r in self.codes if r != none] + ([none] if a.regions == ["all"] else [])
+        else:
+            self.wanted = list(a.regions)
         unknown = set(self.wanted) - set(self.codes)
         if unknown:
             raise SystemExit(f"unknown regions: {sorted(unknown)}")
@@ -141,7 +162,8 @@ class Build:
             "regions": a.regions,
             "source": a.source,
             "source_index": INDEX_SOURCES[a.source][0],
-            "states": CENSUS_STATES_5M_URL,
+            "states": CENSUS_STATES_5M_URL if not a.regions_file else None,
+            "regions_file": str(a.regions_file) if a.regions_file else None,
             "store": a.store,
             "git_sha": git_sha(),
         }
@@ -151,14 +173,15 @@ class Build:
 
         from earthgrep.regions import REGIONS, conus_land, tiles_in, tiles_in_shape
 
-        sel = self.states if self.a.regions == ["all"] else self.states[self.states.region.isin(self.wanted)]
+        everything = self.a.regions in (["all"], ["served"])
+        sel = self.states if everything else self.states[self.states.region.isin(self.wanted)]
         shape = unary_union(list(sel.geometry))
         tiles = tiles_in_shape(self.a.cache_dir, self.a.year, shape, self.a.source)
         rec: dict = {
             "params": self.params(),
             "tiles": [{"tile_id": t.tile_id, "zone": t.zone, "url": t.url} for t in tiles],
         }
-        if self.a.regions == ["all"]:  # how this selection relates to D15's two CONUS counts
+        if self.a.regions == ["all"] and not self.a.regions_file:  # relation to D15's two CONUS counts
             land = {t.tile_id for t in tiles_in_shape(self.a.cache_dir, self.a.year, conus_land(self.a.cache_dir))}
             bbox = {t.tile_id for t in tiles_in(self.a.cache_dir, self.a.year, REGIONS["conus"])}
             ours = {t.tile_id for t in tiles}
@@ -286,7 +309,7 @@ class Build:
             else "https://data.source.coop/tge-labs/aef/v1/annual",
             "centroids_id": steps["kmeans"]["centroids_id"],
             "region_codes": self.codes,
-            "served_regions": [r for r in self.wanted if r != NONE],
+            "served_regions": [r for r in self.wanted if r != self.none],
             "tile_count": len(steps["select"]["tiles"]),
             "selection_vs_d15": steps["select"].get("selection_vs_d15"),
             "dedupe": {k2: ex[k2] for k2 in ("valid", "out_of_band", "kept", "masked")},
@@ -381,7 +404,7 @@ def verify(a: argparse.Namespace) -> dict:
         src_rows += vf.random_rows(shards[str(r)], 1, rng)
     out["source_check"] = vf.check_against_source(src_rows, records, m["level_m"])
     region_rows = []
-    for r in [*served, NONE]:
+    for r in [*served, b.none]:
         if r in shards and shards[r].n:
             region_rows += [(r, cid) for _, cid in vf.random_rows(shards[r], min(200, shards[r].n), rng)]
     out["region_check"] = vf.check_regions(region_rows, b.states)

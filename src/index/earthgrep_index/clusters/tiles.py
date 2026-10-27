@@ -2,9 +2,10 @@
 
 extract: read the tile's overview level (earthgrep_ingest.run.read_level_retrying, the ingest code path), drop masked
   cells (-128), drop cells whose centre lies outside their UTM zone's 6-degree longitude band (D14: the neighbouring
-  zone's tile holds that ground), label each cell with its state (regionmap.rasterize_regions), and write a chunk
-  sorted by region: vec.npy int8 [n, 64], ids.npy uint64 [n] (D6 cell ids), reg.npy uint16 [n], plus sample.npy, a
-  Bernoulli sample of the kept cells (int8) for k-means. done.json (region row ranges, counts) is written last.
+  zone's tile holds that ground) or beyond the equator (the other hemisphere's tile holds it), label each cell with
+  its region (regionmap.rasterize_regions), and write a chunk sorted by region: vec.npy int8 [n, 64], ids.npy uint64
+  [n] (D6 cell ids), reg.npy uint16 [n], plus sample.npy, a Bernoulli sample of the kept cells (int8) for k-means.
+  done.json (region row ranges, counts) is written last.
 assign: nearest centroid of every kept cell (exact inner product, FAISS flat) -> clu.npy uint16 [n], then clu.json.
 
 Chunks are written to a local scratch directory and copied to the store, so a preempted VM (blank local SSD)
@@ -24,7 +25,7 @@ from typing import Any
 import numpy as np
 
 from earthgrep.aef import DIM, MASKED
-from earthgrep.grid import tile_cell_ids, zone_from_epsg
+from earthgrep.grid import in_hemisphere, tile_cell_ids, zone_from_epsg
 from earthgrep.runlog import get_logger
 from earthgrep_index.clusters.store import Store
 
@@ -73,9 +74,9 @@ _STATES: Any = None
 def _states(cache_dir: str) -> Any:
     global _STATES
     if _STATES is None:
-        from earthgrep_index.clusters.regionmap import conus_states
+        from earthgrep_index.clusters.regionmap import REGIONS_FILE_ENV, load_regions
 
-        _STATES = conus_states(Path(cache_dir))
+        _STATES, _ = load_regions(Path(cache_dir), os.environ.get(REGIONS_FILE_ENV))
     return _STATES
 
 
@@ -83,7 +84,7 @@ def extract_tile(job: TileJob, level_m: int, paths: BuildPaths, cache_dir: str, 
     """Pass 1a for one tile. Returns the done.json record."""
     from pyproj import CRS
 
-    from earthgrep_index.clusters.regionmap import rasterize_regions
+    from earthgrep_index.clusters.regionmap import DROP_NONE_ENV, rasterize_regions
     from earthgrep_ingest.run import read_level_retrying
 
     t0 = time.time()
@@ -100,12 +101,16 @@ def extract_tile(job: TileJob, level_m: int, paths: BuildPaths, cache_dir: str, 
     idx = np.flatnonzero(valid)
     r, c = np.divmod(idx, w)
     a, _, x0, _, e, y0 = tf
-    band = in_zone_band(epsg, x0 + (c + 0.5) * a, y0 + (r + 0.5) * e)
+    ys = y0 + (r + 0.5) * e
+    band = in_zone_band(epsg, x0 + (c + 0.5) * a, ys) & in_hemisphere(epsg, ys)
     idx = idx[band]
     reg = rasterize_regions(_states(cache_dir), epsg, tf, h, w).ravel()[idx]
+    if os.environ.get(DROP_NONE_ENV) == "1":  # --regions served: no cluster or shard work for unserved cells
+        keep = reg > 0
+        idx, reg = idx[keep], reg[keep]
     order = np.argsort(reg, kind="stable")
     idx, reg = idx[order], reg[order]
-    ids = tile_cell_ids(epsg, level_m, tf, h, w)[idx].astype(np.uint64)
+    ids = tile_cell_ids(epsg, level_m, tf, h, w, strict=False)[idx].astype(np.uint64)
     v = np.ascontiguousarray(vec[idx])
     rng = np.random.default_rng([seed, zlib.crc32(job.tile_id.encode())])
     sample = v[rng.random(len(v)) < sample_frac]

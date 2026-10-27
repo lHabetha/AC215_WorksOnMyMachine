@@ -1,0 +1,12 @@
+{"step":"fio","rc":0,"seconds":73}
+{"step":"readprobe","rc":0,"seconds":64}
+{"step":"build320","rc":0,"seconds":757}
+{"step":"verify320","rc":0,"seconds":11}
+{"step":"recall320","rc":0,"seconds":47}
+{"step":"load320","rc":0,"seconds":458}
+{"step":"real40","rc":0,"seconds":1165}
+{"step":"recall40","rc":0,"seconds":14}
+{"step":"synth40","rc":0,"seconds":219}
+{"step":"load40","rc":0,"seconds":749}
+{"step":"synthW","rc":0,"seconds":1162}
+{"step":"loadW","rc":0,"seconds":740}

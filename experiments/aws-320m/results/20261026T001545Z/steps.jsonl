@@ -1,0 +1,6 @@
+{"step":"fio","rc":0,"seconds":205}
+{"step":"readprobe","rc":0,"seconds":66}
+{"step":"build320","rc":0,"seconds":3109}
+{"step":"verify320","rc":0,"seconds":19}
+{"step":"recall320","rc":0,"seconds":104}
+{"step":"load320","rc":0,"seconds":491}
