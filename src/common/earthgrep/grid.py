@@ -90,11 +90,22 @@ def unpack(cell_id: int) -> Cell:
     return Cell(zone, south, level_m, row, col)
 
 
-def tile_cell_ids(epsg: int, level_m: int, transform: tuple[float, ...], height: int, width: int) -> np.ndarray:
+def in_hemisphere(epsg: int, ys: np.ndarray) -> np.ndarray:
+    """True where a UTM northing lies on its CRS's side of the equator (north: y >= 0, south: y < 10,000,000).
+    AEF tiles near the equator exist in both hemispheres' CRSs; a cell beyond the equator belongs to the other
+    hemisphere's tile, like D14's zone band (measured 26 Oct 2026: 53 of 9,353 tiles of the americas-europe set)."""
+    _, south = zone_from_epsg(epsg)
+    return ys < 10_000_000 if south else ys >= 0
+
+
+def tile_cell_ids(
+    epsg: int, level_m: int, transform: tuple[float, ...], height: int, width: int, strict: bool = True
+) -> np.ndarray:
     """Packed cell ids (int64, row-major over the stored array, length height*width) for a tile with the given
     affine transform (rasterio order a, b, c, d, e, f). Either orientation works: AEF tiles are stored south-up
     (e > 0, origin at the south-west corner; measured on all sampled CONUS tiles 2017-2025, 12 Oct 2026).
-    Requires the tile to be aligned with the grid at this level (true for AEF tiles, see above)."""
+    Requires the tile to be aligned with the grid at this level (true for AEF tiles, see above). strict=False allows
+    cells beyond the equator (ids of those cells are placeholders; drop them with in_hemisphere)."""
     zone, south = zone_from_epsg(epsg)
     a, b, c, d, e, f = transform[:6]
     if b or d or abs(a) != level_m or abs(e) != level_m:
@@ -106,6 +117,9 @@ def tile_cell_ids(epsg: int, level_m: int, transform: tuple[float, ...], height:
     cols = np.floor((xs - E0) / level_m).astype(np.int64)
     rows = np.floor(ys / level_m).astype(np.int64)
     if rows.min() < 0 or rows.max() >= _MAX_RC or cols.min() < 0 or cols.max() >= _MAX_RC:
-        raise ValueError("tile outside the packable row/col range")
+        if strict:
+            raise ValueError("tile outside the packable row/col range")
+        # strict=False: the caller drops these cells (in_hemisphere); give them a harmless placeholder id
+        rows, cols = np.clip(rows, 0, _MAX_RC - 1), np.clip(cols, 0, _MAX_RC - 1)
     head = np.int64(_header(zone, south, level_m) << (_ROW_BITS + _COL_BITS))
     return (head | (rows[:, None] << _COL_BITS) | cols[None, :]).ravel()

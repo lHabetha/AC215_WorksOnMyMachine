@@ -13,6 +13,7 @@ The Source Cooperative mirror serves the identical files over plain HTTPS (no lo
 default everywhere else.
 """
 
+import os
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -34,8 +35,12 @@ INDEX_URL = "https://data.source.coop/tge-labs/aef/v1/annual/aef_index.parquet"
 # Google's own index: same 302,466 rows and tiles, but its `path` column holds gs:// URLs.
 GCS_INDEX_URL = "https://storage.googleapis.com/alphaearth_foundations/satellite_embedding/v1/annual/aef_index.parquet"
 INDEX_SOURCES = {"sourcecoop": (INDEX_URL, "aef_index.parquet"), "gcs": (GCS_INDEX_URL, "aef_index_gcs.parquet")}
+# EARTHGREP_SOURCECOOP_BASE: where the mirror's files are fetched. The default goes through Source Cooperative's
+# CDN; on AWS in us-west-2 the bucket itself is faster and free to read:
+# https://s3.us-west-2.amazonaws.com/us-west-2.opendata.source.coop/ (path style: the bucket name has dots).
+SOURCECOOP_BASE = os.environ.get("EARTHGREP_SOURCECOOP_BASE", "https://data.source.coop/")
 HTTPS_PREFIXES = {
-    "s3://us-west-2.opendata.source.coop/": "https://data.source.coop/",
+    "s3://us-west-2.opendata.source.coop/": SOURCECOOP_BASE,
     "gs://alphaearth_foundations/": "https://storage.googleapis.com/alphaearth_foundations/",
 }
 MASKED = -128
@@ -70,7 +75,7 @@ def s3_to_https(path: str) -> str:
     prefix = "s3://us-west-2.opendata.source.coop/"
     if not path.startswith(prefix):
         raise ValueError(f"unexpected tile path: {path}")
-    return "https://data.source.coop/" + path[len(prefix) :]
+    return SOURCECOOP_BASE + path[len(prefix) :]
 
 
 def tile_url(path: str) -> str:

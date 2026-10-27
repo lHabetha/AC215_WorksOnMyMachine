@@ -1,0 +1,881 @@
+{"ts": "2026-10-26T05:08:53.474+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "start", "cmd": "build", "build_id": "aef-v1-2024-l320-k4096-20261026T050541Z", "store": "/mnt/nvme/store320"}
+{"ts": "2026-10-26T05:08:53.915+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "step start", "step": "select"}
+{"ts": "2026-10-26T05:08:59.580+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "step done", "step": "select", "seconds": 5.7}
+{"ts": "2026-10-26T05:08:59.581+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "step start", "step": "extract"}
+{"ts": "2026-10-26T05:08:59.582+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "extract plan", "tiles": 1537, "done": 0, "todo": 1537, "workers": 128}
+{"ts": "2026-10-26T05:09:03.203+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "extract progress", "done": 50, "of": 1537, "s": 4}
+{"ts": "2026-10-26T05:09:03.517+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "extract progress", "done": 100, "of": 1537, "s": 4}
+{"ts": "2026-10-26T05:09:03.728+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "extract progress", "done": 150, "of": 1537, "s": 4}
+{"ts": "2026-10-26T05:09:03.852+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "extract progress", "done": 200, "of": 1537, "s": 4}
+{"ts": "2026-10-26T05:09:03.982+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "extract progress", "done": 250, "of": 1537, "s": 4}
+{"ts": "2026-10-26T05:09:04.137+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "extract progress", "done": 300, "of": 1537, "s": 5}
+{"ts": "2026-10-26T05:09:04.225+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "extract progress", "done": 350, "of": 1537, "s": 5}
+{"ts": "2026-10-26T05:09:04.337+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "extract progress", "done": 400, "of": 1537, "s": 5}
+{"ts": "2026-10-26T05:09:04.495+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "extract progress", "done": 450, "of": 1537, "s": 5}
+{"ts": "2026-10-26T05:09:04.611+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "extract progress", "done": 500, "of": 1537, "s": 5}
+{"ts": "2026-10-26T05:09:04.712+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "extract progress", "done": 550, "of": 1537, "s": 5}
+{"ts": "2026-10-26T05:09:04.823+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "extract progress", "done": 600, "of": 1537, "s": 5}
+{"ts": "2026-10-26T05:09:04.953+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "extract progress", "done": 650, "of": 1537, "s": 5}
+{"ts": "2026-10-26T05:09:05.080+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "extract progress", "done": 700, "of": 1537, "s": 5}
+{"ts": "2026-10-26T05:09:05.193+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "extract progress", "done": 750, "of": 1537, "s": 6}
+{"ts": "2026-10-26T05:09:05.321+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "extract progress", "done": 800, "of": 1537, "s": 6}
+{"ts": "2026-10-26T05:09:05.443+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "extract progress", "done": 850, "of": 1537, "s": 6}
+{"ts": "2026-10-26T05:09:05.560+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "extract progress", "done": 900, "of": 1537, "s": 6}
+{"ts": "2026-10-26T05:09:05.694+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "extract progress", "done": 950, "of": 1537, "s": 6}
+{"ts": "2026-10-26T05:09:05.817+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "extract progress", "done": 1000, "of": 1537, "s": 6}
+{"ts": "2026-10-26T05:09:05.930+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "extract progress", "done": 1050, "of": 1537, "s": 6}
+{"ts": "2026-10-26T05:09:06.067+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "extract progress", "done": 1100, "of": 1537, "s": 6}
+{"ts": "2026-10-26T05:09:06.186+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "extract progress", "done": 1150, "of": 1537, "s": 7}
+{"ts": "2026-10-26T05:09:06.321+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "extract progress", "done": 1200, "of": 1537, "s": 7}
+{"ts": "2026-10-26T05:09:06.433+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "extract progress", "done": 1250, "of": 1537, "s": 7}
+{"ts": "2026-10-26T05:09:06.551+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "extract progress", "done": 1300, "of": 1537, "s": 7}
+{"ts": "2026-10-26T05:09:06.671+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "extract progress", "done": 1350, "of": 1537, "s": 7}
+{"ts": "2026-10-26T05:09:06.797+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "extract progress", "done": 1400, "of": 1537, "s": 7}
+{"ts": "2026-10-26T05:09:06.944+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "extract progress", "done": 1450, "of": 1537, "s": 7}
+{"ts": "2026-10-26T05:09:07.130+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "extract progress", "done": 1500, "of": 1537, "s": 8}
+{"ts": "2026-10-26T05:09:07.209+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "extract progress", "done": 1537, "of": 1537, "s": 8}
+{"ts": "2026-10-26T05:09:08.488+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "step done", "step": "extract", "seconds": 8.9}
+{"ts": "2026-10-26T05:09:08.947+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "step start", "step": "kmeans"}
+{"ts": "2026-10-26T05:09:16.373+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "kmeans sample", "n": 20000000, "k": 4096, "s": 7.3}
+{"ts": "2026-10-26T05:09:59.295+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "kmeans", "iter": 1, "objective_mean_cos": 0.9390314656467765, "rel_change": null, "empty_reseeded": 0, "largest_share": 0.0012505, "assign_s": 38.3, "s": 42.9}
+{"ts": "2026-10-26T05:10:42.195+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "kmeans", "iter": 2, "objective_mean_cos": 0.9544798825817078, "rel_change": 0.016451436932723933, "empty_reseeded": 0, "largest_share": 0.00092425, "assign_s": 38.6, "s": 42.9}
+{"ts": "2026-10-26T05:11:25.132+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "kmeans", "iter": 3, "objective_mean_cos": 0.9565003465323597, "rel_change": 0.002116821933624104, "empty_reseeded": 0, "largest_share": 0.0008218, "assign_s": 38.6, "s": 42.9}
+{"ts": "2026-10-26T05:12:08.599+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "kmeans", "iter": 4, "objective_mean_cos": 0.9573797122909561, "rel_change": 0.0009193574908617381, "empty_reseeded": 0, "largest_share": 0.000791, "assign_s": 39.1, "s": 43.5}
+{"ts": "2026-10-26T05:12:51.478+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "kmeans", "iter": 5, "objective_mean_cos": 0.9578667893269807, "rel_change": 0.0005087605573540164, "empty_reseeded": 0, "largest_share": 0.00076265, "assign_s": 38.5, "s": 42.9}
+{"ts": "2026-10-26T05:13:34.542+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "kmeans", "iter": 6, "objective_mean_cos": 0.958184561988163, "rel_change": 0.0003317503693865981, "empty_reseeded": 0, "largest_share": 0.0007316, "assign_s": 38.7, "s": 43.1}
+{"ts": "2026-10-26T05:14:17.453+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "kmeans", "iter": 7, "objective_mean_cos": 0.9584154854514688, "rel_change": 0.00024100102680283983, "empty_reseeded": 0, "largest_share": 0.0007059, "assign_s": 38.6, "s": 42.9}
+{"ts": "2026-10-26T05:15:00.295+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "kmeans", "iter": 8, "objective_mean_cos": 0.9585866591314525, "rel_change": 0.00017860070353831642, "empty_reseeded": 0, "largest_share": 0.00070175, "assign_s": 38.5, "s": 42.8}
+{"ts": "2026-10-26T05:15:43.267+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "kmeans", "iter": 9, "objective_mean_cos": 0.9587179304078668, "rel_change": 0.00013694252383322894, "empty_reseeded": 0, "largest_share": 0.00070775, "assign_s": 38.7, "s": 43.0}
+{"ts": "2026-10-26T05:16:26.132+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "kmeans", "iter": 10, "objective_mean_cos": 0.9588240808941245, "rel_change": 0.00011072129026789797, "empty_reseeded": 0, "largest_share": 0.00071415, "assign_s": 38.5, "s": 42.9}
+{"ts": "2026-10-26T05:17:09.690+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "kmeans", "iter": 11, "objective_mean_cos": 0.9589125523588493, "rel_change": 9.22707997094644e-05, "empty_reseeded": 0, "largest_share": 0.0007211, "assign_s": 39.2, "s": 43.6}
+{"ts": "2026-10-26T05:17:52.586+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "kmeans", "iter": 12, "objective_mean_cos": 0.958987665738666, "rel_change": 7.833183498528687e-05, "empty_reseeded": 0, "largest_share": 0.00072535, "assign_s": 38.6, "s": 42.9}
+{"ts": "2026-10-26T05:18:31.223+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "kmeans", "iter": "final", "objective_mean_cos": 0.9590529976345822, "empty": 0, "largest_share": 0.00072735}
+{"ts": "2026-10-26T05:18:31.246+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "step done", "step": "kmeans", "seconds": 562.3}
+{"ts": "2026-10-26T05:18:31.247+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "step start", "step": "assign"}
+{"ts": "2026-10-26T05:18:31.314+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "assign plan", "tiles": 1537, "done": 0, "todo": 1537}
+{"ts": "2026-10-26T05:18:35.997+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "assign progress", "done": 50, "of": 1537, "cells": 2322780, "s": 5}
+{"ts": "2026-10-26T05:18:41.262+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "assign progress", "done": 100, "of": 1537, "cells": 4942831, "s": 10}
+{"ts": "2026-10-26T05:18:46.973+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "assign progress", "done": 150, "of": 1537, "cells": 7860600, "s": 16}
+{"ts": "2026-10-26T05:18:52.348+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "assign progress", "done": 200, "of": 1537, "cells": 10616541, "s": 21}
+{"ts": "2026-10-26T05:18:57.482+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "assign progress", "done": 250, "of": 1537, "cells": 13210197, "s": 26}
+{"ts": "2026-10-26T05:19:02.898+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "assign progress", "done": 300, "of": 1537, "cells": 15961870, "s": 32}
+{"ts": "2026-10-26T05:19:08.391+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "assign progress", "done": 350, "of": 1537, "cells": 18765643, "s": 37}
+{"ts": "2026-10-26T05:19:13.641+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "assign progress", "done": 400, "of": 1537, "cells": 21452006, "s": 42}
+{"ts": "2026-10-26T05:19:19.048+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "assign progress", "done": 450, "of": 1537, "cells": 24219499, "s": 48}
+{"ts": "2026-10-26T05:19:24.803+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "assign progress", "done": 500, "of": 1537, "cells": 27137060, "s": 53}
+{"ts": "2026-10-26T05:19:30.500+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "assign progress", "done": 550, "of": 1537, "cells": 30023992, "s": 59}
+{"ts": "2026-10-26T05:19:35.777+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "assign progress", "done": 600, "of": 1537, "cells": 32718824, "s": 64}
+{"ts": "2026-10-26T05:19:41.061+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "assign progress", "done": 650, "of": 1537, "cells": 35408256, "s": 70}
+{"ts": "2026-10-26T05:19:46.262+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "assign progress", "done": 700, "of": 1537, "cells": 38065331, "s": 75}
+{"ts": "2026-10-26T05:19:51.567+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "assign progress", "done": 750, "of": 1537, "cells": 40792093, "s": 80}
+{"ts": "2026-10-26T05:19:57.345+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "assign progress", "done": 800, "of": 1537, "cells": 43772212, "s": 86}
+{"ts": "2026-10-26T05:20:02.996+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "assign progress", "done": 850, "of": 1537, "cells": 46642727, "s": 92}
+{"ts": "2026-10-26T05:20:08.853+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "assign progress", "done": 900, "of": 1537, "cells": 49539838, "s": 98}
+{"ts": "2026-10-26T05:20:14.309+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "assign progress", "done": 950, "of": 1537, "cells": 52297271, "s": 103}
+{"ts": "2026-10-26T05:20:19.900+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "assign progress", "done": 1000, "of": 1537, "cells": 55098996, "s": 109}
+{"ts": "2026-10-26T05:20:25.267+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "assign progress", "done": 1050, "of": 1537, "cells": 57846753, "s": 114}
+{"ts": "2026-10-26T05:20:30.339+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "assign progress", "done": 1100, "of": 1537, "cells": 60433131, "s": 119}
+{"ts": "2026-10-26T05:20:35.816+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "assign progress", "done": 1150, "of": 1537, "cells": 63242369, "s": 125}
+{"ts": "2026-10-26T05:20:40.905+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "assign progress", "done": 1200, "of": 1537, "cells": 65840764, "s": 130}
+{"ts": "2026-10-26T05:20:46.443+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "assign progress", "done": 1250, "of": 1537, "cells": 68653603, "s": 135}
+{"ts": "2026-10-26T05:20:51.542+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "assign progress", "done": 1300, "of": 1537, "cells": 71271076, "s": 140}
+{"ts": "2026-10-26T05:20:57.033+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "assign progress", "done": 1350, "of": 1537, "cells": 74052317, "s": 146}
+{"ts": "2026-10-26T05:21:02.227+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "assign progress", "done": 1400, "of": 1537, "cells": 76664996, "s": 151}
+{"ts": "2026-10-26T05:21:06.756+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "assign progress", "done": 1450, "of": 1537, "cells": 78978438, "s": 155}
+{"ts": "2026-10-26T05:21:12.198+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "assign progress", "done": 1500, "of": 1537, "cells": 81702312, "s": 161}
+{"ts": "2026-10-26T05:21:16.089+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "assign progress", "done": 1537, "of": 1537, "cells": 83666334, "s": 165}
+{"ts": "2026-10-26T05:21:16.098+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "step done", "step": "assign", "seconds": 164.9}
+{"ts": "2026-10-26T05:21:16.099+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "step start", "step": "shard"}
+{"ts": "2026-10-26T05:21:16.388+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard plan", "regions": 50, "done": 0, "todo": 50}
+{"ts": "2026-10-26T05:21:19.312+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-MT", "cells": 3717439, "s": 3}
+{"ts": "2026-10-26T05:21:19.471+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-CA", "cells": 4001148, "s": 3}
+{"ts": "2026-10-26T05:21:21.163+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-AZ", "cells": 2882688, "s": 5}
+{"ts": "2026-10-26T05:21:21.239+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-NM", "cells": 3074956, "s": 5}
+{"ts": "2026-10-26T05:21:22.286+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-TX", "cells": 6718541, "s": 6}
+{"ts": "2026-10-26T05:21:22.854+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-NONE", "cells": 7423997, "s": 6}
+{"ts": "2026-10-26T05:21:22.874+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-CO", "cells": 2632389, "s": 6}
+{"ts": "2026-10-26T05:21:23.174+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-NV", "cells": 2795686, "s": 7}
+{"ts": "2026-10-26T05:21:23.745+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-WY", "cells": 2472981, "s": 7}
+{"ts": "2026-10-26T05:21:24.009+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-UT", "cells": 2146550, "s": 8}
+{"ts": "2026-10-26T05:21:24.274+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-OR", "cells": 2453199, "s": 8}
+{"ts": "2026-10-26T05:21:24.335+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-MN", "cells": 2133863, "s": 8}
+{"ts": "2026-10-26T05:21:24.976+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-ID", "cells": 2113055, "s": 9}
+{"ts": "2026-10-26T05:21:25.148+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-KS", "cells": 2080857, "s": 9}
+{"ts": "2026-10-26T05:21:25.354+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-NE", "cells": 1955797, "s": 9}
+{"ts": "2026-10-26T05:21:25.400+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-SD", "cells": 1949878, "s": 9}
+{"ts": "2026-10-26T05:21:25.919+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-ND", "cells": 1787484, "s": 10}
+{"ts": "2026-10-26T05:21:26.050+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-OK", "cells": 1767530, "s": 10}
+{"ts": "2026-10-26T05:21:26.334+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-MO", "cells": 1762439, "s": 10}
+{"ts": "2026-10-26T05:21:26.335+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-WA", "cells": 1715386, "s": 10}
+{"ts": "2026-10-26T05:21:26.670+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-GA", "cells": 1490486, "s": 10}
+{"ts": "2026-10-26T05:21:26.788+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-FL", "cells": 1478259, "s": 10}
+{"ts": "2026-10-26T05:21:27.115+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-IL", "cells": 1424849, "s": 11}
+{"ts": "2026-10-26T05:21:27.120+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-MI", "cells": 1475761, "s": 11}
+{"ts": "2026-10-26T05:21:27.352+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-IA", "cells": 1422805, "s": 11}
+{"ts": "2026-10-26T05:21:27.515+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-WI", "cells": 1419577, "s": 11}
+{"ts": "2026-10-26T05:21:27.713+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-AL", "cells": 1307474, "s": 11}
+{"ts": "2026-10-26T05:21:27.738+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-AR", "cells": 1344877, "s": 11}
+{"ts": "2026-10-26T05:21:27.907+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-NC", "cells": 1261897, "s": 12}
+{"ts": "2026-10-26T05:21:28.075+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-NY", "cells": 1241003, "s": 12}
+{"ts": "2026-10-26T05:21:28.249+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-LA", "cells": 1200091, "s": 12}
+{"ts": "2026-10-26T05:21:28.255+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-MS", "cells": 1207220, "s": 12}
+{"ts": "2026-10-26T05:21:28.399+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-PA", "cells": 1145536, "s": 12}
+{"ts": "2026-10-26T05:21:28.521+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-TN", "cells": 1065313, "s": 12}
+{"ts": "2026-10-26T05:21:28.682+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-VA", "cells": 1025253, "s": 12}
+{"ts": "2026-10-26T05:21:28.688+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-OH", "cells": 1045024, "s": 12}
+{"ts": "2026-10-26T05:21:28.813+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-KY", "cells": 1021954, "s": 12}
+{"ts": "2026-10-26T05:21:28.899+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-IN", "cells": 914722, "s": 13}
+{"ts": "2026-10-26T05:21:28.997+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-MD", "cells": 263040, "s": 13}
+{"ts": "2026-10-26T05:21:29.006+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-SC", "cells": 786317, "s": 13}
+{"ts": "2026-10-26T05:21:29.017+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-ME", "cells": 836559, "s": 13}
+{"ts": "2026-10-26T05:21:29.043+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-WV", "cells": 612474, "s": 13}
+{"ts": "2026-10-26T05:21:29.083+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-VT", "cells": 243150, "s": 13}
+{"ts": "2026-10-26T05:21:29.093+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-MA", "cells": 208352, "s": 13}
+{"ts": "2026-10-26T05:21:29.093+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-NH", "cells": 234830, "s": 13}
+{"ts": "2026-10-26T05:21:29.110+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-RI", "cells": 27872, "s": 13}
+{"ts": "2026-10-26T05:21:29.114+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-NJ", "cells": 196606, "s": 13}
+{"ts": "2026-10-26T05:21:29.114+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-DE", "cells": 51186, "s": 13}
+{"ts": "2026-10-26T05:21:29.119+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-DC", "cells": 1727, "s": 13}
+{"ts": "2026-10-26T05:21:29.129+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "shard done", "region": "US-CT", "cells": 126257, "s": 13}
+{"ts": "2026-10-26T05:21:29.196+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "step done", "step": "shard", "seconds": 13.1}
+{"ts": "2026-10-26T05:21:29.198+00:00", "level": "INFO", "component": "index.clusters", "run_id": "20261026T050853Z-678af6e9", "msg": "manifest", "uri": "/mnt/nvme/store320/index/l320-2024/aef-v1-2024-l320-k4096-20261026T050541Z/manifest.json", "cells": 83666334}
+{
+ "format_version": 1,
+ "build_id": "aef-v1-2024-l320-k4096-20261026T050541Z",
+ "year": 2024,
+ "level_m": 320,
+ "k": 4096,
+ "seed": 0,
+ "sample_size": 20000000,
+ "sample_frac": 0.25,
+ "regions": {
+  "US-AL": {
+   "code": 1,
+   "cells": 1307474,
+   "bin_bytes": 94138128,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 769
+  },
+  "US-AR": {
+   "code": 2,
+   "cells": 1344877,
+   "bin_bytes": 96831144,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 815
+  },
+  "US-AZ": {
+   "code": 3,
+   "cells": 2882688,
+   "bin_bytes": 207553536,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 764
+  },
+  "US-CA": {
+   "code": 4,
+   "cells": 4001148,
+   "bin_bytes": 288082656,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 1167
+  },
+  "US-CO": {
+   "code": 5,
+   "cells": 2632389,
+   "bin_bytes": 189532008,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 916
+  },
+  "US-CT": {
+   "code": 6,
+   "cells": 126257,
+   "bin_bytes": 9090504,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 324
+  },
+  "US-DC": {
+   "code": 7,
+   "cells": 1727,
+   "bin_bytes": 124344,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 46
+  },
+  "US-DE": {
+   "code": 8,
+   "cells": 51186,
+   "bin_bytes": 3685392,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 342
+  },
+  "US-FL": {
+   "code": 9,
+   "cells": 1478259,
+   "bin_bytes": 106434648,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 422
+  },
+  "US-GA": {
+   "code": 10,
+   "cells": 1490486,
+   "bin_bytes": 107314992,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 780
+  },
+  "US-IA": {
+   "code": 11,
+   "cells": 1422805,
+   "bin_bytes": 102441960,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 633
+  },
+  "US-ID": {
+   "code": 12,
+   "cells": 2113055,
+   "bin_bytes": 152139960,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 815
+  },
+  "US-IL": {
+   "code": 13,
+   "cells": 1424849,
+   "bin_bytes": 102589128,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 912
+  },
+  "US-IN": {
+   "code": 14,
+   "cells": 914722,
+   "bin_bytes": 65859984,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 843
+  },
+  "US-KS": {
+   "code": 15,
+   "cells": 2080857,
+   "bin_bytes": 149821704,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 872
+  },
+  "US-KY": {
+   "code": 16,
+   "cells": 1021954,
+   "bin_bytes": 73580688,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 687
+  },
+  "US-LA": {
+   "code": 17,
+   "cells": 1200091,
+   "bin_bytes": 86406552,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 593
+  },
+  "US-MA": {
+   "code": 18,
+   "cells": 208352,
+   "bin_bytes": 15001344,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 352
+  },
+  "US-MD": {
+   "code": 19,
+   "cells": 263040,
+   "bin_bytes": 18938880,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 668
+  },
+  "US-ME": {
+   "code": 20,
+   "cells": 836559,
+   "bin_bytes": 60232248,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 376
+  },
+  "US-MI": {
+   "code": 21,
+   "cells": 1475761,
+   "bin_bytes": 106254792,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 769
+  },
+  "US-MN": {
+   "code": 22,
+   "cells": 2133863,
+   "bin_bytes": 153638136,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 752
+  },
+  "US-MO": {
+   "code": 23,
+   "cells": 1762439,
+   "bin_bytes": 126895608,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 879
+  },
+  "US-MS": {
+   "code": 24,
+   "cells": 1207220,
+   "bin_bytes": 86919840,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 725
+  },
+  "US-MT": {
+   "code": 25,
+   "cells": 3717439,
+   "bin_bytes": 267655608,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 851
+  },
+  "US-NC": {
+   "code": 26,
+   "cells": 1261897,
+   "bin_bytes": 90856584,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 798
+  },
+  "US-ND": {
+   "code": 27,
+   "cells": 1787484,
+   "bin_bytes": 128698848,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 515
+  },
+  "US-NE": {
+   "code": 28,
+   "cells": 1955797,
+   "bin_bytes": 140817384,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 784
+  },
+  "US-NH": {
+   "code": 29,
+   "cells": 234830,
+   "bin_bytes": 16907760,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 295
+  },
+  "US-NJ": {
+   "code": 30,
+   "cells": 196606,
+   "bin_bytes": 14155632,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 626
+  },
+  "US-NM": {
+   "code": 31,
+   "cells": 3074956,
+   "bin_bytes": 221396832,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 863
+  },
+  "US-NV": {
+   "code": 32,
+   "cells": 2795686,
+   "bin_bytes": 201289392,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 870
+  },
+  "US-NY": {
+   "code": 33,
+   "cells": 1241003,
+   "bin_bytes": 89352216,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 739
+  },
+  "US-OH": {
+   "code": 34,
+   "cells": 1045024,
+   "bin_bytes": 75241728,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 806
+  },
+  "US-OK": {
+   "code": 35,
+   "cells": 1767530,
+   "bin_bytes": 127262160,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 954
+  },
+  "US-OR": {
+   "code": 36,
+   "cells": 2453199,
+   "bin_bytes": 176630328,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 809
+  },
+  "US-PA": {
+   "code": 37,
+   "cells": 1145536,
+   "bin_bytes": 82478592,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 802
+  },
+  "US-RI": {
+   "code": 38,
+   "cells": 27872,
+   "bin_bytes": 2006784,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 104
+  },
+  "US-SC": {
+   "code": 39,
+   "cells": 786317,
+   "bin_bytes": 56614824,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 700
+  },
+  "US-SD": {
+   "code": 40,
+   "cells": 1949878,
+   "bin_bytes": 140391216,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 882
+  },
+  "US-TN": {
+   "code": 41,
+   "cells": 1065313,
+   "bin_bytes": 76702536,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 719
+  },
+  "US-TX": {
+   "code": 42,
+   "cells": 6718541,
+   "bin_bytes": 483734952,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 1253
+  },
+  "US-UT": {
+   "code": 43,
+   "cells": 2146550,
+   "bin_bytes": 154551600,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 910
+  },
+  "US-VA": {
+   "code": 44,
+   "cells": 1025253,
+   "bin_bytes": 73818216,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 784
+  },
+  "US-VT": {
+   "code": 45,
+   "cells": 243150,
+   "bin_bytes": 17506800,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 336
+  },
+  "US-WA": {
+   "code": 46,
+   "cells": 1715386,
+   "bin_bytes": 123507792,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 522
+  },
+  "US-WI": {
+   "code": 47,
+   "cells": 1419577,
+   "bin_bytes": 102209544,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 800
+  },
+  "US-WV": {
+   "code": 48,
+   "cells": 612474,
+   "bin_bytes": 44098128,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 555
+  },
+  "US-WY": {
+   "code": 49,
+   "cells": 2472981,
+   "bin_bytes": 178054632,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 809
+  },
+  "US-NONE": {
+   "code": 0,
+   "cells": 7423997,
+   "bin_bytes": 534527784,
+   "offsets_bytes": 65536,
+   "nonempty_clusters": 2025
+  }
+ },
+ "source": "sourcecoop",
+ "source_index": "https://data.source.coop/tge-labs/aef/v1/annual/aef_index.parquet",
+ "states": "https://www2.census.gov/geo/tiger/GENZ2024/shp/cb_2024_us_state_5m.zip",
+ "store": "/mnt/nvme/store320",
+ "git_sha": "d6bc99b360d9801603143b0f423ea1359587d9c7-dirty",
+ "source_bucket": "https://data.source.coop/tge-labs/aef/v1/annual",
+ "centroids_id": "km-aef-v1-2024-l320-k4096-20261026T050541Z-s0-3f75cdaf39e4",
+ "region_codes": [
+  "US-NONE",
+  "US-AL",
+  "US-AR",
+  "US-AZ",
+  "US-CA",
+  "US-CO",
+  "US-CT",
+  "US-DC",
+  "US-DE",
+  "US-FL",
+  "US-GA",
+  "US-IA",
+  "US-ID",
+  "US-IL",
+  "US-IN",
+  "US-KS",
+  "US-KY",
+  "US-LA",
+  "US-MA",
+  "US-MD",
+  "US-ME",
+  "US-MI",
+  "US-MN",
+  "US-MO",
+  "US-MS",
+  "US-MT",
+  "US-NC",
+  "US-ND",
+  "US-NE",
+  "US-NH",
+  "US-NJ",
+  "US-NM",
+  "US-NV",
+  "US-NY",
+  "US-OH",
+  "US-OK",
+  "US-OR",
+  "US-PA",
+  "US-RI",
+  "US-SC",
+  "US-SD",
+  "US-TN",
+  "US-TX",
+  "US-UT",
+  "US-VA",
+  "US-VT",
+  "US-WA",
+  "US-WI",
+  "US-WV",
+  "US-WY"
+ ],
+ "served_regions": [
+  "US-AL",
+  "US-AR",
+  "US-AZ",
+  "US-CA",
+  "US-CO",
+  "US-CT",
+  "US-DC",
+  "US-DE",
+  "US-FL",
+  "US-GA",
+  "US-IA",
+  "US-ID",
+  "US-IL",
+  "US-IN",
+  "US-KS",
+  "US-KY",
+  "US-LA",
+  "US-MA",
+  "US-MD",
+  "US-ME",
+  "US-MI",
+  "US-MN",
+  "US-MO",
+  "US-MS",
+  "US-MT",
+  "US-NC",
+  "US-ND",
+  "US-NE",
+  "US-NH",
+  "US-NJ",
+  "US-NM",
+  "US-NV",
+  "US-NY",
+  "US-OH",
+  "US-OK",
+  "US-OR",
+  "US-PA",
+  "US-RI",
+  "US-SC",
+  "US-SD",
+  "US-TN",
+  "US-TX",
+  "US-UT",
+  "US-VA",
+  "US-VT",
+  "US-WA",
+  "US-WI",
+  "US-WV",
+  "US-WY"
+ ],
+ "tile_count": 1537,
+ "selection_vs_d15": {
+  "states_5m": 1537,
+  "conus_land_ne110m": 1532,
+  "conus_bbox": 1924,
+  "states_and_land": 1522,
+  "states_only": [
+   "x6d5jth6ztorf4ap4-0000000000-0000000000",
+   "x83ijjfk9xrkpx1ye-0000000000-0000000000",
+   "x8eq0uqn7rpbil4j6-0000008192-0000000000",
+   "xejxvol9ot3blw9e3-0000000000-0000000000",
+   "xjg312pini2gsz70f-0000008192-0000000000",
+   "xkoopig5e7v0w8c0i-0000000000-0000008192",
+   "xkoopig5e7v0w8c0i-0000008192-0000000000",
+   "xkoopig5e7v0w8c0i-0000008192-0000008192",
+   "xlz4zbo305q8wi9d1-0000008192-0000000000",
+   "xlz4zbo305q8wi9d1-0000008192-0000008192",
+   "xnl86bysh9sphjkh5-0000000000-0000008192",
+   "xqjr9jhpzjyzm2lvt-0000008192-0000000000",
+   "xqjr9jhpzjyzm2lvt-0000008192-0000008192",
+   "xwizvpffzcr6bm23m-0000000000-0000000000",
+   "xx8vhjxkh25usqxqi-0000008192-0000008192"
+  ],
+  "land_only": [
+   "x8gsob0g79i8m4a71-0000008192-0000008192",
+   "xedrrercx6oi490al-0000000000-0000000000",
+   "xedrrercx6oi490al-0000008192-0000000000",
+   "xegut5h9lqo3093nm-0000008192-0000008192",
+   "xk6bb7f8vmnax4qka-0000008192-0000000000",
+   "xky9rilsmbpgavmct-0000008192-0000008192",
+   "xq0sn0yc7qv0v6lhu-0000008192-0000008192",
+   "xu73949hqh4gc98q4-0000008192-0000000000",
+   "xxfr0swwcb17atq9n-0000008192-0000000000",
+   "xztskvt9df9ljd9xf-0000000000-0000000000"
+  ],
+  "states_not_in_bbox": []
+ },
+ "dedupe": {
+  "valid": 83741068,
+  "out_of_band": 74734,
+  "kept": 83666334,
+  "masked": 16987764
+ },
+ "cells_total": 83666334,
+ "bytes_total": 6027252848,
+ "kmeans": {
+  "centroids_id": "km-aef-v1-2024-l320-k4096-20261026T050541Z-s0-3f75cdaf39e4",
+  "centroids_sha256": "3f75cdaf39e4f589862222bb0d540af59e900812722238f9bfdd5d11f71fede5",
+  "k": 4096,
+  "seed": 0,
+  "sample_cells": 20000000,
+  "sample_pool_frac": 0.25,
+  "sample_s": 7.3,
+  "init": "k distinct sample points drawn with the seed",
+  "assignment": "exact inner product (FAISS IndexFlatIP)",
+  "seconds": 562.3,
+  "finished_utc": "2026-10-26T05:18:31+00:00",
+  "objective": [
+   {
+    "iter": 1,
+    "objective_mean_cos": 0.9390314656467765,
+    "rel_change": null,
+    "empty_reseeded": 0,
+    "largest_share": 0.0012505,
+    "assign_s": 38.3,
+    "s": 42.9
+   },
+   {
+    "iter": 2,
+    "objective_mean_cos": 0.9544798825817078,
+    "rel_change": 0.016451436932723933,
+    "empty_reseeded": 0,
+    "largest_share": 0.00092425,
+    "assign_s": 38.6,
+    "s": 42.9
+   },
+   {
+    "iter": 3,
+    "objective_mean_cos": 0.9565003465323597,
+    "rel_change": 0.002116821933624104,
+    "empty_reseeded": 0,
+    "largest_share": 0.0008218,
+    "assign_s": 38.6,
+    "s": 42.9
+   },
+   {
+    "iter": 4,
+    "objective_mean_cos": 0.9573797122909561,
+    "rel_change": 0.0009193574908617381,
+    "empty_reseeded": 0,
+    "largest_share": 0.000791,
+    "assign_s": 39.1,
+    "s": 43.5
+   },
+   {
+    "iter": 5,
+    "objective_mean_cos": 0.9578667893269807,
+    "rel_change": 0.0005087605573540164,
+    "empty_reseeded": 0,
+    "largest_share": 0.00076265,
+    "assign_s": 38.5,
+    "s": 42.9
+   },
+   {
+    "iter": 6,
+    "objective_mean_cos": 0.958184561988163,
+    "rel_change": 0.0003317503693865981,
+    "empty_reseeded": 0,
+    "largest_share": 0.0007316,
+    "assign_s": 38.7,
+    "s": 43.1
+   },
+   {
+    "iter": 7,
+    "objective_mean_cos": 0.9584154854514688,
+    "rel_change": 0.00024100102680283983,
+    "empty_reseeded": 0,
+    "largest_share": 0.0007059,
+    "assign_s": 38.6,
+    "s": 42.9
+   },
+   {
+    "iter": 8,
+    "objective_mean_cos": 0.9585866591314525,
+    "rel_change": 0.00017860070353831642,
+    "empty_reseeded": 0,
+    "largest_share": 0.00070175,
+    "assign_s": 38.5,
+    "s": 42.8
+   },
+   {
+    "iter": 9,
+    "objective_mean_cos": 0.9587179304078668,
+    "rel_change": 0.00013694252383322894,
+    "empty_reseeded": 0,
+    "largest_share": 0.00070775,
+    "assign_s": 38.7,
+    "s": 43.0
+   },
+   {
+    "iter": 10,
+    "objective_mean_cos": 0.9588240808941245,
+    "rel_change": 0.00011072129026789797,
+    "empty_reseeded": 0,
+    "largest_share": 0.00071415,
+    "assign_s": 38.5,
+    "s": 42.9
+   },
+   {
+    "iter": 11,
+    "objective_mean_cos": 0.9589125523588493,
+    "rel_change": 9.22707997094644e-05,
+    "empty_reseeded": 0,
+    "largest_share": 0.0007211,
+    "assign_s": 39.2,
+    "s": 43.6
+   },
+   {
+    "iter": 12,
+    "objective_mean_cos": 0.958987665738666,
+    "rel_change": 7.833183498528687e-05,
+    "empty_reseeded": 0,
+    "largest_share": 0.00072535,
+    "assign_s": 38.6,
+    "s": 42.9
+   },
+   {
+    "iter": "final",
+    "objective_mean_cos": 0.9590529976345822,
+    "empty": 0,
+    "largest_share": 0.00072735
+   }
+  ]
+ },
+ "assignment": {
+  "method": "exact",
+  "tiles_now": 1537,
+  "cells_now": 83666334,
+  "wall_s": 164.8,
+  "search_s": 164.5,
+  "cells_per_s": 507738,
+  "seconds": 164.9
+ },
+ "timings_s": {
+  "select": 5.7,
+  "extract": 8.9,
+  "kmeans": 562.3,
+  "assign": 164.9,
+  "shard": 13.1
+ },
+ "sha256": {
+  "centroids.f32": "3f75cdaf39e4f589862222bb0d540af59e900812722238f9bfdd5d11f71fede5",
+  "US-AL.bin": "56708d38e86a38c6ad42fe8edc90f734b836ab3232131d46cf0d6a6e83a6fbdf",
+  "US-AL.offsets": "9e49b5551ee47d6e64cd92d5f848581f0c66fb3521404e3925440210cba1a26e",
+  "US-AR.bin": "53dd10770a5c65dc1d9f02b43501749f7d417113e9020ea24a37c105b590068c",
+  "US-AR.offsets": "639864455d66b81fb79bf8949cd086357172a66c2b86e36e80d7a1b8f4fd83a8",
+  "US-AZ.bin": "0086badf4088f6a80f2886aed4690afae5dcd723bb3474202a235d214e754c9f",
+  "US-AZ.offsets": "c625f94afc6a2783373ffb332484a9a2dd17da2906d90dff6cfd89ef798fff10",
+  "US-CA.bin": "f2f1cb48bb8c30e5c786c96b684dd0343b514f727e992c6b5fb746c3349f5053",
+  "US-CA.offsets": "ab4d31f8e6d9f49e4fb366e744875d515069b3be471431293b8c7468c99d91ef",
+  "US-CO.bin": "219e365990cc30ffcd8d2b4998d89e235795f7e0c255cf0760086b76488bf3cc",
+  "US-CO.offsets": "2085c2c385e267c6d0846a014a9179ca198bbaa1e6441bd594261597a03725a0",
+  "US-CT.bin": "097eaf345cd2bb1fd0ee7b18a219a35ae660b5b3b27ec8a6f9bba03e34d3638e",
+  "US-CT.offsets": "1dc00eed86c8e6bd04d101a49f9f809646399b035702858567f9f5a8a02626cd",
+  "US-DC.bin": "3d0be3de2a848e34bf072b74ccf6aacfea348d04e7d82c417e7b9402ab50c5ab",
+  "US-DC.offsets": "ddda98c1a2b8ce33e95c80bdceb1115762e86c79ad36b9ef2cd0ad16ddc22e13",
+  "US-DE.bin": "49f9daff6ac66f50b7b7958d04e5b991eb2d2594e0daa53f0637d439d7b6c4de",
+  "US-DE.offsets": "3360056aefbc1c11646b4d4356e0313025fd3a8f54d91a0fad8bcf396b073c3e",
+  "US-FL.bin": "54a2e49ac2278c46916fab7236d4d68943906b2d773b3b7f6948b5060933d8ee",
+  "US-FL.offsets": "f969612975bf373158d466fd7d8606bcdad7ec2d33e1da8a34e3c256fe65adef",
+  "US-GA.bin": "729aaf94aa081253b25d2124164890b3d6bdc0dddb4a6ab4b3aaff70b1000a1a",
+  "US-GA.offsets": "567a7f324cbb2c7e9e2f413b7343021e2bad67e49bd8d66220b15122e2124e03",
+  "US-IA.bin": "d81b783df53e7f47574b6f896f440d5604a26ea0c3b47b0dd97aa707fa107cae",
+  "US-IA.offsets": "dd55d00dfd95f92b19284065695df89e983a310ecd311dd7036efd4d14c4934d",
+  "US-ID.bin": "5e46c28845a5238100b454de8f32f4689754513e40dfd6f931890cc1affcbf75",
+  "US-ID.offsets": "141a0f9f92fbc6fee760ad1b6f523faf02f9eb659e5c072c256245cf09ce7177",
+  "US-IL.bin": "6282cdcf7c63add25dc48e6a5a29c4f44d99fcefac6be47875b287166fa64d9f",
+  "US-IL.offsets": "79c64e549f139f63a59cf08b07d146c9c7188ab3732e7299d337a07299a78404",
+  "US-IN.bin": "c8da9eca905742d74bf6f5b3e1fcfc61388754f93079d97b294b907b1e6b2a77",
+  "US-IN.offsets": "45707cb6983a7bc29e726c0a1edb8d989b47061cb9da9012de29d7edcde4f092",
+  "US-KS.bin": "b1230774a9ecc2460045ae5bdde4443af69c1a0c83763aefb2543a75a20d92fe",
+  "US-KS.offsets": "8a539ac285ba6c31d66e35b04b18b643a24ae8ab0542854395da53c0012dfd02",
+  "US-KY.bin": "fa5c593a1f39da58560379ea079cdaf9e2b70c9c9682a63b55fce619970dde1b",
+  "US-KY.offsets": "3f2d785769f0ffbd96fc7edd4d3c5a4af9cca2f33206cf1a6476137a110a38be",
+  "US-LA.bin": "c877118d0da5ac16a57c6894461af9fdc00ff29e81a42931a24bbb0d8da54a0d",
+  "US-LA.offsets": "f52c710967579c86b85584b676e973f1d78a66ef4af4672b403b53832ac43cba",
+  "US-MA.bin": "515bfb85a66f74602d8d90600e38977e3daa01daa18af7d1841b6faa3c1f167e",
+  "US-MA.offsets": "d74476e67fb2b1413f2ec29ca5663d4438d774ffbe4ca67c01641775987ae36a",
+  "US-MD.bin": "d3f4326f44e11750f103588d6a30dfbff05f54b50a1546fd7e9ca4b458d9508c",
+  "US-MD.offsets": "4538fff05d2f4846fc8de95cfed0a878c849664c3518b1d76382d63a54a3e617",
+  "US-ME.bin": "dea15934a65b895ac85a8f243fd902cb5031e4ed440d155070d015b2f92f6a94",
+  "US-ME.offsets": "ea218302b8e87ca554f5f4a96ce23087eb8423dcbd112669dcb99e1d7a68ad07",
+  "US-MI.bin": "eee188f999d8e7a77feeafdce69a62235c68a07b94d18da35ea2c8005730485d",
+  "US-MI.offsets": "e262eac46593858b879b25ddc185985f65c49beb39599c8625b0ea404c674500",
+  "US-MN.bin": "95dd381ef5e70688daf269ffd00a56c9458d2065aa9bb61b94327f86ea88edea",
+  "US-MN.offsets": "d01b6a94cb5c51628f59d5c308552b067221734683b7b73679ccbff8c4e9a38b",
+  "US-MO.bin": "c0476f49aaa22ae7f8602616ecac00ddca1eb540b7e396f8832d851b9e9c58ae",
+  "US-MO.offsets": "5de5fba82feaf0d5034fefcb08e9c1d5983d163f3cdef53dfd46fddbb965b167",
+  "US-MS.bin": "29ee5ecd7ef5d9d743a70f59d689dcdeebcfe8dd4ee32244a39e1574f89ab1f2",
+  "US-MS.offsets": "c4212324dc828a7ee744157f68637a194c9763539bec5fc56b7950e2e2889390",
+  "US-MT.bin": "dcca2e4112e8fb8132629fe8c890799b0cd32ca83582741608bf653f55399094",
+  "US-MT.offsets": "d03975437e4cc54a94633043387c6ea812bfc845ac2a3d50ce194d50cfcf7ca5",
+  "US-NC.bin": "a97d7135bdb980b06ca90d517781bb6dc68abd55ec2aebe9efa50a101ab0fe11",
+  "US-NC.offsets": "9a9bf02a7845d8ffdc3dbd25c4f3f8accc93ac96481c4a0228739a81b1cf9047",
+  "US-ND.bin": "ec0518bc4a367feaf9c6c52b1c65f0e3ca85ac7f536a813203f39213c98177e4",
+  "US-ND.offsets": "f7f252bd39a62091fa2d417dd55ca27fe6bf40dccf18ee71bb1f9f120def96cc",
+  "US-NE.bin": "9f4c22fc82e3e38f214d8d6e622186d17377cdb44c2eae985a5197c8d6ca359d",
+  "US-NE.offsets": "5092e416691627650d676a14a4c97e6f2e1d93a648ca53b47b774b21513b4adb",
+  "US-NH.bin": "3107f9195b465ef164eac6490194f106179d3abc5a34a880b771befb16b8f146",
+  "US-NH.offsets": "63dfc1aa1ec85b0a952ef60dd066986d39e4ae4dff7d77dbad56842021ef71b4",
+  "US-NJ.bin": "b40ae899aebbc4bb61730c17a51cbcf10c7bff8287c3a6e05c25870791c9e6a6",
+  "US-NJ.offsets": "be02a5852ddf8f2495598ddfc8572bd80067508a67024bee64935850f98534b1",
+  "US-NM.bin": "17da0de277c79bd1ba279dd433bbf68d9988eb8e1b1a679622c5f6d80b752f50",
+  "US-NM.offsets": "9cb3532ae71ffc856bacb2855c05e1766bdcdc216d37db64413f74fe22d17679",
+  "US-NV.bin": "48e4fd99e88333af30a7eaee0558b62680f1b801973c68d2a2ca3558312d639b",
+  "US-NV.offsets": "b8630aca3730fd41edc18813bbb0e4784f41763a175747ff2c9224689986f8b5",
+  "US-NY.bin": "b5d4a95829d0b707c494ca73e2ea3c2d3ce71a039c5fd40177fc8666bca55534",
+  "US-NY.offsets": "688c34dbb3973175914854932e9fd86b62134702d61c95c02916bee43892b968",
+  "US-OH.bin": "327063240e0e2624de6ce803ddf83b844332ad4e2ef70b9fd9b9d1788010f7ea",
+  "US-OH.offsets": "342036929574168b6611e778289abb20a7a948dd3ade67cb7dd35b9886da955f",
+  "US-OK.bin": "052856606f89254c5502744304fcb56ff9c5da7b08f7aff6a11a74dd9c6f9acd",
+  "US-OK.offsets": "8768a2cbdca910fe945fde95a8ce41c9395a50b5cf420974928992f233dc6ce4",
+  "US-OR.bin": "7f3aad013a076564a2ff9e5f50eb7d1aa9115b26ae83a64b4ff7b8800a2779c6",
+  "US-OR.offsets": "86d136be0785c26a14d15918f3c03fcd156681cc1a78d0ef575a533494ba81d9",
+  "US-PA.bin": "06ca9f87566ee235aa085c42764a6fedcbba5e935c7ed2bf1988f0b0eaef2ed3",
+  "US-PA.offsets": "e4eb7b9a3db7c0751131bbcf73185decc4a8aec70084833f11d8515b5a65dd7c",
+  "US-RI.bin": "70d87e1907b5a9689dcad107a6fc857f68a003a480f46f83aec017ab4b539120",
+  "US-RI.offsets": "82b6a9e40339d12bf04aecee964b3017c385e9336d8dcce789993076d36dd731",
+  "US-SC.bin": "a10ef8ce3d0bd4

@@ -1,4 +1,5 @@
-"""Regions of the cluster index = US states (48 contiguous + DC) from the US Census cartographic boundary file.
+"""Regions of the cluster index: by default US states (48 contiguous + DC) from the US Census cartographic boundary
+file; with a regions file (GeoParquet with columns region, geometry; see regionsets.py) any set of regions worldwide.
 
 Region ids are "US-" + the postal code (US-MA). Region number 0 is US-NONE: cells outside every state polygon
 (ocean, Great Lakes, Canada, Mexico). They are kept in their own shard but not served. The cartographic boundary
@@ -21,6 +22,9 @@ if TYPE_CHECKING:
 CENSUS_STATES_5M_URL = "https://www2.census.gov/geo/tiger/GENZ2024/shp/cb_2024_us_state_5m.zip"
 NOT_CONUS = {"AK", "HI", "PR", "VI", "GU", "MP", "AS"}
 NONE = "US-NONE"
+NONE_WORLD = "NONE"  # region 0 of a build from a regions file
+REGIONS_FILE_ENV = "EARTHGREP_REGIONS_FILE"  # read by the extract worker processes (tiles._states)
+DROP_NONE_ENV = "EARTHGREP_DROP_NONE"  # "1": extract drops cells outside every region (they are never written)
 
 
 def conus_states(cache_dir: Path) -> gpd.GeoDataFrame:
@@ -40,9 +44,23 @@ def conus_states(cache_dir: Path) -> gpd.GeoDataFrame:
     return gpd.GeoDataFrame(out.sort_values("region").reset_index(drop=True))
 
 
-def region_codes(states: gpd.GeoDataFrame) -> list[str]:
-    """Index = the uint16 stored per cell: 0 = US-NONE, then the states in sorted order."""
-    return [NONE, *states.region.tolist()]
+def load_regions(cache_dir: Path, regions_file: str | None = None) -> tuple[gpd.GeoDataFrame, str]:
+    """(regions sorted by id, name of region 0). Without a file: the CONUS states and US-NONE."""
+    if not regions_file:
+        return conus_states(cache_dir), NONE
+    import geopandas as gpd
+
+    g = gpd.read_parquet(regions_file)[["region", "geometry"]].to_crs(4326)
+    if g.region.duplicated().any():
+        raise ValueError(f"{regions_file}: duplicate region ids")
+    if len(g) >= 65_535:
+        raise ValueError(f"{regions_file}: {len(g)} regions do not fit the uint16 region number")
+    return gpd.GeoDataFrame(g.sort_values("region").reset_index(drop=True)), NONE_WORLD
+
+
+def region_codes(states: gpd.GeoDataFrame, none: str = NONE) -> list[str]:
+    """Index = the uint16 stored per cell: 0 = the none region, then the regions in sorted order."""
+    return [none, *states.region.tolist()]
 
 
 def rasterize_regions(
