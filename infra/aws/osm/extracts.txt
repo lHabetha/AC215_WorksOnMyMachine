@@ -1,0 +1,26 @@
+# Geofabrik extracts for the 43 countries of the index (infra/aws/osm/build.sh downloads <path>-latest.osm.pbf).
+# Whole continents where we cover (nearly) all of it; country files in Europe. Overlaps are merged away.
+north-america                         # US, Canada, Mexico (+ Greenland, 20 MB)
+central-america                       # GT BZ HN SV NI CR PA (+ Caribbean)
+south-america                         # all 12 countries
+europe/france/guyane                  # French Guiana (GF)
+europe/france
+europe/germany
+europe/italy
+europe/united-kingdom
+europe/poland
+europe/spain
+europe/netherlands
+europe/norway
+europe/czech-republic
+europe/sweden
+europe/austria
+europe/finland
+europe/belgium
+europe/switzerland
+europe/denmark
+europe/ireland-and-northern-ireland
+europe/portugal
+europe/greece
+europe/romania
+europe/hungary
