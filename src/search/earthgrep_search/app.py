@@ -33,7 +33,7 @@ from pydantic import BaseModel, Field, field_validator
 from earthgrep.runlog import get_logger
 from earthgrep.schemas import SearchRequest, SearchResponse
 from earthgrep_search.index import Build, Scanner, load_build, plan, resolve_build_dir
-from earthgrep_search.remote import LAYER_RE, Mirror, newest_builds, open_store
+from earthgrep_search.remote import LAYER_RE, Mirror, TooMuchData, newest_builds, open_store
 from earthgrep_search.settings import SearchSettings
 from earthgrep_search.sites import make_sites
 from earthgrep_search.vectors import VectorReader
@@ -320,7 +320,11 @@ def v1_search(req: V1SearchRequest) -> V1SearchResponse:
     q = np.asarray(req.vector, np.float32)
     q /= np.linalg.norm(q)
     p = plan(build, q, regions, req.scan_fraction, req.min_cells)
-    fetched = mirror.fetch(build, p) if mirror else {"requests": 0, "bytes": 0}
+    try:
+        cap = int(st.settings.max_fetch_gb * 1e9)
+        fetched = mirror.fetch(build, p, max_bytes=cap) if mirror else {"requests": 0, "bytes": 0}
+    except TooMuchData as e:
+        raise HTTPException(422, f"{e}; name fewer regions or lower scan_fraction") from e
     ((scores, ids, reg),), scan_stats = scanner.run(p, q[None, :], st.settings.top_cells)
     reg_names = [build.regions[r] for r in reg.tolist()]
     sites = make_sites(
