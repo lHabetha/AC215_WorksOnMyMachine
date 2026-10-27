@@ -67,6 +67,7 @@ profile_app = _profile(
     _statements(
         lambda data, ops: [
             _read_secrets("shared", "app", "dev"),
+            {"Effect": "Allow", "Action": "secretsmanager:ListSecrets", "Resource": "*"},  # names only, no values
             _list(ops, "traces/", "logs/app/"),
             _objects(ops, "traces/", write=True),
             _objects(ops, "logs/app/", write=True),
