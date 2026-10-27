@@ -44,7 +44,13 @@ class Replay(httpx.AsyncBaseTransport):
 
 
 def offline_settings(**kw: Any) -> ToolSettings:
-    merged: dict[str, Any] = {"overpass_min_interval_s": 0, "backoff_s": 0, "redis_url": None} | kw
+    # imagery_sources: NAIP only, so the NAIP tests never fall through to Sentinel-2 (test_sources.py tests the router)
+    merged: dict[str, Any] = {
+        "overpass_min_interval_s": 0,
+        "backoff_s": 0,
+        "redis_url": None,
+        "imagery_sources": "naip",
+    } | kw
     return ToolSettings(_env_file=None, **merged)
 
 

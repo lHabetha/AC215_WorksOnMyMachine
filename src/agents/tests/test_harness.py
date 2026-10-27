@@ -573,3 +573,15 @@ def test_prompt_asks_for_20_to_30_seeds_and_all_100_checks():
     assert "ALL result site ids (up to 100)" in prompts.SYSTEM
     assert "never a fence" in prompts.SYSTEM
     assert "0.75" in prompts.SYSTEM
+
+
+def test_image_note_tells_the_vision_model_how_sharp_the_image_is():
+    from earthgrep_agents.harness import image_note
+
+    s2 = {"source": "sentinel2", "native_gsd_m": 10.0, "captured": "2026-08-15"}
+    assert image_note(s2, 1200) == "Image: Sentinel-2 satellite image, 1200 m wide, 10 m per pixel, taken 2026-08."
+    assert (
+        image_note({"source": "naip", "native_gsd_m": 0.6}, 400)
+        == "Image: aerial photo (NAIP), 400 m wide, 0.6 m per pixel."
+    )
+    assert image_note({}, 300) == "Image: image, 300 m wide."

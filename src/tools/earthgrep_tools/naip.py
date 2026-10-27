@@ -29,7 +29,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 import numpy as np
 
@@ -154,6 +154,17 @@ class NaipIndex:
         return items
 
 
+class RasterItem(Protocol):
+    """What read_rgba needs from an item: NaipItem, and the other COG sources of the imagery router (sentinel2.py)."""
+
+    @property
+    def href(self) -> str: ...
+    @property
+    def epsg(self) -> int: ...
+    @property
+    def res(self) -> float: ...
+
+
 def coverage(chip: Sequence[float], item: Sequence[float]) -> float:
     """Share of the chip bbox inside the item bbox (both WGS84)."""
     w, s = max(chip[0], item[0]), max(chip[1], item[1])
@@ -237,7 +248,7 @@ def _open_path(href: str, token: str | None) -> str:
 
 
 def read_rgba(
-    item: NaipItem, merc: Sequence[float], px: int, token: str | None = None, timeout_s: float = 30
+    item: RasterItem, merc: Sequence[float], px: int, token: str | None = None, timeout_s: float = 30
 ) -> np.ndarray | None:
     """The item resampled onto the chip's px x px Web Mercator grid: RGBA uint8 (px, px, 4), alpha 0 where the item
     has no data. None if the item does not overlap the chip. Blocking (GDAL): run it in a thread.
