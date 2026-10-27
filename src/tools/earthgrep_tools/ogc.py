@@ -258,7 +258,7 @@ DL_ZERO = "dl-de/zero-2-0"
 # Every row answered real pixels at a test point on 27 Oct 2026 (Project/imagery-tests/RESULTS.md and
 # ortho-config.json, which also has a GetMap example per row). max_zoom is the deepest level with imagery at every test
 # point; a missing level is a 404 and falls through to the next source. Left out: Niedersachsen (server down for
-# maintenance at the check), Bremen and Wallonia (licence unclear), Denmark and Finland (free keys to register).
+# maintenance at the check), Bremen (licence unclear), Denmark and Finland (free keys to register).
 ORTHO_SOURCES: tuple[OrthoSource, ...] = (
     OrthoSource(
         "ign_fr",
@@ -365,6 +365,17 @@ ORTHO_SOURCES: tuple[OrthoSource, ...] = (
         "© Digitaal Vlaanderen",
         CC_BY,
         layer="OMWRGB25VL",
+    ),
+    OrthoSource(
+        # CC BY 4.0 per the dataset record (geoportail.wallonie.be/catalogue/dfc9f3a2-adff-4b7f-ab77-8a890c4cabbb);
+        # ORTHO_LAST is the newest campaign (spring 2026 per the service's "SPW (2026)" credit).
+        "spw_wa",
+        frozenset({"BE-WallonneGewest"}),
+        0.25,
+        "arcgis",
+        "https://geoservices.wallonie.be/arcgis/rest/services/IMAGERIE/ORTHO_LAST/MapServer",
+        "Source : Service public de Wallonie (SPW)",
+        CC_BY,
     ),
     OrthoSource(
         "ide_uy",
