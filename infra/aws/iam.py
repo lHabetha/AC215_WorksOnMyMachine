@@ -8,7 +8,7 @@ from collections.abc import Callable
 import pulumi
 import pulumi_aws as aws
 
-from common import secret_arn, tags
+from common import SUFFIX, secret_arn, tags
 from storage import data_bucket, ops_bucket
 
 _MANAGED = [
@@ -92,6 +92,9 @@ profile_search = _profile(
 )
 
 # Data box: writes Postgres dumps (create-only; old dumps expire by lifecycle, nothing is deleted from the box).
+# It is also where long jobs run (infra/aws/ops/run.sh): an instance role never expires, unlike the Mac's `aws login`
+# session. So it may write the index (copies, new builds) and read the world-build outputs in the test bucket.
+TEST_BUCKET = f"earthgrep-test-{SUFFIX}"  # world-build outputs (experiments/aws-320m), not managed by Pulumi
 profile_data = _profile(
     "eg-data",
     _statements(
@@ -100,6 +103,13 @@ profile_data = _profile(
             _list(ops, "backups/postgres/", "logs/data/"),
             _objects(ops, "backups/postgres/", write=True),
             _objects(ops, "logs/data/", write=True),
+            _list(data, "index/"),
+            _objects(data, "index/", write=True),
+            _list(TEST_BUCKET, "worldbuild/"),
+            _objects(TEST_BUCKET, "worldbuild/", write=False),
+            # aws s3 sync/cp copies object tags
+            {"Effect": "Allow", "Action": "s3:GetObjectTagging", "Resource": f"arn:aws:s3:::{TEST_BUCKET}/*"},
+            {"Effect": "Allow", "Action": "s3:PutObjectTagging", "Resource": f"arn:aws:s3:::{data}/index/*"},
         ]
     ),
 )

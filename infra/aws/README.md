@@ -50,6 +50,20 @@ pulumi up
 `aws login --profile earthgrep-mgmt` refreshes the console session (about once a day). Never use the default profile
 (`cs2680-cli`, Linus's personal account); `Pulumi.prod.yaml` pins `aws:allowedAccountIds`.
 
+## Long jobs: on the data box, never on the Mac
+
+The Mac's `aws login` session expires within a day and the Mac may sleep: a copy of the 18 TB index died that way on
+27 Oct. **Rule: any job longer than a few minutes runs on AWS with an instance role**, started and checked from the Mac:
+
+```bash
+infra/aws/ops/run.sh infra/aws/ops/copy-index.sh 2025   # world-build index -> data bucket (older 40 m years in IA)
+infra/aws/ops/run.sh status copy-index                  # state + last log lines; full log in s3://<ops>/logs/data/jobs/
+```
+
+`run.sh` sends the script over SSM and runs it as a systemd unit `eg-job-<name>` on the data box (role `eg-data`: may
+write `index/` in the data bucket and read `worldbuild/` in the test bucket). Big compute jobs (world builds) get their
+own spot box with a role, as in `experiments/aws-320m`.
+
 ## Search box
 
 `boot/search.sh` mounts the instance-store NVMe at `/mnt/index` (`nvme-mount.service`; Docker waits for it) and
