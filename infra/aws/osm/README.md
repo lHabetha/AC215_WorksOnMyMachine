@@ -16,6 +16,15 @@ unchanged. Differences: all 43 countries, `regions` holds the 590 regions of the
 `searchable` = the 48 contiguous states + DC, so "CONUS" means what it did), and `--drop`: no middle tables and no
 flat-node file, so no diff updates. We rebuild instead.
 
+Readers: the App VMs (`infra/aws/app/vm/deploy-stack.sh` sets `EARTHGREP_OSM_BACKEND=postgis` and the DSN once the
+secret exists) and Anthony's research VM (security group `eg-research`; the VM's role may read the reader password):
+
+```bash
+PW=$(aws secretsmanager get-secret-value --region us-west-2 --secret-id earthgrep/shared/OSM_READER_PASSWORD \
+  --query SecretString --output text)
+psql "postgresql://osm_reader:$PW@10.40.1.11:5433/osm" -c "SELECT count(*) FROM regions"   # 590
+```
+
 ## Why this layout
 
 | | |
