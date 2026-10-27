@@ -133,19 +133,17 @@ cat /data/index/FETCHED; tail /var/log/earthgrep/fetch.log
 To change what is fetched at boot, edit `~/earthgrep-regions.txt`. Delete what you no longer need from `/data/index`
 (the disk is 300 GB; it can be grown on request).
 
-### How long boot-up takes (rough estimates, not yet measured)
+### How long boot-up takes (measured on the first boot, 27 Oct 2026)
 
 | Step | Time |
 |---|---|
-| `start-instances` → SSM online, you can connect | ~1–2 min |
-| very first boot only: packages, AWS CLI, uv (`user-data.log` ends with `user-data done`) | ~3–5 min more |
-| first `eg-fetch` of NL + US-MA, 9 years (25.4 GB) | ~2–4 min (disk-bound at 250 MB/s) |
-| first `eg-fetch` of all of Germany, 9 years (~145 GB) | ~10–15 min |
+| `start-instances` → SSM online, you can connect | < 1 min |
+| very first boot only: packages, AWS CLI, uv (`user-data.log` ends with `user-data done`) | 30 s |
+| first `eg-fetch` of NL + US-MA, 9 years (24 GB) | 91 s (~10 s per year, ~270 MB/s) |
+| first `eg-fetch` of all of Germany, 9 years (~145 GB) | ~9–10 min (estimated from the rate above) |
 | `eg-fetch` at later boots (data already there) | seconds |
 
-S3 is in the same region and goes through the VPC's free S3 endpoint, and the VM's network (up to 12.5 Gbit/s)
-is faster than the disk, so the disk is the bottleneck. These times are estimates; the first real boot will replace
-them with measurements. Check that the first fetch is done (`/data/index/FETCHED`) before starting an analysis.
+So a fresh VM was ready with data ~2.5 min after launch. S3 is in the same region and goes through the VPC's free S3 endpoint; the 250 MB/s disk is the bottleneck. Check that the first fetch is done (`/data/index/FETCHED`) before starting an analysis.
 
 ## Other data sources
 

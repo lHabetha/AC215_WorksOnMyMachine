@@ -17,7 +17,8 @@ it is `~/AGENTS.md` and `~/CLAUDE.md`.
 
 ## 1. Accept the invite (once)
 
-1. Open the email from AWS (`no-reply@login.awsapps.com`) sent to acs@g.harvard.edu and follow its link.
+1. Open the email from AWS (`no-reply@login.awsapps.com`, a "reset password" email) sent to acs@g.harvard.edu and
+   follow its link.
 2. Set a password and register an MFA device (an authenticator app is fine).
 3. The portal is https://ssoins-7223a09e27b627a8.us-east-1.portal.amazonaws.com — bookmark it. You'll see the account
    **Earthgrep Management Account** (094028239533) with your role **eg-research-user**; it opens the AWS web console.
