@@ -20,26 +20,22 @@ it is `~/AGENTS.md` and `~/CLAUDE.md`.
 1. Open the email from AWS (`no-reply@login.awsapps.com`) sent to acs@g.harvard.edu and follow its link.
 2. Set a password and register an MFA device (an authenticator app is fine).
 3. The portal is https://ssoins-7223a09e27b627a8.us-east-1.portal.amazonaws.com — bookmark it. You'll see the account
-   **Earthgrep** with the role **EarthgrepResearch**; "Management console" opens the AWS web console.
+   **Earthgrep Management Account** (094028239533) with your role **eg-research-user**; it opens the AWS web console.
 
 ## 2. Set up your laptop (once)
 
-Install the [AWS CLI v2](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) and the
+Install the [AWS CLI v2](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) (2.32 or
+newer, for `aws login`) and the
 [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html)
-(macOS: `brew install awscli session-manager-plugin`). Then:
+(macOS: `brew install awscli session-manager-plugin`). Then sign in the same way Linus does:
 
 ```bash
-aws configure sso --profile earthgrep
-#   SSO session name:        earthgrep
-#   SSO start URL:           https://ssoins-7223a09e27b627a8.us-east-1.portal.amazonaws.com
-#   SSO region:              us-east-1
-#   registration scopes:     (Enter)
-#   -> browser opens, approve; pick account 094028239533 and role EarthgrepResearch
-#   Default client Region:   us-west-2
-#   output format:           json
+aws login --profile earthgrep          # browser opens: sign in with your Earthgrep login, pick role eg-research-user
+aws configure set region us-west-2 --profile earthgrep
+aws sts get-caller-identity --profile earthgrep   # ...assumed-role/eg-research-user/... = it works
 ```
 
-Each day (the login lasts 12 hours): `aws sso login --profile earthgrep`.
+Run `aws login --profile earthgrep` again whenever the CLI says the session expired (it lasts up to 12 hours).
 
 ## 3. Start, stop, connect
 
@@ -67,7 +63,7 @@ Host eg-research
 
 The ProxyCommand pushes your public key to the VM for 60 seconds (EC2 Instance Connect) and tunnels SSH through
 Session Manager, so no key is stored on the VM and no port is open. Test with `ssh eg-research`, then in VS Code:
-**Remote-SSH: Connect to Host… → eg-research**. Start the VM first; an `aws sso login` that ran out shows as
+**Remote-SSH: Connect to Host… → eg-research**. Start the VM first; an `aws login` that ran out shows as
 "Connection closed".
 
 ## 4. Data

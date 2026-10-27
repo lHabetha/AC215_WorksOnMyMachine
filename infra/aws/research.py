@@ -5,9 +5,10 @@ No inbound rule and no SSH key: shell and VS Code go through SSM Session Manager
 pushed by EC2 Instance Connect). The instance role reads the whole data bucket and writes only research/ in it.
 research/idle-stop.sh stops the VM after 12 h without work (no CPU load, no network traffic).
 
-His login: an Identity Center user (us-east-1) with the EarthgrepResearch permission set: PowerUserAccess (every
-service except logins, billing and the organisation) plus passing the research role to VMs he starts himself, minus
-the core infrastructure: no network changes, and the Pulumi-managed boxes, buckets, secrets and keys are read-only.
+His login: an Identity Center user (us-east-1) with an Account Access entitlement to the role eg-research-user:
+PowerUserAccess (every service except logins, billing and the organisation) plus passing the research role to VMs he
+starts himself, minus the core infrastructure: no network changes, and the Pulumi-managed boxes, buckets, secrets and
+keys are read-only.
 The user is only created once config `anthonyEmail` is set (Pulumi.prod.yaml).
 """
 
@@ -132,26 +133,13 @@ vm = aws.ec2.Instance(
     opts=pulumi.ResourceOptions(ignore_changes=["ami", "userData", "instanceType"]),
 )
 
-# --- his login: Identity Center (us-east-1) -------------------------------------------------------------------------
+# --- his login: Identity Center user + account access (us-east-1) -------------------------------------------------
+# The Identity Center instance has permission sets turned off: like Linus (role managed/AccountFullAccessRole), he
+# reaches the account through an Account Access entitlement that maps his user to an IAM role, eg-research-user.
 sso = aws.ssoadmin.get_instances(region=SSO_REGION)
 SSO_ARN, IDENTITY_STORE = sso.arns[0], sso.identity_store_ids[0]
+access_app = aws.accountaccess.get_application(identity_center_instance_arn=SSO_ARN, region=SSO_REGION)
 
-permission_set = aws.ssoadmin.PermissionSet(
-    "EarthgrepResearch",
-    name="EarthgrepResearch",
-    description="Team member: every service except logins, billing and the organisation",
-    instance_arn=SSO_ARN,
-    session_duration="PT12H",
-    region=SSO_REGION,
-    tags=tags("EarthgrepResearch"),
-)
-aws.ssoadmin.ManagedPolicyAttachment(
-    "EarthgrepResearch-poweruser",
-    instance_arn=SSO_ARN,
-    permission_set_arn=permission_set.arn,
-    managed_policy_arn="arn:aws:iam::aws:policy/PowerUserAccess",
-    region=SSO_REGION,
-)
 # The core infrastructure (Pulumi-managed boxes, network, buckets, keys) is off limits: it is read-only for him.
 _CORE = {"aws:ResourceTag/ManagedBy": "pulumi"}
 _NOT_HIS = {"aws:ResourceTag/Owner": "anthony"}
@@ -249,12 +237,33 @@ def _team_policy(role_arn: str, data_bucket_name: str) -> str:
     )
 
 
-aws.ssoadmin.PermissionSetInlinePolicy(
-    "EarthgrepResearch",
-    instance_arn=SSO_ARN,
-    permission_set_arn=permission_set.arn,
-    region=SSO_REGION,
-    inline_policy=pulumi.Output.all(role.arn, data_bucket.bucket).apply(lambda a: _team_policy(*a)),
+user_role = aws.iam.Role(
+    "eg-research-user",
+    name="eg-research-user",
+    description="Anthony's login (Account Access entitlement): PowerUserAccess minus the core infrastructure",
+    max_session_duration=12 * 3600,
+    # sts:TagSession is required, or credential retrieval for the entitlement fails (pulumi-aws accountaccess docs).
+    assume_role_policy=json.dumps(
+        {
+            "Version": "2012-10-17",
+            "Statement": [
+                {
+                    "Effect": "Allow",
+                    "Principal": {"Service": "account-access.amazonaws.com"},
+                    "Action": ["sts:AssumeRole", "sts:SetContext", "sts:TagSession"],
+                }
+            ],
+        }
+    ),
+    tags=tags("eg-research-user"),
+)
+aws.iam.RolePolicyAttachment(
+    "eg-research-user-poweruser", role=user_role.name, policy_arn="arn:aws:iam::aws:policy/PowerUserAccess"
+)
+aws.iam.RolePolicy(
+    "eg-research-user",
+    role=user_role.id,
+    policy=pulumi.Output.all(role.arn, data_bucket.bucket).apply(lambda a: _team_policy(*a)),
 )
 
 email = config.get("anthonyEmail")
@@ -268,15 +277,21 @@ if email:
         emails=aws.identitystore.UserEmailsArgs(value=email, primary=True),
         region=SSO_REGION,
     )
-    aws.ssoadmin.AccountAssignment(
+    aws.accountaccess.Entitlement(
         "anthony-research",
-        instance_arn=SSO_ARN,
-        permission_set_arn=permission_set.arn,
-        principal_id=user.user_id,
-        principal_type="USER",
-        target_id=ACCOUNT,
-        target_type="AWS_ACCOUNT",
+        application_arn=access_app.arn,
         region=SSO_REGION,
+        entitlement=aws.accountaccess.EntitlementEntitlementArgs(
+            principal_role=aws.accountaccess.EntitlementEntitlementPrincipalRoleArgs(
+                principal=aws.accountaccess.EntitlementEntitlementPrincipalRolePrincipalArgs(
+                    identity_center=aws.accountaccess.EntitlementEntitlementPrincipalRolePrincipalIdentityCenterArgs(
+                        user_id=user.user_id
+                    )
+                ),
+                role_arn=user_role.arn,
+                account_id=ACCOUNT,
+            )
+        ),
     )
 
 pulumi.export("research_instance_id", vm.id)

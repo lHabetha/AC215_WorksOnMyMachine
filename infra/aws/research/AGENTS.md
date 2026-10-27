@@ -83,6 +83,7 @@ To get a region of one year as one place-ordered array (no clusters), read the w
 ```python
 import numpy as np
 
+
 def load_region(bin_path, offsets_path):
     """(ids uint64 [n], vectors int8 [n, 64]) of a region, sorted by cell id."""
     off = np.fromfile(offsets_path, dtype="<u8").reshape(-1, 2)
@@ -96,9 +97,11 @@ def load_region(bin_path, offsets_path):
     order = np.argsort(ids)
     return ids[order], vecs[order]
 
+
 def dequantise(v):
     f = v.astype(np.float32) / 127.5
     return f * np.abs(f)  # = (v/127.5)**2 * sign(v)
+
 
 # change between two years, cell by cell
 ids_a, va = load_region("/data/index/l40-2017/<build>/NL.bin", "/data/index/l40-2017/<build>/NL.offsets")
