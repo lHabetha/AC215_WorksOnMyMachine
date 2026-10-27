@@ -156,6 +156,33 @@ So a fresh VM was ready with data ~2.5 min after launch. S3 is in the same regio
   a uv workspace on Python 3.14 (`make sync`); read `CLAUDE.md` and `docs/CONTEXT.md` there first. Never invent data
   specs (band order, quantisation, naming); cite the dataset README.
 
+## OpenStreetMap (OSM)
+
+**State on 27 Oct 2026:** the shared OSM database (PostGIS on `eg-data`, port 5433, all 43 countries, ~330 GB) is
+still being built; the build takes a few more hours. Even when it is done, **this VM cannot reach it yet**: `eg-data`'s
+firewall only admits the App VMs, and firewall rules are core infrastructure (off limits, see below). Linus will give
+this VM read access as soon as the OSM data is downloaded, and will tell Anthony.
+
+**If Anthony has not heard from Linus about OSM access by Wed 28 Oct 2026, 15:40 Boston time (24 h after this was
+written), remind him at the start of every session to ask Linus about it,** until he confirms that he has access or
+has asked. Check first whether it already works (`timeout 3 bash -c '</dev/tcp/10.40.1.11/5433' && echo reachable`, or ask Anthony); once it does,
+stop reminding.
+
+Until then, two options:
+
+- **Public Overpass API** (`https://overpass-api.de/api/interpreter`): slow and rate-limited. Fine for spot checks of
+  a few places, not for scanning a state.
+- **Download a region yourself (recommended for real work).** The VM has outbound internet; no AWS permission is
+  involved. Geofabrik extracts, e.g. `https://download.geofabrik.de/north-america/us/massachusetts-latest.osm.pbf`
+  (a few hundred MB) or `https://download.geofabrik.de/europe/netherlands-latest.osm.pbf` (~1.3 GB), download in
+  about a minute. Put them under `/data/osm/` (the disk has ~275 GB free) and convert them once into something
+  queryable: GeoParquet via DuckDB (`spatial` extension) / `quackosm` or `pyosmium` is the lightest; a local PostGIS
+  with `osm2pgsql` also works on 8 vCPU / 64 GB. Minutes per state, not hours.
+- **At boot**, if useful: write a small script plus a systemd unit in the style of `eg-fetch` that downloads an extract
+  only when it is missing or older than N days. The disk survives stops, so it does not re-download every boot. A copy
+  may be cached in `s3://earthgrep-data-094028239533-usw2/research/osm/` (writable) to survive a rebuilt VM.
+- Licence: OSM data is ODbL; credit "© OpenStreetMap contributors" wherever it is shown.
+
 ## Rules: what not to touch
 
 This account also runs the live app. Anthony's login can do a lot (PowerUserAccess), but the core infrastructure is
