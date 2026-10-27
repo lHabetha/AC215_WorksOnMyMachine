@@ -6,7 +6,9 @@
 - `Tools`: OSM, geocoding, Wikidata and imagery chips from `earthgrep_tools` (src/tools)."""
 
 import asyncio
+import os
 import random
+import time
 from typing import Any, Protocol
 
 import anthropic
@@ -91,22 +93,78 @@ class InflightGate:
 class AnthropicLLM:
     """`create(**params)` = `client.beta.messages.create`, behind the inflight gate. The SDK retries 429/5xx/connection
     errors (max_retries); what is still failing afterwards becomes LLMUnavailable. If the API rejects the refusal
-    fallback parameter, it is dropped for the rest of this process."""
+    fallback parameter, it is dropped for the rest of this process.
+
+    Two keys: ANTHROPIC_API_KEY and, optionally, ANTHROPIC_API_KEY_FALLBACK (another Console workspace with its own
+    spending limit). When the active key is rejected, out of credits or still rate limited after the SDK's retries, the
+    call is repeated once on the other key, which stays active for KEY_COOLDOWN_S before the first key is tried again.
+    Overloaded (529/503) and connection errors are not the key's fault, so they do not switch keys."""
 
     FALLBACK_BETA = "server-side-fallback-2026-07-01"
+    KEY_COOLDOWN_S = 900.0
 
-    def __init__(self, redis: Redis, limit: int, api_key: str | None = None, fallbacks: bool = True) -> None:
-        self.client = anthropic.AsyncAnthropic(api_key=api_key, max_retries=4, timeout=180.0)
+    def __init__(
+        self,
+        redis: Redis,
+        limit: int,
+        api_key: str | None = None,
+        fallbacks: bool = True,
+        api_key_fallback: str | None = None,
+    ) -> None:
+        keys = [
+            k
+            for k in (
+                api_key or os.environ.get("ANTHROPIC_API_KEY"),
+                api_key_fallback or os.environ.get("ANTHROPIC_API_KEY_FALLBACK"),
+            )
+            if k
+        ]
+        self.clients = [anthropic.AsyncAnthropic(api_key=k, max_retries=4, timeout=180.0) for k in keys] or [
+            anthropic.AsyncAnthropic(max_retries=4, timeout=180.0)
+        ]
         self.gate = InflightGate(redis, limit)
         self.fallbacks = fallbacks
+        self.active = 0
+        self.switched_at = 0.0
+
+    @property
+    def client(self) -> anthropic.AsyncAnthropic:
+        if self.active and time.monotonic() - self.switched_at > self.KEY_COOLDOWN_S:
+            log.info("trying the first Anthropic key again")
+            self.active = 0
+        return self.clients[self.active]
+
+    @staticmethod
+    def _key_problem(e: anthropic.APIStatusError) -> bool:
+        """The key cannot be used now: rejected, out of credits or at its workspace usage limit, or rate limited."""
+        if isinstance(e, anthropic.AuthenticationError | anthropic.PermissionDeniedError | anthropic.RateLimitError):
+            return True
+        msg = str(e).lower()
+        return e.status_code == 400 and ("credit balance" in msg or "usage limit" in msg)
+
+    async def _send(self, params: dict[str, Any]) -> Any:
+        client = self.client
+        try:
+            async with self.gate:
+                return await client.beta.messages.create(**params)
+        except anthropic.APIStatusError as e:
+            if len(self.clients) < 2 or not self._key_problem(e):
+                raise
+            self.active = 1 - self.clients.index(client)
+            self.switched_at = time.monotonic()
+            log.warning(
+                "Anthropic key failed, switching keys",
+                extra={"status": e.status_code, "to_key": self.active + 1, "error": str(e)[:300]},
+            )
+            async with self.gate:
+                return await self.clients[self.active].beta.messages.create(**params)
 
     async def create(self, **params: Any) -> Any:
         use_fallback = self.fallbacks and params.pop("_fallbacks", False)
         if use_fallback:
             params = params | {"fallbacks": "default", "betas": [*params.get("betas", []), self.FALLBACK_BETA]}
         try:
-            async with self.gate:
-                return await self.client.beta.messages.create(**params)
+            return await self._send(params)
         except anthropic.BadRequestError as e:
             if use_fallback and "fallback" in str(e).lower():
                 log.warning("fallbacks rejected, continuing without", extra={"error": str(e)[:300]})
@@ -115,8 +173,9 @@ class AnthropicLLM:
                 params["betas"] = [b for b in params.get("betas", []) if b != self.FALLBACK_BETA]
                 if not params["betas"]:
                     params.pop("betas")
-                async with self.gate:
-                    return await self.client.beta.messages.create(**params)
+                return await self._send(params)
+            if self._key_problem(e):
+                raise LLMUnavailable("Anthropic API key has no credits left") from e
             raise
         except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as e:
             raise LLMUnavailable(f"Anthropic API rejected the key ({e.status_code})") from e

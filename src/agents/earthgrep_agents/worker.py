@@ -33,7 +33,7 @@ async def startup(ctx: dict[str, Any]) -> None:
         return
     ctx["llm"] = (
         AnthropicLLM(redis, s.inflight_limit, fallbacks=s.agent_fallbacks == "default")
-        if os.environ.get("ANTHROPIC_API_KEY")
+        if os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_API_KEY_FALLBACK")
         else None
     )
     try:
