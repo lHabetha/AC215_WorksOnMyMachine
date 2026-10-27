@@ -7,8 +7,8 @@ research/idle-stop.sh stops the VM after 12 h without work (no CPU load, no netw
 
 His login: an Identity Center user (us-east-1) with an Account Access entitlement to the role eg-research-user:
 PowerUserAccess (every service except logins, billing and the organisation) plus passing the research role to VMs he
-starts himself, minus the core infrastructure: no network changes, and the Pulumi-managed boxes, buckets, secrets and
-keys are read-only.
+starts himself, minus the core infrastructure: no network changes, the Pulumi-managed boxes, buckets, secrets and
+keys are read-only, and production secrets, database dumps and the Pulumi state are not readable at all.
 The user is only created once config `anthonyEmail` is set (Pulumi.prod.yaml).
 """
 
@@ -212,6 +212,26 @@ def _team_policy(role_arn: str, data_bucket_name: str) -> str:
                         "arn:aws:s3:::earthgrep-ops-*",
                         "arn:aws:s3:::earthgrep-pulumi-*",
                     ],
+                },
+                # Production secrets, database dumps and the Pulumi state (and the key that decrypts its secrets).
+                {
+                    "Sid": "NoProductionSecrets",
+                    "Effect": "Deny",
+                    "Action": "secretsmanager:GetSecretValue",
+                    "Resource": f"arn:aws:secretsmanager:*:{ACCOUNT}:secret:earthgrep/*",
+                },
+                {
+                    "Sid": "NoOpsOrStateReads",
+                    "Effect": "Deny",
+                    "Action": "s3:GetObject*",
+                    "Resource": ["arn:aws:s3:::earthgrep-ops-*/*", "arn:aws:s3:::earthgrep-pulumi-*/*"],
+                },
+                {
+                    "Sid": "NoPulumiKeyDecrypt",
+                    "Effect": "Deny",
+                    "Action": "kms:Decrypt",
+                    "Resource": "*",
+                    "Condition": {"ForAnyValue:StringEquals": {"kms:ResourceAliases": "alias/earthgrep-pulumi"}},
                 },
                 {
                     "Sid": "SecretsAndKeysKept",

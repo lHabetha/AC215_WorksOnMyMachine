@@ -167,7 +167,9 @@ not his to change, and guardrails in his permission set block most of it anyway:
   stop/start/reboot/modify/terminate, no SSM shell or commands on them. Denied.
 - **Buckets:** `index/` and `imagery/` in the data bucket are read-only; `earthgrep-ops-…`, `earthgrep-pulumi-…` and
   `earthgrep-test-…` are not for research. Write results to `s3://earthgrep-data-094028239533-usw2/research/`.
-- **No** Pulumi runs, Secrets Manager or KMS changes, Cloudflare, or IAM changes (IAM is read-only).
+- **No** Pulumi runs, Cloudflare, or IAM changes (IAM is read-only). Production secrets (`earthgrep/*` in Secrets
+  Manager), the ops bucket (database dumps, traces) and the Pulumi state are not readable for this login. If you need
+  an API key (e.g. Anthropic), ask Linus for one of your own.
 - **Other VMs:** this VM should be enough. If a job really needs another one (e.g. a big spot box for a few hours):
   same subnet (`earthgrep-public`, `us-west-2b`) and security group `eg-research`, instance profile `eg-research`,
   tags `Owner=anthony` and `Project=earthgrep`, and stop or terminate it when done. Tell Linus about anything that
