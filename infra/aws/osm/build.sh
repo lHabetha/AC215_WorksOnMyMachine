@@ -70,14 +70,21 @@ psql_admin() { tools psql -X -v ON_ERROR_STOP=1 "$@"; }
 
 # --- download ------------------------------------------------------------------------------------------------------
 if [ -z "${EXTRACTS:-}" ]; then EXTRACTS=$(grep -v '^#' "$KIT/extracts.txt" | awk 'NF {print $1}'); fi
-download_one() {   # download_one PATH (e.g. europe/germany): <path>-latest.osm.pbf with its md5
-  local p=$1 f want got
+download_one() {   # download_one PATH (e.g. europe/germany): the dated file behind <path>-latest.osm.pbf, md5-checked
+  local p=$1 f url dir md5 want name got
   f="$SCRATCH/pbf/${p//\//_}.osm.pbf"
-  want=$(curl -fsSL --retry 5 "$GEOFABRIK/$p-latest.osm.pbf.md5" | awk '{print $1}')
-  [ -n "$want" ] || { log "no md5 for $p"; return 1; }
-  curl -fsSL --retry 5 --retry-delay 30 -R -o "$f" "$GEOFABRIK/$p-latest.osm.pbf"
+  # Geofabrik redirects its big files to a mirror (GWDG) that has the .md5 when download.geofabrik.de 404s it.
+  url=$(curl -fsSIL --retry 5 -o /dev/null -w '%{url_effective}' "$GEOFABRIK/$p-latest.osm.pbf")
+  dir=${url%/*}
+  md5=$(curl -fsSL --retry 5 "$url.md5" || curl -fsSL --retry 5 "$GEOFABRIK/$p-latest.osm.pbf.md5" || true)
+  want=$(awk '{print $1}' <<<"$md5")
+  name=$(awk '{print $2}' <<<"$md5")   # e.g. north-america-261026.osm.pbf: md5 and file stay one snapshot
+  [ -n "$want" ] && [ -n "$name" ] || { log "no md5 for $p ($url)"; return 1; }
+  # The dated name keeps md5 and file one snapshot; a mirror without dated files gets the "latest" URL instead.
+  curl -fsSL --retry 5 --retry-delay 30 -R -o "$f" "$dir/$name" ||
+    curl -fsSL --retry 5 --retry-delay 30 -R -o "$f" "$url"
   got=$(md5sum "$f" | awk '{print $1}')
-  [ "$got" = "$want" ] || { log "md5 mismatch for $p: got $got, want $want"; return 1; }
+  [ "$got" = "$want" ] || { log "md5 mismatch for $p ($name): got $got, want $want"; return 1; }
   echo "$p $(stat -c %s "$f") $got" >>"$SCRATCH/sources.txt"
 }
 do_download() {
