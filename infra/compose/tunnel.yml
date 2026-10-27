@@ -1,0 +1,22 @@
+# Cloudflare tunnel on an AWS App VM: one cloudflared per VM, shared by both stacks. Started on its own:
+#   infra/aws/fetch-secrets.sh /opt/earthgrep/tunnel.env shared/CLOUDFLARE_TUNNEL_TOKEN
+#   docker compose -p tunnel -f infra/compose/tunnel.yml --env-file /opt/earthgrep/tunnel.env up -d
+# It dials out to Cloudflare (no open ports) on the host network, so the tunnel's routes reach the stacks on loopback:
+#   app.earthgrep.com -> http://127.0.0.1:9000 (app stack API)   dev.earthgrep.com -> http://127.0.0.1:9001 (dev stack API)
+# Routes live in the Cloudflare dashboard (tunnel earthgrep-app, runbook infra/aws/tunnel.md); the token comes from
+# Secrets Manager (earthgrep/shared/CLOUDFLARE_TUNNEL_TOKEN) and is passed by compose interpolation, never in git.
+# Cloudflare's October 2026 certificate change needs cloudflared >= 2026.10.2; keep this pin at or above 2026.10.3.
+
+services:
+  cloudflared:
+    image: cloudflare/cloudflared:2026.10.3
+    network_mode: host
+    command: ["tunnel", "--no-autoupdate", "--metrics", "127.0.0.1:20241", "run"]
+    environment: { TUNNEL_TOKEN: "${CLOUDFLARE_TUNNEL_TOKEN:?CLOUDFLARE_TUNNEL_TOKEN missing: run fetch-secrets.sh first}" }
+    restart: unless-stopped
+    healthcheck:   # /ready on the metrics port: healthy once at least one connection to Cloudflare is up
+      test: ["CMD", "cloudflared", "tunnel", "--metrics", "127.0.0.1:20241", "ready"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s

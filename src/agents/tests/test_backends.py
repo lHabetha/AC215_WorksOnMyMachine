@@ -63,3 +63,83 @@ async def test_chip_without_imagery_raises_with_reason(tools):
 async def test_tool_errors_keep_their_message_for_the_model(tools):
     with pytest.raises(ToolError, match="Nominatim is busy"):
         await tools.geocode("Boston")
+
+
+# ---- AnthropicLLM: second key ----------------------------------------------------------------------------------------
+
+import anthropic  # noqa: E402
+import fakeredis  # noqa: E402
+import httpx  # noqa: E402
+
+from earthgrep_agents.backends import AnthropicLLM, LLMUnavailable  # noqa: E402
+
+
+def _status_error(cls: type, status: int, message: str) -> Exception:
+    req = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+    return cls(message, response=httpx.Response(status, request=req), body=None)
+
+
+class _Client:
+    """Stands in for AsyncAnthropic: `beta.messages.create` raises the queued errors, then answers with its name."""
+
+    def __init__(self, name: str, errors: list[Exception] | None = None) -> None:
+        self.name, self.errors, self.calls = name, list(errors or []), 0
+        self.beta = self
+        self.messages = self
+
+    async def create(self, **params):
+        self.calls += 1
+        if self.errors:
+            raise self.errors.pop(0)
+        return self.name
+
+
+def _llm(first: _Client, second: _Client | None = None) -> AnthropicLLM:
+    llm = AnthropicLLM(fakeredis.FakeAsyncRedis(), 4, api_key="k1", api_key_fallback="k2" if second else None)
+    llm.clients = [c for c in (first, second) if c]  # ty: ignore[invalid-assignment]
+    return llm
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        _status_error(anthropic.AuthenticationError, 401, "invalid x-api-key"),
+        _status_error(anthropic.RateLimitError, 429, "rate limited"),
+        _status_error(anthropic.BadRequestError, 400, "Your credit balance is too low to access the Anthropic API."),
+        _status_error(anthropic.BadRequestError, 400, "You have reached your specified workspace API usage limits."),
+    ],
+)
+async def test_key_problem_switches_to_second_key_and_stays(error):
+    a, b = _Client("a", [error]), _Client("b")
+    llm = _llm(a, b)
+    assert await llm.create(model="m", messages=[]) == "b"
+    assert await llm.create(model="m", messages=[]) == "b"  # stays on the second key
+    assert (a.calls, b.calls) == (1, 2)
+
+
+async def test_first_key_is_tried_again_after_cooldown():
+    a, b = _Client("a", [_status_error(anthropic.AuthenticationError, 401, "bad key")]), _Client("b")
+    llm = _llm(a, b)
+    assert await llm.create(model="m", messages=[]) == "b"
+    llm.switched_at -= AnthropicLLM.KEY_COOLDOWN_S + 1
+    assert await llm.create(model="m", messages=[]) == "a"
+
+
+async def test_overload_does_not_switch_keys():
+    a, b = _Client("a", [_status_error(anthropic.InternalServerError, 529, "overloaded")]), _Client("b")
+    with pytest.raises(LLMUnavailable):
+        await _llm(a, b).create(model="m", messages=[])
+    assert b.calls == 0
+
+
+async def test_both_keys_failing_is_llm_unavailable():
+    err = _status_error(anthropic.BadRequestError, 400, "Your credit balance is too low")
+    a, b = _Client("a", [err]), _Client("b", [err])
+    with pytest.raises(LLMUnavailable, match="credits"):
+        await _llm(a, b).create(model="m", messages=[])
+
+
+async def test_single_key_fails_without_switching():
+    a = _Client("a", [_status_error(anthropic.AuthenticationError, 401, "bad key")])
+    with pytest.raises(LLMUnavailable, match="rejected"):
+        await _llm(a).create(model="m", messages=[])
