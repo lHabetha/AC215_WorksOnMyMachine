@@ -65,3 +65,11 @@ windowed read. Items carry no cloud cover and no projection fields, so scenes ar
 the COG header, and pixels that are bright and grey (every band >= 215, spread <= 30) count as cloud; clouded parts
 are filled from older scenes (at most 4), and a chip still under 90 % sends the router to Sentinel-2. White sand, salt
 flats and white roofs are screened out too, so those fall back to Sentinel-2 as well.
+
+## Cluster-tagging sample
+
+`python -m earthgrep_tools tag-sample BUILD_DIR --out tag-sample.parquet` (`tagsample.py`) picks ~40 cells per
+cluster for the tagging batch, preferring regions where the router has imagery at <= 2 m (orthophotos, NAIP,
+CBERS-4A). A cluster with at least 10 cells and 5 % of its cells in such regions is sampled only there (topped up from
+the rest if they hold fewer than 40); other clusters are sampled in proportion to their cells everywhere. Each row
+names the router's expected source and GSD. Run it on the search box, where the build is on local disk.

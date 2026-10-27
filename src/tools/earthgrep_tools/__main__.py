@@ -5,6 +5,7 @@
     python -m earthgrep_tools geocode "Worcester, MA"
     python -m earthgrep_tools build-regions path/to/regions.parquet
     python -m earthgrep_tools build-naip-index --out naip-2018-2023-YYYYMMDD.parquet [--since 2018-01-01]
+    python -m earthgrep_tools tag-sample BUILD_DIR --out tag-sample.parquet [--per-cluster 40] [--seed 0]
 
 `demo` has no language model: it knows a few concept words (CONCEPTS) and splits "<concept> in <place>".
 """
@@ -170,6 +171,33 @@ def _build_naip_index(out: Path, since: str, download_dir: Path | None) -> int:
     return 0
 
 
+def _tag_sample(build: Path, out: Path, per_cluster: int, sharp_gsd: float, seed: int) -> int:
+    from collections import Counter
+
+    import pyarrow.parquet as pq
+
+    from earthgrep_tools.settings import ToolSettings
+    from earthgrep_tools.sources import source_names
+    from earthgrep_tools.tagsample import sample
+
+    names = source_names(ToolSettings().imagery_sources)
+    t0 = time.time()
+    table = sample(build, names, per_cluster=per_cluster, sharp_gsd_m=sharp_gsd, seed=seed)
+    pq.write_table(table, out)
+    print(
+        json.dumps(
+            {
+                "written": str(out),
+                "cells": table.num_rows,
+                "clusters": len(set(table["cluster"].to_pylist())),
+                "by_source": dict(Counter(table["source"].to_pylist())),
+                "seconds": round(time.time() - t0, 1),
+            }
+        )
+    )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m earthgrep_tools")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -194,6 +222,12 @@ def main(argv: list[str] | None = None) -> int:
     n.add_argument("--out", type=Path, required=True)
     n.add_argument("--since", default="2018-01-01", help="oldest acquisition date kept (default 2018-01-01)")
     n.add_argument("--download-dir", type=Path, help="where the yearly partitions go (default: a temp folder)")
+    t = sub.add_parser("tag-sample", help="cells per cluster for cluster tagging, preferring sharp imagery")
+    t.add_argument("build", type=Path, help="an index build directory on local disk (manifest.json, *.offsets, *.bin)")
+    t.add_argument("--out", type=Path, required=True, help="parquet file")
+    t.add_argument("--per-cluster", type=int, default=40)
+    t.add_argument("--sharp-gsd", type=float, default=2.0, help="sources at or below this GSD (m) count as sharp")
+    t.add_argument("--seed", type=int, default=0)
     a = ap.parse_args(argv)
     try:
         if a.cmd == "demo":
@@ -202,6 +236,8 @@ def main(argv: list[str] | None = None) -> int:
             return asyncio.run(_chip(a.lon, a.lat, a.size, a.out))
         if a.cmd == "geocode":
             return asyncio.run(_geocode(a.text))
+        if a.cmd == "tag-sample":
+            return _tag_sample(a.build, a.out, a.per_cluster, a.sharp_gsd, a.seed)
         if a.cmd == "build-naip-index":
             return _build_naip_index(a.out, a.since, a.download_dir)
         print(json.dumps({"written": str(rg.build_regions_file(a.parquet))}))
