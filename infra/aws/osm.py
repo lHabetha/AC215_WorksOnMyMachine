@@ -179,7 +179,6 @@ aws.iam.RolePolicy(
                         "Resource": f"arn:aws:s3:::{a[2]}/osm/*",
                     },
                     {"Effect": "Allow", "Action": "secretsmanager:GetSecretValue", "Resource": a[3]},
-                    },
                 ],
             }
         )
