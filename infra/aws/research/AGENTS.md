@@ -27,8 +27,8 @@ $0.53/hour; a stopped VM costs only its disk (~$30/month).
 Bucket **`s3://earthgrep-data-094028239533-usw2/`** (read-only except `research/`):
 
 ```
-index/l40-<year>/<build_id>/      40 m layer, k = 65,536 clusters, years 2017–2025, ~1.97 TB per year in total
-index/l320-<year>/<build_id>/     320 m layer, k = 4,096 clusters, ~31 GB per year
+index/l40-<year>/<build_id>/      40 m layer, k = 65,536, years 2017–2025: 27.3 bn cells, 1.97 TB per year
+index/l320-<year>/<build_id>/     320 m layer, k = 4,096: 30.8 GB per year (18.0 TB for the whole index)
   <REGION>.bin                    one file per region (590 regions in 43 countries, Americas + Europe)
   <REGION>.offsets
   centroids.f32                   float32 [k, 64], unit rows (one global set per build)
@@ -37,18 +37,38 @@ imagery/                          NAIP footprint index (used by the app)
 research/                         yours: results, intermediate layers (write here, e.g. research/anthony/...)
 ```
 
-- A **build** counts only once its `manifest.json` exists. Use the newest finished build of each layer
-  (`eg-fetch` does this); there is normally one per layer.
-- **Region names** are the manifest's `regions` keys: US states are `US-XX` (e.g. `US-MA`, `US-RI`), other countries
-  use their ISO code or ISO 3166-2 subdivision (e.g. `NL`, `UY-MO`). List them with `eg-fetch --list [year]`.
-- 40 m layers before 2025 are in S3 Infrequent Access: reading costs $0.01/GB extra (all 9 years of Germany ≈ $1.5).
-  Copy once to the disk and keep it there, rather than re-reading from S3 every run.
+- A **build** counts only once its `manifest.json` exists. Today there is exactly one finished build per layer and
+  year (ids like `aef-v1-2025-l40-k65536-ae-20261026T062643Z`); `eg-fetch` picks the newest.
+- **Region names** (the manifest's `regions` keys; list them with `eg-fetch --list [year]`): `CC-<subdivision>` where
+  a country is split, bare `CC` where it is not. Bare: BZ CR DK GF GT GY HN IE NI NL PA PT SR SV. Split: AR AT BE BR
+  CA CH CL CO CZ DE EC ES FI FR GB GR HU IT MX NO PE PL PY RO SE US UY VE. Examples: `US-MA`, `DE-BY` (16 Länder,
+  ISO codes), `CH-GR` (cantons), `AT-1`…`AT-9`; Belgium uses full names (`BE-VlaamsGewest`, `BE-WallonneGewest`,
+  `BE-BrusselsHoofdstedelijk`, check the exact spelling with `--list`). A whole country = all its keys.
+- The **same cells in every year**: a region has the same cell count and the same cell ids in all 9 years (checked
+  on US-RI 2017 vs 2025: 1,785,994 ids, 100 % shared; NL and US-MA counts identical in all years).
+- **Each year has its own k-means centroids**, so cluster ids and the row order differ between years. Join years
+  by cell id, never by row or cluster.
+- 40 m layers 2017–2024 are in S3 Infrequent Access (2025 and all 320 m are Standard): reading costs $0.01/GB extra
+  (NL, one year: $0.02; all 9 years of Germany ≈ $1.30; one whole 40 m year ≈ $20). Copy to the disk once.
+
+Sizes (40 m, per year; identical every year):
+
+| Region | Cells | `.bin` | 9 years |
+|---|---|---|---|
+| `NL` | 25,961,477 | 1.87 GB | 16.8 GB |
+| `US-MA` | 13,328,900 | 0.96 GB | 8.6 GB |
+| `US-RI` | 1,785,994 | 0.13 GB | 1.2 GB |
+| Germany (16 × `DE-xx`, largest `DE-BY` 44.1 M) | 223.4 M | 16.1 GB | 145 GB |
+| Switzerland (26 × `CH-xx`) | 26.8 M | 1.9 GB | 17 GB |
+| Belgium (3 regions) | 18.9 M | 1.36 GB | 12 GB |
+
+The 300 GB disk holds all of these at once; one whole 40 m year (1.97 TB) does not fit.
 
 ### File format (`manifest.json` → `format` says the same)
 
 `<REGION>.bin`: for each cluster c = 0 … k−1 in order, one block of `int8 vectors [n_c, 64]` followed by
 `uint64 cell ids [n_c]`, little-endian. `<REGION>.offsets`: `uint64 [k, 2]` = (byte offset of cluster c's block,
-n_c). So a region costs 72 bytes per cell, and **every cell of the region is in its file**: the shards are the full
+n_c). So a region costs 72 bytes per cell (plus 1 MB of offsets), and **every cell of the region is in its file**: the shards are the full
 40 m (or 320 m) layer, only ordered by cluster instead of by place.
 
 - **De-quantise:** `((v / 127.5) ** 2) * sign(v)` → unit vectors (dot product = cosine similarity). Masked cells
@@ -87,7 +107,10 @@ common, ia, ib = np.intersect1d(ids_a, ids_b, assume_unique=True, return_indices
 similarity = np.einsum("ij,ij->i", dequantise(va[ia]), dequantise(vb[ib]))  # 1 = unchanged, lower = changed
 ```
 
-RAM: int8 vectors are 64 B per cell, float32 256 B. The Netherlands (~26 M cells) is 1.7 GB per year as int8, so all
+For scale: US-RI 2017 vs 2025 gives cosine p1 / p5 / p50 / p95 = 0.755 / 0.898 / 0.968 / 0.988 (de-quantised and
+re-normalised), so most cells sit near 0.97 and change shows up in the low tail.
+
+RAM: int8 vectors are 64 B per cell, float32 256 B. The Netherlands (26.0 M cells) is 1.7 GB per year as int8, so all
 9 years fit in 64 GB; de-quantise in chunks (or one pair of years at a time) rather than all years as float32.
 
 ## Getting data onto the disk: `eg-fetch` (the intended way)
@@ -113,12 +136,13 @@ To change what is fetched at boot, edit `~/earthgrep-regions.txt`. Delete what y
 |---|---|
 | `start-instances` → SSM online, you can connect | ~1–2 min |
 | very first boot only: packages, AWS CLI, uv (`user-data.log` ends with `user-data done`) | ~3–5 min more |
-| first `eg-fetch` of NL + US-MA, 9 years (~27 GB) | ~2–4 min (disk-bound at 250 MB/s) |
+| first `eg-fetch` of NL + US-MA, 9 years (25.4 GB) | ~2–4 min (disk-bound at 250 MB/s) |
 | first `eg-fetch` of all of Germany, 9 years (~145 GB) | ~10–15 min |
 | `eg-fetch` at later boots (data already there) | seconds |
 
-S3 is in the same region and goes through the VPC's free S3 endpoint; reads reach ~1 GB/s, so the disk is the
-bottleneck. Check that the first fetch is done (`/data/index/FETCHED`) before starting an analysis.
+S3 is in the same region and goes through the VPC's free S3 endpoint, and the VM's network (up to 12.5 Gbit/s)
+is faster than the disk, so the disk is the bottleneck. These times are estimates; the first real boot will replace
+them with measurements. Check that the first fetch is done (`/data/index/FETCHED`) before starting an analysis.
 
 ## Other data sources
 

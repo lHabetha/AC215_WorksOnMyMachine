@@ -88,11 +88,11 @@ For raw 40 m vectors without clusters, read the COGs' overview level 2 directly 
 
 | Region | 40 m cells per year | All 9 years |
 |---|---|---|
-| Netherlands | ~26 M | fits in RAM (64 B/cell × 26 M × 9 ≈ 15 GB as int8) |
-| Massachusetts | ~17 M | fits in RAM; the golf-course tests used it |
-| Germany | ~220 M | on disk, one year at a time |
+| Netherlands (`NL`) | 26.0 M | fits in RAM (64 B/cell × 26 M × 9 ≈ 15 GB as int8) |
+| Massachusetts (`US-MA`) | 13.3 M | fits in RAM; the golf-course tests used it |
+| Germany (16 × `DE-xx`) | 223 M | 145 GB on disk, one year at a time in RAM |
 
-Cell counts are rough. Attribution wherever you show the data: "The AlphaEarth Foundations Satellite Embedding dataset
+Every year has the same cells (join years by cell id) but its own clusters. Attribution wherever you show the data: "The AlphaEarth Foundations Satellite Embedding dataset
 is produced by Google and Google DeepMind."
 
 ## 5. Good to know
