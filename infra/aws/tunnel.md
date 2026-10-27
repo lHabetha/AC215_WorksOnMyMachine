@@ -62,9 +62,10 @@ Rotating a key: put the new value, re-run `fetch-secrets.sh` on both App VMs, re
 ## Cloudflare dashboard steps (Linus)
 
 1. **Token into AWS.** dash.cloudflare.com → left sidebar **Networking** (top level, not under Zero Trust) →
-   **Tunnels** → **earthgrep-app** → tab **Overview** → **Add a replica**. Do not run the command it shows; copy only
-   the `eyJ...` token from it. In Terminal run `infra/aws/put-secret.sh shared/CLOUDFLARE_TUNNEL_TOKEN`, paste, press
-   Enter. Nothing is shown.
+   **Tunnels** → **earthgrep-app** → tab **Overview**. The connector command (`cloudflared ... eyJ...`) shows the
+   token masked; click the copy icon next to it (copies it unmasked), then in Terminal:
+   `pbpaste | grep -oE 'eyJ[A-Za-z0-9+/=_-]+' | head -1 | infra/aws/put-secret.sh shared/CLOUDFLARE_TUNNEL_TOKEN && pbcopy </dev/null`
+   (extracts the token, stores it, clears the clipboard). Never click **Rotate token** unless rotating on purpose.
 2. **Routes.** Same tunnel → tab **Routes**:
    - `app.earthgrep.com` → ⋯ → Edit → Service URL `http://127.0.0.1:9000` → Save;
    - **+ Add route** → **Published application** → Subdomain `dev`, Domain `earthgrep.com`, Service URL
