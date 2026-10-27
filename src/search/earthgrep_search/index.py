@@ -48,15 +48,17 @@ class Build:
     counts: np.ndarray = field(repr=False)  # int64 [R, k] cells per cluster
 
     def region_index(self, names: list[str]) -> list[int]:
-        """Region names (state ids or "US") -> sorted indices into self.regions. Raises KeyError on unknown names."""
+        """Region names -> sorted indices into self.regions. A name is a served region ("US-MA", "DE-BY"), a country
+        code standing for all its regions ("US", "DE"), or "ALL" (every served region). Raises KeyError otherwise."""
         out: set[int] = set()
         for name in names:
-            if name == "US":
-                out.update(self.regions.index(r) for r in self.served)
-            elif name in self.served:
+            if name in self.served:
                 out.add(self.regions.index(name))
-            else:
+                continue
+            match = self.served if name == "ALL" else [r for r in self.served if r.startswith(f"{name}-")]
+            if not match:
                 raise KeyError(name)
+            out.update(self.regions.index(r) for r in match)
         return sorted(out)
 
     @property
@@ -178,7 +180,7 @@ def split(work: np.ndarray, parts: int) -> list[np.ndarray]:
 
 _PATH: Path | None = None
 _REGIONS: tuple[str, ...] = ()
-_FILES: dict[int, tuple[np.memmap, mmap.mmap | None]] = {}
+_FILES: dict[tuple[Path, int], tuple[np.memmap, mmap.mmap | None]] = {}  # (build path, region) -> open .bin
 
 
 # BLAS threads per scan process. numpy's wheels use OpenBLAS, which starts one thread per CPU in every process at
@@ -188,18 +190,19 @@ BLAS_ENV = ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS")
 
 
 def init_worker(path: str, regions: tuple[str, ...]) -> None:
+    """Select the build the next scans read. Files stay open per build, so one pool can serve several layers."""
     global _PATH, _REGIONS
     _PATH, _REGIONS = Path(path), tuple(regions)
-    _FILES.clear()
 
 
 def _file(r: int) -> tuple[np.memmap, mmap.mmap | None]:
-    if r not in _FILES:
-        if _PATH is None:
-            raise RuntimeError("init_worker was not called")
+    if _PATH is None:
+        raise RuntimeError("init_worker was not called")
+    key = (_PATH, r)
+    if key not in _FILES:
         mm = np.memmap(_PATH / f"{_REGIONS[r]}.bin", dtype=np.uint8, mode="r")
-        _FILES[r] = (mm, getattr(mm, "_mmap", None))
-    return _FILES[r]
+        _FILES[key] = (mm, getattr(mm, "_mmap", None))
+    return _FILES[key]
 
 
 def _prefetch(rows: np.ndarray) -> None:
@@ -226,9 +229,14 @@ def _chunks(work: np.ndarray, rows: int) -> list[np.ndarray]:
     return [c for c in np.split(work, np.unique(cuts)) if len(c)]
 
 
-def scan(work: np.ndarray, Q: np.ndarray, top: int, chunk_rows: int) -> list[tuple[np.ndarray, np.ndarray, np.ndarray]]:
-    """Score every cell of the work rows against each query row of Q [m, 64] (float32 unit vectors).
+def scan(
+    work: np.ndarray, Q: np.ndarray, top: int, chunk_rows: int, source: tuple[str, tuple[str, ...]] | None = None
+) -> list[tuple[np.ndarray, np.ndarray, np.ndarray]]:
+    """Score every cell of the work rows against each query row of Q [m, 64] (float32 unit vectors). `source` =
+    (build path, regions) selects the build first (a pool shared by several layers); None = the last one selected.
     Returns per query (scores float32 [t], cell ids uint64 [t], region index int16 [t]), best first, t <= top."""
+    if source is not None:
+        init_worker(*source)
     m = len(Q)
     best_s = [np.empty(0, np.float32) for _ in range(m)]
     best_loc = [np.empty((0, 2), np.int64) for _ in range(m)]  # (region, byte offset of the cell id)
@@ -284,22 +292,24 @@ def merge_top(results: list[tuple[np.ndarray, np.ndarray, np.ndarray]], top: int
 
 
 class Scanner:
-    """A pool of scan processes over one build (processes <= 1: scan in the calling process)."""
+    """A pool of scan processes over one build (processes <= 1: scan in the calling process). Pass `pool` (another
+    Scanner's) to scan several builds with one set of processes; only the scanner that made the pool closes it."""
 
-    def __init__(self, build: Build, processes: int, chunk_rows: int = 1 << 18) -> None:
+    def __init__(
+        self, build: Build, processes: int, chunk_rows: int = 1 << 18, pool: ProcessPoolExecutor | None = None
+    ) -> None:
         self.build = build
         self.processes = max(1, processes)
         self.chunk_rows = chunk_rows
-        self.pool: ProcessPoolExecutor | None = None
-        args = (str(build.path), build.regions)
-        if self.processes > 1:
+        self.pool: ProcessPoolExecutor | None = pool
+        self.owns_pool = pool is None
+        self.source = (str(build.path), build.regions)
+        if pool is None and self.processes > 1:
             for var in BLAS_ENV:  # inherited by the spawned workers (the parent's BLAS is already initialised)
                 os.environ.setdefault(var, "1")
             self.pool = ProcessPoolExecutor(
-                self.processes, mp_context=get_context("spawn"), initializer=init_worker, initargs=args
+                self.processes, mp_context=get_context("spawn"), initializer=init_worker, initargs=self.source
             )
-        else:
-            init_worker(*args)
 
     def run(self, p: Plan, Q: np.ndarray, top: int) -> tuple[list[tuple[np.ndarray, ...]], dict]:
         """Scan a plan for each query row of Q. Returns per query (scores, ids, regions) and timing stats."""
@@ -309,9 +319,9 @@ class Scanner:
         work = pieces(self.build, p, per_part)
         parts = split(work, self.processes)
         if self.pool is None:
-            outs = [scan(w, Q, top, self.chunk_rows) for w in parts]
+            outs = [scan(w, Q, top, self.chunk_rows, self.source) for w in parts]
         else:
-            futs = [self.pool.submit(scan, w, Q, top, self.chunk_rows) for w in parts]
+            futs = [self.pool.submit(scan, w, Q, top, self.chunk_rows, self.source) for w in parts]
             outs = [f.result() for f in futs]
         merged = [merge_top([o[qi] for o in outs], top) for qi in range(len(Q))]
         stats = {"processes": len(parts), "scan_ms": round((time.perf_counter() - t0) * 1e3, 1)}
@@ -323,7 +333,7 @@ class Scanner:
             list(self.pool.map(_noop, range(self.processes)))
 
     def close(self) -> None:
-        if self.pool is not None:
+        if self.pool is not None and self.owns_pool:
             self.pool.shutdown(cancel_futures=True)
 
 

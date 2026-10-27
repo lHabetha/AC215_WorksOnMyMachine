@@ -20,13 +20,15 @@ def unit(x: np.ndarray) -> np.ndarray:
     return x / np.linalg.norm(x, axis=-1, keepdims=True)
 
 
-def write_index(root: Path, k: int = 16, cells: dict[str, int] | None = None, seed: int = 0) -> Path:
-    """root/l40-2024/<build>/ with one shard per region. Cells are random vectors around k centres, on a 40 m grid
+def write_index(
+    root: Path, k: int = 16, cells: dict[str, int] | None = None, seed: int = 0, layer: str = "l40-2024"
+) -> Path:
+    """root/<layer>/<build>/ with one shard per region. Cells are random vectors around k centres, on a 40 m grid
     in UTM 19N (around Rhode Island), each region a separate block of rows. Returns the build directory."""
     cells = cells or {"US-AA": 3000, "US-BB": 1500, "US-NONE": 500}
     rng = np.random.default_rng(seed)
     centres = unit(rng.normal(size=(k, DIM))).astype(np.float32)
-    build = root / "l40-2024" / "test-k16-build"
+    build = root / layer / "test-k16-build"
     build.mkdir(parents=True)
     (build / "centroids.f32").write_bytes(centres.astype("<f4").tobytes())
     regions = {}

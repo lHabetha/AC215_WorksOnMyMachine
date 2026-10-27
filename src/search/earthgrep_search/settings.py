@@ -17,7 +17,12 @@ class SearchSettings(BaseSettings):
     data_dir: Path = Path("data")
     index_dir: Path | None = None  # None = data_dir / "index"
     layer: str = "l40-2024"
-    index_build: str | None = None  # pin a build id; None = `current`, else the newest build directory
+    index_build: str | None = None  # pin a build id of `layer`; None = `current`, else the newest build directory
+    # Other layers a request may name (l40-2017 ... l320-2025): every layer directory under index_root is loaded, and
+    # layers that exist only under <store>/index/ are read from there on demand (earthgrep_search.remote).
+    store: str | None = None  # s3://bucket or a local path; gs:// and None = no remote layers
+    mirror_dir: Path | None = None  # sparse local copies of remote layers; None = index_root / ".remote"
+    fetch_threads: int = Field(64, ge=1)  # ranged GETs in flight per query
 
     # /v1/search
     workers: int = Field(0, ge=0)  # scan processes; 0 = one per CPU
@@ -40,6 +45,10 @@ class SearchSettings(BaseSettings):
     @property
     def index_root(self) -> Path:
         return self.index_dir if self.index_dir is not None else self.data_dir / "index"
+
+    @property
+    def mirror_root(self) -> Path:
+        return self.mirror_dir if self.mirror_dir is not None else self.index_root / ".remote"
 
     @property
     def cache_root(self) -> Path:

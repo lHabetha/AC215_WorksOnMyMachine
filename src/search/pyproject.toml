@@ -8,6 +8,7 @@ dependencies = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.30",
     "httpx>=0.27",
+    "boto3>=1.35",  # layers read from S3 on demand (earthgrep_search.remote)
 ]
 
 [tool.uv.sources]
