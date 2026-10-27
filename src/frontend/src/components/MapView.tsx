@@ -24,6 +24,16 @@ import type { Mark } from "../state/marks";
 setWorkerUrl(workerUrl);
 
 const CONUS: LngLatBoundsLike = [-125, 24.4, -66.9, 49.4];
+const WHOLE_US = 49; // searchable regions (48 states and DC): a search of all of them outlines none
+const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
+
+// The searched states' outlines (US Census 2024, simplified: scripts/us_states.py), read once, when first needed.
+let stateFile: Promise<FeatureCollection> | null = null;
+const stateOutlines = () =>
+  (stateFile ??= fetch("/us-states.json").then((r) => {
+    if (!r.ok) throw new Error(`us-states.json: HTTP ${r.status}`);
+    return r.json() as Promise<FeatureCollection>;
+  }));
 const AEF = "The AlphaEarth Foundations Satellite Embedding dataset is produced by Google and Google DeepMind.";
 const NARROW = "(max-width: 899px)"; // as app.css: the column stacks under the map
 const C = { pin: "#ff4a3d", mapped: "#f4f7f5", example: "#36f56c", ground: "#0b1014" };
@@ -124,9 +134,22 @@ function MapCanvas({ places, noun, marks, resultKey, bbox, searched, selectedId,
 
     // Layers go in when the style is ready, not on "load", which waits for every imagery tile.
     m.once("style.load", () => {
-      const empty: FeatureCollection = { type: "FeatureCollection", features: [] };
-      m.addSource("outlines", { type: "geojson", data: empty, promoteId: "id" });
-      m.addSource("places", { type: "geojson", data: empty, promoteId: "id" });
+      m.addSource("regions", { type: "geojson", data: EMPTY });
+      m.addSource("outlines", { type: "geojson", data: EMPTY, promoteId: "id" });
+      m.addSource("places", { type: "geojson", data: EMPTY, promoteId: "id" });
+      // The searched states' border, under the places: a dark casing keeps the line visible on bright imagery.
+      m.addLayer({
+        id: "regions-casing",
+        type: "line",
+        source: "regions",
+        paint: { "line-color": C.ground, "line-opacity": 0.55, "line-width": 4 },
+      });
+      m.addLayer({
+        id: "regions-line",
+        type: "line",
+        source: "regions",
+        paint: { "line-color": C.mapped, "line-opacity": 0.85, "line-width": 1.5 },
+      });
       m.addLayer({
         id: "outline-line",
         type: "line",
@@ -213,8 +236,30 @@ function MapCanvas({ places, noun, marks, resultKey, bbox, searched, selectedId,
     (map.getSource("outlines") as GeoJSONSource).setData(outlines);
   }, [map, places, noun, marks]);
 
-  // A new result set, or newly named regions while it is searching: show all of it, beside the column.
   const searchedKey = searched.map((r) => r.id).join();
+
+  // The border of the states the search covers (not of the whole country).
+  useEffect(() => {
+    if (!map) return;
+    const source = map.getSource("regions") as GeoJSONSource;
+    const ids = new Set(searchedKey.split(",").filter(Boolean));
+    if (!ids.size || ids.size >= WHOLE_US) {
+      source.setData(EMPTY);
+      return;
+    }
+    let current = true;
+    stateOutlines().then(
+      (all) => {
+        if (current) void source.setData({ ...all, features: all.features.filter((f) => ids.has(String(f.id))) });
+      },
+      () => void source.setData(EMPTY), // no outlines without the file; the search itself is unaffected
+    );
+    return () => {
+      current = false;
+    };
+  }, [map, searchedKey]);
+
+  // A new result set, or newly named regions while it is searching: show all of it, beside the column.
   useEffect(() => {
     if (!map) return;
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
