@@ -7,6 +7,8 @@ set -euo pipefail
 STACK=${1:?usage: set-password.sh app|dev}
 case $STACK in app | dev) ;; *) echo "stack must be app or dev" >&2; exit 2 ;; esac
 export AWS_PROFILE=${AWS_PROFILE:-earthgrep-mgmt} AWS_REGION=${AWS_REGION:-us-west-2} AWS_PAGER=""
+# IPv6 to AWS is black-holed on Linus's Mac network: without a short connect timeout the CLI waits minutes per call.
+aws() { command aws --cli-connect-timeout 2 "$@"; }
 ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
 [ "$ACCOUNT" = 094028239533 ] || { echo "refusing: profile $AWS_PROFILE is account $ACCOUNT" >&2; exit 1; }
 

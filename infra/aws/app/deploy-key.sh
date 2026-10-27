@@ -5,6 +5,8 @@
 # ever exists in a temp dir that is deleted at exit, and is never printed.
 set -euo pipefail
 export AWS_PROFILE=${AWS_PROFILE:-earthgrep-mgmt} AWS_REGION=${AWS_REGION:-us-west-2} AWS_PAGER=""
+# IPv6 to AWS is black-holed on Linus's Mac network: without a short connect timeout the CLI waits minutes per call.
+aws() { command aws --cli-connect-timeout 2 "$@"; }
 ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
 [ "$ACCOUNT" = 094028239533 ] || { echo "refusing: profile $AWS_PROFILE is account $ACCOUNT" >&2; exit 1; }
 REPO=lHabetha/AC215_WorksOnMyMachine
