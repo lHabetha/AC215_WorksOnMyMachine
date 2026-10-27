@@ -61,13 +61,14 @@ Rotating a key: put the new value, re-run `fetch-secrets.sh` on both App VMs, re
 
 ## Cloudflare dashboard steps (Linus)
 
-1. **Token into AWS.** dash.cloudflare.com → Zero Trust → Networks → Tunnels → **earthgrep-app** → Edit (or
-   Configure). Under "Install and run a connector", pick Docker; the command ends in `--token eyJ...`. Copy only the
-   token (everything after `--token `). In Terminal run `infra/aws/put-secret.sh shared/CLOUDFLARE_TUNNEL_TOKEN`, paste,
-   press Enter. Nothing is shown.
-2. **Routes.** Same tunnel → tab "Public Hostname" (newer dashboards: "Published application routes"):
-   - edit `app.earthgrep.com`: Service type HTTP, URL `127.0.0.1:9000`, no path;
-   - edit `dev.earthgrep.com`: Service type HTTP, URL `127.0.0.1:9001`, no path (add it if it is missing);
-   - delete every other route, including the `/whoami` one.
+1. **Token into AWS.** dash.cloudflare.com → left sidebar **Networking** (top level, not under Zero Trust) →
+   **Tunnels** → **earthgrep-app** → tab **Overview** → **Add a replica**. Do not run the command it shows; copy only
+   the `eyJ...` token from it. In Terminal run `infra/aws/put-secret.sh shared/CLOUDFLARE_TUNNEL_TOKEN`, paste, press
+   Enter. Nothing is shown.
+2. **Routes.** Same tunnel → tab **Routes**:
+   - `app.earthgrep.com` → ⋯ → Edit → Service URL `http://127.0.0.1:9000` → Save;
+   - **+ Add route** → **Published application** → Subdomain `dev`, Domain `earthgrep.com`, Service URL
+     `http://127.0.0.1:9001` → Save (dev.* has no route since 20 Oct);
+   - delete the `app.earthgrep.com/whoami` route. Leave anything for `earthgrep.com`/`www` alone (Pages landing page).
 3. **Check** (after the App VMs are up): the tunnel shows status HEALTHY with 2 connectors, and
    `curl -4 https://app.earthgrep.com/health` and `curl -4 https://dev.earthgrep.com/health` answer.
