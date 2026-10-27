@@ -23,40 +23,91 @@ it is `~/AGENTS.md` and `~/CLAUDE.md`.
 3. The portal shows "0 accounts, 1 application": that is expected. Click the application **AWS account access** →
    account **Earthgrep Management Account** (094028239533) → role **eg-research-user**; it opens the AWS console.
 
-## 2. Set up your laptop (once)
+If the browser keeps offering an old email or shows "Something went wrong", clear its AWS sign-in data once: in
+Chrome open `chrome://settings/content/all`, search `aws`, delete the entries (signin.aws, awsapps.com, amazonaws.com,
+aws.amazon.com), then open the portal again.
 
-Install the [AWS CLI v2](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) (2.32 or
-newer, for `aws login`) and the
-[Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html)
-(macOS: `brew install awscli session-manager-plugin`). Then sign in the same way Linus does:
+## 2. Set up your Mac terminal (once)
+
+Open **Terminal** and paste these one block at a time.
+
+**a) Install the tools.** You need [Homebrew](https://brew.sh) first. If `brew --version` fails, install it with the
+one-liner on brew.sh. Then:
 
 ```bash
-aws login --profile earthgrep          # browser opens: sign in with Google (acs@g.harvard.edu), pick role eg-research-user
+brew install awscli
+brew install --cask session-manager-plugin
+aws --version                 # must say aws-cli/2.32 or newer (needed for `aws login`)
+session-manager-plugin        # prints "...installed successfully"
+```
+
+**b) Log the terminal in.** In your browser, sign in to the portal first as in step 1, so that the right account is
+already open there.
+
+```bash
+aws login --profile earthgrep
+```
+
+Your browser opens. Choose **Continue with Google** (acs@g.harvard.edu) and, if asked, the role
+**eg-research-user**. When the page says you can close it, go back to Terminal. If it asks for a region, type
+`us-west-2`. Then:
+
+```bash
 aws configure set region us-west-2 --profile earthgrep
-aws sts get-caller-identity --profile earthgrep   # ...assumed-role/eg-research-user/... = it works
+aws sts get-caller-identity --profile earthgrep
 ```
 
-Run `aws login --profile earthgrep` again whenever the CLI says the session expired (it lasts up to 12 hours).
+The last line must show `...assumed-role/eg-research-user/...`. If it shows an error, run `aws login --profile
+earthgrep` again. The login lasts up to 12 hours, so you run it again when a command says the session expired.
 
-## 3. Start, stop, connect
+**c) Make it the default for this terminal window**, so you can drop `--profile`:
 
 ```bash
-export AWS_PROFILE=earthgrep
-ID=$(aws ec2 describe-instances --filters Name=tag:Name,Values=eg-research-anthony \
-  --query 'Reservations[0].Instances[0].InstanceId' --output text)
-aws ec2 start-instances --instance-ids "$ID"     # ~1 minute until you can connect
-aws ssm start-session --target "$ID"             # a terminal; then: sudo su - ubuntu
-aws ec2 stop-instances --instance-ids "$ID"      # when you're done (or let the 12 h auto-stop do it)
+echo 'export AWS_PROFILE=earthgrep' >> ~/.zshrc && source ~/.zshrc
 ```
+
+## 3. Get into the VM
+
+Your VM is **`i-08442e83318bf1cc1`**.
+
+```bash
+aws ec2 start-instances --instance-ids i-08442e83318bf1cc1      # if it is stopped; ~1 minute until you can connect
+aws ec2 describe-instances --instance-ids i-08442e83318bf1cc1 \
+  --query 'Reservations[0].Instances[0].State.Name' --output text  # "running" = ready
+aws ssm start-session --target i-08442e83318bf1cc1             # opens a shell on the VM
+```
+
+On the VM you start as `ssm-user`; switch to your own user and look around:
+
+```bash
+sudo su - ubuntu
+cat ~/EARTHGREP.txt          # short summary of the machine
+ls /data/index               # the data eg-fetch copied at boot (NL + US-MA, ~2½ minutes after start)
+```
+
+`exit` twice leaves the VM. Stop it when you're done (or let the 12 h auto-stop do it; the disk is kept):
+
+```bash
+aws ec2 stop-instances --instance-ids i-08442e83318bf1cc1
+```
+
+If something fails:
+
+| Message | Fix |
+|---|---|
+| `SessionManagerPlugin is not found` | step 2a, `brew install --cask session-manager-plugin` |
+| `ExpiredToken` / `session expired` / `Unable to locate credentials` | `aws login --profile earthgrep` |
+| `TargetNotConnected` | the VM is stopped or still booting: start it, wait a minute |
+| `AccessDenied` | you are on the wrong role or account; `aws sts get-caller-identity` must show `eg-research-user` |
 
 ### VS Code (Remote - SSH over Session Manager)
 
-Make a key once (`ssh-keygen -t ed25519 -f ~/.ssh/earthgrep`) and add this to `~/.ssh/config`, with your instance id
-(`echo $ID`) as `HostName`:
+Make a key once (`ssh-keygen -t ed25519 -f ~/.ssh/earthgrep`, press Enter at the prompts) and add this to
+`~/.ssh/config` (create the file if it doesn't exist, e.g. `open -e ~/.ssh/config` after `touch ~/.ssh/config`):
 
 ```
 Host eg-research
-  HostName i-XXXXXXXXXXXXXXXXX
+  HostName i-08442e83318bf1cc1
   User ubuntu
   IdentityFile ~/.ssh/earthgrep
   ProxyCommand sh -c "aws ec2-instance-connect send-ssh-public-key --profile earthgrep --region us-west-2 --instance-id %h --instance-os-user ubuntu --ssh-public-key file://$HOME/.ssh/earthgrep.pub >/dev/null && aws ssm start-session --profile earthgrep --region us-west-2 --target %h --document-name AWS-StartSSHSession --parameters portNumber=%p"
