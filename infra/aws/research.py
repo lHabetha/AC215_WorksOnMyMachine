@@ -289,7 +289,6 @@ if email:
                     )
                 ),
                 role_arn=user_role.arn,
-                account_id=ACCOUNT,
             )
         ),
     )
