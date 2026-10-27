@@ -1,4 +1,4 @@
-"""Async tools for the agent workers: OSM places, geocoding, Wikidata, NAIP aerial chips, state regions.
+"""Async tools for the agent workers: OSM places, geocoding, Wikidata, NAIP aerial chips, the index's regions.
 
     from earthgrep_tools import osm_find, geocode, wikidata_search, wikidata_sparql, imagery_chip, regions
 
@@ -11,7 +11,7 @@ from earthgrep_tools.imagery import get_chip, get_chip_png, imagery_chip
 from earthgrep_tools.models import Chip, GeocodeResult, OsmFindResult, Place, WikidataItem, WikidataResult
 from earthgrep_tools.osm import osm_find
 from earthgrep_tools.settings import ToolSettings
-from earthgrep_tools.states import Region, get_region, region_of, regions
+from earthgrep_tools.states import Region, country_regions, get_region, region_of, regions
 from earthgrep_tools.wikidata import wikidata_search, wikidata_sparql
 
 __all__ = [
@@ -25,6 +25,7 @@ __all__ = [
     "ToolSettings",
     "WikidataItem",
     "WikidataResult",
+    "country_regions",
     "default_context",
     "geocode",
     "get_chip",

@@ -3,7 +3,7 @@
     python -m earthgrep_tools demo "golf courses in Massachusetts" [--out DIR] [--tags leisure=golf_course]
     python -m earthgrep_tools chip -71.06 42.36 [--size 400] [--out chip.png]
     python -m earthgrep_tools geocode "Worcester, MA"
-    python -m earthgrep_tools build-regions path/to/cb_2024_us_state_5m.zip
+    python -m earthgrep_tools build-regions path/to/regions.parquet
     python -m earthgrep_tools build-naip-index --out naip-2018-2023-YYYYMMDD.parquet [--since 2018-01-01]
 
 `demo` has no language model: it knows a few concept words (CONCEPTS) and splits "<concept> in <place>".
@@ -184,8 +184,8 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--out", type=Path, default=Path("chip.png"))
     g = sub.add_parser("geocode")
     g.add_argument("text")
-    b = sub.add_parser("build-regions", help="rebuild data/states_2024.geojson.gz from the Census zip")
-    b.add_argument("zip", type=Path)
+    b = sub.add_parser("build-regions", help="rebuild data/regions.geojson.gz from the world build's regions.parquet")
+    b.add_argument("parquet", type=Path, help="written by python -m earthgrep_index.clusters.regionsets (with names)")
     n = sub.add_parser(
         "build-naip-index",
         help="NAIP footprint index (newest item per quarter quad) from Planetary Computer's GeoParquet snapshot; "
@@ -204,7 +204,7 @@ def main(argv: list[str] | None = None) -> int:
             return asyncio.run(_geocode(a.text))
         if a.cmd == "build-naip-index":
             return _build_naip_index(a.out, a.since, a.download_dir)
-        print(json.dumps({"written": str(rg.build_states_file(a.zip))}))
+        print(json.dumps({"written": str(rg.build_regions_file(a.parquet))}))
         return 0
     except ToolError as e:
         print(f"error: {e}", file=sys.stderr)

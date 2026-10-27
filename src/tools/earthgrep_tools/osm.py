@@ -292,19 +292,27 @@ def check_tags(tags: list[str]) -> list[str]:
 
 def resolve_area(region: str | None, bbox: list[float] | None, notes: list[str]) -> tuple[str, set[str] | None, BBox]:
     """(area label, region ids a place's centre must lie in or None for a plain bbox, bbox to scan)."""
-    if region and region.upper() not in ("US", "CONUS"):
+    if region and region.strip().upper() not in ("US", "CONUS"):
         try:
-            r = rg.get_region(region)
+            rs = [rg.get_region(region)]
         except KeyError as e:
-            raise ToolError("osm_find", str(e)) from e
+            rs = rg.country_regions(region)  # a whole country: "Germany", "BR"
+            if not rs:
+                raise ToolError("osm_find", str(e)) from e
         if bbox:
             notes.append("bbox ignored: region given")
-        return r.id, {r.id}, r.bbox
+        box = (
+            min(r.bbox[0] for r in rs),
+            min(r.bbox[1] for r in rs),
+            max(r.bbox[2] for r in rs),
+            max(r.bbox[3] for r in rs),
+        )
+        return (rs[0].id if len(rs) == 1 else rs[0].country), {r.id for r in rs}, box
     if bbox:
         if len(bbox) != 4 or not (bbox[0] < bbox[2] and bbox[1] < bbox[3]):
             raise ToolError("osm_find", "bbox must be [west, south, east, north] with west < east, south < north")
         return "bbox", None, (bbox[0], bbox[1], bbox[2], bbox[3])
-    return "CONUS", {r.id for r in rg.regions(searchable_only=True)}, rg.CONUS_BBOX
+    return "CONUS", {r.id for r in rg.regions() if r.conus}, rg.CONUS_BBOX
 
 
 async def osm_find(
@@ -314,8 +322,9 @@ async def osm_find(
     limit: int = 50,
     ctx: ToolContext | None = None,
 ) -> OsmFindResult:
-    """Places matching ANY of the tag filters (see parse_conditions) inside a state (`region`, e.g. "US-MA"), a
-    bbox [west, south, east, north], or (neither) all of CONUS. At most `limit` places (random sample).
+    """Places matching ANY of the tag filters (see parse_conditions) inside a region of the index (`region`, e.g.
+    "US-MA", "DE-BY", "NL") or a whole country ("Germany", "BR"), a bbox [west, south, east, north], or (neither)
+    all of CONUS. At most `limit` places (random sample).
 
     Answered by the backend in EARTHGREP_OSM_BACKEND (overpass | postgis); see the module docstring."""
     ctx = resolve(ctx)
