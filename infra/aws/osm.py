@@ -14,7 +14,7 @@ import pulumi_aws as aws
 
 from boxes import generated_secret
 from common import ACCOUNT, REGION, tags
-from iam import profile_data
+from iam import TEST_BUCKET, profile_data
 from network import sg_app, sg_data, vpc
 from storage import data_bucket, ops_bucket
 
@@ -179,6 +179,12 @@ aws.iam.RolePolicy(
                         "Resource": f"arn:aws:s3:::{a[2]}/osm/*",
                     },
                     {"Effect": "Allow", "Action": "secretsmanager:GetSecretValue", "Resource": a[3]},
+                    # The world build's 590 region outlines, copied once to osm/regions.parquet by osm-rebuild.sh.
+                    {
+                        "Effect": "Allow",
+                        "Action": "s3:GetObject",
+                        "Resource": f"arn:aws:s3:::{TEST_BUCKET}/worldtest/regions.parquet",
+                    },
                 ],
             }
         )

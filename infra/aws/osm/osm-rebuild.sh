@@ -27,7 +27,7 @@ OPS_BUCKET=earthgrep-ops-$ACCOUNT-usw2
 TEST_BUCKET=earthgrep-test-$ACCOUNT-usw2
 # The world build's 590 regions (regionsets.py): our own copy first, else the world build's original.
 REGIONS=s3://$BUCKET/osm/regions.parquet
-REGIONS_WORLDBUILD=s3://$TEST_BUCKET/worldbuild/regions.parquet
+REGIONS_WORLDBUILD=s3://$TEST_BUCKET/worldtest/regions.parquet
 PG_IMAGE=postgis/postgis:18-3.6
 DATA_IP=10.40.1.11
 AZ=us-west-2b
