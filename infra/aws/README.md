@@ -12,6 +12,7 @@ is retired.
 | `iam.py` | base | roles and instance profiles `eg-app`, `eg-search`, `eg-data` |
 | `data.py`, `search.py` | base | data box, search box (added in later PRs) |
 | `app.py` | app/dev | App VMs |
+| `research.py` | research VM | Anthony's research VM, its role `eg-research`, his Identity Center login (`research/README.md`) |
 | `keys.py` | Cloudflare/keys | Anthropic and Cloudflare secrets (not `secrets.py`: that name hides Python's `secrets`) |
 
 `__main__.py` imports every file that exists and exports the fixed interface: `vpc_id`, `subnet_id`, `sg_app`,

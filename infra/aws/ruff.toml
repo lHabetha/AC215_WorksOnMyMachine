@@ -2,4 +2,4 @@
 extend = "../../pyproject.toml"
 
 [lint.isort]
-known-first-party = ["common", "network", "storage", "iam", "data", "search", "app", "keys"]
+known-first-party = ["common", "network", "research", "storage", "iam", "data", "search", "app", "keys"]
