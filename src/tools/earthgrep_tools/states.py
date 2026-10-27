@@ -1,63 +1,91 @@
-"""US state regions: ids `US-XX`, names, bounding boxes and outlines from the Census 2024 boundary file.
+"""Regions: the 590 region files of the cluster index (43 countries), with ids, names, bounding boxes and outlines.
 
-Source: US Census Bureau cartographic boundary file `cb_2024_us_state_5m` (1:5,000,000, public domain), the same
-file the cluster index is sharded by (src/index/earthgrep_index/clusters/regionmap.py on milestone2). The package
-ships `data/states_2024.geojson.gz`: outlines simplified to 0.002 deg (~200 m) for point-in-state lookups, bboxes
-from the full-resolution outlines. Rebuild with `python -m earthgrep_tools build-regions`.
+Source: the world build's regions.parquet (src/index/earthgrep_index/clusters/regionsets.py, set "americas-europe"):
+US Census cb_2024_us_state_5m states + DC, elsewhere geoBoundaries gbOpen ADM1 units (ADM2 for Italy) or whole
+countries. Ids as in the index: "US-MA", "DE-BY", "NL" (a whole country). The package ships
+`data/regions.geojson.gz`: outlines simplified to 0.002 deg (~200 m) for point-in-region lookups, bboxes from the
+full-resolution outlines. Rebuild with `python -m earthgrep_tools build-regions regions.parquet` (a parquet written by
+regionsets.py, which carries the `name` column).
 
-`searchable` = the region has a shard in the index: the 48 contiguous states + DC (not AK, HI, PR, territories).
-The boundary file is clipped to the shoreline, so points in coastal water have no region (the index calls these
-cells US-NONE and does not serve them).
+`searchable` = the region has a file in the index (all 590). `conus` = the 48 contiguous states + DC: what "CONUS"
+(no region, no bbox) means in osm_find. The outlines are clipped to the shoreline, so points in coastal water have no
+region. Bare two-letter codes are US states ("MA", "CA" = California); a country is its name ("Canada") or its ISO2
+code when that is not also a US state ("NL", "BR"), see country_regions().
 """
 
 import gzip
 import json
+import unicodedata
 from functools import cache
 from pathlib import Path
 
 from pydantic import BaseModel
 
-DATA_FILE = Path(__file__).parent / "data" / "states_2024.geojson.gz"
-CENSUS_STATES_5M_URL = "https://www2.census.gov/geo/tiger/GENZ2024/shp/cb_2024_us_state_5m.zip"
-NOT_INDEXED = {"AK", "HI", "PR", "VI", "GU", "MP", "AS"}
+DATA_FILE = Path(__file__).parent / "data" / "regions.geojson.gz"
+NOT_CONUS = {"US-AK", "US-HI"}
 CONUS_BBOX = (-125.0, 24.4, -66.9, 49.4)  # west, south, east, north (earthgrep.regions.REGIONS["conus"])
+# The 43 countries of the index (regionsets.AMERICAS_EUROPE), ISO2 -> English name.
+COUNTRY_NAMES = {
+    "AR": "Argentina", "AT": "Austria", "BE": "Belgium", "BO": "Bolivia", "BR": "Brazil", "BZ": "Belize",
+    "CA": "Canada", "CH": "Switzerland", "CL": "Chile", "CO": "Colombia", "CR": "Costa Rica", "CZ": "Czechia",
+    "DE": "Germany", "DK": "Denmark", "EC": "Ecuador", "ES": "Spain", "FI": "Finland", "FR": "France",
+    "GB": "United Kingdom", "GF": "French Guiana", "GR": "Greece", "GT": "Guatemala", "GY": "Guyana",
+    "HN": "Honduras", "HU": "Hungary", "IE": "Ireland", "IT": "Italy", "MX": "Mexico", "NI": "Nicaragua",
+    "NL": "Netherlands", "NO": "Norway", "PA": "Panama", "PE": "Peru", "PL": "Poland", "PT": "Portugal",
+    "PY": "Paraguay", "RO": "Romania", "SE": "Sweden", "SR": "Suriname", "SV": "El Salvador",
+    "US": "United States", "UY": "Uruguay", "VE": "Venezuela",
+}  # fmt: skip
 
 
 class Region(BaseModel):
-    id: str  # "US-MA"
-    name: str  # "Massachusetts"
+    id: str  # "US-MA", "DE-BY", "NL"
+    name: str  # "Massachusetts", "Bayern", "Netherlands"
+    country: str  # ISO2
     bbox: tuple[float, float, float, float]  # west, south, east, north (WGS84)
-    searchable: bool  # has a shard in the cluster index
+    searchable: bool  # has a file in the cluster index
+    conus: bool  # one of the 48 contiguous states + DC
+
+
+def _fold(s: str) -> str:
+    """Upper case without accents or surrounding space: "Île-de-France" -> "ILE-DE-FRANCE"."""
+    return unicodedata.normalize("NFKD", s.strip()).encode("ascii", "ignore").decode().upper()
 
 
 @cache
 def _load() -> tuple[list[Region], dict]:
     fc = json.loads(gzip.decompress(DATA_FILE.read_bytes()))
-    regions = [
-        Region(
-            id=f["properties"]["id"],
-            name=f["properties"]["name"],
-            bbox=tuple(f["properties"]["bbox"]),
-            searchable=f["properties"]["searchable"],
-        )
-        for f in fc["features"]
-    ]
+    regions = [Region(**{k: f["properties"][k] for k in Region.model_fields}) for f in fc["features"]]
     return regions, fc
 
 
-def regions(searchable_only: bool = False) -> list[Region]:
-    """All Census 2024 states and territories (56), sorted by id; `searchable_only` = the 49 index shards."""
-    rs = _load()[0]
-    return [r for r in rs if r.searchable] if searchable_only else list(rs)
+def regions(searchable_only: bool = False, country: str | None = None) -> list[Region]:
+    """The index's regions (590), sorted by id; optionally only one country's (ISO2)."""
+    rs = [r for r in _load()[0] if not searchable_only or r.searchable]
+    return [r for r in rs if r.country == country.upper()] if country else rs
 
 
 def get_region(region_id: str) -> Region:
-    """Region by id ("US-MA"); also accepts "MA", a full name ("Massachusetts") and lower case."""
-    q = region_id.strip().upper()
-    for r in _load()[0]:
-        if q in (r.id, r.id[3:], r.name.upper()):
+    """Region by id ("US-MA", "DE-BY", "NL"); also a US state's code ("MA") or any region's name ("Bayern"),
+    in any case and with or without accents."""
+    q = _fold(region_id)
+    rs = _load()[0]
+    for r in rs:
+        if q == _fold(r.id) or (r.country == "US" and q == r.id[3:]):
             return r
-    raise KeyError(f"unknown region {region_id!r}; use ids like 'US-MA' (see regions())")
+    for r in rs:
+        if q == _fold(r.name):
+            return r
+    raise KeyError(f"unknown region {region_id!r}; use ids like 'US-MA', 'DE-BY' or 'NL' (see regions())")
+
+
+def country_regions(country: str) -> list[Region]:
+    """All regions of a country given by name ("Germany") or ISO2 ("DE" only if no US state has that code: "DE" is
+    Delaware). Empty for anything else."""
+    q = _fold(country)
+    code = next((c for c, n in COUNTRY_NAMES.items() if _fold(n) == q), None)
+    if code is None and len(q) == 2 and q in COUNTRY_NAMES and not any(r.id == f"US-{q}" for r in _load()[0]):
+        code = q
+    return regions(country=code) if code else []
 
 
 @cache
@@ -71,7 +99,7 @@ def _tree() -> tuple[object, list[str]]:
 
 
 def region_of(lon: float, lat: float) -> str | None:
-    """The region id containing the point (simplified outlines), None outside every state (water, abroad)."""
+    """The region id containing the point (simplified outlines), None outside every region (water, elsewhere)."""
     from shapely import STRtree
     from shapely.geometry import Point
 
@@ -81,29 +109,33 @@ def region_of(lon: float, lat: float) -> str | None:
     return ids[int(min(hits))] if len(hits) else None
 
 
-def build_states_file(zip_path: Path, out: Path = DATA_FILE, tolerance_deg: float = 0.002) -> Path:
-    """Write the packaged GeoJSON (gzip) from a downloaded cb_2024_us_state_5m.zip."""
+def build_regions_file(parquet: Path, out: Path = DATA_FILE, tolerance_deg: float = 0.002) -> Path:
+    """Write the packaged GeoJSON (gzip) from the world build's regions.parquet (region, country, name, geometry)."""
     import geopandas as gpd
     import shapely
     from shapely.geometry import mapping
 
-    st = gpd.read_file(f"zip://{zip_path}").to_crs(4326).sort_values("STUSPS")
+    g = gpd.read_parquet(parquet).to_crs(4326).sort_values("region")
+    names = g["name"] if "name" in g.columns else g["region"]
     feats = []
-    for row in st.itertuples():
-        g = shapely.set_precision(row.geometry.simplify(tolerance_deg, preserve_topology=True), 1e-4)
+    for row, name in zip(g.itertuples(), names, strict=True):
+        geom = shapely.set_precision(row.geometry.simplify(tolerance_deg, preserve_topology=True), 1e-4)
+        rid = str(row.region)
         feats.append(
             {
                 "type": "Feature",
                 "properties": {
-                    "id": f"US-{row.STUSPS}",
-                    "name": row.NAME,
+                    "id": rid,
+                    "name": str(name) if rid.count("-") else COUNTRY_NAMES.get(rid, str(name)),
+                    "country": str(row.country),
                     "bbox": [round(v, 4) for v in row.geometry.bounds],
-                    "searchable": row.STUSPS not in NOT_INDEXED,
+                    "searchable": True,
+                    "conus": row.country == "US" and rid not in NOT_CONUS,
                 },
-                "geometry": mapping(g),
+                "geometry": mapping(geom),
             }
         )
-    fc = {"type": "FeatureCollection", "source": CENSUS_STATES_5M_URL, "simplify_deg": tolerance_deg, "features": feats}
+    fc = {"type": "FeatureCollection", "source": str(parquet.name), "simplify_deg": tolerance_deg, "features": feats}
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(gzip.compress(json.dumps(fc, separators=(",", ":")).encode(), mtime=0))
     return out
