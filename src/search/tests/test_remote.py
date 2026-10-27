@@ -1,7 +1,8 @@
 import numpy as np
+import pytest
 
 from earthgrep_search.index import Scanner, load_build, plan, resolve_build_dir
-from earthgrep_search.remote import LocalStore, Mirror, _runs, newest_builds
+from earthgrep_search.remote import LocalStore, Mirror, TooMuchData, _runs, newest_builds
 
 
 def test_runs_merge_close_blocks():
@@ -44,3 +45,13 @@ def test_mirror_scans_like_the_original(tmp_path, index_writer):
     # A new Mirror object (service restart) reuses what is on disk.
     again = Mirror(LocalStore(tmp_path / "store"), tmp_path / "mirror", "l40-2017", "test-k16-build")
     assert again.fetch(load_build(again.materialize(), "l40-2017"), p)["requests"] == 0
+
+
+def test_fetch_cap(tmp_path, index_writer):
+    index_writer(tmp_path / "store" / "index", layer="l40-2017")
+    mirror = Mirror(LocalStore(tmp_path / "store"), tmp_path / "mirror", "l40-2017", "test-k16-build")
+    build = load_build(mirror.materialize(), "l40-2017")
+    p = plan(build, np.eye(64, dtype=np.float32)[0], build.region_index(["ALL"]), scan_fraction=1, min_cells=0)
+    with pytest.raises(TooMuchData):
+        mirror.fetch(build, p, max_bytes=1000)
+    assert mirror.fetch(build, p, max_bytes=10**9)["requests"] > 0  # nothing was marked fetched by the refusal

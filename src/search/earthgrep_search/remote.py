@@ -130,6 +130,10 @@ def _runs(starts: np.ndarray, ends: np.ndarray, max_gap: int) -> list[tuple[int,
     return runs
 
 
+class TooMuchData(ValueError):
+    """A query would download more than the per-request cap from S3."""
+
+
 class Mirror:
     """A sparse local copy of one S3 build (see the module docstring)."""
 
@@ -172,8 +176,9 @@ class Mirror:
             self._have[r] = np.fromfile(f, dtype=np.bool_) if f.is_file() else np.zeros(build.k, np.bool_)
         return self._have[r]
 
-    def fetch(self, build: Build, p: Plan) -> dict:
-        """Download the plan's cluster blocks that are not on disk yet. Returns {requests, bytes, ms}."""
+    def fetch(self, build: Build, p: Plan, max_bytes: int | None = None) -> dict:
+        """Download the plan's cluster blocks that are not on disk yet. Returns {requests, bytes, ms}. Raises
+        TooMuchData (and downloads nothing) if that is more than max_bytes."""
         t0 = time.perf_counter()
         jobs: list[tuple[int, int, int, np.ndarray]] = []  # (region, start, end, clusters covered)
         with self.lock:
@@ -183,11 +188,16 @@ class Mirror:
                 cl = cl[(build.counts[r, cl] > 0) & ~have[cl]]
                 if not len(cl):
                     continue
+                # Blocks lie in cluster order within each .bin (load_build checks that the offsets tile the file in
+                # that order), so the clusters between two merged blocks are exactly the bytes between them.
                 starts = build.offsets[r, cl]
                 ends = starts + build.counts[r, cl] * ROW_BYTES
                 for i0, i1, a, b in _runs(starts, ends, self.max_gap):
                     lo, hi = int(cl[i0]), int(cl[i1 - 1]) + 1  # every cluster in [lo, hi) lies inside [a, b)
                     jobs.append((r, a, b, np.arange(lo, hi)))
+            need = sum(b - a for _, a, b, _ in jobs)
+            if max_bytes is not None and need > max_bytes:
+                raise TooMuchData(f"{need / 1e9:.1f} GB to read from S3 for {self.layer}, cap {max_bytes / 1e9:.1f} GB")
             if jobs:
                 self._download(build, jobs)
                 for r in {j[0] for j in jobs}:

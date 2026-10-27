@@ -23,6 +23,7 @@ class SearchSettings(BaseSettings):
     store: str | None = None  # s3://bucket or a local path; gs:// and None = no remote layers
     mirror_dir: Path | None = None  # sparse local copies of remote layers; None = index_root / ".remote"
     fetch_threads: int = Field(64, ge=1)  # ranged GETs in flight per query
+    max_fetch_gb: float = Field(20.0, gt=0)  # S3 bytes one query may download (else 422: fewer regions or scan less)
 
     # /v1/search
     workers: int = Field(0, ge=0)  # scan processes; 0 = one per CPU
