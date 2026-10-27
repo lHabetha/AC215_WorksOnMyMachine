@@ -37,7 +37,8 @@ CT 8.1 M, RI 1.8 M), 72 bytes per cell, 7.73 GB per year, **69.6 GB for all nine
 - Change queries "became X between year A and year B" for objects of roughly ≥ 1 ha, evaluated on solar farms.
 - Year-matched NAIP chips: the image check uses the NAIP campaign nearest the layer year, and change results show a
   before/after pair.
-- An offline evaluation (no LLM) against USPVDB with fixed seeds, plus a handful of live agent queries.
+- An offline evaluation (no LLM) against USPVDB with fixed seeds on the research VM, joining years cell by cell, plus
+  a handful of live agent queries.
 
 **Out (for this plan):**
 - Germany or any non-US region; OSM loading outside the US.
@@ -60,35 +61,62 @@ with a generic change score and reached p@50 0.06 with a targeted crop/grass →
    decision 24), so even right answers could score as misses.
 4. **Coverage:** 178 subset tiles, 10 m, one pair of years.
 
+Generic change is also large in absolute terms: on US-RI, 2017 vs 2025, the per-cell cosine has p1 / p5 / p50 / p95 =
+0.755 / 0.898 / 0.968 / 0.988 (`infra/aws/research/AGENTS.md`) **[fact]**. The lowest 1 % alone is ≈ 18,000 cells
+in the smallest state, far more than its 71 solar farms cover.
+
+### Years join by cell id
+
+Every year's build has the **same cells with the same ids** in a region: checked on US-RI 2017 vs 2025 (1,785,994 ids,
+100 % shared), and New England's per-state cell counts are identical in all nine manifests (§5.1) **[fact]**. Only
+the order differs: each year has its own k-means, and a shard is sorted by cluster. So a region read whole and sorted
+by cell id (`load_region` in `infra/aws/research/AGENTS.md`, or `earthgrep_index.clusters.shard.Shard`) lines up
+with any other year by `np.intersect1d` on the ids. No COG reads and no top-N limit are needed: every cell gets a
+score in every year.
+
+**RAM [calc]:** New England is 107.3 M cells, so one year is 6.9 GB as int8 plus 0.86 GB of ids; a pair of years
+fits easily in the research VM's 64 GB. A year's scores `q · v` are 0.43 GB as float32, so keeping **the scores of all
+nine years** (3.9 GB) costs less than one year of vectors: read a year, score it in chunks, drop its vectors.
+
 ### What we do instead (CONTEXT §5.7, signal 1 only)
 
-Gate on the concept first, then compare years on the same query vector:
+Gate on the concept first, then compare years on the same query vector, cell by cell:
 
-1. **Query vector.** `q` = unit mean of the seeds' vectors in year B (the agent's existing `seed_vector`, called with
-   layer `l40-B`). Seeds are sites that existed before year A, so they look like the concept in both years.
-2. **Pass 1, year B.** Similarity search of `q` on `l40-B`, New England regions, top N sites (N ≈ 1,000 for the
-   evaluation; the live cap is `k_sites ≤ 100` today, `src/search/earthgrep_search/app.py`).
-3. **Pass 2, year A.** Read the year-A vectors of each site's best cells from the COGs (`/v1/vectors` already reads the
-   layer's year, #44) and score `s_A = q · v_A`; `s_B` comes from pass 1.
-4. **Calibrate on the seeds.** The seeds' own `s_A` scores give the "was already there" distribution. A site is new if
-   `s_A` is below a low percentile of that distribution (the percentile is swept in the evaluation) and
-   `s_B − s_A` exceeds a margin. Ranking: by `s_B − s_A` among sites that pass.
-5. **Disappeared (optional):** the same with A and B swapped.
+1. **Query vector.** `q` = unit mean of the seeds' cell vectors in year B. Seeds are sites that existed before
+   year A, so they look like the concept in both years.
+2. **Score every year.** `s_Y(cell) = q · v_Y(cell)` for every New England cell and every year Y = 2017 … 2025,
+   joined by cell id. This is a score trajectory per cell, at no extra cost after the join.
+3. **Calibrate on the seeds.** The seeds' own cells give the "is the concept" distribution in each year (the same
+   `q`, so the scale is the same). A cell **is X in year Y** if `s_Y` is above a low percentile of the seeds' `s_Y`. It
+   **became X between A and B** if it is X in B, not X in A, and `s_B − s_A` exceeds a margin. The percentile and
+   margin are swept in the evaluation.
+4. **Sites.** Cells that became X are grown into sites with `earthgrep.objects.components` on each UTM zone's
+   (row, col) grid, from `earthgrep.grid.unpack`. Ranking: by peak `s_B − s_A`.
+5. **Build year (bonus).** The first year a site's cells cross the "is X" line estimates when it was built. It is
+   checked against USPVDB's operating year (T3 in §6).
+6. **Disappeared (optional):** the same with A and B swapped.
 
-The search index is not used for pass 2: it is sorted by (region, cluster), not by cell, so looking up a cell's year-A
-vector there is a scan. COG reads for ≤ 1,000 sites hit a few dozen AEF tiles, which the block cache holds.
+### Where it runs
 
-Where it lives **[open]**: either one endpoint `POST /v1/change` in `src/search` (one call, both passes, unit-tested
-against brute force on the RI sample) or two agent tool calls. Recommendation: the endpoint, so the evaluation and the
-agent run the same code.
+- **Research and evaluation: Anthony's research VM** `eg-research-anthony` (r7i.2xlarge, 8 vCPU, 64 GB RAM, 300 GB
+  disk; `infra/aws/research/README.md`). `eg-fetch` copies the six New England regions for all nine years onto its
+  disk: 69.6 GB, ≈ 4–5 minutes at the measured ~270 MB/s **[calc]**. Results go to
+  `s3://earthgrep-data-094028239533-usw2/research/anthony/multiyear-ne/`.
+- **Live service: `POST /v1/change` in `src/search`**, the same method with the agent's `q`. The search box keeps
+  only the current 40 m year locally and reads older years from S3 on demand (sparse mirror, by cluster). For a
+  per-cell join it needs the New England regions of every year on disk (70 GB, fine on its NVMe) and an id → row
+  lookup per region and year (sorted ids + row numbers, 12 bytes per cell, ≈ 1.3 GB per year for New England)
+  **[calc]**. Choice **[open]**, decided after the evaluation: this exact join, or the cheaper top-N variant (search
+  year B, then read year A only for the top sites' cells, from the COGs through `/v1/vectors`), if the evaluation
+  shows it loses little against the full join.
 
 ## 5. Steps
 
 | # | Step | Touches | Done when |
 |---|---|---|---|
-| 1 | **Data check.** ~~Confirm finished builds and New England shards~~ (done 27 Oct, §5.1); warm the six New England shards of every 40 m year on the search box (one full-scan query per year, 7.7 GB each, under `EARTHGREP_MAX_FETCH_GB` = 20); ~~list NAIP campaign years per state~~ (done 27 Oct, §5.1) | search box | bytes fetched per year |
-| 2 | **Change search.** `POST /v1/change` (§4), `k_sites` up to 1,000 for internal callers | `src/search` | tests on the RI sample: pass 2 equals a brute-force reference; latency for all New England logged |
-| 3 | **Evaluation harness (no LLM).** Fixed seeds, tasks T1/T2, metrics and baselines of §6; report with chips and map links | `src/eval` (new subcommand `change`) | report in `docs/reports/` with a `run_id`; go/no-go of §6 decided |
+| 1 | **Data on the research VM.** ~~Confirm finished builds and New England shards~~ and ~~NAIP campaign years~~ (done 27 Oct, §5.1). Add `US-ME US-NH US-VT US-RI US-CT` to `~/earthgrep-regions.txt` next to `US-MA` and run `eg-fetch`; copy USPVDB and the OSM solar outlines to the VM (regenerate with `earthgrep_labels` or copy `data/labels/` to `research/anthony/labels/`) | research VM | `/data/index/FETCHED` lists the six regions × 9 years; `ids` of every year equal per region (assert) |
+| 2 | **Method and evaluation (no LLM).** §4 with fixed seeds: per-cell join, scores for all nine years, sites, tasks T1–T3, metrics and baselines of §6; report with chips and map links | `experiments/multiyear-ne/` (uv project on Python 3.14 importing `earthgrep`, like `bench-40m`), run on the research VM | report in `docs/reports/` with a `run_id`; go/no-go of §6 decided |
+| 3 | **Change search in the service.** `POST /v1/change` with the method and variant chosen in step 2 (§4 "Where it runs"); New England years on the search box's disk | `src/search`, `infra/aws` (Linus deploys) | tests on the RI sample equal the step 2 code on the same cells; latency for all New England logged |
 | 4 | **Year plumbing in the agent.** Layer per call instead of per worker (`HttpSearch(..., s.layer)` in `worker.py`); `set_plan` takes a year or a year pair; the system prompt drops "year 2024"; a `change_search` tool; events and results carry the layer | `src/agents`, `src/common/earthgrep/schemas.py` (`QueryPlan.years` exists), `src/api` models, `openapi.yaml` | fake-agent e2e passes with a year and with a change query |
 | 5 | **Year-matched imagery.** A NAIP footprint index that keeps every campaign since 2016, not only the newest per footprint (`naip.build_index`; the index file grows from 5.8 MB to a few times that); NAIP chip for the campaign nearest the layer year (today: newest campaign, `naip.py`); before/after pair for change results; the check prompt for a change asks whether the object is in the later image and absent from the earlier one; the `check` event records both capture dates | `src/tools`, `src/agents` | 20 hand-checked change results show the right years |
 | 6 | **Frontend.** Year selector or year badge on results, before/after view of a change site (Alvin's call, MS2 decision 23) | `src/frontend` | visible on `dev.earthgrep.com` |
@@ -144,9 +172,9 @@ What follows for the plan:
   likely; the image check should prefer 2016 or 2021 there.
 - **Maine 2023 is partial** (2,189 of 2,754 footprints); the rest of Maine's newest photo is 2021.
 
-**Order:** 1 → 2 → 3 is the critical path and gives the go/no-go; 4, 5 and 6 do not depend on the evaluation and can run
-in parallel once 1 is done. Proposed dates: steps 1–3 by **Tue 3 Nov**; steps 4–6 by **Tue 10 Nov**; step 7 and freeze
-**Wed 11 Nov**. Owners **[open]**.
+**Order:** 1 → 2 is the critical path and gives the go/no-go; it needs only the research VM, not the live system. 4, 5
+and 6 do not depend on the evaluation and can run in parallel with it. Proposed dates: steps 1–2 by **Tue 3 Nov**;
+steps 3–6 by **Tue 10 Nov**; step 7 and freeze **Wed 11 Nov**. Owners **[open]**; step 1–2 on Anthony's VM.
 
 ## 6. Evaluation with dated solar farms
 
@@ -185,14 +213,19 @@ year (taken from an overlapping registry site or `start_date`, D11) **[fact]**.
 | T2a | "built between 2017 and 2025" (widest window) | A = 2017, B = 2025 | 509 new, 246 stable |
 | T2b | "built between 2018 and 2023" (NAIP photos at both ends in all six states, §5.1) | A = 2018, B = 2023 | 306 new, 357 stable |
 | T2c | "built in Maine since 2020" (demo query) | A = 2020, B = 2025, US-ME | 136 new, 3 stable |
+| T3 | "when was it built?" (§4 step 5) | 2017 … 2025 | the 509 sites with operating year 2018–2024: share whose estimated year is within ±1 of USPVDB's |
 
 **Seeds** (fixed, no LLM): 30 USPVDB polygons from NY, NJ and PA that operated before 2017, so New England is held out
-(D11). Three seed draws; report the mean and the spread.
+(D11). Three seed draws; report the mean and the spread. Their cells come from the same per-cell join, so the VM also
+fetches `US-NY US-NJ US-PA` (11.9 GB per year, 107 GB for nine years **[fact, manifests]**). With New England and the
+default `NL` that is ≈ 194 GB of the 300 GB disk; drop `NL` from `~/earthgrep-regions.txt` if space is short.
 
 ### 6.3 Metrics and baselines
 
-- Unit: sites as returned by the search service (merge distance 120 m). A site is correct if its peak cell lies in a
-  true footprint buffered by one cell (strict criterion, D18). Sites touching only don't-care footprints are dropped.
+- Unit: sites grown from cells (§4 step 4; for T1 the cells above the year's "is X" line). Truth footprints are turned
+  into cell ids the same way (40 m cells whose centre lies in the footprint, `earthgrep.grid.pack`), so scoring is a
+  set join on ids. A site is correct if its peak cell lies in a true footprint buffered by one cell (strict
+  criterion, D18). Sites touching only don't-care footprints are dropped.
 - **T1:** precision@k for k = 10, 50, 100 and k = min(100, n); recall at n and 3n; by size bin (< 1, 1–5, 5–20,
   > 20 ha). Purpose: show that every year's layer searches as well as 2024 does.
 - **T2:** precision of "new" at 10/50/100; recall of new sites at n and 3n; **stable share** = fraction of the top 50
@@ -200,7 +233,8 @@ year (taken from an overlapping registry site or `start_date`, D11) **[fact]**.
 - **Baselines for T2:**
   - (a) generic change, `1 − cos(v_A, v_B)` over all cells (atlas P7; expected ≈ 0);
   - (b) static year-B search with no year-A pass (its "new" precision is the base rate among found solar sites);
-  - (c) §4 with the percentile and margin swept.
+  - (c) §4 with the percentile and margin swept;
+  - (d) the top-N variant of §4 (year A read only for the top 1,000 year-B sites), to decide how the service does it.
 - **Registry gaps:** USPVDB misses sites under 1 MW, and New England has many community-solar sites below that. Report
   T1/T2 with `--truth union` too (D11), and hand-check 50 false positives of T2b with year-matched NAIP pairs
   (step 5) to estimate how many are real but unlisted.
@@ -226,7 +260,9 @@ by the image check (controls) and logged with its `job_id`.
 - **No NAIP after 2023:** change results for B = 2024–2025 (T2a, T2c) cannot be confirmed on a photo taken after the
   change. **[open]** whether to judge those on embedding scores alone, cap the image-checked window at 2023, or add a
   newer imagery source.
-- **[open]** Endpoint vs two agent tools (§4); owners and dates (§5).
+- **[open]** Exact per-cell join vs top-N variant in the service (§4, decided from baseline (d)); owners and dates (§5).
+- **Cell ids across years** are the same by construction and checked on US-RI; step 1 asserts it for every New England
+  region and year before any score is computed.
 - **Small sites:** across 370 concepts, objects of 1–10 ha reach a median p@50 of only 0.06 at 40 m (atlas size
   floor, M5 probe); solar from OSM outlines is better (0.36 averaged seeds at 40 m, ground truth §3). Many New England sites are
   2–5 ha, so results are reported by size bin and small-site misses are expected.
@@ -241,5 +277,6 @@ by the image check (controls) and logged with its `job_id`.
 - `docs/ms2/ground-truth.md` §2.1 (sizes), §3 (experiments), §13 item 13 (coverage), §15 (decisions 8, 19, 23, 24).
 - Atlas P7: `experiments/cluster10m/atlas/ATLAS_REPORT.md`; feasibility test 3: `docs/feasibility.md`.
 - #37 (world build, 9 years), #44 (year and resolution per request), `experiments/aws-320m/RESULTS.md`.
+- Research VM, shard format, cell-id joins and `eg-fetch`: `infra/aws/research/README.md` and `AGENTS.md` (#57–#60).
 - USPVDB v4.0 (USGS / LBNL, public domain; acknowledge USGS/LBNL). OSM data (c) OpenStreetMap contributors (ODbL).
   "The AlphaEarth Foundations Satellite Embedding dataset is produced by Google and Google DeepMind." (CC-BY 4.0).
