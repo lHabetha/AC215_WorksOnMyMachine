@@ -193,13 +193,17 @@ class State:
                 scanner = Scanner(build, s.workers or os.cpu_count() or 1, s.chunk_cells)
                 scanner.warm_up()
                 self.layers[s.layer] = (build, scanner)
-                self.build, self.scanner, self.error = build, scanner, None
+                self.scanner = scanner  # the other layers share its processes
+                self.load_other_layers()
+                # Last: /health says "loaded" (and /v1/search answers) only once every layer and the store's listing
+                # are in place, so a caller never sees a layer list that is still filling in.
+                self.build, self.error = build, None
                 log.info(
                     "index loaded",
                     extra={"build_id": build.build_id, "regions": len(build.regions), "cells": build.cells}
-                    | {"processes": scanner.processes, "seconds": round(time.time() - t0, 1)},
+                    | {"processes": scanner.processes, "seconds": round(time.time() - t0, 1)}
+                    | {"layers": len(self.layers), "remote_layers": len(self.remote)},
                 )
-                self.load_other_layers()
                 return
             except FileNotFoundError as e:
                 self.error = str(e)
