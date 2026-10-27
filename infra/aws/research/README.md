@@ -15,13 +15,13 @@ should be all you need; if you do start another, the rules are in [`AGENTS.md`](
 read a region and join years), how it gets onto the disk at boot (`eg-fetch`), boot times and the rules. On the VM
 it is `~/AGENTS.md` and `~/CLAUDE.md`.
 
-## 1. Accept the invite (once)
+## 1. Sign in (once)
 
-1. Open the email from AWS (`no-reply@login.awsapps.com`, a "reset password" email) sent to acs@g.harvard.edu and
-   follow its link.
-2. Set a password and register an MFA device (an authenticator app is fine).
-3. The portal is https://ssoins-7223a09e27b627a8.us-east-1.portal.amazonaws.com — bookmark it. You'll see the account
-   **Earthgrep Management Account** (094028239533) with your role **eg-research-user**; it opens the AWS web console.
+1. Open https://ssoins-7223a09e27b627a8.us-east-1.portal.amazonaws.com in a fresh private window (bookmark it).
+2. Click **Continue with Google** and pick your Harvard account **acs@g.harvard.edu**. Don't type the email: the
+   password path does not work for this login.
+3. The portal shows "0 accounts, 1 application": that is expected. Click the application **AWS account access** →
+   account **Earthgrep Management Account** (094028239533) → role **eg-research-user**; it opens the AWS console.
 
 ## 2. Set up your laptop (once)
 
@@ -31,7 +31,7 @@ newer, for `aws login`) and the
 (macOS: `brew install awscli session-manager-plugin`). Then sign in the same way Linus does:
 
 ```bash
-aws login --profile earthgrep          # browser opens: sign in with your Earthgrep login, pick role eg-research-user
+aws login --profile earthgrep          # browser opens: sign in with Google (acs@g.harvard.edu), pick role eg-research-user
 aws configure set region us-west-2 --profile earthgrep
 aws sts get-caller-identity --profile earthgrep   # ...assumed-role/eg-research-user/... = it works
 ```
