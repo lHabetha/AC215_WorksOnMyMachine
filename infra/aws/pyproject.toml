@@ -1,0 +1,13 @@
+# Pulumi program for the Earthgrep on AWS. A standalone uv project, not a member of the src/ workspace.
+[project]
+name = "earthgrep-infra-aws"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "pulumi>=3.200,<4",
+    "pulumi-aws>=7,<8",
+    "pulumi-random>=4.18,<5",
+]
+
+[tool.uv]
+package = false

@@ -1,0 +1,131 @@
+"""Two buckets. data: the index (s3://<data_bucket>/index/l{40,320}-{year}/<build_id>/). ops: backups/, traces/, logs/.
+
+40 m layers of every year but the current one move to Infrequent Access (half the price; S3 only allows that 30 days
+after upload, so copy jobs can also write them with --storage-class STANDARD_IA). 320 m layers stay Standard: they are
+small and read at every boot of the search box.
+"""
+
+import json
+
+import pulumi
+import pulumi_aws as aws
+
+from common import SUFFIX, tags
+
+config = pulumi.Config()
+CURRENT_YEAR = config.get_int("currentYear") or 2025
+IA_YEARS = range(2017, CURRENT_YEAR)
+
+
+def _bucket(name: str, versioned: bool) -> aws.s3.Bucket:
+    bucket = aws.s3.Bucket(name, bucket=f"{name}-{SUFFIX}", tags=tags(name), opts=pulumi.ResourceOptions(protect=True))
+    aws.s3.BucketPublicAccessBlock(
+        name,
+        bucket=bucket.id,
+        block_public_acls=True,
+        block_public_policy=True,
+        ignore_public_acls=True,
+        restrict_public_buckets=True,
+    )
+    aws.s3.BucketOwnershipControls(
+        name, bucket=bucket.id, rule=aws.s3.BucketOwnershipControlsRuleArgs(object_ownership="BucketOwnerEnforced")
+    )
+    aws.s3.BucketVersioning(
+        name,
+        bucket=bucket.id,
+        versioning_configuration=aws.s3.BucketVersioningVersioningConfigurationArgs(
+            status="Enabled" if versioned else "Suspended"
+        ),
+    )
+    aws.s3.BucketPolicy(
+        name,
+        bucket=bucket.id,
+        policy=bucket.arn.apply(
+            lambda arn: json.dumps(
+                {
+                    "Version": "2012-10-17",
+                    "Statement": [
+                        {
+                            "Sid": "TlsOnly",
+                            "Effect": "Deny",
+                            "Principal": "*",
+                            "Action": "s3:*",
+                            "Resource": [arn, f"{arn}/*"],
+                            "Condition": {"Bool": {"aws:SecureTransport": "false"}},
+                        }
+                    ],
+                }
+            )
+        ),
+    )
+    return bucket
+
+
+def _abort_uploads(rule_id: str = "abort-incomplete-uploads") -> aws.s3.BucketLifecycleConfigurationRuleArgs:
+    return aws.s3.BucketLifecycleConfigurationRuleArgs(
+        id=rule_id,
+        status="Enabled",
+        filter=aws.s3.BucketLifecycleConfigurationRuleFilterArgs(prefix=""),
+        abort_incomplete_multipart_upload=aws.s3.BucketLifecycleConfigurationRuleAbortIncompleteMultipartUploadArgs(
+            days_after_initiation=7
+        ),
+    )
+
+
+def _expire(rule_id: str, prefix: str, days: int) -> aws.s3.BucketLifecycleConfigurationRuleArgs:
+    return aws.s3.BucketLifecycleConfigurationRuleArgs(
+        id=rule_id,
+        status="Enabled",
+        filter=aws.s3.BucketLifecycleConfigurationRuleFilterArgs(prefix=prefix),
+        expiration=aws.s3.BucketLifecycleConfigurationRuleExpirationArgs(days=days),
+        noncurrent_version_expiration=aws.s3.BucketLifecycleConfigurationRuleNoncurrentVersionExpirationArgs(
+            noncurrent_days=7
+        ),
+    )
+
+
+data_bucket = _bucket("earthgrep-data", versioned=False)  # rebuildable from the world build; versions would double it
+aws.s3.BucketLifecycleConfiguration(
+    "earthgrep-data",
+    bucket=data_bucket.id,
+    rules=[
+        _abort_uploads(),
+        *[
+            aws.s3.BucketLifecycleConfigurationRuleArgs(
+                id=f"l40-{year}-to-ia",
+                status="Enabled",
+                filter=aws.s3.BucketLifecycleConfigurationRuleFilterArgs(prefix=f"index/l40-{year}/"),
+                transitions=[
+                    aws.s3.BucketLifecycleConfigurationRuleTransitionArgs(days=30, storage_class="STANDARD_IA")
+                ],
+            )
+            for year in IA_YEARS
+        ],
+    ],
+)
+
+ops_bucket = _bucket("earthgrep-ops", versioned=True)
+aws.s3.BucketLifecycleConfiguration(
+    "earthgrep-ops",
+    bucket=ops_bucket.id,
+    rules=[
+        _abort_uploads(),
+        aws.s3.BucketLifecycleConfigurationRuleArgs(
+            id="noncurrent-30d",
+            status="Enabled",
+            filter=aws.s3.BucketLifecycleConfigurationRuleFilterArgs(prefix=""),
+            noncurrent_version_expiration=aws.s3.BucketLifecycleConfigurationRuleNoncurrentVersionExpirationArgs(
+                noncurrent_days=30
+            ),
+        ),
+        _expire("backups-hourly", "backups/postgres/hourly/", 7),
+        _expire("backups-daily", "backups/postgres/daily/", 90),
+        _expire("logs", "logs/", 90),
+        aws.s3.BucketLifecycleConfigurationRuleArgs(
+            id="traces-to-ia",
+            status="Enabled",
+            filter=aws.s3.BucketLifecycleConfigurationRuleFilterArgs(prefix="traces/"),
+            transitions=[aws.s3.BucketLifecycleConfigurationRuleTransitionArgs(days=30, storage_class="STANDARD_IA")],
+        ),
+    ],
+)

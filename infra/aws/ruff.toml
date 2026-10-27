@@ -1,0 +1,5 @@
+# Repo lint rules, plus: the Pulumi program's own modules are first-party (Pulumi runs it from this directory).
+extend = "../../pyproject.toml"
+
+[lint.isort]
+known-first-party = ["common", "network", "storage", "iam", "data", "search", "app", "keys"]

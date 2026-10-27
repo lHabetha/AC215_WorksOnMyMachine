@@ -1,0 +1,105 @@
+"""One role + instance profile per kind of box. Every role gets SSM Session Manager (the only shell access), CloudWatch
+agent, and write access to its own folder under s3://<ops_bucket>/logs/. Secrets: earthgrep/<scope>/<NAME>.
+"""
+
+import json
+from collections.abc import Callable
+
+import pulumi
+import pulumi_aws as aws
+
+from common import secret_arn, tags
+from storage import data_bucket, ops_bucket
+
+_MANAGED = [
+    "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore",
+    "arn:aws:iam::aws:policy/CloudWatchAgentServerPolicy",
+]
+_ASSUME = json.dumps(
+    {
+        "Version": "2012-10-17",
+        "Statement": [{"Effect": "Allow", "Principal": {"Service": "ec2.amazonaws.com"}, "Action": "sts:AssumeRole"}],
+    }
+)
+
+
+def _read_secrets(*scopes: str) -> dict:
+    return {
+        "Effect": "Allow",
+        "Action": ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"],
+        "Resource": [secret_arn(f"earthgrep/{scope}/*") for scope in scopes],
+    }
+
+
+def _list(bucket: str, *prefixes: str) -> dict:
+    return {
+        "Effect": "Allow",
+        "Action": "s3:ListBucket",
+        "Resource": f"arn:aws:s3:::{bucket}",
+        "Condition": {"StringLike": {"s3:prefix": [f"{p}*" for p in prefixes]}},
+    }
+
+
+def _objects(bucket: str, prefix: str, write: bool) -> dict:
+    actions = ["s3:GetObject"] + (["s3:PutObject", "s3:AbortMultipartUpload"] if write else [])
+    return {"Effect": "Allow", "Action": actions, "Resource": f"arn:aws:s3:::{bucket}/{prefix}*"}
+
+
+def _profile(name: str, statements: pulumi.Output) -> aws.iam.InstanceProfile:
+    role = aws.iam.Role(name, name=name, assume_role_policy=_ASSUME, tags=tags(name))
+    for i, arn in enumerate(_MANAGED):
+        aws.iam.RolePolicyAttachment(f"{name}-managed-{i}", role=role.name, policy_arn=arn)
+    aws.iam.RolePolicy(
+        name,
+        role=role.id,
+        policy=statements.apply(lambda s: json.dumps({"Version": "2012-10-17", "Statement": s})),
+    )
+    return aws.iam.InstanceProfile(name, name=name, role=role.name, tags=tags(name))
+
+
+def _statements(fn: Callable[[str, str], list[dict]]) -> pulumi.Output:
+    return pulumi.Output.all(data_bucket.bucket, ops_bucket.bucket).apply(lambda b: fn(*b))
+
+
+# App VMs: both stacks (app, dev) read their secrets; traces are written; the index is readable (thumbnails, layers).
+profile_app = _profile(
+    "eg-app",
+    _statements(
+        lambda data, ops: [
+            _read_secrets("shared", "app", "dev"),
+            {"Effect": "Allow", "Action": "secretsmanager:ListSecrets", "Resource": "*"},  # names only, no values
+            _list(ops, "traces/", "logs/app/"),
+            _objects(ops, "traces/", write=True),
+            _objects(ops, "logs/app/", write=True),
+            _list(data, "index/"),
+            _objects(data, "index/", write=False),
+        ]
+    ),
+)
+
+# Search box: reads the whole index (refills NVMe at boot, reads older years on demand).
+profile_search = _profile(
+    "eg-search",
+    _statements(
+        lambda data, ops: [
+            _read_secrets("shared"),
+            _list(data, "index/"),
+            _objects(data, "index/", write=False),
+            _list(ops, "logs/search/"),
+            _objects(ops, "logs/search/", write=True),
+        ]
+    ),
+)
+
+# Data box: writes Postgres dumps (create-only; old dumps expire by lifecycle, nothing is deleted from the box).
+profile_data = _profile(
+    "eg-data",
+    _statements(
+        lambda data, ops: [
+            _read_secrets("shared"),
+            _list(ops, "backups/postgres/", "logs/data/"),
+            _objects(ops, "backups/postgres/", write=True),
+            _objects(ops, "logs/data/", write=True),
+        ]
+    ),
+)

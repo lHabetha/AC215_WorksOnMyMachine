@@ -1,0 +1,6 @@
+name: earthgrep
+description: Earthgrep on AWS (one project, one stack prod; files per owning thread, see README.md)
+runtime:
+  name: python
+  options:
+    toolchain: uv
