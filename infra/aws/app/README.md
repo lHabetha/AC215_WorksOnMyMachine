@@ -13,6 +13,24 @@ Both stacks share the search box (10.40.1.10:9200) and the data box (10.40.1.11:
 database, queue, session secret and password, so a dev job never runs on the app stack's workers and a dev login
 never opens app. The password screen is the app's own (`src/api/earthgrep_api/session.py`), not Cloudflare.
 
+## Creating the VMs
+
+`infra/aws/app.py` (part of the one Pulumi program, `infra/aws/README.md`): two m7i.large, Ubuntu 24.04, 60 GB gp3,
+IMDSv2, termination protection, security group `eg-app` (no inbound), instance profile `eg-app`, tag
+`Role=earthgrep-app-vm`; plus the per-stack secrets (random `POSTGRES_PASSWORD`, `EARTHGREP_SESSION_SECRET`, empty
+`EARTHGREP_APP_PASSWORD_HASH`) and the empty `earthgrep/shared/GITHUB_DEPLOY_KEY_B64` slot. About $157/month.
+
+```bash
+cd infra/aws && pulumi up                   # with the rest of the stack (README there)
+infra/aws/app/deploy-key.sh                 # once: read-only deploy key -> Secrets Manager + GitHub; BEFORE the VMs boot
+infra/aws/app/set-password.sh dev           # dev.earthgrep.com's password
+```
+
+First boot: [`vm/user-data.sh`](vm/user-data.sh) writes `/opt/earthgrep/vm.env`, installs git + AWS CLI v2, clones
+the repo with the deploy key and installs the systemd unit `earthgrep-boot`, which runs [`vm/boot.sh`](vm/boot.sh) now
+and at every boot: Docker, dev (newest main the first time, afterwards what it ran), app (its release or the
+placeholder), then the tunnel (`infra/compose/tunnel.yml`). Logs: `/var/log/earthgrep/{user-data,boot}.log`.
+
 ## On the VM
 
 | Path | What |
