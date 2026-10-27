@@ -98,3 +98,26 @@ def test_hnsw_quantizer_search_breadth_follows_nprobe(layer_dir, tmp_path):
         q = faiss.downcast_index(faiss.extract_index_ivf(index).quantizer)
         assert isinstance(q, faiss.IndexHNSW)
         assert q.hnsw.efSearch == 300
+
+
+@pytest.mark.parametrize("mmap", [False, True])
+def test_faiss_region_search_matches_exact_region_scan(layer_dir, tmp_path, mmap):
+    layer = LayerView(layer_dir)
+    out = tmp_path / "idx"
+    manifest = ann.build(layer, out, FACTORY)
+    nlist = max(ann.auto_nlist(z["n"]) for z in manifest["zones"].values())
+    idx = ann.FaissIndex(layer, out, nprobe=nlist, rerank=20, mmap=mmap)
+    q = unit(np.random.default_rng(3).normal(size=64)).astype(np.float32)
+    for region in ([0], [len(layer.tiles) - 1], list(range(len(layer.tiles)))):
+        approx = idx.search(q, 20, region)
+        exact = ExactIndex(layer).search(q, 20, region)
+        assert set(split_ids(approx.ids)[0].tolist()) <= set(region)
+        assert set(approx.ids) == set(exact.ids)
+
+
+def test_region_selector_merges_consecutive_tiles():
+    sel, keep = ann.region_selector([5, 3, 4, 9])
+    ids = [(t << 32) | 7 for t in range(12)]
+    member = [t for t, i in zip(range(12), ids, strict=True) if sel.is_member(i)]
+    assert member == [3, 4, 5, 9]
+    assert len(keep) == 3  # two ranges and one OR

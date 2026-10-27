@@ -5,6 +5,7 @@ description = "OSM (Geofabrik + osmium) to seed places; registries (USPVDB, EIA-
 requires-python = ">=3.14,<3.15"
 dependencies = [
     "earthgrep-common",
+    "osmium>=4.0",
 ]
 
 [tool.uv.sources]

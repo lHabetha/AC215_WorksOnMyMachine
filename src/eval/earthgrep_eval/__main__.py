@@ -1,23 +1,31 @@
-"""python -m earthgrep_eval ann --year 2024 --level 80 [--factories ...] [--nprobe 8 32 128] [--rerank 0 10]
-python -m earthgrep_eval registry --concept solar_farm --state TX [--k 100]
+"""python -m earthgrep_eval ann --year 2024 --level 80 [--region california] [--factories ...] [--nprobe ...]
+python -m earthgrep_eval registry --concept solar_farm --states TX NC CO [--probe solar_farm] [--truth uspvdb|osm|union]
+    [--ann K [--ann-nprobe N] [--ann-region] [--ann-recall]]
 
 ann: recall/latency benchmark of FAISS indexes against exact search (earthgrep_eval.ann_bench, feasibility test 7).
-registry: (not implemented yet) a search for a concept on a held-out state scored against the registry for that
-concept: precision@k with k = min(100, true sites in the region), recall, count vs registry (MS1 success criteria).
-Every number is tied to coordinates, chips and map links (earthgrep.links) so it can be checked by hand.
+registry: precision@k (k = min(100, true sites)), recall by site size and counts of a solar search per state, scored on
+objects against USPVDB, OpenStreetMap or both (earthgrep_eval.registry_eval, docs/decisions.md D11; tests 8-10).
+Default query: mean of the test-4 seeds; --probe scores a trained concept probe instead. Every reported false positive
+comes with coordinates, a chip and a map link so it can be checked by hand. --ann K answers a linear probe through the
+FAISS index instead of an exact scan (only the K best cells exist for the search; feasibility test 12).
 """
 
 import argparse
 import json
 import sys
+import time
+from pathlib import Path
 
-import geopandas as gpd
+import numpy as np
 
+from earthgrep.concepts import Probe, latest
 from earthgrep.config import Settings
+from earthgrep.objects import DEFAULT_RULES
 from earthgrep.regions import REGIONS, state_shapes, tiles_in
 from earthgrep.runlog import get_logger, run
 from earthgrep_eval import ann_bench, registry_eval
-from earthgrep_index.backend import index_root
+from earthgrep_index.backend import Backend, index_root
+from earthgrep_index.backend import load as load_backend
 from earthgrep_index.layerview import LayerView
 
 log = get_logger("eval")
@@ -46,6 +54,17 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     r.add_argument("--year", type=int, default=s.years[0])
     r.add_argument("--level", type=int, default=s.ann_m)
     r.add_argument("--k-max", type=int, help="deepest rank scored (default max(1000, 3 x true sites))")
+    r.add_argument("--truth", choices=registry_eval.TRUTHS, default="uspvdb", help="sites counted as correct")
+    r.add_argument("--probe", help="concept name (latest trained probe) or path to probe.json; default: mean of seeds")
+    r.add_argument(
+        "--ann", type=int, metavar="K", help="linear probe only: score just the K best cells of the FAISS index"
+    )
+    r.add_argument("--ann-nprobe", type=int, default=s.index_nprobe, help="IVF lists searched per zone")
+    r.add_argument("--ann-rerank", type=int, default=s.index_rerank, help="exact re-rank of rerank x K candidates")
+    r.add_argument("--ann-region", action="store_true", help="--ann per state, restricted to the state's tiles")
+    r.add_argument(
+        "--ann-recall", action="store_true", help="also scan exactly and report the ANN's recall of the top K"
+    )
     return p.parse_args(argv)
 
 
@@ -83,24 +102,96 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
+def _ann(
+    args: argparse.Namespace, backend: Backend, layer: LayerView, probe: Probe, tile_nos: list[int] | None = None
+) -> tuple[registry_eval.Scorer, dict]:
+    """Scorer limited to the FAISS top K for a linear probe (over the layer, or a region's tiles), plus timing and
+    optionally recall against an exact scan of the same cells."""
+    t0 = time.time()
+    scorer, hits = registry_eval.ann_scorer(layer, lambda q, k: backend.search(q, k, tile_nos), probe, args.ann)
+    info: dict = {
+        "k": args.ann,
+        "nprobe": args.ann_nprobe,
+        "rerank": args.ann_rerank,
+        "tiles": len(tile_nos) if tile_nos is not None else len(layer.tiles),
+        "seconds": round(time.time() - t0, 1),
+        "returned": len(hits.ids),
+    }
+    if args.ann_recall:
+        # The ANN's hits carry exact scores (re-ranked), so recall@j = share of the exact top j among them: hits scoring
+        # at least the exact j-th best score (ties aside).
+        w, _ = probe.linear_weights()
+        q = w / np.linalg.norm(w)
+        t0 = time.time()
+        top = registry_eval.exact_top_scores(layer, q, args.ann, tile_nos=tile_nos)
+        got = np.sort(layer.exact_scores(q, hits.ids))[::-1]
+        info["exact_seconds"] = round(time.time() - t0, 1)
+        for j in sorted({100, 1000, 10_000, 100_000, 1_000_000, args.ann}):
+            if j <= min(args.ann, len(top)):
+                info[f"recall_at_{j}"] = round(float((got[:j] >= top[j - 1]).sum()) / j, 4)
+    log.info("ann", extra=info)
+    return scorer, info
+
+
 def _registry(args: argparse.Namespace, s: Settings, run_id: str) -> int:
-    files = sorted((s.data_dir / "labels" / "uspvdb").glob("*.parquet"))
-    if not files:
-        raise FileNotFoundError("no USPVDB labels; run: python -m earthgrep_labels registry --name uspvdb")
-    registry = gpd.read_parquet(files[-1])
+    registry, truth_label = registry_eval.load_truth(s.data_dir / "labels", args.truth, args.states)
     layer = LayerView(s.layer_dir(args.year, args.level))
-    q, used = registry_eval.prototype(layer, ann_bench.TEST4_SEEDS)
-    seed_points = [(lat, lon) for name, lat, lon in ann_bench.TEST4_SEEDS if name in used]
     shapes = state_shapes(s.cache_dir)
+    meta: dict = {"run_id": run_id, "args": vars(args), "truth": truth_label}
+    scorers: dict[str, registry_eval.Scorer] = {}  # per-state scorers (region-restricted ANN) override `scorer`
+    if args.probe:
+        path = Path(args.probe) if args.probe.endswith(".json") else latest(s.data_dir / "concepts", args.probe)
+        probe = Probe.load(path)
+        scorer = registry_eval.probe_scorer(layer, probe)
+        if args.ann:
+            if not probe.is_linear or probe.features != ["l80"]:
+                raise ValueError("--ann needs a logistic probe on l80 (its weight vector is the query)")
+            backend = load_backend(s, args.year, args.level, "faiss", nprobe=args.ann_nprobe, rerank=args.ann_rerank)
+            meta["ann"] = {"factory": s.index_factory, "region": args.ann_region}
+            if args.ann_region:  # one search per state, restricted to its tiles
+                for st in args.states:
+                    scorers[st], meta["ann"][st] = _ann(
+                        args, backend, layer, probe, registry_eval.tiles_for(layer, shapes[st])
+                    )
+            else:
+                scorer, meta["ann"]["national"] = _ann(args, backend, layer, probe)
+        rules, seed_points, count_at = registry_eval.PROBE_RULES, [], round(probe.threshold_logit, 4)
+        thresholds = tuple(sorted({0.0, 2.0, count_at}))  # logits: p = 0.5, 0.88, probe threshold
+        where = "per state" if args.ann_region else "national"
+        title = f"probe {probe.concept}@{probe.version}" + (f", ANN top {args.ann:,} cells {where}" if args.ann else "")
+        query = (
+            "Score = probe logit (log-odds); objects = cells within 0.5 probability of the peak; "
+            f"counts at the probe threshold p = {probe.threshold:.6g} (logit {count_at:g})."
+        )
+        meta |= {"probe": str(path), "probe_version": probe.version}
+    else:
+        q, used = registry_eval.prototype(layer, ann_bench.TEST4_SEEDS)
+        scorer = registry_eval.cosine_scorer(layer, q)
+        seed_points = [(lat, lon) for name, lat, lon in ann_bench.TEST4_SEEDS if name in used]
+        rules, count_at, thresholds = DEFAULT_RULES, 0.9, registry_eval.COUNT_THRESHOLDS
+        title = f"mean of {len(used)} seeds"
+        query = f"Score = cosine to the mean of the test-4 seeds ({', '.join(used)}); objects as in tests 5-6."
+        meta |= {"seeds": used}
     results = [
-        registry_eval.evaluate_state(layer, q, st, shapes[st], registry, args.year, seed_points, args.k_max)
+        registry_eval.evaluate_state(
+            layer,
+            scorers.get(st, scorer),
+            st,
+            shapes[st],
+            registry,
+            args.year,
+            seed_points,
+            args.k_max,
+            rules,
+            thresholds,
+        )
         for st in args.states
     ]
     out = s.data_dir / "runs" / run_id
     out.mkdir(parents=True, exist_ok=True)
-    meta = {"run_id": run_id, "args": vars(args), "registry": files[-1].name, "seeds": used}
     (out / "results.json").write_text(json.dumps(meta | {"states": results}, indent=1))
-    (out / "report.md").write_text(registry_eval.report_md(results, used, args.year, args.level))
+    report = registry_eval.report_md(results, title, query, args.year, args.level, count_at, truth_label)
+    (out / "report.md").write_text(report)
     log.info("written", extra={"dir": str(out)})
     print(out / "report.md")
     return 0

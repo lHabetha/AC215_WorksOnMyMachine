@@ -1,7 +1,7 @@
 """Grow and rank objects from a score grid (moved from experiments/first-osm-tests/objects.py and
 experiments/first-tests/aef.py; same rules as test 5/6). Distances are in metres so the rules work at any level."""
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from typing import TypedDict
 
@@ -12,6 +12,7 @@ from scipy import ndimage
 @dataclass(frozen=True)
 class ObjectRules:
     level_drop: float = 0.05  # cells within this score of the object's peak belong to it
+    cut: Callable[[float], float] | None = None  # instead of level_drop: membership threshold as a function of the peak
     close_m: float = 500  # bridge gaps up to this size
     pad_m: float = 1000  # exclusion pad around a taken object
     box_km: float = 10  # max half-size of the search window around a peak
@@ -105,7 +106,8 @@ def iter_objects(grid: np.ndarray, n: int, cell_m: float, rules: ObjectRules = D
         if not np.isfinite(v):
             return
         r, c = divmod(k, W)
-        cells, off = grow_object(grid >= v - rules.level_drop, r, c, close_c, box_c)
+        floor = v - rules.level_drop if rules.cut is None else min(v, rules.cut(v))
+        cells, off = grow_object(grid >= floor, r, c, close_c, box_c)
         rr, cc = np.nonzero(cells)
         yield GridObject(max=v, r=r, c=c, rows=rr + off[0], cols=cc + off[1], area_ha=len(rr) * cell_m**2 / 1e4)
         _paint_padded(grid, cells, off, -np.inf, pad_c)

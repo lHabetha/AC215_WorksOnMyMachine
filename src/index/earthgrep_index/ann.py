@@ -6,11 +6,14 @@ this is cosine similarity. Ids stored in FAISS are internal ids (earthgrep_index
 
 Search: query every zone index with nprobe lists, merge, and optionally re-rank the best rerank * k candidates
 with exact scores from the layer on disk (PQ codes are lossy; re-ranking a few thousand vectors costs milliseconds).
+A region search (tile_nos) queries only the zones holding those tiles and lets FAISS skip every other cell while it
+scans the lists (an ID selector over the tiles' id ranges; feasibility test 13).
 """
 
 import json
 import re
 import time
+from collections.abc import Collection
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -18,7 +21,7 @@ import faiss
 import numpy as np
 
 from earthgrep.runlog import get_logger
-from earthgrep_index.layerview import Hits, LayerView, dequantise_rows, internal_ids, top_k
+from earthgrep_index.layerview import Hits, LayerView, dequantise_rows, internal_ids, tile_id_range, top_k
 
 log = get_logger("index")
 TRAIN_PER_LIST = 40  # FAISS warns below 39 training points per list
@@ -97,6 +100,24 @@ def build(
     return manifest
 
 
+def region_selector(tile_nos: Collection[int]) -> tuple[faiss.IDSelector, list]:
+    """FAISS selector accepting the cells of these tiles: one id range per run of consecutive tile numbers, OR-ed.
+    Returns (selector, keep-alive list): SWIG selectors do not own their children, so the caller must hold the list."""
+    runs: list[list[int]] = []
+    for t in sorted(set(tile_nos)):
+        if runs and t == runs[-1][1]:
+            runs[-1][1] = t + 1
+        else:
+            runs.append([t, t + 1])
+    parts: list = [faiss.IDSelectorRange(tile_id_range(a)[0], tile_id_range(b - 1)[1]) for a, b in runs]
+    keep = list(parts)
+    sel = parts[0]
+    for part in parts[1:]:
+        sel = faiss.IDSelectorOr(sel, part)
+        keep.append(sel)
+    return sel, keep
+
+
 class FaissIndex:
     exact = False
 
@@ -112,13 +133,16 @@ class FaissIndex:
         flag = faiss.IO_FLAG_MMAP if mmap else 0
         self.indexes = {z: faiss.read_index(str(index_dir / f"{z}.faiss"), flag) for z in manifest["zones"]}
         self.nprobe, self.rerank = nprobe, rerank
+        self._zone_of = [t.zone for t in layer.tiles]
         self._pool = ThreadPoolExecutor(max_workers=max(1, len(self.indexes)))
 
     @property
     def bytes(self) -> int:
         return sum(z["bytes"] for z in self.manifest["zones"].values())
 
-    def _search_zone(self, index: faiss.Index, q: np.ndarray, fetch: int) -> tuple[np.ndarray, np.ndarray]:
+    def _search_zone(
+        self, index: faiss.Index, q: np.ndarray, fetch: int, tile_nos: list[int] | None = None
+    ) -> tuple[np.ndarray, np.ndarray]:
         ivf = faiss.extract_index_ivf(index)
         ivf.nprobe = self.nprobe
         quantizer = faiss.downcast_index(ivf.quantizer)
@@ -126,15 +150,29 @@ class FaissIndex:
             # The HNSW default efSearch=16 caps how well the nprobe lists are found: on California l80,
             # prototype recall@100 stopped at 0.79 for any nprobe, and reached 0.94-0.996 with 128 (test 7).
             quantizer.hnsw.efSearch = max(HNSW_EF_SEARCH, self.nprobe)
-        d, i = index.search(q, fetch)
+        if tile_nos is None:
+            d, i = index.search(q, fetch)
+        else:
+            sel, _keep = region_selector(tile_nos)
+            params = faiss.SearchParametersIVF()
+            params.sel, params.nprobe = sel, self.nprobe
+            d, i = index.search(q, fetch, params=params)
         ok = i[0] >= 0
         return i[0][ok], d[0][ok]
 
-    def search(self, q: np.ndarray, k: int) -> Hits:
+    def search(self, q: np.ndarray, k: int, tile_nos: Collection[int] | None = None) -> Hits:
+        """tile_nos: restrict the search to the cells of these tiles (a region)."""
         q = np.asarray(q, np.float32).reshape(1, -1)
         fetch = k * max(self.rerank, 1)
+        if tile_nos is None:
+            jobs = [(index, None) for index in self.indexes.values()]
+        else:
+            by_zone: dict[str, list[int]] = {}
+            for t in tile_nos:
+                by_zone.setdefault(self._zone_of[t], []).append(int(t))
+            jobs = [(self.indexes[z], ts) for z, ts in by_zone.items()]
         # One query is single-threaded inside FAISS, so zones run in parallel threads (FAISS releases the GIL).
-        parts = list(self._pool.map(lambda index: self._search_zone(index, q, fetch), self.indexes.values()))
+        parts = list(self._pool.map(lambda job: self._search_zone(job[0], q, fetch, job[1]), jobs))
         hits = top_k(np.concatenate([p[0] for p in parts]), np.concatenate([p[1] for p in parts]), fetch)
         if self.rerank:
             hits = top_k(hits.ids, self.layer.exact_scores(q[0], hits.ids).astype(np.float32), k)

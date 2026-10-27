@@ -6,7 +6,7 @@
 |---|---|---|
 | [`ms2/`](ms2/) | MS2 runbook and submission material: [`README.md`](ms2/README.md) (what runs, how to run it), [`ground-truth.md`](ms2/ground-truth.md) (the whole MVP in one file, incl. a repository tour), [`overview.pdf`](ms2/overview.pdf) (4-page summary), [`ci.md`](ms2/ci.md) (CI/CD) | you want to run or grade MS2 |
 | [`experiments.md`](experiments.md) | plain-language write-up of Experiments 1–5 (14–18 Oct): what we tested on GCP and what came out | you are new and want the current state of the research |
-| [`decisions.md`](decisions.md) | numbered decisions D1–D15 with evidence (before MS2); D12 (20 m) was superseded by the 40 m MS2 build, whose decisions are in [`ms2/ground-truth.md`](ms2/ground-truth.md) section 15 | before changing design, or to find out why something is the way it is |
+| [`decisions.md`](decisions.md) | numbered decisions D1–D18 with evidence (before MS2; D16–D18 are the probe decisions of tests 9–13); D12 (20 m) was superseded by the 40 m MS2 build, whose decisions are in [`ms2/ground-truth.md`](ms2/ground-truth.md) section 15 | before changing design, or to find out why something is the way it is |
 | [`meetings/`](meetings/) | notes from meetings with the teaching staff | before the next TF meeting |
 
 ## Reference (still maintained, partly out of date)

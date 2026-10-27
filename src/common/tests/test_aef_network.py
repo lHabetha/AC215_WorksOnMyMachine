@@ -26,3 +26,13 @@ def test_read_l320_overview(tile_url: str) -> None:
     valid = ~layer.mask.ravel()
     assert valid.any()
     np.testing.assert_allclose(np.linalg.norm(emb[valid], axis=1), 1, atol=1e-3)
+
+
+def test_stream_level_matches_the_stored_layout(tile_url: str) -> None:
+    from earthgrep.features import stream_level
+    from earthgrep.layers import TileMeta
+
+    meta = TileMeta("t", 2024, 80, 32610, "10N", (80.0, 0, 0, 0, 80.0, 0), 1024, 1024, 0, tile_url)
+    arr = stream_level(meta, 320)
+    assert arr.shape == (256, 256, 64)  # (H, W, 64), as layers store it
+    assert arr.dtype == np.int8

@@ -19,7 +19,7 @@ State at MS2 (20 Oct 2026, branch `milestone2`):
 | [`ingest/`](ingest/) | `earthgrep_ingest` | MS1-era: per-level int8 layers from the AEF COGs | not in the MS2 path (the index build reads the COGs itself) | laptop / batch VM |
 | [`labels/`](labels/) | `earthgrep_labels` | USPVDB solar registry download (ground truth for test 8) | not in the MS2 path | laptop |
 | [`eval/`](eval/) | `earthgrep_eval` | ANN recall/latency benchmark (test 7), solar precision vs USPVDB (test 8) | not in the MS2 path | laptop / batch VM |
-| [`probes/`](probes/) | `earthgrep_probes` | logistic-regression concept probes | stub (real code in open PR #9; roadmap after MS2) | — |
+| [`probes/`](probes/) | `earthgrep_probes` | MS1-era: concept probes (logistic, MLP, seed ensembles) trained on USPVDB or OSM, tests 9–13 | not in the MS2 path (roadmap after MS2) | laptop |
 | [`mcp/`](mcp/) | `earthgrep_mcp` | MCP server exposing the API as tools | stub (planned) | — |
 
 How it connects: browser → `api` → Redis queue → `agents` (uses `tools`) → `search` on eg-core and PostGIS on eg-geo
@@ -40,7 +40,7 @@ everything that runs as a container; `common` and `tools` are libraries) under d
 |---|---|---|
 | `data-collector` | `index` (`clusters/`: reads the AEF COGs), `infra/geo` (OSM import into PostGIS) | `ingest`, `labels` are the MS1-era collectors |
 | `data-processor` | `index` (`clusters/`: k-means, state shards, verification) + `common/earthgrep` | runs as a batch job (`docker compose --profile jobs run --rm build …`) |
-| `model-training` | `index` k-means (the MS2 baseline model, [`docs/ms2/model.md`](../docs/ms2/model.md)) | no trained classifier in MS2; `probes` is a stub |
+| `model-training` | `index` k-means (the MS2 baseline model, [`docs/ms2/model.md`](../docs/ms2/model.md)) | no trained classifier in MS2; `probes` is MS1-era research code (tests 9–13) |
 | `model-deploy` | `search` (serves the index on eg-core) | the "model" served is the clustered embedding index |
 | `api-service` | `api` (+ `agents` workers, `tools`) | |
 | `frontend-app` | `frontend` | built into the `api` image |

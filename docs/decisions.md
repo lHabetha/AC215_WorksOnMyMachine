@@ -5,7 +5,7 @@ One entry per decision or explicitly open question, newest last. Legend as in `d
 > **MS2 as built (20 Oct 2026):** the serving design that was actually built (40 m instead of the D12 proposal of 20 m;
 > one global k-means with k = 65,536; state-sharded files; a live agent instead of probes) is recorded with reasons in
 > [`ms2/ground-truth.md`](ms2/ground-truth.md) section 15. It will be added here as D19 after MS2 (D16–D18 are
-> reserved by open PR #9).
+> the probe decisions from PR #9).
 
 ## D1. Monorepo as one uv workspace with a shared library [decision, 9 Oct 2026]
 
@@ -50,6 +50,11 @@ Levels are config (`EARTHGREP_COARSE_M`, `EARTHGREP_ANN_M`, `EARTHGREP_FINE_M`; 
   - recall@100 0.989 for seed prototypes, 0.998 for seed cells, 0.993 for random cells (re-measured 13 Oct after the orientation fix);
   - 26 ms p50 with a warm page cache, against 85 s for exact search.
 - **Exact search remains the reference.** Use it for small regions (2.3 s for 123 M cells in RAM) and for full-scan scoring such as probes and counts, where top-k is not the question.
+- **Which queries use the ANN** (tests 12–13, 14–15 Oct; proposed, team to confirm; written in parallel with the D12 proposal, before MS2 built the 40 m k-means index of `ms2/ground-truth.md` §15):
+  - **concept in a region:** scan the region exactly or read the concept's score layer. An exact scan of a state takes 1–2 s, while a region-filtered ANN search needs nprobe 2048 for full recall and takes 1.4–7.7 s;
+  - **national, small K** ("more like this", the top 1,000): the ANN;
+  - **national, whole category:** a precomputed score layer per concept, because a national top K is barely faster than a scan and leaves out states that score low nationally.
+  `FaissIndex.search(q, k, tile_nos)` supports region filters (an ID selector over the tiles' id ranges) for cases that need them.
 - **A coarse l320 pass is not needed for kNN.** It may still serve regional statistics and the low-zoom map.
 - **Still [open]:**
   - the fine tier (l20 stored, about 1.4 TB/yr, or l10 read on demand);
@@ -142,6 +147,10 @@ Plain HTML + JS with MapLibre GL from a CDN, served by nginx. nginx passes `/api
 - **Held out:** seeds or training sites come from other states than the ones scored. The test-4 seeds are in CA, NV and AZ, so TX, NC and CO are held-out states; CA is reported as a non-held-out reference.
 - **Registry gaps:** USPVDB misses sites under 1 MW and rooftop arrays, so some false positives are real panels. Reports list the first false positives with chips and map links, and the registry miss rate is estimated from a hand-checked sample.
 - **Known limitation:** an object cut by a tile edge counts as two objects.
+- **Truth options, added 13 Oct 2026** (`--truth`):
+  - **`uspvdb`** (default): the registry.
+  - **`osm`:** OpenStreetMap ground-mounted solar sites (`labels osm`). A site without a `start_date` takes the year of the registry site it overlaps, so newly registered sites stay don't-care; otherwise an unknown year counts as true.
+  - **`union`:** all registry sites, plus the OSM sites that touch no registry footprint. Comparing `union` with `uspvdb` measures how much of a search's apparent error is registry gaps.
 
 ## D12. Serve one 20 m int8 cluster index for all queries [PROPOSED, 19 Oct 2026; needs team agreement]
 
@@ -194,3 +203,53 @@ Plain HTML + JS with MapLibre GL from a CDN, served by nginx. nginx passes `/api
   - **1,937:** all US land, including Alaska and Hawaii.
 - The 392 extra bounding-box tiles: 251 have their centre south of 32.5° N (Mexico, Gulf of Mexico), 66 north of 47° N (Canada), and 75 are coastal or lake tiles that touch no US land at 1:110m.
 - **Rule:** when quoting a CONUS number, name the selection (bbox or land). For US-only search and evaluation, use `conus-land`.
+
+## D16. Probe training protocol [decision, 13 Oct 2026]
+
+- **Model:** logistic regression on de-quantised 64-d vectors, `class_weight="balanced"`, stored as JSON: 64 weights, bias and threshold, plus manifest and metrics (`earthgrep.concepts.Probe`). The version is a hash of the weights and manifest.
+- **States are split three ways, and never overlap:**
+  - **test:** the held-out states of the evaluation (default TX, NC, CO);
+  - **validation:** used only to choose the threshold (default GA, NM: one humid, one arid);
+  - **training:** every other CONUS state.
+- **Positives:** registry footprints of sites operating before the layer year, eroded by half a cell, at most 50 cells per site.
+- **Negatives:**
+  - random valid cells at least 500 m from any registry footprint;
+  - plus one round of hard negatives: the first model's top cells outside that zone, at most 100 per tile.
+- **C:** chosen by state-grouped cross-validation on average precision.
+- **Threshold:** the lowest object peak probability with object precision ≥ 0.8 on the validation states, using the D11 protocol. If precision never reaches 0.8, the most precise prefix of at least 10 objects is used.
+- **Why registry positives, not OSM:** the full OSM extract (~10 GB) did not fit on the development machine. Registry positives are valid as long as the evaluation states are disjoint from the training states. OSM positives are the path for concepts without a registry.
+- **Known noise:** unregistered real panels can be drawn as negatives.
+
+## D17. Multi-scale features and non-linear probes [decision on the mechanism, 13 Oct 2026; results in feasibility test 11: an MLP on `l80` is best; `l320`, `n3` and `l40sd` did not help measurably over three seeds]
+
+- **Why:** test 9 showed a linear probe on a cell's own 64 numbers confuses solar with farmland: cross-validated average precision is 0.46 against hard negatives.
+- **Feature blocks** (`earthgrep.features`), 64 numbers each:
+  - `l80`: the cell itself;
+  - `l320`: the coarse cell containing it, i.e. the surroundings;
+  - `n3`: mean of the 3×3 neighbourhood at 80 m;
+  - `l40sd`: per-dimension standard deviation of the four 40 m children, i.e. texture within the cell.
+  All levels of one AEF tile share origin and orientation, so parents and children are found by exact integer factors.
+- **One code path:** training (`probes`) and scoring (`eval`, later `search`) call the same `FeatureBuilder.tile`, so a probe sees identical features in both.
+- **Models**, stored in `probe.json` and applied with numpy only (no pickles, no scikit-learn at inference):
+  - `ensemble` (added 14 Oct): the mean of several members' logits, e.g. one configuration trained with 3 seeds; the default after test 11;
+  - logistic, or a one-hidden-layer MLP (64 ReLU units, classes balanced by sample weights, early stopping);
+  - both on standardised features.
+  A logistic probe on `["l80"]` keeps the fast one-matrix-product scoring path. Older `probe.json` files (top-level weights/bias) still load.
+- **40 m data:**
+  - stored only for the validation and test states (TX, NC, CO, GA, NM: 354 tiles, about 91 GB); on 14 Oct also for the training states (1,173 more tiles, about 300 GB, test 11 phase 2);
+  - for training tiles, `FeatureBuilder` takes a fetcher that streams a tile's level when it is not on disk;
+  - all of CONUS at 40 m (about 480 GB) would not fit with a safe margin on the development machine.
+
+## D18. Probe scores as logits; strict object criterion [decision, 14 Oct 2026; proposed as the primary metric, team to confirm]
+
+- **Why** (feasibility test 11):
+  - **Saturation:** in float32 a probe's probability rounds to exactly 1.0 above a logit of about 17. The MLP probes put hundreds of objects at 1.0, so their order, and every precision@k, was arbitrary.
+  - **Giant objects:** objects are grown down to half the peak probability and bridged across 500 m gaps, up to the 10 km search box. A probe that lights up whole farming regions makes objects of 1,000–30,000 ha, and D11 counts an object correct if any of its cells touches a footprint. Test 9's NC P@100 of 0.76 is 0.31 when only the object's peak counts.
+- **Scores:** `registry_eval.probe_scorer` returns logits. The object rule is unchanged, expressed on the logit scale (`PROBE_RULES`: cells within 0.5 probability of the peak). `Probe.threshold` stays a probability but is stored unrounded; `Probe.threshold_logit` converts it.
+- **Strict criterion**, reported next to the D11 numbers (`strict` in `results.json`, a second table in each report):
+  - an object is correct only if its **peak cell** lies in a true footprint (buffered by one cell);
+  - it then finds only that one site;
+  - an object whose peak lies in a don't-care footprint is dropped;
+  - the median area of the top 100 objects is reported too.
+- **Proposal:** use the strict numbers as the primary metric from test 11 on, because a user looks at the peak of a hit. The D11 numbers remain as an upper bound.
+- **Still open:** a size cap or a fixed probability floor for growing objects. Peaks are what the strict metric scores, so it is not needed for the evaluation, but it is needed before objects are shown on the map.

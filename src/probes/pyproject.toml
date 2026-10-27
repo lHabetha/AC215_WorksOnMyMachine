@@ -5,10 +5,15 @@ description = "Train, evaluate and version logistic-regression concept probes (W
 requires-python = ">=3.14,<3.15"
 dependencies = [
     "earthgrep-common",
+    "earthgrep-eval",
+    "earthgrep-index",
+    "scikit-learn>=1.5",
 ]
 
 [tool.uv.sources]
 earthgrep-common = { workspace = true }
+earthgrep-index = { workspace = true }
+earthgrep-eval = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]
