@@ -95,7 +95,7 @@ class ToolSettings(BaseSettings):
     # list of source names; "ortho" stands for every national orthophoto source (ogc.py); "naip" alone gives the MS2
     # behaviour.
     imagery_sources: str = Field(
-        "naip,ortho,sentinel2",
+        "naip,ortho,cbers4a,sentinel2",
         validation_alias=AliasChoices("EARTHGREP_IMAGERY_SOURCES", "EARTHGREP_TOOLS_IMAGERY_SOURCES"),
     )
     imagery_min_coverage: float = Field(0.9, ge=0, le=1)
@@ -108,3 +108,12 @@ class ToolSettings(BaseSettings):
     s2_timeout_s: float = Field(30, gt=0)
     s2_max_concurrency: int = Field(8, ge=1)  # STAC searches in flight per process
     ortho_timeout_s: float = Field(30, gt=0)  # per request to a national orthophoto service (ogc.py)
+
+    # CBERS-4A WPM 2 m for Brazil (cbers.py): INPE Brazil Data Cube STAC; no cloud cover in the metadata, so pixels
+    # with every band >= cbers_cloud_min (bright grey) count as cloud.
+    cbers_stac_url: str = "https://data.inpe.br/bdc/stac/v1"
+    cbers_collection: str = "CB4A-WPM-PCA-FUSED-1"
+    cbers_lookback_days: int = Field(365, ge=30)
+    cbers_cloud_min: int = Field(215, ge=0, le=255)
+    cbers_timeout_s: float = Field(30, gt=0)
+    cbers_max_concurrency: int = Field(4, ge=1)  # STAC searches in flight per process

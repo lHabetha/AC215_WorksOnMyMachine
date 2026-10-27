@@ -21,7 +21,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 from earthgrep.runlog import get_logger
-from earthgrep_tools import ogc, sentinel2
+from earthgrep_tools import cbers, ogc, sentinel2
 from earthgrep_tools.cache import key_hash
 from earthgrep_tools.context import ToolContext, ToolError
 from earthgrep_tools.models import Chip
@@ -58,6 +58,7 @@ SOURCES: dict[str, Source] = {
     for s in (
         Source("naip", frozenset({"US"}), 0.6, _naip),
         *(_ortho(o) for o in ogc.ORTHO_SOURCES),
+        Source("cbers4a", frozenset({"BR"}), cbers.RES, cbers.chip),
         Source("sentinel2", None, sentinel2.RES, sentinel2.chip),
     )
 }
