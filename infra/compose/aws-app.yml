@@ -52,6 +52,6 @@ services:
       start_interval: 1s
 
   # Not on an AWS App VM: the tunnel is its own compose project (infra/compose/tunnel.yml), the rest lives elsewhere.
-  cloudflared: { profiles: [gcp-tunnel] }
+  cloudflared: { profiles: !override [gcp-tunnel] }   # !override: a plain list would be merged with the base [app]
   search: { profiles: [search] }
   frontend: { profiles: [frontend] }
