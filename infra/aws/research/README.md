@@ -4,10 +4,16 @@ One VM in the Earthgrep AWS account, Oregon (`us-west-2`): **`eg-research-anthon
 300 GB disk, Ubuntu 24.04. It has no open ports and no SSH key: you connect through AWS Session Manager. It reads the
 whole data bucket and may write `s3://earthgrep-data-094028239533-usw2/research/`. **It stops itself after 12 hours
 without work** (no CPU load and no network traffic; an open VS Code window alone does not count). The disk survives
-every stop, so nothing is lost; you only pay for the disk (~$24/month) while it is stopped, ~$0.53/hour while running.
+every stop, so nothing is lost; you only pay for the disk (~$30/month) while it is stopped, ~$0.53/hour while running.
 
 Your login can use almost every AWS service in the account (PowerUserAccess); it cannot manage logins or billing.
-The live app runs in the same account: don't touch `eg-app-*`, `eg-search`, `eg-data` or the `earthgrep-ops-*` bucket.
+The live app runs in the same account, so the core infrastructure is read-only for you: the network (VPC, subnet,
+security groups), the VMs `eg-app-1/2`, `eg-search`, `eg-data`, the `index/` data and the ops/Pulumi buckets. Your VM
+should be all you need; if you do start another, the rules are in [`AGENTS.md`](AGENTS.md).
+
+**For your coding agent:** [`AGENTS.md`](AGENTS.md) has everything about the data (bucket layout, file format, how to
+read a region and join years), how it gets onto the disk at boot (`eg-fetch`), boot times and the rules. On the VM
+it is `~/AGENTS.md` and `~/CLAUDE.md`.
 
 ## 1. Accept the invite (once)
 
@@ -66,7 +72,9 @@ Session Manager, so no key is stored on the VM and no port is open. Test with `s
 
 ## 4. Data
 
-On the VM, `EARTHGREP_DATA_BUCKET` is set and the AWS CLI, git, tmux, build tools and `uv` are installed.
+On the VM, `EARTHGREP_DATA_BUCKET` is set and the AWS CLI, git, tmux, build tools and `uv` are installed. At every
+boot `eg-fetch` copies the regions in `~/earthgrep-regions.txt` (default Netherlands and Massachusetts, all 9 years at
+40 m) to `/data/index/`; details in [`AGENTS.md`](AGENTS.md).
 
 | Where | What |
 |---|---|

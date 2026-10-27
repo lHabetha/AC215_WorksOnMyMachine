@@ -5,9 +5,10 @@ No inbound rule and no SSH key: shell and VS Code go through SSM Session Manager
 pushed by EC2 Instance Connect). The instance role reads the whole data bucket and writes only research/ in it.
 research/idle-stop.sh stops the VM after 12 h without work (no CPU load, no network traffic).
 
-His login: an Identity Center user (us-east-1) with the EarthgrepResearch permission set (PowerUserAccess: every
-service except logins, billing and the organisation; plus passing the research role to VMs he starts himself). The
-user is only created once `pulumi config set anthonyEmail <email>` is set.
+His login: an Identity Center user (us-east-1) with the EarthgrepResearch permission set: PowerUserAccess (every
+service except logins, billing and the organisation) plus passing the research role to VMs he starts himself, minus
+the core infrastructure: no network changes, and the Pulumi-managed boxes, buckets, secrets and keys are read-only.
+The user is only created once config `anthonyEmail` is set (Pulumi.prod.yaml).
 """
 
 import json
@@ -67,6 +68,16 @@ aws.iam.RolePolicy(
 )
 profile = aws.iam.InstanceProfile("eg-research", name="eg-research", role=role.name, tags=tags("eg-research"))
 
+# The guide for coding agents on the VM (eg-fetch.service copies it to ~/AGENTS.md and ~/CLAUDE.md at every boot).
+aws.s3.BucketObjectv2(
+    "research-agents-md",
+    bucket=data_bucket.id,
+    key="research/AGENTS.md",
+    source=pulumi.FileAsset(str(Path(__file__).parent / "research" / "AGENTS.md")),
+    content_type="text/markdown",
+    tags=tags("research-agents-md"),
+)
+
 # --- the VM -------------------------------------------------------------------------------------------------------
 sg_research = aws.ec2.SecurityGroup(
     "eg-research",
@@ -88,6 +99,7 @@ user_data = data_bucket.bucket.apply(
         .replace("@AWS_REGION@", REGION)
         .replace("@DATA_BUCKET@", b)
         .replace("@IDLE_HOURS@", str(IDLE_HOURS))
+        .replace("@FETCH_SH@", (HERE / "fetch.sh").read_text())
         .replace("@IDLE_STOP_SH@", (HERE / "idle-stop.sh").read_text())
     )
 )
@@ -104,7 +116,12 @@ vm = aws.ec2.Instance(
     user_data_replace_on_change=False,
     instance_initiated_shutdown_behavior="stop",  # idle-stop.sh shuts down = stop (disk and data kept)
     root_block_device=aws.ec2.InstanceRootBlockDeviceArgs(
-        volume_type="gp3", volume_size=ROOT_GB, encrypted=True, delete_on_termination=True, tags=tags(NAME)
+        volume_type="gp3",
+        volume_size=ROOT_GB,
+        throughput=250,  # MB/s (gp3 default 125): eg-fetch writes all 9 years of Germany (~145 GB) in ~10 min
+        encrypted=True,
+        delete_on_termination=True,
+        tags=tags(NAME, Owner="anthony"),
     ),
     metadata_options=aws.ec2.InstanceMetadataOptionsArgs(
         http_tokens="required", http_put_response_hop_limit=2, http_endpoint="enabled"
@@ -135,23 +152,109 @@ aws.ssoadmin.ManagedPolicyAttachment(
     managed_policy_arn="arn:aws:iam::aws:policy/PowerUserAccess",
     region=SSO_REGION,
 )
-# PowerUserAccess has no IAM: let him read IAM and hand the existing research role to VMs he starts himself.
+# The core infrastructure (Pulumi-managed boxes, network, buckets, keys) is off limits: it is read-only for him.
+_CORE = {"aws:ResourceTag/ManagedBy": "pulumi"}
+_NOT_HIS = {"aws:ResourceTag/Owner": "anthony"}
+_NETWORK = [
+    *(f"ec2:{verb}{thing}" for verb in ("Create", "Delete") for thing in ("Vpc", "Subnet", "RouteTable", "Route")),
+    *("ec2:CreateInternetGateway", "ec2:DeleteInternetGateway", "ec2:AttachInternetGateway"),
+    *("ec2:DetachInternetGateway", "ec2:ReplaceRoute", "ec2:AssociateRouteTable", "ec2:DisassociateRouteTable"),
+    *("ec2:ModifyVpc*", "ec2:ModifySubnetAttribute", "ec2:CreateVpcEndpoint", "ec2:DeleteVpcEndpoints"),
+    *("ec2:CreateNetworkAcl*", "ec2:DeleteNetworkAcl*", "ec2:ReplaceNetworkAcl*"),
+    *("ec2:CreateSecurityGroup", "ec2:DeleteSecurityGroup", "ec2:AuthorizeSecurityGroup*"),
+    *("ec2:RevokeSecurityGroup*", "ec2:ModifySecurityGroupRules"),
+]
+_BOX_CHANGES = [
+    *("ec2:StopInstances", "ec2:StartInstances", "ec2:RebootInstances", "ec2:TerminateInstances"),
+    *("ec2:ModifyInstance*", "ec2:AssociateIamInstanceProfile", "ec2:ReplaceIamInstanceProfileAssociation"),
+    *("ec2:AttachVolume", "ec2:DetachVolume", "ec2:DeleteVolume", "ec2:ModifyVolume", "ec2:DeleteSnapshot"),
+    *("ec2:CreateTags", "ec2:DeleteTags", "ec2:ModifyNetworkInterfaceAttribute"),
+]
+_BUCKET_CHANGES = ["s3:DeleteBucket*", "s3:PutBucket*", "s3:PutLifecycleConfiguration", "s3:PutEncryptionConfiguration"]
+
+
+def _team_policy(role_arn: str, data_bucket_name: str) -> str:
+    data = f"arn:aws:s3:::{data_bucket_name}"
+    return json.dumps(
+        {
+            "Version": "2012-10-17",
+            "Statement": [
+                # PowerUserAccess has no IAM: read IAM, and hand the research role to VMs he starts himself.
+                {"Effect": "Allow", "Action": ["iam:Get*", "iam:List*"], "Resource": "*"},
+                {"Effect": "Allow", "Action": "iam:PassRole", "Resource": role_arn},
+                {"Sid": "NoNetworkChanges", "Effect": "Deny", "Action": _NETWORK, "Resource": "*"},
+                {
+                    "Sid": "CoreBoxesReadOnly",
+                    "Effect": "Deny",
+                    "Action": _BOX_CHANGES,
+                    "Resource": [f"arn:aws:ec2:*:{ACCOUNT}:{kind}/*" for kind in ("instance", "volume", "snapshot")]
+                    + ["arn:aws:ec2:*::snapshot/*"],
+                    "Condition": {"StringEquals": _CORE, "StringNotEquals": _NOT_HIS},
+                },
+                {
+                    "Sid": "NoShellOnCoreBoxes",
+                    "Effect": "Deny",
+                    "Action": ["ssm:StartSession", "ssm:SendCommand", "ec2-instance-connect:SendSSHPublicKey"],
+                    "Resource": f"arn:aws:ec2:*:{ACCOUNT}:instance/*",
+                    "Condition": {"StringEquals": _CORE, "StringNotEquals": _NOT_HIS},
+                },
+                {
+                    "Sid": "NoShellOnCoreBoxesSsmKey",
+                    "Effect": "Deny",
+                    "Action": ["ssm:StartSession", "ssm:SendCommand"],
+                    "Resource": f"arn:aws:ec2:*:{ACCOUNT}:instance/*",
+                    "Condition": {
+                        "StringEquals": {"ssm:resourceTag/ManagedBy": "pulumi"},
+                        "StringNotEquals": {"ssm:resourceTag/Owner": "anthony"},
+                    },
+                },
+                {
+                    "Sid": "CoreBucketsKept",
+                    "Effect": "Deny",
+                    "Action": _BUCKET_CHANGES,
+                    "Resource": "arn:aws:s3:::earthgrep-*",
+                },
+                {
+                    "Sid": "IndexReadOnly",
+                    "Effect": "Deny",
+                    "Action": ["s3:PutObject*", "s3:DeleteObject*", "s3:RestoreObject"],
+                    "Resource": [
+                        f"{data}/index/*",
+                        f"{data}/imagery/*",
+                        "arn:aws:s3:::earthgrep-ops-*",
+                        "arn:aws:s3:::earthgrep-pulumi-*",
+                    ],
+                },
+                {
+                    "Sid": "SecretsAndKeysKept",
+                    "Effect": "Deny",
+                    "Action": [
+                        *(
+                            "secretsmanager:DeleteSecret",
+                            "secretsmanager:PutSecretValue",
+                            "secretsmanager:UpdateSecret",
+                        ),
+                        *(
+                            "kms:ScheduleKeyDeletion",
+                            "kms:DisableKey",
+                            "kms:PutKeyPolicy",
+                            "dlm:Delete*",
+                            "dlm:Update*",
+                        ),
+                    ],
+                    "Resource": "*",
+                },
+            ],
+        }
+    )
+
+
 aws.ssoadmin.PermissionSetInlinePolicy(
     "EarthgrepResearch",
     instance_arn=SSO_ARN,
     permission_set_arn=permission_set.arn,
     region=SSO_REGION,
-    inline_policy=role.arn.apply(
-        lambda arn: json.dumps(
-            {
-                "Version": "2012-10-17",
-                "Statement": [
-                    {"Effect": "Allow", "Action": ["iam:Get*", "iam:List*"], "Resource": "*"},
-                    {"Effect": "Allow", "Action": "iam:PassRole", "Resource": arn},
-                ],
-            }
-        )
-    ),
+    inline_policy=pulumi.Output.all(role.arn, data_bucket.bucket).apply(lambda a: _team_policy(*a)),
 )
 
 email = config.get("anthonyEmail")
