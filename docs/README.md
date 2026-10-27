@@ -6,7 +6,8 @@
 |---|---|---|
 | [`ms2/`](ms2/) | MS2 runbook and submission material: [`README.md`](ms2/README.md) (what runs, how to run it), [`ground-truth.md`](ms2/ground-truth.md) (the whole MVP in one file, incl. a repository tour), [`overview.pdf`](ms2/overview.pdf) (4-page summary), [`ci.md`](ms2/ci.md) (CI/CD) | you want to run or grade MS2 |
 | [`experiments.md`](experiments.md) | plain-language write-up of Experiments 1–5 (14–18 Oct): what we tested on GCP and what came out | you are new and want the current state of the research |
-| [`decisions.md`](decisions.md) | numbered decisions D1–D18 with evidence (before MS2; D16–D18 are the probe decisions of tests 9–13); D12 (20 m) was superseded by the 40 m MS2 build, whose decisions are in [`ms2/ground-truth.md`](ms2/ground-truth.md) section 15 | before changing design, or to find out why something is the way it is |
+| [`decisions.md`](decisions.md) | numbered decisions D1–D18 with evidence (before MS2; D16–D18 are the probe decisions of tests 9–13) and D20 (New England first for multiyear search, 27 Oct; D19 is reserved for MS2 as built); D12 (20 m) was superseded by the 40 m MS2 build, whose decisions are in [`ms2/ground-truth.md`](ms2/ground-truth.md) section 15 | before changing design, or to find out why something is the way it is |
+| [`multiyear-new-england.md`](multiyear-new-england.md) | plan for searching any year 2017–2025 and change queries, on New England first (D20): scope, steps, evaluation against dated USPVDB solar farms | you work on years, change queries or the MS3 plan |
 | [`imagery.md`](imagery.md) | imagery sources (NAIP, Sentinel-2, national orthophotos, CBERS-4A), their licences, and the router that picks one per point | before touching imagery or adding a source |
 | [`meetings/`](meetings/) | notes from meetings with the teaching staff | before the next TF meeting |
 
