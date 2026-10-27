@@ -41,9 +41,12 @@ REDIS_PASSWORD=$(secret earthgrep/shared/REDIS_PASSWORD)
 umask 077
 printf 'POSTGRES_PASSWORD=%s\n' "$PG_PASSWORD" >/opt/earthgrep/pg.env
 printf 'requirepass %s\n' "$REDIS_PASSWORD" >/opt/earthgrep/redis-auth.conf
+chown 999:999 /opt/earthgrep/redis-auth.conf   # redis in the official image runs as uid 999
 umask 022
 
 # Postgres: 32 GB box, shared with Redis (capped at 6 GB). Published on the VPC address and localhost only.
+FRESH=0
+[ -d /data/pg/pgdata ] || FRESH=1
 if ! docker inspect pg >/dev/null 2>&1; then
   docker run -d --name pg --restart unless-stopped --shm-size 4g \
     --env-file /opt/earthgrep/pg.env -e PGDATA=/var/lib/postgresql/data/pgdata \
@@ -53,6 +56,11 @@ if ! docker inspect pg >/dev/null 2>&1; then
     -c shared_buffers=8GB -c effective_cache_size=20GB -c work_mem=64MB -c maintenance_work_mem=2GB \
     -c max_connections=300 -c wal_compression=on -c max_wal_size=8GB -c random_page_cost=1.1 \
     -c effective_io_concurrency=200 -c password_encryption=scram-sha-256
+fi
+# On a fresh volume the image's entrypoint first runs a temporary server (initdb + PostGIS setup) and then restarts,
+# so pg_isready can answer from the temporary one: wait for the entrypoint's "init process complete" first.
+if [ "$FRESH" = 1 ]; then
+  for _ in $(seq 150); do docker logs pg 2>&1 | grep -q 'init process complete' && break; sleep 2; done
 fi
 for _ in $(seq 60); do docker exec pg pg_isready -U postgres -q && break; sleep 2; done
 psql() { docker exec -i pg psql -U postgres -v ON_ERROR_STOP=1 -qAt "$@"; }
