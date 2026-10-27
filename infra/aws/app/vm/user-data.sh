@@ -25,8 +25,14 @@ fi
 
 # Read-only deploy key of the (private) repo, stored base64 so it fits on one env line.
 install -d -m 700 /root/.ssh
-aws secretsmanager get-secret-value --region @AWS_REGION@ --secret-id earthgrep/shared/GITHUB_DEPLOY_KEY_B64 \
-  --query SecretString --output text | base64 -d >/root/.ssh/earthgrep_deploy
+# The VMs may come up in the same `pulumi up` that creates the empty slot: wait until deploy-key.sh has filled it.
+until key=$(aws secretsmanager get-secret-value --region @AWS_REGION@ --secret-id earthgrep/shared/GITHUB_DEPLOY_KEY_B64 \
+  --query SecretString --output text 2>/dev/null) && [ -n "$key" ]; do
+  echo "$(date -u +%FT%TZ) waiting for earthgrep/shared/GITHUB_DEPLOY_KEY_B64 (run infra/aws/app/deploy-key.sh)"
+  sleep 60
+done
+base64 -d <<<"$key" >/root/.ssh/earthgrep_deploy
+unset key
 chmod 600 /root/.ssh/earthgrep_deploy
 printf 'Host github.com\n  IdentityFile /root/.ssh/earthgrep_deploy\n  IdentitiesOnly yes\n' >/root/.ssh/config
 # GitHub's published ed25519 host key (SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU).
@@ -46,6 +52,9 @@ ExecStart=$EG/bin/boot.sh
 StandardOutput=append:/var/log/earthgrep/boot.log
 StandardError=append:/var/log/earthgrep/boot.log
 TimeoutStartSec=3600
+# Retries until both stacks are up (e.g. while the data box is still being built).
+Restart=on-failure
+RestartSec=120
 
 [Install]
 WantedBy=multi-user.target
