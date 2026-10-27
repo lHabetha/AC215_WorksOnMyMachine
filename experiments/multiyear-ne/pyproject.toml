@@ -1,0 +1,38 @@
+# Multiyear search and change queries on New England (docs/multiyear-new-england.md). A separate uv project like the
+# other experiments (not a workspace member), on Python 3.14 because it imports the workspace's earthgrep library.
+# Runs on the research VM (infra/aws/research/); see README.md.
+[project]
+name = "multiyear-ne"
+version = "0.1.0"
+description = "Per-cell, per-year scores over the New England 40 m index and change evaluation against USPVDB"
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "earthgrep-common",
+    "geopandas>=1.0",
+    "numpy>=2.0",
+    "pyarrow>=17.0",
+    "scipy>=1.14",
+    "shapely>=2.0",
+]
+
+[dependency-groups]
+dev = ["pytest>=8.3", "ruff>=0.6"]
+
+[tool.uv.sources]
+earthgrep-common = { path = "../../src/common", editable = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/multiyear_ne"]
+
+[tool.ruff]
+extend = "../../pyproject.toml"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["ANN"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
