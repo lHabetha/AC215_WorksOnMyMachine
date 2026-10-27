@@ -1,0 +1,33 @@
+# AWS search box overlay on docker-compose.yml (written into /opt/earthgrep/search/.env by
+# infra/aws/search/vm/deploy-search.sh): COMPOSE_FILE=docker-compose.yml:infra/compose/aws-search.yml COMPOSE_PROFILES=search
+# The gate publishes 9200 on the box's VPC address only (security group: from eg-app); search itself on 127.0.0.1.
+# /mnt/index is the instance-store NVMe: local layers (index-sync.service) + .remote/ (S3-only layers, written by
+# search, so it is mounted read-write). AWS credentials come from the instance profile (IMDSv2, hop limit 2).
+
+services:
+  search:
+    profiles: [search]
+    restart: unless-stopped
+    environment:
+      EARTHGREP_INDEX_DIR: /mnt/index
+      EARTHGREP_LAYER: "${EARTHGREP_LAYER:?}"
+      EARTHGREP_STORE: "${EARTHGREP_STORE:?}"
+      EARTHGREP_BLOCK_CACHE_DISK_GB: "40"
+      AWS_REGION: "${AWS_REGION:?}"
+    volumes: ["/mnt/index:/mnt/index"]
+    ports: !override ["127.0.0.1:9201:9200"]
+
+  # Front door for the App VMs: X-Internal-Token, "loading" until /mnt/index/READY (infra/compose/search-gate.conf.template).
+  search-gate:
+    image: nginx:1.27-alpine
+    profiles: [search]
+    restart: unless-stopped
+    environment: { SEARCH_INTERNAL_TOKEN: "${SEARCH_INTERNAL_TOKEN:?}" }
+    volumes:
+      - ./infra/compose/search-gate.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - /mnt/index:/mnt/index:ro
+    ports: ["${SEARCH_IP:?}:9200:9200"]
+
+  # Not on this box.
+  api: { profiles: [app] }
+  frontend: { profiles: [frontend] }
