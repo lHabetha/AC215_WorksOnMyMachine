@@ -153,6 +153,18 @@ For raw 40 m vectors without clusters, read the COGs' overview level 2 directly 
 Every year has the same cells (join years by cell id) but its own clusters. Attribution wherever you show the data: "The AlphaEarth Foundations Satellite Embedding dataset
 is produced by Google and Google DeepMind."
 
+### OpenStreetMap (OSM)
+
+The shared OSM database (all 43 countries, on `eg-data`) is still being built on 27 Oct 2026 and takes a few more
+hours. Your VM cannot reach it yet; **Linus will give your VM access as soon as the OSM data is downloaded and will tell
+you.** If you have not heard from him about it by **Wed 28 Oct 2026, 15:40 Boston time**, ping him (your coding agent
+will remind you; it is in [`AGENTS.md`](AGENTS.md)).
+
+Until then: the public Overpass API works for a few spot checks but is slow and rate-limited. For real work, download
+a state or country yourself onto the VM's disk (e.g. Geofabrik's `massachusetts-latest.osm.pbf`, a few hundred MB, ~1
+minute) and convert it locally; your agent can also write a boot-time script that refreshes it. Details in
+[`AGENTS.md`](AGENTS.md). Credit "© OpenStreetMap contributors" wherever you show OSM data.
+
 ## 5. Good to know
 
 - **Bigger VM:** in the console (EC2, Oregon) *Instance state → Stop*, then *Actions → Instance settings → Change
