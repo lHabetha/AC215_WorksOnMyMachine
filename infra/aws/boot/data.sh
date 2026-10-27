@@ -29,6 +29,11 @@ mkdir -p /data
 grep -q "$uuid" /etc/fstab || echo "UUID=$uuid /data xfs defaults,noatime,nofail 0 2" >>/etc/fstab
 mountpoint -q /data || mount /data
 mkdir -p /data/pg /data/redis
+# nofail keeps the box bootable without the volume, so Docker must wait for it: otherwise Postgres and Redis would
+# start on an empty /data on the root disk.
+mkdir -p /etc/systemd/system/docker.service.d
+printf '[Unit]\nRequiresMountsFor=/data\n' >/etc/systemd/system/docker.service.d/data-mount.conf
+systemctl daemon-reload
 
 secret() { aws secretsmanager get-secret-value --region "$REGION" --secret-id "$1" --query SecretString --output text; }
 PG_PASSWORD=$(secret earthgrep/shared/POSTGRES_ADMIN_PASSWORD)
