@@ -30,6 +30,9 @@ def test_load_build(build):
     assert build.cells == 5000
     assert build.region_index(["US"]) == [0, 1]
     assert build.region_index(["US-BB", "US-BB"]) == [1]
+    assert build.region_index(["ALL"]) == [0, 1]
+    with pytest.raises(KeyError):
+        build.region_index(["DE"])  # a country with no regions in the build
     with pytest.raises(KeyError):
         build.region_index(["US-NONE"])
 

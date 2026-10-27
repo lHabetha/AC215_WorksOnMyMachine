@@ -3,9 +3,11 @@
 Contract: docs/ms2/agent-contracts.md, "Vector space" and "Search service". Design and measurements:
 docs/ms2/search.md.
 
-- GET  /health      {status: ok | loading | error, component, layer, build_id, loaded}; always HTTP 200 (compose
-                    health checks and the api's probe only look at the status code).
-- POST /v1/search   query vector -> sites, over the clustered state shards (earthgrep_search.index, .sites).
+- GET  /health      {status: ok | loading | error, component, layer, build_id, loaded, layers, remote_layers}; always
+                    HTTP 200 (compose health checks and the api's probe only look at the status code).
+- POST /v1/search   query vector -> sites, over the clustered region shards (earthgrep_search.index, .sites). `layer`
+                    picks year and resolution (l40-2025, l320-2017, ...): layers on local disk are loaded at start-up,
+                    layers only in EARTHGREP_STORE are read from S3 on demand (earthgrep_search.remote).
 - POST /v1/vectors  points / polygons -> vectors from the source COGs (earthgrep_search.vectors).
 - POST /search      the old MS1 stub, still 501 (scripts/smoke.sh checks the api's proxy against it).
 
@@ -31,6 +33,7 @@ from pydantic import BaseModel, Field, field_validator
 from earthgrep.runlog import get_logger
 from earthgrep.schemas import SearchRequest, SearchResponse
 from earthgrep_search.index import Build, Scanner, load_build, plan, resolve_build_dir
+from earthgrep_search.remote import LAYER_RE, Mirror, newest_builds, open_store
 from earthgrep_search.settings import SearchSettings
 from earthgrep_search.sites import make_sites
 from earthgrep_search.vectors import VectorReader
@@ -47,7 +50,7 @@ log = get_logger("search")
 class V1SearchRequest(BaseModel):
     vector: list[float] = Field(min_length=64, max_length=64)
     regions: list[str] = Field(default_factory=lambda: ["US"], min_length=1, max_length=60)
-    layer: Literal["l40-2024"] = LAYER
+    layer: str | None = Field(None, pattern=LAYER_RE.pattern)  # None = the service's default layer
     k_sites: int = Field(100, ge=1, le=100)
     scan_fraction: float = Field(0.004, gt=0, le=1)
     min_cells: int = Field(655_360, ge=0)
@@ -74,6 +77,9 @@ class Site(BaseModel):
 
 
 class SearchStats(BaseModel):
+    layer: str = LAYER
+    s3_requests: int = 0  # ranged GETs for a layer read from S3 (0 = everything was on local disk)
+    s3_bytes: int = 0
     mode: Literal["clusters", "exact"]
     regions: list[str]
     clusters_probed: int
@@ -122,7 +128,7 @@ class V1VectorsRequest(BaseModel):
     points: list[PointIn] = Field(default_factory=list, max_length=500)
     polygons: list[PolygonIn] = Field(default_factory=list, max_length=50)
     max_cells_per_polygon: int = Field(25, ge=1, le=25)
-    layer: Literal["l40-2024"] = LAYER
+    layer: str | None = Field(None, pattern=LAYER_RE.pattern)  # year + resolution; None = the default layer
 
 
 class VectorItem(BaseModel):
@@ -146,18 +152,35 @@ class V1VectorsResponse(BaseModel):
 class State:
     def __init__(self, settings: SearchSettings) -> None:
         self.settings = settings
-        self.build: Build | None = None
+        self.build: Build | None = None  # the default layer (settings.layer)
         self.scanner: Scanner | None = None
+        self.layers: dict[str, tuple[Build, Scanner]] = {}  # every loaded layer, the default one included
+        self.remote: dict[str, Mirror] = {}  # layers only in the store, opened on first use
+        self.layer_lock = threading.Lock()
         self.error: str | None = None
-        self.vectors = VectorReader(
-            settings.cache_root,
-            source=settings.vectors_source,
-            ram_blocks=settings.block_cache_ram,
-            disk_gb=settings.block_cache_disk_gb,
-            threads=settings.read_threads,
-            band_threads=settings.band_threads,
-        )
+        self.readers: dict[str, VectorReader] = {}
+        self.readers_lock = threading.Lock()
+        self.vectors = self.reader(settings.layer)
         self.stop = threading.Event()
+
+    def reader(self, layer: str) -> VectorReader:
+        """The COG reader of a layer's year and resolution (l320-2017 -> 2017 at 320 m), made on first use."""
+        with self.readers_lock:
+            if layer not in self.readers:
+                s = self.settings
+                level, year = (int(x) for x in layer[1:].split("-"))
+                cache = s.cache_root if layer == LAYER else s.cache_root / layer  # l40-2024 keeps its old cache
+                self.readers[layer] = VectorReader(
+                    cache,
+                    year=year,
+                    level_m=level,
+                    source=s.vectors_source,
+                    ram_blocks=s.block_cache_ram,
+                    disk_gb=s.block_cache_disk_gb,
+                    threads=s.read_threads,
+                    band_threads=s.band_threads,
+                )
+            return self.readers[layer]
 
     def load(self) -> None:
         """Load the build (retrying while it is missing), start and warm the scan processes."""
@@ -169,12 +192,14 @@ class State:
                 build = load_build(path, s.layer)
                 scanner = Scanner(build, s.workers or os.cpu_count() or 1, s.chunk_cells)
                 scanner.warm_up()
+                self.layers[s.layer] = (build, scanner)
                 self.build, self.scanner, self.error = build, scanner, None
                 log.info(
                     "index loaded",
                     extra={"build_id": build.build_id, "regions": len(build.regions), "cells": build.cells}
                     | {"processes": scanner.processes, "seconds": round(time.time() - t0, 1)},
                 )
+                self.load_other_layers()
                 return
             except FileNotFoundError as e:
                 self.error = str(e)
@@ -182,6 +207,45 @@ class State:
                 self.error = repr(e)
                 log.error("index load failed", extra={"error": repr(e)})
             self.stop.wait(10)
+
+    def load_other_layers(self) -> None:
+        """Every other layer on local disk (sharing the default layer's scan processes), then the store's listing."""
+        s, root = self.settings, self.settings.index_root
+        for d in sorted(root.iterdir()) if root.is_dir() else []:
+            if d.name == s.layer or not LAYER_RE.match(d.name):
+                continue
+            try:
+                self.layers[d.name] = self._open(load_build(resolve_build_dir(root, d.name), d.name))
+                log.info("layer loaded", extra={"layer": d.name, "build_id": self.layers[d.name][0].build_id})
+            except Exception as e:  # one broken layer must not take the others down
+                log.error("layer load failed", extra={"layer": d.name, "error": repr(e)})
+        try:
+            store = open_store(s.store)
+            if store is not None:
+                for layer, build_id in newest_builds(store).items():
+                    if layer not in self.layers:
+                        self.remote[layer] = Mirror(store, s.mirror_root, layer, build_id, threads=s.fetch_threads)
+                log.info("remote layers", extra={"store": s.store, "layers": sorted(self.remote)})
+        except Exception as e:  # searches on local layers still work
+            log.error("store listing failed", extra={"store": s.store, "error": repr(e)})
+
+    def _open(self, build: Build) -> tuple[Build, Scanner]:
+        if self.scanner is None:
+            raise RuntimeError("default layer not loaded")
+        sc = self.scanner
+        return build, Scanner(build, sc.processes, sc.chunk_rows, pool=sc.pool)
+
+    def get_layer(self, layer: str) -> tuple[Build, Scanner, Mirror | None]:
+        """A loaded layer; a remote one is materialized on first use. KeyError if neither exists."""
+        if layer in self.layers and layer not in self.remote:
+            return (*self.layers[layer], None)
+        mirror = self.remote[layer]
+        with self.layer_lock:
+            if layer not in self.layers:
+                path = mirror.materialize()
+                self.layers[layer] = self._open(load_build(path, layer))
+                log.info("remote layer opened", extra={"layer": layer, "build_id": mirror.build_id})
+        return (*self.layers[layer], mirror)
 
     def prefetch_tiles(self) -> None:
         try:
@@ -229,6 +293,8 @@ def health() -> dict:
     status = "ok" if b else ("loading" if st.error is None or "no index build" in st.error else "error")
     out = {"status": status, "component": "search", "layer": st.settings.layer, "loaded": b is not None}
     out["build_id"] = b.build_id if b else None
+    out["layers"] = sorted(k for k in st.layers if k not in st.remote)
+    out["remote_layers"] = sorted(st.remote)
     if st.error and not b:
         out["detail"] = st.error
     return out
@@ -237,17 +303,24 @@ def health() -> dict:
 @app.post("/v1/search", dependencies=[Depends(require_token)])
 def v1_search(req: V1SearchRequest) -> V1SearchResponse:
     st = _state()
-    build, scanner = st.build, st.scanner
-    if build is None or scanner is None:
+    if st.build is None or st.scanner is None:
         raise HTTPException(503, "index loading")
+    layer = req.layer or st.settings.layer
     t0 = time.perf_counter()
+    try:
+        build, scanner, mirror = st.get_layer(layer)
+    except KeyError as e:
+        known = sorted(set(st.layers) | set(st.remote))
+        raise HTTPException(422, f"unknown layer {layer!r}; available: {', '.join(known)}") from e
     try:
         regions = build.region_index(req.regions)
     except KeyError as e:
-        raise HTTPException(422, f"unknown region {e.args[0]!r}; use state ids like US-MA or 'US'") from e
+        msg = f"unknown region {e.args[0]!r}; use region ids like US-MA, country codes like US, or ALL"
+        raise HTTPException(422, msg) from e
     q = np.asarray(req.vector, np.float32)
     q /= np.linalg.norm(q)
     p = plan(build, q, regions, req.scan_fraction, req.min_cells)
+    fetched = mirror.fetch(build, p) if mirror else {"requests": 0, "bytes": 0}
     ((scores, ids, reg),), scan_stats = scanner.run(p, q[None, :], st.settings.top_cells)
     reg_names = [build.regions[r] for r in reg.tolist()]
     sites = make_sites(
@@ -255,6 +328,9 @@ def v1_search(req: V1SearchRequest) -> V1SearchResponse:
     )
     ms = (time.perf_counter() - t0) * 1e3
     stats = SearchStats(
+        layer=layer,
+        s3_requests=fetched["requests"],
+        s3_bytes=fetched["bytes"],
         mode="exact" if p.exact else "clusters",
         regions=[build.regions[r] for r in regions],
         clusters_probed=len(p.clusters),
@@ -274,14 +350,16 @@ def v1_vectors(req: V1VectorsRequest) -> V1VectorsResponse:
     if not req.points and not req.polygons:
         raise HTTPException(422, "give at least one point or polygon")
     t0 = time.perf_counter()
-    before = dict(st.vectors.blocks.stats)
-    items = st.vectors.vectors(
+    layer = req.layer or st.settings.layer
+    vectors = st.reader(layer)
+    before = dict(vectors.blocks.stats)
+    items = vectors.vectors(
         [p.model_dump() for p in req.points], [p.model_dump() for p in req.polygons], req.max_cells_per_polygon
     )
-    after = st.vectors.blocks.stats
+    after = vectors.blocks.stats
     stats = {k: round(after[k] - before[k], 3) for k in after} | {"ms": round((time.perf_counter() - t0) * 1e3, 1)}
     log.info("vectors", extra=stats | {"points": len(req.points), "polygons": len(req.polygons)})
-    return V1VectorsResponse(items=[VectorItem(**i) for i in items], layer=req.layer, stats=stats)
+    return V1VectorsResponse(items=[VectorItem(**i) for i in items], layer=layer, stats=stats)
 
 
 @app.post("/search")

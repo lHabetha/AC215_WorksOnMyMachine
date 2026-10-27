@@ -37,6 +37,8 @@ def test_health_loaded(client):
         "layer": "l40-2024",
         "loaded": True,
         "build_id": "test-k16-build",
+        "layers": ["l40-2024"],
+        "remote_layers": [],
     }
 
 
@@ -117,3 +119,33 @@ def test_empty_token_refuses_unless_allowed(monkeypatch, synthetic_index, tmp_pa
 
 def test_old_stub_still_501(client):
     assert client.post("/search", json={"seeds": [{"lat": 35.38, "lon": -120.06}]}).status_code == 501
+
+
+def test_other_layers_local_and_remote(monkeypatch, tmp_path, index_writer, loaded):
+    """A second local layer is served from disk; a layer only in the store is fetched on first use, then cached."""
+    index_writer(tmp_path / "index")
+    index_writer(tmp_path / "index", layer="l320-2025", seed=1)
+    index_writer(tmp_path / "store" / "index", layer="l40-2017", seed=2)
+    env = {"EARTHGREP_STORE": str(tmp_path / "store")}
+    with client_for(monkeypatch, tmp_path / "index", tmp_path, **env) as c:
+        loaded(c)
+        h = c.get("/health").json()
+        assert h["layers"] == ["l320-2025", "l40-2024"]
+        assert h["remote_layers"] == ["l40-2017"]
+
+        local = c.post("/v1/search", json=query(layer="l320-2025"), headers=TOKEN).json()["stats"]
+        assert (local["layer"], local["s3_requests"]) == ("l320-2025", 0)
+
+        q = query(layer="l40-2017", regions=["US-AA"], min_cells=0, scan_fraction=0.2)
+        first = c.post("/v1/search", json=q, headers=TOKEN).json()
+        assert first["stats"]["s3_requests"] > 0
+        assert (
+            0 < first["stats"]["s3_bytes"] < (tmp_path / "store/index/l40-2017/test-k16-build/US-AA.bin").stat().st_size
+        )
+        again = c.post("/v1/search", json=q, headers=TOKEN).json()
+        assert again["stats"]["s3_requests"] == 0
+        assert again["sites"] == first["sites"]
+
+        r = c.post("/v1/search", json=query(layer="l40-2019"), headers=TOKEN)
+        assert r.status_code == 422
+        assert "l40-2017" in r.text
