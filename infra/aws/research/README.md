@@ -24,8 +24,8 @@ it is `~/AGENTS.md` and `~/CLAUDE.md`.
    account **Earthgrep Management Account** (094028239533) → role **eg-research-user**; it opens the AWS console.
 
 If the browser keeps offering an old email or shows "Something went wrong", clear its AWS sign-in data once: in
-Chrome open `chrome://settings/content/all`, search `aws`, delete the entries (signin.aws, awsapps.com, amazonaws.com,
-aws.amazon.com), then open the portal again.
+Chrome open `chrome://settings/content/all`, search `aws`, delete the entries (signin.aws, awsapps.com, app.aws,
+amazonaws.com, aws.amazon.com), then open the portal again.
 
 ## 2. Set up your Mac terminal (once)
 
@@ -66,14 +66,23 @@ earthgrep` again. The login lasts up to 12 hours, so you run it again when a com
 echo 'export AWS_PROFILE=earthgrep' >> ~/.zshrc && source ~/.zshrc
 ```
 
+**d) Optional shortcuts.** Add these to `~/.zshrc` (`open -e ~/.zshrc`) and open a new terminal tab; then
+`eg-start`, `eg-shell` and `eg-stop` do all of step 3:
+
+```bash
+EG_VM=i-08442e83318bf1cc1   # eg-research-anthony
+eg-start() { aws ec2 start-instances --instance-ids $EG_VM >/dev/null && aws ec2 wait instance-running --instance-ids $EG_VM && echo running; }
+eg-shell() { aws ssm start-session --target $EG_VM; }
+eg-stop()  { aws ec2 stop-instances --instance-ids $EG_VM >/dev/null && echo stopping; }
+```
+
 ## 3. Get into the VM
 
 Your VM is **`i-08442e83318bf1cc1`**.
 
 ```bash
 aws ec2 start-instances --instance-ids i-08442e83318bf1cc1      # if it is stopped; ~1 minute until you can connect
-aws ec2 describe-instances --instance-ids i-08442e83318bf1cc1 \
-  --query 'Reservations[0].Instances[0].State.Name' --output text  # "running" = ready
+aws ec2 wait instance-running --instance-ids i-08442e83318bf1cc1  # returns once it runs; give it ~1 more minute
 aws ssm start-session --target i-08442e83318bf1cc1             # opens a shell on the VM
 ```
 
@@ -98,7 +107,8 @@ If something fails:
 | `SessionManagerPlugin is not found` | step 2a, `brew install --cask session-manager-plugin` |
 | `ExpiredToken` / `session expired` / `Unable to locate credentials` | `aws login --profile earthgrep` |
 | `TargetNotConnected` | the VM is stopped or still booting: start it, wait a minute |
-| `AccessDenied` | you are on the wrong role or account; `aws sts get-caller-identity` must show `eg-research-user` |
+| `AccessDenied` on `eg-app-*`, `eg-search`, `eg-data` | expected: the core VMs are off limits; use your own |
+| `AccessDenied` on your own VM | wrong role or account; `aws sts get-caller-identity` must show `eg-research-user` |
 
 ### VS Code (Remote - SSH over Session Manager)
 
