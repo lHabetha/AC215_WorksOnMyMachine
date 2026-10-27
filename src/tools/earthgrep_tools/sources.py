@@ -5,7 +5,8 @@ Every caller of imagery (the agent's image checks, the chips the app shows, the 
 countries it can cover and its typical resolution. For a point the router:
 
 1. looks up the region (states.region_of, the index's 590 regions) and keeps the configured sources
-   (`EARTHGREP_IMAGERY_SOURCES`) that cover its country, or every global source at sea / outside our regions;
+   (`EARTHGREP_IMAGERY_SOURCES`) that cover the region or its country, or every global source at sea / outside our
+   regions;
 2. tries them sharpest first; a source answers when its chip covers at least `imagery_min_coverage` of the square;
 3. otherwise goes on to the next one (no data there, a blank tile, a failed read), keeping the best partial chip;
    the last resort is Sentinel-2 (10 m, global).
@@ -15,16 +16,18 @@ sharp the image is and the app shows the right credit. Sources and licences: doc
 use, keeping chips and sending them to an LLM).
 """
 
+import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 from earthgrep.runlog import get_logger
-from earthgrep_tools import sentinel2
+from earthgrep_tools import ogc, sentinel2
 from earthgrep_tools.cache import key_hash
 from earthgrep_tools.context import ToolContext, ToolError
 from earthgrep_tools.models import Chip
 
 log = get_logger("tools")
+_RATE_LIMITED = re.compile(r"rate limit|\b429\b", re.I)
 
 Fetch = Callable[[ToolContext, float, float, float, int], Awaitable[Chip]]
 
@@ -32,7 +35,7 @@ Fetch = Callable[[ToolContext, float, float, float, int], Awaitable[Chip]]
 @dataclass(frozen=True)
 class Source:
     name: str
-    countries: frozenset[str] | None  # ISO2 country codes of region ids it covers; None = everywhere
+    areas: frozenset[str] | None  # country codes ("US") or region ids ("DE-BY") it covers; None = everywhere
     gsd_m: float  # typical native resolution, for the order
     fetch: Fetch
 
@@ -43,42 +46,54 @@ async def _naip(ctx: ToolContext, lon: float, lat: float, size_m: float, px: int
     return await naip_chip(ctx, lon, lat, size_m, px)
 
 
+def _ortho(src: ogc.OrthoSource) -> Source:
+    async def fetch(ctx: ToolContext, lon: float, lat: float, size_m: float, px: int) -> Chip:
+        return await ogc.chip(ctx, src, lon, lat, size_m, px)
+
+    return Source(src.name, src.areas, src.gsd_m, fetch)
+
+
 SOURCES: dict[str, Source] = {
     s.name: s
     for s in (
         Source("naip", frozenset({"US"}), 0.6, _naip),
+        *(_ortho(o) for o in ogc.ORTHO_SOURCES),
         Source("sentinel2", None, sentinel2.RES, sentinel2.chip),
     )
 }
+GROUPS = {"ortho": tuple(o.name for o in ogc.ORTHO_SOURCES)}  # names that stand for several sources
 
 
 def source_names(setting: str) -> list[str]:
-    """The configured source names in order; unknown names are a configuration error."""
-    names = [n.strip() for n in setting.split(",") if n.strip()]
+    """The configured source names in order, groups expanded; unknown names are a configuration error."""
+    names = [m for n in setting.split(",") if n.strip() for m in GROUPS.get(n.strip(), (n.strip(),))]
     bad = [n for n in names if n not in SOURCES]
-    if bad or not names:
+    if bad or not setting.strip():
         raise ToolError("imagery", f"unknown imagery sources {bad or setting!r}; known: {', '.join(SOURCES)}")
     return names
 
 
-def country_of(lon: float, lat: float) -> str | None:
+def areas_of(lon: float, lat: float) -> set[str]:
+    """{region id, country code} of the point ("DE-BY", "DE"); empty at sea or outside our regions."""
     from earthgrep_tools.states import region_of
 
     region = region_of(lon, lat)
-    return region.split("-")[0] if region else None
+    return {region, region.split("-")[0]} if region else set()
 
 
 def route(lon: float, lat: float, names: list[str]) -> list[Source]:
     """The sources to try at the point, sharpest first."""
-    country = country_of(lon, lat)
-    cands = [SOURCES[n] for n in names if SOURCES[n].countries is None or country in (SOURCES[n].countries or ())]
+    here = areas_of(lon, lat)
+    cands = [s for s in (SOURCES[n] for n in names) if s.areas is None or not here.isdisjoint(s.areas)]
     return sorted(cands, key=lambda s: s.gsd_m)
 
 
 async def routed_chip(ctx: ToolContext, lon: float, lat: float, size_m: float, px: int) -> Chip:
     """The first chip that covers enough of the square, else the best partial chip, else a Chip whose reason lists
-    why each source had nothing. A source that fails (ToolError) is skipped; if every source failed, the first
-    error is raised (so rate limits still reach the caller's retry)."""
+    why each source had nothing. A source that fails (ToolError) is skipped, except a rate limit (429, a 403 from the
+    sharpest source, "rate limit"): that is raised at once, so the caller backs off and retries the sharp source
+    rather than quietly getting a 10 m image. If every source failed, the first error is raised. A chip from a later
+    source than the sharpest is logged ("imagery fallback"), so a broken sharp source shows up in the logs."""
     sources = route(lon, lat, source_names(ctx.settings.imagery_sources))
     best: Chip | None = None
     last: Chip | None = None
@@ -89,10 +104,17 @@ async def routed_chip(ctx: ToolContext, lon: float, lat: float, size_m: float, p
             c = await src.fetch(ctx, lon, lat, size_m, px)
         except ToolError as e:
             log.warning("imagery source failed", extra={"source": src.name, "error": str(e)[:300]})
+            if e.status == 429 or (e.status == 403 and src is sources[0]) or _RATE_LIMITED.search(str(e)):
+                raise
             errors.append(e)
             reasons.append(f"{src.name}: {e}")
             continue
         if c.ok and c.coverage >= ctx.settings.imagery_min_coverage:
+            if src is not sources[0]:
+                log.warning(
+                    "imagery fallback",
+                    extra={"source": src.name, "wanted": sources[0].name, "lon": lon, "lat": lat, "why": reasons[:3]},
+                )
             return c
         if c.ok:
             if best is None or c.coverage > best.coverage:

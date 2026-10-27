@@ -57,7 +57,7 @@ def test_route_by_country():
     assert [s.name for s in sources.route(11.58, 48.14, names)] == ["sentinel2"]  # Munich
     assert [s.name for s in sources.route(-40.0, 40.0, names)] == ["sentinel2"]  # mid-Atlantic: no region
     assert [s.name for s in sources.route(11.58, 48.14, ["naip"])] == []
-    assert sources.country_of(11.58, 48.14) == "DE"
+    assert sources.areas_of(11.58, 48.14) == {"DE-BY", "DE"}
 
 
 def test_first_full_chip_wins(mock_ctx, fake_sources):
@@ -87,9 +87,28 @@ def test_nothing_anywhere_explains_every_source(mock_ctx, fake_sources):
 
 
 def test_all_failed_raises_the_first_error(mock_ctx, fake_sources):
-    fake_sources({"a": ToolError("pc", "rate limit"), "b": ToolError("s2", "down")})
-    with pytest.raises(ToolError, match="rate limit"):
+    fake_sources({"a": ToolError("x", "down"), "b": ToolError("s2", "down too")})
+    with pytest.raises(ToolError, match="x: down"):
         run(mock_ctx, "a,b")
+
+
+@pytest.mark.parametrize(
+    "err",
+    [ToolError("pc", "HTTP 403: You have exceeded a rate limit", 403), ToolError("pc", "busy", 429)],
+)
+def test_a_rate_limit_is_raised_not_skipped(mock_ctx, fake_sources, err):
+    """So the harness backs off and retries NAIP instead of quietly checking a US site on a 10 m image."""
+    calls = fake_sources({"sharp": err, "coarse": 1.0})
+    with pytest.raises(ToolError):
+        run(mock_ctx, "sharp,coarse")
+    assert calls == ["sharp"]
+
+
+def test_fallback_is_logged(mock_ctx, fake_sources, caplog):
+    fake_sources({"sharp": None, "coarse": 1.0})
+    with caplog.at_level("WARNING"):
+        assert run(mock_ctx, "sharp,coarse").source == "coarse"
+    assert any(r.getMessage() == "imagery fallback" for r in caplog.records)
 
 
 def test_no_source_for_the_country_is_a_chip_with_a_reason(mock_ctx):
@@ -99,7 +118,7 @@ def test_no_source_for_the_country_is_a_chip_with_a_reason(mock_ctx):
 
 
 def test_sources_setting(monkeypatch):
-    assert ToolSettings(_env_file=None).imagery_sources == "naip,sentinel2"
+    assert ToolSettings(_env_file=None).imagery_sources == "naip,ortho,sentinel2"
     monkeypatch.setenv("EARTHGREP_IMAGERY_SOURCES", "naip")
     assert ToolSettings(_env_file=None).imagery_sources == "naip"
     assert sources.source_names(" naip , sentinel2 ") == ["naip", "sentinel2"]

@@ -92,9 +92,11 @@ class ToolSettings(BaseSettings):
 
     # Imagery router (sources.py): sources tried in order of resolution among those that cover the point's country;
     # a chip with less than imagery_min_coverage of its area filled sends the router on to the next source. A comma
-    # list of source names; "naip" alone gives the MS2 behaviour.
+    # list of source names; "ortho" stands for every national orthophoto source (ogc.py); "naip" alone gives the MS2
+    # behaviour.
     imagery_sources: str = Field(
-        "naip,sentinel2", validation_alias=AliasChoices("EARTHGREP_IMAGERY_SOURCES", "EARTHGREP_TOOLS_IMAGERY_SOURCES")
+        "naip,ortho,sentinel2",
+        validation_alias=AliasChoices("EARTHGREP_IMAGERY_SOURCES", "EARTHGREP_TOOLS_IMAGERY_SOURCES"),
     )
     imagery_min_coverage: float = Field(0.9, ge=0, le=1)
 
@@ -105,3 +107,4 @@ class ToolSettings(BaseSettings):
     s2_lookback_days: int = Field(548, ge=30)  # 18 months: a full leaf-on season everywhere
     s2_timeout_s: float = Field(30, gt=0)
     s2_max_concurrency: int = Field(8, ge=1)  # STAC searches in flight per process
+    ortho_timeout_s: float = Field(30, gt=0)  # per request to a national orthophoto service (ogc.py)
