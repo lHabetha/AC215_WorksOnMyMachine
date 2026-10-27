@@ -12,6 +12,9 @@
 set -euo pipefail
 export AWS_PROFILE="${AWS_PROFILE:-earthgrep-mgmt}" AWS_REGION="${AWS_REGION:-us-west-2}" AWS_PAGER=""
 ACCOUNT=094028239533   # Earthgrep Management Account; never Linus's personal account (5085...)
+# IPv6 to AWS is black-holed on this Mac's network: the CLI would wait 60 s per IPv6 address (several per endpoint,
+# times retries) before trying IPv4. A short connect timeout makes it fall through to IPv4 in seconds.
+aws() { command aws --cli-connect-timeout 2 "$@"; }
 
 got="$(aws sts get-caller-identity --query Account --output text)" || {
   echo "not logged in: run  aws login --profile $AWS_PROFILE" >&2; exit 1; }
@@ -42,8 +45,13 @@ fi
 value="${value//[[:space:]]/}"   # tokens and keys never contain whitespace; a pasted newline would break them
 [ -n "$value" ] || { echo "empty, nothing written" >&2; exit 2; }
 
-# The value reaches the CLI on stdin (file:///dev/stdin), never in argv.
-printf '%s' "$value" | aws secretsmanager put-secret-value --secret-id "$ID" --secret-string file:///dev/stdin \
-  --query VersionId --output text >/dev/null
+# The value reaches the CLI through a file in a private temp dir (mode 700, deleted on exit), never in argv.
+# Not file:///dev/stdin: the macOS aws CLI reads a pipe there as empty or hangs.
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+(umask 077; printf '%s' "$value" > "$tmp/v")
 unset value
+aws secretsmanager put-secret-value --secret-id "$ID" --secret-string "file://$tmp/v" \
+  --query VersionId --output text >/dev/null
+rm -rf "$tmp"
 echo "$ID: stored (value not shown)"
