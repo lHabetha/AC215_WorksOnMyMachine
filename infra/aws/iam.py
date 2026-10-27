@@ -61,7 +61,7 @@ def _statements(fn: Callable[[str, str], list[dict]]) -> pulumi.Output:
     return pulumi.Output.all(data_bucket.bucket, ops_bucket.bucket).apply(lambda b: fn(*b))
 
 
-# App VMs: both stacks (app, dev) read their secrets; traces are written; the index is readable (thumbnails, layers).
+# App VMs: both stacks (app, dev) read their secrets; traces are written; the index and imagery/ are readable.
 profile_app = _profile(
     "eg-app",
     _statements(
@@ -71,8 +71,9 @@ profile_app = _profile(
             _list(ops, "traces/", "logs/app/"),
             _objects(ops, "traces/", write=True),
             _objects(ops, "logs/app/", write=True),
-            _list(data, "index/"),
+            _list(data, "index/", "imagery/"),
             _objects(data, "index/", write=False),
+            _objects(data, "imagery/", write=False),  # NAIP footprint index (imagery/naip-index/)
         ]
     ),
 )
