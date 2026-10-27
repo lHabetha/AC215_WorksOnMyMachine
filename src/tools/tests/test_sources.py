@@ -118,7 +118,7 @@ def test_no_source_for_the_country_is_a_chip_with_a_reason(mock_ctx):
 
 
 def test_sources_setting(monkeypatch):
-    assert ToolSettings(_env_file=None).imagery_sources == "naip,ortho,sentinel2"
+    assert ToolSettings(_env_file=None).imagery_sources == "naip,ortho,cbers4a,sentinel2"
     monkeypatch.setenv("EARTHGREP_IMAGERY_SOURCES", "naip")
     assert ToolSettings(_env_file=None).imagery_sources == "naip"
     assert sources.source_names(" naip , sentinel2 ") == ["naip", "sentinel2"]

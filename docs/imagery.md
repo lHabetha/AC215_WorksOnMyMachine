@@ -11,7 +11,7 @@ Every image goes through `imagery_chip(lon, lat, size_m, px)`: the agent's image
 (`/api/v1/chips/{chip_id}`) and the cluster-tagging batch. The router:
 
 1. finds the point's region (`states.region_of`, the index's 590 regions) and keeps the configured sources
-   (`EARTHGREP_IMAGERY_SOURCES`, default `naip,ortho,sentinel2`; `ortho` expands to every national orthophoto source)
+   (`EARTHGREP_IMAGERY_SOURCES`, default `naip,ortho,cbers4a,sentinel2`; `ortho` expands to every national orthophoto source)
    that cover its region or country; at sea, only global sources;
 2. tries them sharpest first; the first chip that fills at least `imagery_min_coverage` (0.9) of the square wins;
 3. on no data, a partial chip or a failed read it goes on to the next source, and returns the best partial chip if
@@ -34,7 +34,7 @@ vision model ("Image: Sentinel-2 satellite image, 1200 m wide, 10 m per pixel, t
 | `sentinel2` | everywhere | 10 m, last 18 months, ≤ 20 % cloud per tile | Copernicus open licence, commercial OK | `sentinel2.py` | live |
 | national orthophotos (25 services) | FR + French Guiana, ES, NL, CH, AT, CZ, PL, Flanders + Brussels, UY, Ontario, Québec; DE: 14 states (all but Lower Saxony and Bremen) | 0.08–0.5 m | CC BY 4.0, Licence Ouverte, dl-de, OGD, OGL | `ogc.py` (WMS, WMTS/XYZ, ArcGIS export) | live |
 | more orthophotos | Lower Saxony (server was down at the check), Bremen and Wallonia (licence unclear), Denmark and Finland (free key needed) | 0.1–0.25 m | open | `ogc.py` rows | to add |
-| `cbers4a` | Brazil | 2 m | CC BY 4.0 | STAC + COG, own cloud check | next PR |
+| `cbers4a` | Brazil | 2 m, last 12 months | CC BY 4.0 (INPE) | `cbers.py` (STAC + COG, own cloud screen) | live |
 
 All of these allow commercial use, keeping chips and sending them to an LLM, with attribution. Not used, on purpose:
 Google, Mapbox and Esri tiles (their terms forbid image analysis or ML use) and Planet NICFI (ended 2025,
@@ -57,3 +57,11 @@ coverage below 1 and the router moves on. A WMS that answers with an XML excepti
 allows 8 requests in flight per process (none publishes a limit; Géoplateforme's WMS allows 40 req/s). Measured
 27 Oct 2026: 39–74 chips/s from German WMS, 4–18 chips/s from WMTS, no throttling in ~18,800 requests.
 `uv run pytest -m network src/tools/tests/test_ogc.py` reads one real chip per source.
+
+## CBERS-4A details
+
+INPE Brazil Data Cube STAC (`CB4A-WPM-PCA-FUSED-1`), the `tci` COG (uint8 RGB, 2 m, UTM, nodata 0) read with the NAIP
+windowed read. Items carry no cloud cover and no projection fields, so scenes are read newest first, the CRS comes from
+the COG header, and pixels that are bright and grey (every band >= 215, spread <= 30) count as cloud; clouded parts
+are filled from older scenes (at most 4), and a chip still under 90 % sends the router to Sentinel-2. White sand, salt
+flats and white roofs are screened out too, so those fall back to Sentinel-2 as well.
