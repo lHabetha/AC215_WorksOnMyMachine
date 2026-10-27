@@ -1,6 +1,9 @@
-"""imagery_chip: NAIP aerial chips (USDA FSA, public domain), hosted by Microsoft Planetary Computer.
+"""imagery_chip: aerial and satellite chips through the imagery router (sources.py), and the NAIP source.
 
-Two backends, chosen by EARTHGREP_IMAGERY_BACKEND (ToolSettings.imagery_backend):
+imagery_chip validates the request and lets the router pick the source (NAIP in the US, Sentinel-2 elsewhere, more
+sources by country in docs/imagery.md). The rest of this module is the NAIP source (USDA FSA, public domain, hosted
+by Microsoft Planetary Computer), `naip_chip`, with two backends, chosen by EARTHGREP_IMAGERY_BACKEND
+(ToolSettings.imagery_backend):
 - `direct` (default since 20 Oct 2026): windowed reads of the NAIP COGs straight from the blob store, with a local
   footprint index; no per-request API, so no per-IP rate limit (naip.py; numbers in docs/ms2/imagery.md). If the
   index cannot be loaded, the chip falls back to `pc_tiler` (logged once per process).
@@ -153,8 +156,8 @@ def _year(item_id: str) -> int:
 async def imagery_chip(
     lon: float, lat: float, size_m: float = 400, px: int = 512, ctx: ToolContext | None = None
 ) -> Chip:
-    """A north-up NAIP RGB chip of size_m x size_m on the ground around (lon, lat), px x px PNG.
-    No coverage (outside the US, or no NAIP since naip_since) -> Chip with png_bytes None and a reason."""
+    """A north-up RGB chip of size_m x size_m on the ground around (lon, lat), px x px PNG, from the sharpest source
+    that covers the point (sources.py). No coverage -> Chip with png_bytes None and a reason."""
     ctx = resolve(ctx)
     if not (MIN_SIZE_M <= size_m <= MAX_SIZE_M):
         raise ToolError("imagery", f"size_m must be {MIN_SIZE_M:.0f}-{MAX_SIZE_M:.0f} m, got {size_m}")
@@ -162,6 +165,13 @@ async def imagery_chip(
         raise ToolError("imagery", f"px must be {MIN_PX}-{MAX_PX}, got {px}")
     if not (-180 <= lon <= 180 and -85 <= lat <= 85):
         raise ToolError("imagery", f"bad coordinates lon={lon} lat={lat}")
+    from earthgrep_tools.sources import routed_chip
+
+    return await routed_chip(ctx, lon, lat, size_m, px)
+
+
+async def naip_chip(ctx: ToolContext, lon: float, lat: float, size_m: float, px: int) -> Chip:
+    """The NAIP source: a chip from NAIP alone (outside the US, or no NAIP since naip_since -> Chip with a reason)."""
     if ctx.settings.imagery_backend == "direct":
         index = await _direct_index(ctx)
         if index is not None:

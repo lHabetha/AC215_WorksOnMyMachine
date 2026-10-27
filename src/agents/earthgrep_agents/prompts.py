@@ -152,7 +152,7 @@ CLIENT_TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "inspect_places",
-        "description": "Look at aerial imagery (NAIP) of places or result sites and answer a visual question for "
+        "description": "Look at aerial or satellite imagery of places or result sites and answer a visual question for "
         "each one. A vision model checks each image; you get verdicts (yes/no/unsure, confidence, reason), not the "
         "images. Counts against the image budget.",
         "input_schema": {

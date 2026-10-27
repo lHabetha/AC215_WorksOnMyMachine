@@ -185,6 +185,21 @@ def chip_size(target: Place | Site, typical_m: float | None) -> int:
     return int(min(max(typical or 600, CHIP_MIN_M), CHIP_MAX_M))
 
 
+SOURCE_NAMES = {"naip": "aerial photo (NAIP)", "sentinel2": "Sentinel-2 satellite image"}
+
+
+def image_note(chip: dict[str, Any], size_m: float) -> str:
+    """One line for the vision model: how wide and how sharp the image is, so that it says "unsure" rather than "no"
+    when the object is too small to see (a 10 m Sentinel-2 chip shows fields, not cars)."""
+    what = SOURCE_NAMES.get(str(chip.get("source")), str(chip.get("source") or "image"))
+    note = f"Image: {what}, {size_m:.0f} m wide"
+    if chip.get("native_gsd_m"):
+        note += f", {float(chip['native_gsd_m']):g} m per pixel"
+    if chip.get("captured"):
+        note += f", taken {str(chip['captured'])[:7]}"
+    return note + "."
+
+
 def chip_center(target: Place | Site, size_m: float) -> tuple[float, float]:
     """Where the image is centred: a result site's bbox centre when the image holds the whole bbox (merged sites
     can be long, and their best cell, the site's point, may sit at one end), else the place's own point."""
@@ -722,10 +737,10 @@ class Harness:
     def _typical_m(self) -> float | None:
         return (self.plan or {}).get("typical_size_m")
 
-    async def _chip(self, target: Place | Site, size_m: int | None) -> tuple[str, bytes]:
-        """One chip. The imagery provider (Planetary Computer) answers bursts with 403/429 "rate limit": then every
-        chip fetch of this job waits (shared cooldown, exponential backoff with jitter) and tries again, up to
-        CHIP_RETRIES times."""
+    async def _chip(self, target: Place | Site, size_m: int | None) -> tuple[str, bytes, str]:
+        """One chip and a line about it for the vision model (width, source, resolution, date). The imagery provider
+        (Planetary Computer) answers bursts with 403/429 "rate limit": then every chip fetch of this job waits (shared
+        cooldown, exponential backoff with jitter) and tries again, up to CHIP_RETRIES times."""
         size = size_m or chip_size(target, self._typical_m())
         lon, lat = chip_center(target, size)
         deadline = self.t0 + self.s.timeout_s - CHIP_DEADLINE_RESERVE_S  # leave the model time to finish
@@ -748,10 +763,10 @@ class Harness:
         chip_id, png = str(c["chip_id"]), c["png_bytes"]
         if not getattr(self.tools, "stores_chips", False):
             await store.store_chip(self.r, chip_id, png)
-        return chip_id, png
+        return chip_id, png, image_note(c, size)
 
     async def _vision(
-        self, png: bytes, question: str, target: Place | Site, chip_id: str | None = None
+        self, png: bytes, question: str, target: Place | Site, chip_id: str | None = None, note: str = ""
     ) -> dict[str, Any]:
         name = target.name if isinstance(target, Place) else f"search result {target.id}"
         params: dict[str, Any] = dict(
@@ -772,7 +787,9 @@ class Harness:
                         },
                         {
                             "type": "text",
-                            "text": f"Place: {name} at ({target.lon:.5f}, {target.lat:.5f}).\nQuestion: {question}",
+                            "text": f"Place: {name} at ({target.lon:.5f}, {target.lat:.5f}).\n"
+                            + (f"{note}\n" if note else "")
+                            + f"Question: {question}",
                         },
                     ],
                 }
@@ -830,7 +847,7 @@ class Harness:
         async def one(t: Place | Site) -> dict[str, Any]:
             try:
                 async with chip_sem:  # released before the vision call, so the next chip starts at once
-                    chip_id, png = await self._chip(t, q.size_m)
+                    chip_id, png, note = await self._chip(t, q.size_m)
             except Exception as e:
                 known_err = isinstance(e, ChipUnavailable | ToolError)
                 if not known_err:
@@ -840,7 +857,7 @@ class Harness:
                 chip_id = None
             else:
                 async with llm_sem:
-                    v = await self._vision(png, q.question, t, chip_id)
+                    v = await self._vision(png, q.question, t, chip_id, note)
             t.verdict, t.chip_id = v, chip_id
             self.verdicts.append({"id": t.id, "question": q.question, **v, "chip_id": chip_id})
             if isinstance(t, Site):
@@ -880,10 +897,10 @@ class Harness:
         if self._images_allowed(1) < 1:
             raise ToolError("image budget reached")
         self.images += 1
-        chip_id, png = await self._chip(t, q.size_m)
+        chip_id, png, note = await self._chip(t, q.size_m)
         t.chip_id = t.chip_id or chip_id
         content = [
-            {"type": "text", "text": f"{t.id} at ({t.lon:.5f}, {t.lat:.5f}), north up"},
+            {"type": "text", "text": f"{t.id} at ({t.lon:.5f}, {t.lat:.5f}), north up. {note}".strip()},
             {
                 "type": "image",
                 "source": {"type": "base64", "media_type": "image/png", "data": base64.b64encode(png).decode()},
