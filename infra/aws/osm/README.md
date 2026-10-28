@@ -6,7 +6,7 @@ Overpass servers. Decided with Linus on 27 Oct 2026 (thread "Plan OSM storage fo
 ```
  data box eg-data (r7i.xlarge, 10.40.1.11)
    :5432  app Postgres 16 (/data, 1 TB)            unchanged
-   :5433  eg-osm-pg: Postgres 18 + PostGIS 3.6      /osm = one EBS volume tagged Role=osm (600 GB gp3, 3000 IOPS)
+   :5433  eg-osm-pg: Postgres 18 + PostGIS 3.6      /osm = one EBS volume tagged Role=osm (900 GB gp3, 3000 IOPS)
           database osm: osm_polygons, osm_lines, osm_points (all tags, jsonb), regions (the index's 590 regions)
           role osm_reader (read-only, 60 s timeout), password earthgrep/shared/OSM_READER_PASSWORD
 ```
@@ -31,11 +31,11 @@ psql "postgresql://osm_reader:$PW@10.40.1.11:5433/osm" -c "SELECT count(*) FROM 
 |---|---|
 | Import on the data box itself | 4 vCPU / 32 GB: the node cache does not fit, the import would take a day+ and slow the app's Postgres |
 | Always-on OSM box | ~$470/month (rough) for read-only data that changes monthly |
-| **Temporary import VM + volume swap** | ~$48/month (600 GB gp3) + ~$15 per rebuild (rough); the app's Postgres is never touched |
+| **Temporary import VM + volume swap** | ~$72/month (900 GB gp3) + ~$15 per rebuild (rough); the app's Postgres is never touched |
 | GeoParquet in S3 + DuckDB | seconds per query over S3; fine for batch jobs, too slow for the agent |
 
 Sizes: the 24 Geofabrik extracts in `extracts.txt` are ~45 GB. Scaled from the US import (12.2 GB extract → 84 GB of
-tables and indexes), the database is ~330 GB (±30 %); hence 600 GB.
+tables and indexes), the database was estimated at ~330 GB, but the first full build (27 Oct) already had 423 GB in use halfway through the import (the middle tables are dropped only at the end); hence 900 GB.
 
 ## Rebuild (also the first build)
 
