@@ -6,7 +6,7 @@
 #   --ref REF          repo commit/branch whose infra/aws/osm + infra/geo files the build uses (default origin/main)
 #   --test             small build: Uruguay only, r7i.2xlarge, 20 GB volume, 150 GB scratch, no PBF upload (every step)
 #   --type TYPE        import VM instance type (default r7i.8xlarge: 32 vCPU, 256 GB)
-#   --size GB          OSM volume size (default 900: the 27 Oct build had 423 GB in use halfway through the import)
+#   --size GB          OSM volume size (default 750: the 28 Oct build peaked at 576 GB while clustering, 378 GB when done)
 #   --extracts "A B"   Geofabrik paths instead of extracts.txt (e.g. "south-america/uruguay")
 #   --no-swap          build only; leave the new volume detached (tag State=built)
 #   --swap-only VOL    no build: swap in a finished volume (State=built, e.g. after this script stopped before the swap)
@@ -33,7 +33,7 @@ DATA_IP=10.40.1.11
 AZ=us-west-2b
 log() { echo "$(date -u +%FT%TZ) [osm-rebuild] $*"; }
 
-REF=origin/main TEST=0 TYPE=r7i.8xlarge SIZE=900 EXTRACTS="" SWAP=1 TIMER=0 UPLOAD_PBF=1 SCRATCH_GB=500 SWAP_ONLY=""
+REF=origin/main TEST=0 TYPE=r7i.8xlarge SIZE=750 EXTRACTS="" SWAP=1 TIMER=0 UPLOAD_PBF=1 SCRATCH_GB=500 SWAP_ONLY=""
 while [ $# -gt 0 ]; do
   case $1 in
     --ref) REF=$2; shift ;;

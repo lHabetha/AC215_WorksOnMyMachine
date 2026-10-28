@@ -6,7 +6,7 @@ Overpass servers. Decided with Linus on 27 Oct 2026 (thread "Plan OSM storage fo
 ```
  data box eg-data (r7i.xlarge, 10.40.1.11)
    :5432  app Postgres 16 (/data, 1 TB)            unchanged
-   :5433  eg-osm-pg: Postgres 18 + PostGIS 3.6      /osm = one EBS volume tagged Role=osm (900 GB gp3, 3000 IOPS)
+   :5433  eg-osm-pg: Postgres 18 + PostGIS 3.6      /osm = one EBS volume tagged Role=osm (750 GB gp3, 3000 IOPS; the first one is 900)
           database osm: osm_polygons, osm_lines, osm_points (all tags, jsonb), regions (the index's 590 regions)
           role osm_reader (read-only, 60 s timeout), password earthgrep/shared/OSM_READER_PASSWORD
 ```
@@ -31,11 +31,13 @@ psql "postgresql://osm_reader:$PW@10.40.1.11:5433/osm" -c "SELECT count(*) FROM 
 |---|---|
 | Import on the data box itself | 4 vCPU / 32 GB: the node cache does not fit, the import would take a day+ and slow the app's Postgres |
 | Always-on OSM box | ~$470/month (rough) for read-only data that changes monthly |
-| **Temporary import VM + volume swap** | ~$72/month (900 GB gp3) + ~$15 per rebuild (rough); the app's Postgres is never touched |
+| **Temporary import VM + volume swap** | ~$60/month (750 GB gp3) + ~$15 per rebuild (rough); the app's Postgres is never touched |
 | GeoParquet in S3 + DuckDB | seconds per query over S3; fine for batch jobs, too slow for the agent |
 
 Sizes: the 24 Geofabrik extracts in `extracts.txt` are ~45 GB. Scaled from the US import (12.2 GB extract → 84 GB of
-tables and indexes), the database was estimated at ~330 GB, but the first full build (27 Oct) already had 423 GB in use halfway through the import (the middle tables are dropped only at the end); hence 900 GB.
+tables and indexes), we estimated ~330 GB. The first full build (28 Oct, 6 h 28 min) gave 378 GB on disk (osm_polygons
+440 M rows / 208 GB, osm_lines 223 M / 92 GB, osm_points 214 M / 52 GB) but peaked at 576 GB while osm2pgsql clustered the
+tables with the middle tables still there; hence 750 GB. A golf-course query for one region (DE-BY) takes ~3 s.
 
 ## Rebuild (also the first build)
 
