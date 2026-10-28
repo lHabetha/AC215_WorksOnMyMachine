@@ -93,3 +93,13 @@ def test_drift_identical_and_opposite():
     neg = summarise(a, (-a.astype(np.int16)).astype(np.int8))
     assert neg["mean"] < -0.9999
     assert sum(neg["hist"]) == 10
+
+
+def test_keyframe_ranked_and_recalls(monkeypatch):
+    from multiyear_ne import keyframe
+
+    monkeypatch.setattr(keyframe, "KS", (2, 4))
+    x = np.array([0.1, 0.9, 0.5, 0.7, 0.3, 0.8])
+    r = keyframe.ranked(x, 4)
+    assert r.tolist() == [1, 5, 3, 2]
+    assert keyframe.recalls(r, np.array([1, 3, 5, 0])) == {"2": 0.5, "4": 0.75}
