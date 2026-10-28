@@ -144,7 +144,7 @@ start_pg() {
   # no WAL beyond the minimum. The clean stop at the end writes everything out.
   docker run -d --name osm-pg --shm-size "$((SHARED_MB / 1024 + 2))g" \
     -e POSTGRES_USER=osm_admin -e POSTGRES_DB=osm -e POSTGRES_PASSWORD="$PG_ADMIN_PW" \
-    -e PGDATA=/var/lib/postgresql/pgdata -v /osm:/var/lib/postgresql \
+    -e PGDATA=/var/lib/postgresql/pgdata -v "$SCRATCH/pg":/var/lib/postgresql \
     -p 127.0.0.1:5432:5432 "$PG_IMAGE" postgres \
     -c shared_buffers="${SHARED_MB}MB" -c work_mem=256MB -c maintenance_work_mem=16GB -c autovacuum_work_mem=2GB \
     -c wal_level=minimal -c max_wal_senders=0 -c checkpoint_timeout=60min -c max_wal_size=50GB \
@@ -218,6 +218,14 @@ do_stop() {
   docker stop -t 900 osm-pg >/dev/null
   docker logs --tail 5 osm-pg
   docker rm osm-pg >/dev/null
+  du -sh "$SCRATCH/pg/pgdata"
+}
+
+do_copy() {
+  # Postgres builds on the scratch disk: clustering rewrites each table while the old copy is still there (the 28 Oct
+  # build peaked at 576 GB for a 378 GB result). Only the finished database goes onto the kept volume, which can
+  # then be sized for the result (500 GB) instead of the peak.
+  cp -a "$SCRATCH/pg/pgdata" /osm/pgdata
   du -sh /osm/pgdata
   sync
   umount /osm
@@ -260,5 +268,6 @@ phase roles do_roles
 phase analyze do_analyze
 phase check do_check
 phase stop do_stop
+phase copy do_copy
 do_report
 log "build $BUILD_ID done"

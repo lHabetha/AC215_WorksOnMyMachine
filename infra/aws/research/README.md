@@ -155,15 +155,20 @@ is produced by Google and Google DeepMind."
 
 ### OpenStreetMap (OSM)
 
-The shared OSM database (all 43 countries, on `eg-data`) is still being built on 27 Oct 2026 and takes a few more
-hours. Your VM cannot reach it yet; **Linus will give your VM access as soon as the OSM data is downloaded and will tell
-you.** If you have not heard from him about it by **Wed 28 Oct 2026, 15:40 Boston time**, ping him (your coding agent
-will remind you; it is in [`AGENTS.md`](AGENTS.md)).
+Your VM can read the shared OSM database: all 43 countries (built 28 Oct 2026 from Geofabrik, rebuilt every month),
+PostGIS on `eg-data` (10.40.1.11), port 5433, database `osm`, read-only user `osm_reader`. The VM's role may read its
+password; your own login cannot (that is intended), so run this on the VM:
 
-Until then: the public Overpass API works for a few spot checks but is slow and rate-limited. For real work, download
-a state or country yourself onto the VM's disk (e.g. Geofabrik's `massachusetts-latest.osm.pbf`, a few hundred MB, ~1
-minute) and convert it locally; your agent can also write a boot-time script that refreshes it. Details in
-[`AGENTS.md`](AGENTS.md). Credit "© OpenStreetMap contributors" wherever you show OSM data.
+```bash
+PW=$(aws secretsmanager get-secret-value --region us-west-2 --secret-id earthgrep/shared/OSM_READER_PASSWORD \
+  --query SecretString --output text)
+psql "postgresql://osm_reader:$PW@10.40.1.11:5433/osm" -c "SELECT count(*) FROM regions"   # 590
+```
+
+Tables (all tags as `jsonb`, WGS84): `osm_polygons` (440 M), `osm_lines` (223 M), `osm_points` (214 M), and `regions`
+(the index's 590 regions with ids like `US-MA`, `DE-BY`). Queries are limited to 60 s; filter by tag and region, e.g.
+golf courses in Bavaria take ~3 s. Details and example SQL in [`AGENTS.md`](AGENTS.md). Credit "© OpenStreetMap
+contributors" wherever you show OSM data.
 
 ## 5. Good to know
 
