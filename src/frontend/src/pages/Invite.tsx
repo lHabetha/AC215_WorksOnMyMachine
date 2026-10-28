@@ -33,7 +33,7 @@ export default function Invite() {
 
   const isNew = invite?.kind === "invite";
   const mismatch = again.length > 0 && again !== password;
-  const ready = password.length >= 10 && again === password && (!isNew || name.trim());
+  const ready = password.length >= 4 && again === password && (!isNew || name.trim());
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -80,7 +80,7 @@ export default function Invite() {
               autoFocus={!isNew}
               value={password}
               onChange={setPassword}
-              hint="At least 10 characters."
+              hint="At least 4 characters."
             />
             <Field label="Again" type="password" autoComplete="new-password" value={again} onChange={setAgain} />
             {mismatch && <p className="text-sm text-amber">The two passwords differ.</p>}

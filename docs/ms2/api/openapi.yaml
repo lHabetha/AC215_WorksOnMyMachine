@@ -332,7 +332,7 @@ components:
         setup_password: { type: string, minLength: 1, maxLength: 200 }
         email: { type: string, minLength: 3, maxLength: 254, pattern: "^[^@\\s]+@[^@\\s]+$" }
         name: { type: string, minLength: 1, maxLength: 100 }
-        password: { type: string, minLength: 10, maxLength: 200 }
+        password: { type: string, minLength: 4, maxLength: 200 }
     UserInfo:
       type: object
       required: [id, email, name, role, status, created_at]
@@ -385,7 +385,7 @@ components:
       additionalProperties: false
       properties:
         name: { type: [string, "null"], minLength: 1, maxLength: 100, description: Required for kind invite }
-        password: { type: string, minLength: 10, maxLength: 200 }
+        password: { type: string, minLength: 4, maxLength: 200 }
     Concept:
       type: object
       required: [id, label, example_prompts]

@@ -60,7 +60,7 @@ def test_first_admin_setup(tmp_path):
         body = {"setup_password": "wrong", "email": "Linus@Example.com", "name": "Linus", "password": "a long password"}
         r = c.post("/api/v1/session/setup", json=body, headers=H)
         assert (r.status_code, code(r)) == (401, "invalid_password")
-        r = c.post("/api/v1/session/setup", json=body | {"password": "short"}, headers=H)
+        r = c.post("/api/v1/session/setup", json=body | {"password": "abc"}, headers=H)
         assert r.status_code == 422
         r = c.post("/api/v1/session/setup", json=body | {"setup_password": SETUP_PW}, headers=H)
         assert r.status_code == 204, r.text
