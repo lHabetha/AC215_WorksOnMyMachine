@@ -16,7 +16,7 @@ from shapely.geometry import shape
 
 from earthgrep_tools import ToolError, osm_find
 from earthgrep_tools.osm import parse_conditions
-from earthgrep_tools.osm_pg import PostgisUnavailable, conditions_sql, osm_find_postgis
+from earthgrep_tools.osm_pg import PostgisUnavailable, candidates_sql, conditions_sql, osm_find_postgis, probe_ok
 from earthgrep_tools.settings import ToolSettings
 
 DSN = os.environ.get("EARTHGREP_TEST_OSM_DSN")
@@ -54,6 +54,37 @@ def test_conditions_sql_quotes_values():
     # values are SQL literals: a quote cannot end the string
     assert sql_text("name=Joe's") == "tags @> '{\"name\": \"Joe''s\"}'::jsonb"
     assert sql_text("name~a'b") == "tags ? 'name' AND (tags ->> 'name') ~ 'a''b'"
+
+
+@pytest.mark.parametrize(
+    ("tags", "want"),
+    [
+        (["leisure=golf_course"], True),
+        (["leisure"], True),  # partial key index
+        (["shop"], False),  # no index answers `tags ? 'shop'`
+        (["name~Airport"], False),
+        (["aeroway=aerodrome,name~Airport"], True),
+        (["building!=yes"], False),
+        (["leisure=golf_course", "access!=private"], False),  # every filter must be probe-able
+    ],
+)
+def test_probe_ok(tags, want):
+    assert probe_ok([parse_conditions(t) for t in tags]) is want
+
+
+@pytest.mark.parametrize("keep", [None, {"DE-BY"}, {"DE-BY", "DE-BW"}])
+def test_tag_first_keeps_the_geometry_index_out(keep):
+    conds = [parse_conditions("leisure=golf_course")]
+    args = (conds, "DE-BY", keep, (8.9, 47.2, 13.9, 50.6), "seed", 100, True)
+    geo = candidates_sql(*args).as_string(None)
+    tag = candidates_sql(*args, tag_first=True).as_string(None)
+    assert "geom && ST_MakeEnvelope" in geo or "ST_Intersects(geom, ST_MakeEnvelope" in geo
+    assert "geom && ST_MakeEnvelope" not in tag
+    assert "ST_Intersects(geom, ST_MakeEnvelope" not in tag
+    assert "ST_Envelope(geom) && ST_MakeEnvelope" in tag
+    if keep:  # a point's centre is the indexed column itself: tag-first wraps it too
+        assert ", geom))" not in tag
+        assert ", geom))" in geo
 
 
 def test_settings_backend_from_environment(monkeypatch):
@@ -173,6 +204,21 @@ def test_postgis_points_lines_and_filters(replay_ctx):
     assert conus.area == "CONUS"
     assert conus.complete  # PostGIS scans all of CONUS in one query
     assert len(conus.places) == 3
+
+
+@needs_db
+@pytest.mark.postgis
+def test_postgis_tag_first_finds_the_same_places(replay_ctx):
+    calls = [
+        (["leisure=golf_course"], {"region": "US-RI", "limit": 100}),
+        (["leisure=golf_course"], {"bbox": [-71.5, 41.7, -71.3, 41.9], "limit": 100}),
+        (["power=generator,generator:source=wind"], {"region": "US-RI", "limit": 100}),
+    ]
+    tag_first = run_pg(replay_ctx, *calls)  # rare tags: probe passes
+    geometry = run_pg(replay_ctx, *calls, osm_pg_tag_first_max=0)  # probe off: geometry index
+    for a, b in zip(tag_first, geometry, strict=True):
+        assert a.total == b.total
+        assert sorted(p.osm_id for p in a.places) == sorted(p.osm_id for p in b.places)
 
 
 @needs_db

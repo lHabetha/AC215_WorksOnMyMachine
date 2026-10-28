@@ -18,6 +18,13 @@ falls back to Overpass on PostgisUnavailable. Same inputs and OsmFindResult as t
   outlines are simplified with osm.simplify_to (<= 200 vertices). When step 1 runs past osm_pg_timeout_s (millions of
   matches), it is repeated without counting: the sample then comes from the first matches found, `total` is a lower
   bound and `complete` is False.
+- Rare tags go tag-first: the planner cannot estimate jsonb containment (it assumes 0.1 % of rows) and ANDs the tags
+  GIN with the geometry GiST, whose scan over a large region (14.5 M entries for DE-BY) costs 15-50 s when cold
+  (28 Oct 2026, 43-country database). So a probe first counts the matches of the tag filter alone, up to
+  osm_pg_tag_first_max per table; when no table exceeds it, step 1 tests the area without the geometry index
+  (ST_Envelope(geom) && env, and a point's centre as ST_Envelope(geom)), reading only the tagged rows: all 28,483
+  golf polygons, 783 of them in US-TX, in 0.25 s with 663 cold blocks. Filters with a purely negative condition
+  (!=, !~ only) have no index to probe and always take the geometry path.
 """
 
 import json
@@ -31,6 +38,8 @@ from earthgrep_tools.models import OsmFindResult, Place
 from earthgrep_tools.osm import MAX_LIMIT, Cond, _sample, check_tags, parse_conditions, resolve_area, simplify_to
 
 OSM_TYPES = {"N": "node", "W": "way", "R": "relation"}
+# Keys with a partial expression index (infra/geo/indexes.sql): only these answer `tags ? k` from an index
+KEY_INDEXES = {"leisure", "landuse", "amenity", "power", "man_made", "natural", "building"}
 # (table, kind of its places)
 TABLES = (("osm_polygons", "polygon"), ("osm_lines", "line"), ("osm_points", "point"))
 
@@ -66,36 +75,67 @@ def conditions_sql(conds: list[Cond]) -> Any:
     return sql.SQL(" AND ").join(parts)
 
 
-def _centre_sql(table: str) -> Any:
+def _centre_sql(table: str, tag_first: bool = False) -> Any:
     from psycopg import sql
 
     if table == "osm_points":
-        return sql.SQL("geom")
+        # ST_Envelope of a point is the point; as an expression it keeps ST_Intersects(r.geom, ...) off the GiST
+        return sql.SQL("ST_Envelope(geom)" if tag_first else "geom")
     return sql.SQL("ST_Point((ST_XMin(geom) + ST_XMax(geom)) / 2, (ST_YMin(geom) + ST_YMax(geom)) / 2, 4326)")
 
 
-def _area_sql(table: str, area: str, keep: set[str] | None, box: tuple[float, float, float, float]) -> Any:
+def _area_sql(
+    table: str, area: str, keep: set[str] | None, box: tuple[float, float, float, float], tag_first: bool = False
+) -> Any:
     from psycopg import sql
 
     env = sql.SQL("ST_MakeEnvelope({}, {}, {}, {}, 4326)").format(*(sql.Literal(float(x)) for x in box))
-    c = _centre_sql(table)
+    c = _centre_sql(table, tag_first)
+    # tag_first: the same test on an expression, which the geometry GiST cannot serve (see the module docstring)
+    g = sql.SQL("ST_Envelope(geom)" if tag_first else "geom")
     if keep is None:  # plain bbox: the outline touches it
+        if tag_first:
+            return sql.SQL("ST_Envelope(geom) && {env} AND ST_Intersects(ST_SetSRID(geom, 4326), {env})").format(
+                env=env
+            )
         return sql.SQL("ST_Intersects(geom, {})").format(env)
     if area == "CONUS":
         return sql.SQL(
-            "geom && {env} AND EXISTS (SELECT 1 FROM regions r WHERE r.searchable AND r.geom && {c} "
+            "{g} && {env} AND EXISTS (SELECT 1 FROM regions r WHERE r.searchable AND r.geom && {c} "
             "AND ST_Intersects(r.geom, {c}))"
-        ).format(env=env, c=c)
+        ).format(g=g, env=env, c=c)
     if len(keep) == 1:
         (rid,) = keep
-        return sql.SQL(
-            "geom && {env} AND ST_Intersects((SELECT r.geom FROM regions r WHERE r.id = {rid}), {c})"
-        ).format(env=env, rid=sql.Literal(rid), c=c)
+        return sql.SQL("{g} && {env} AND ST_Intersects((SELECT r.geom FROM regions r WHERE r.id = {rid}), {c})").format(
+            g=g, env=env, rid=sql.Literal(rid), c=c
+        )
     # a whole country: the centre lies in one of its regions
     return sql.SQL(
-        "geom && {env} AND EXISTS (SELECT 1 FROM regions r WHERE r.id = ANY({ids}) AND r.geom && {c} "
+        "{g} && {env} AND EXISTS (SELECT 1 FROM regions r WHERE r.id = ANY({ids}) AND r.geom && {c} "
         "AND ST_Intersects(r.geom, {c}))"
-    ).format(env=env, ids=sql.Literal(sorted(keep)), c=c)
+    ).format(g=g, env=env, ids=sql.Literal(sorted(keep)), c=c)
+
+
+def tag_sql(conds: list[list[Cond]]) -> Any:
+    """OR of the filters (each an AND of conditions)."""
+    from psycopg import sql
+
+    return sql.SQL(" OR ").join(sql.SQL("({})").format(conditions_sql(c)) for c in conds)
+
+
+def probe_ok(conds: list[list[Cond]]) -> bool:
+    """Every filter has a condition an index can answer (k=v: the GIN; bare key or regex: a partial key index), so the
+    tag-only probe never scans a table."""
+    return all(any(op == "=" or (op in (None, "~") and k in KEY_INDEXES) for k, op, _ in c) for c in conds)
+
+
+def probe_sql(table: str, conds: list[list[Cond]], cap: int) -> Any:
+    """How many objects of one table match the tag filter alone, counted up to cap + 1."""
+    from psycopg import sql
+
+    return sql.SQL("SELECT count(*) FROM (SELECT 1 FROM {t} WHERE {tags} LIMIT {n}) s").format(
+        t=sql.Identifier(table), tags=tag_sql(conds), n=sql.Literal(cap + 1)
+    )
 
 
 def candidates_sql(
@@ -106,11 +146,12 @@ def candidates_sql(
     seed: str,
     cap: int,
     count: bool,
+    tag_first: bool = False,
 ) -> Any:
     """Step 1: kind, osm_type, osm_id, centre (cx, cy) and (count=True) the total of all matches, in seeded order."""
     from psycopg import sql
 
-    tag_sql = sql.SQL(" OR ").join(sql.SQL("({})").format(conditions_sql(c)) for c in conds)
+    tags = tag_sql(conds)
     selects = []
     for table, kind in TABLES:
         c = _centre_sql(table)
@@ -122,8 +163,8 @@ def candidates_sql(
                 kind=sql.Literal(kind),
                 c=c,
                 t=sql.Identifier(table),
-                tags=tag_sql,
-                area=_area_sql(table, area, keep, box),
+                tags=tags,
+                area=_area_sql(table, area, keep, box, tag_first),
             )
         )
     union = sql.SQL(" UNION ALL ").join(selects)
@@ -195,14 +236,32 @@ async def osm_find_postgis(
     try:
         async with conn:
             cap = s.osm_pg_max_candidates
+            tag_first = False
+            if s.osm_pg_tag_first_max and probe_ok(conds):
+                # Without seq scans the probe walks the tag indexes only (the planner may otherwise scan the table,
+                # trusting its 0.1 % guess to fill the LIMIT early).
+                await conn.execute("SET enable_seqscan = off")
+                n = 0
+                for table, _ in TABLES:
+                    cur = await conn.execute(probe_sql(table, conds, s.osm_pg_tag_first_max))
+                    n = int((await cur.fetchone() or (0,))[0])
+                    if n > s.osm_pg_tag_first_max:
+                        break
+                tag_first = n <= s.osm_pg_tag_first_max
+                if not tag_first:
+                    await conn.execute("RESET enable_seqscan")
             try:
-                cur = await conn.execute(candidates_sql(conds, area, keep, box, seed, cap, count=True))
+                cur = await conn.execute(
+                    candidates_sql(conds, area, keep, box, seed, cap, count=True, tag_first=tag_first)
+                )
                 rows = await cur.fetchall()
                 total = int(rows[0][5]) if rows else 0
                 if total > cap:
                     notes.append(f"{total} matches: sample drawn from {cap} of them (seeded)")
             except psycopg.errors.QueryCanceled:
-                cur = await conn.execute(candidates_sql(conds, area, keep, box, seed, cap, count=False))
+                cur = await conn.execute(
+                    candidates_sql(conds, area, keep, box, seed, cap, count=False, tag_first=tag_first)
+                )
                 rows = await cur.fetchall()
                 total = len(rows)
                 complete = False
@@ -210,6 +269,8 @@ async def osm_find_postgis(
                     f"too many matches to count in {s.osm_pg_timeout_s:.0f} s: total is a lower bound and the sample "
                     "comes from the first matches found; narrow the region or the tags"
                 )
+            if tag_first:
+                await conn.execute("RESET enable_seqscan")
             cands = [
                 {"type": OSM_TYPES[t], "id": int(i), "_t": t, "_kind": kind, "_c": (float(x), float(y))}
                 for kind, t, i, x, y, _ in rows
