@@ -257,8 +257,8 @@ DL_ZERO = "dl-de/zero-2-0"
 
 # Every row answered real pixels at a test point on 27 Oct 2026 (Project/imagery-tests/RESULTS.md and
 # ortho-config.json, which also has a GetMap example per row). max_zoom is the deepest level with imagery at every test
-# point; a missing level is a 404 and falls through to the next source. Left out: Niedersachsen (server down for
-# maintenance at the check), Bremen (licence unclear), Denmark and Finland (free keys to register).
+# point; a missing level is a 404 and falls through to the next source.
+# Left out: Bremen (licence unclear), Denmark and Finland (free keys to register).
 ORTHO_SOURCES: tuple[OrthoSource, ...] = (
     OrthoSource(
         "ign_fr",
@@ -422,6 +422,7 @@ ORTHO_SOURCES: tuple[OrthoSource, ...] = (
         "© Freie und Hansestadt Hamburg, LGV",
     ),
     _de("MV", "https://www.geodaten-mv.de/dienste/adv_dop", "mv_dop", 0.2, CC_BY, "© GeoBasis-DE/M-V"),
+    _de("NI", "https://opendata.lgln.niedersachsen.de/doorman/noauth/dop_wms", "ni_dop20", 0.2, CC_BY, "LGLN (2026)"),
     _de("NW", "https://www.wms.nrw.de/geobasis/wms_nw_dop", "nw_dop_rgb", 0.1, DL_ZERO, "© Geobasis NRW"),
     _de("RP", "https://geo4.service24.rlp.de/wms/rp_dop20.fcgi", "rp_dop20", 0.2, DL_BY, "© GeoBasis-DE/LVermGeoRP"),
     _de(
