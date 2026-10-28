@@ -17,7 +17,7 @@ printf 'set -a; . /etc/earthgrep-research.env; set +a\n' >/etc/profile.d/earthgr
 export DEBIAN_FRONTEND=noninteractive
 apt-get -q -y -o DPkg::Lock::Timeout=600 update
 apt-get -q -y -o DPkg::Lock::Timeout=600 install ca-certificates curl git unzip jq tmux htop build-essential \
-  python3-venv python3-dev
+  python3-venv python3-dev postgresql-client   # psql for the shared OSM database (AGENTS.md)
 if ! command -v aws >/dev/null; then
   curl -fsSL https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip -o /tmp/awscli.zip
   unzip -q /tmp/awscli.zip -d /tmp && /tmp/aws/install && rm -rf /tmp/aws /tmp/awscli.zip
