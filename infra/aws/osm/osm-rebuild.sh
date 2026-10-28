@@ -178,9 +178,13 @@ else
   aws s3 ls "$PREFIX/DONE" >/dev/null || { log "$VOL: no $PREFIX/DONE, not a finished build"; exit 1; }
   log "swap only: $VOL (build $BUILD_ID)"
 fi
-# Baseline gp3 (no extra charge). Not fatal: EBS allows one change per volume every 6 h (e.g. after a resize).
-ec2 modify-volume --volume-id "$VOL" --iops 3000 --throughput 250 >/dev/null ||
-  log "could not slow $VOL down to 3000 IOPS / 250 MB/s yet: run that by hand within a day (costs ~\$3/day until then)"
+# Serving speed. The data box has 32 GB RAM for a ~390 GB database, so a query in a region nobody asked about lately
+# reads from disk: at baseline gp3 (3000 IOPS, 250 MB/s) the first golf-course query in a region took 15-40 s on
+# 28 Oct, warm ones <1 s. 12,000 IOPS / 500 MB/s costs ~$55/month more (rough). Not fatal: EBS allows one change per
+# volume every 6 h (e.g. after a resize).
+SERVE_IOPS=12000 SERVE_MBPS=500
+ec2 modify-volume --volume-id "$VOL" --iops "$SERVE_IOPS" --throughput "$SERVE_MBPS" >/dev/null ||
+  log "could not set $VOL to $SERVE_IOPS IOPS / $SERVE_MBPS MB/s yet: run that by hand within a day"
 ec2 create-tags --resources "$VOL" --tags Key=State,Value=built
 
 if [ "$SWAP" = 0 ]; then log "--no-swap: $VOL left detached (State=built)"; exit 0; fi
