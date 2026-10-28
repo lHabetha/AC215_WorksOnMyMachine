@@ -9,6 +9,8 @@ among clusters with at least 1,000 New England cells (common land-cover types; q
 like these). Over all New England cells and every year 2017-2024 it reports, per query and tau:
   recall@K  = |top-K cells exact  ∩  top-K cells approximate| / K, for K = 100, 1,000, 10,000;
   score error = mean |approx - exact| score over the exact top 1,000 cells;
+  exact gap = how much lower the approximate top 1,000 scores by exact score than the true top 1,000 (for dense
+              land covers, recall is low because near-ties reshuffle; the gap says whether the list got worse);
   kept      = share of the year's cells stored (cos < tau).
 And for the solar query, the change check of multiyear_ne.first at USPVDB sites (AUC of s_B - s_A new vs stable,
 the "solar in B, not in A" rule), exact vs approximate. Writes $EG_WORK/keyframe-<run_id>.json.
@@ -132,9 +134,14 @@ def main() -> None:
                 per = {}
                 for t in args.taus:
                     ap = np.where(cos < t, ex[:, j], key_scores[:, j])
+                    ap_rank = ranked(ap, KS[-1])
                     per[str(t)] = {
-                        "recall": recalls(ex_rank, ranked(ap, KS[-1])),
+                        "recall": recalls(ex_rank, ap_rank),
                         "score_err_top1000": float(np.abs(ap[e1000] - ex[e1000, j]).mean()),
+                        # quality of the approximate top 1,000 judged by exact scores: the drop in mean exact score
+                        # vs the true top 1,000, and that drop as a share of the true top 1,000's score range
+                        "exact_gap_top1000": float(ex[e1000, j].mean() - ex[ap_rank[:1_000], j].mean()),
+                        "exact_range_top1000": float(ex[e1000[0], j] - ex[e1000[-1], j]),
                     }
                     if j == 0:
                         for s, r in enumerate(rows):
