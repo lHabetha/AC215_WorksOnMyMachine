@@ -6,7 +6,7 @@ Overpass servers. Decided with Linus on 27 Oct 2026 (thread "Plan OSM storage fo
 ```
  data box eg-data (r7i.xlarge, 10.40.1.11)
    :5432  app Postgres 16 (/data, 1 TB)            unchanged
-   :5433  eg-osm-pg: Postgres 18 + PostGIS 3.6      /osm = one EBS volume tagged Role=osm (500 GB gp3, 12,000 IOPS, 500 MB/s; the first one, 28 Oct, is 900)
+   :5433  eg-osm-pg: Postgres 18 + PostGIS 3.6      /osm = one EBS volume tagged Role=osm (500 GB gp3, 3000 IOPS; the first one, 28 Oct, is 900)
           database osm: osm_polygons, osm_lines, osm_points (all tags, jsonb), regions (the index's 590 regions)
           role osm_reader (read-only, 60 s timeout), password earthgrep/shared/OSM_READER_PASSWORD
 ```
@@ -31,7 +31,7 @@ psql "postgresql://osm_reader:$PW@10.40.1.11:5433/osm" -c "SELECT count(*) FROM 
 |---|---|
 | Import on the data box itself | 4 vCPU / 32 GB: the node cache does not fit, the import would take a day+ and slow the app's Postgres |
 | Always-on OSM box | ~$470/month (rough) for read-only data that changes monthly |
-| **Temporary import VM + volume swap** | ~$95/month (500 GB gp3 at 12,000 IOPS) + ~$15 per rebuild (rough); the app's Postgres is never touched |
+| **Temporary import VM + volume swap** | ~$40/month (500 GB gp3) + ~$15 per rebuild (rough); the app's Postgres is never touched |
 | GeoParquet in S3 + DuckDB | seconds per query over S3; fine for batch jobs, too slow for the agent |
 
 Sizes: the 24 Geofabrik extracts in `extracts.txt` are ~45 GB. Scaled from the US import (12.2 GB extract → 84 GB of
@@ -67,7 +67,7 @@ infra/aws/ops/run.sh status osm-rebuild
    database onto the volume → `osm/<build>/DONE`
    (`report.json`: sources, md5s, table sizes, phase times). The VM then powers off and **terminates itself**.
    On failure it writes `FAILED`, and the data box terminates the VM and deletes the new volume.
-4. The data box sets the volume to serving speed (12,000 IOPS, 500 MB/s: cold queries read from disk), stops `eg-osm-pg`, detaches the old volume,
+4. The data box sets the volume to baseline gp3 (3000 IOPS, 250 MB/s), stops `eg-osm-pg`, detaches the old volume,
    attaches and mounts the new one at `/osm` (fstab `LABEL=egosm`), starts `eg-osm-pg` and checks it as `osm_reader`
    (590 regions, polygons present). OK → old volume deleted. Not OK → swapped back, new volume tagged `failed-check`.
    During the swap (about a minute) `osm_find` falls back to Overpass on its own.
