@@ -6,9 +6,10 @@
 #   --ref REF          repo commit/branch whose infra/aws/osm + infra/geo files the build uses (default origin/main)
 #   --test             small build: Uruguay only, r7i.2xlarge, 20 GB volume, 150 GB scratch, no PBF upload (every step)
 #   --type TYPE        import VM instance type (default r7i.8xlarge: 32 vCPU, 256 GB)
-#   --size GB          OSM volume size (default 600)
+#   --size GB          OSM volume size (default 750: the 28 Oct build peaked at 576 GB while clustering, 378 GB when done)
 #   --extracts "A B"   Geofabrik paths instead of extracts.txt (e.g. "south-america/uruguay")
 #   --no-swap          build only; leave the new volume detached (tag State=built)
+#   --swap-only VOL    no build: swap in a finished volume (State=built, e.g. after this script stopped before the swap)
 #   --install-timer    also install eg-osm-rebuild.timer (monthly full rebuild at 03:00 UTC on the 1st)
 #
 # Steps: fetch the repo at REF -> upload the kit to s3://<data>/osm/<build>/kit/ -> create the OSM volume (gp3, fast
@@ -32,7 +33,7 @@ DATA_IP=10.40.1.11
 AZ=us-west-2b
 log() { echo "$(date -u +%FT%TZ) [osm-rebuild] $*"; }
 
-REF=origin/main TEST=0 TYPE=r7i.8xlarge SIZE=600 EXTRACTS="" SWAP=1 TIMER=0 UPLOAD_PBF=1 SCRATCH_GB=500
+REF=origin/main TEST=0 TYPE=r7i.8xlarge SIZE=750 EXTRACTS="" SWAP=1 TIMER=0 UPLOAD_PBF=1 SCRATCH_GB=500 SWAP_ONLY=""
 while [ $# -gt 0 ]; do
   case $1 in
     --ref) REF=$2; shift ;;
@@ -41,6 +42,7 @@ while [ $# -gt 0 ]; do
     --size) SIZE=$2; shift ;;
     --extracts) EXTRACTS=$2; shift ;;
     --no-swap) SWAP=0 ;;
+    --swap-only) SWAP_ONLY=$2; shift ;;
     --install-timer) TIMER=1 ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
@@ -96,6 +98,8 @@ UNIT
   log "timer: $(systemctl list-timers eg-osm-rebuild.timer --no-pager | sed -n 2p)"
 fi
 
+ec2() { aws ec2 "$@"; }
+if [ -z "$SWAP_ONLY" ]; then
 BUILD_ID=$(date -u +%Y%m%dT%H%MZ)$([ "$TEST" = 1 ] && echo -test || true)
 PREFIX=s3://$BUCKET/osm/$BUILD_ID
 log "build $BUILD_ID: $TYPE, ${SIZE} GB volume, extracts: ${EXTRACTS:-extracts.txt}"
@@ -109,7 +113,6 @@ aws s3 cp --only-show-errors --recursive "$KIT" "$PREFIX/kit/"
 rm -rf "$KIT"
 
 # --- volume + VM ------------------------------------------------------------------------------------------------------
-ec2() { aws ec2 "$@"; }
 tagspec() { echo "ResourceType=$1,Tags=[{Key=Name,Value=$2},{Key=Project,Value=earthgrep},{Key=Role,Value=$3},{Key=OsmBuild,Value=$BUILD_ID}]"; }
 BUILD_IOPS=$((SIZE * 500 < 16000 ? SIZE * 500 : 16000))   # gp3: at most 500 IOPS per GiB
 VOL=$(ec2 create-volume --availability-zone "$AZ" --size "$SIZE" --volume-type gp3 --iops "$BUILD_IOPS" --throughput 1000 \
@@ -168,7 +171,16 @@ done
 log "build done: $(python3 -c 'import json; r = json.load(open("/tmp/osm-report.json")); print(", ".join("%s %d min" % (p["phase"], p["seconds"] // 60) for p in r["phases"]))')"
 ec2 wait instance-terminated --instance-ids "$IID"
 ec2 wait volume-available --volume-ids "$VOL"
-ec2 modify-volume --volume-id "$VOL" --iops 3000 --throughput 250 >/dev/null   # baseline gp3: no extra charge
+else
+  VOL=$SWAP_ONLY
+  BUILD_ID=$(ec2 describe-volumes --volume-ids "$VOL" --query "Volumes[0].Tags[?Key=='OsmBuild'].Value | [0]" --output text)
+  PREFIX=s3://$BUCKET/osm/$BUILD_ID
+  aws s3 ls "$PREFIX/DONE" >/dev/null || { log "$VOL: no $PREFIX/DONE, not a finished build"; exit 1; }
+  log "swap only: $VOL (build $BUILD_ID)"
+fi
+# Baseline gp3 (no extra charge). Not fatal: EBS allows one change per volume every 6 h (e.g. after a resize).
+ec2 modify-volume --volume-id "$VOL" --iops 3000 --throughput 250 >/dev/null ||
+  log "could not slow $VOL down to 3000 IOPS / 250 MB/s yet: run that by hand within a day (costs ~\$3/day until then)"
 ec2 create-tags --resources "$VOL" --tags Key=State,Value=built
 
 if [ "$SWAP" = 0 ]; then log "--no-swap: $VOL left detached (State=built)"; exit 0; fi
@@ -240,8 +252,10 @@ if check; then
   ec2 create-tags --resources "$VOL" --tags Key=State,Value=serving
   if [ -n "$OLD" ]; then ec2 delete-volume --volume-id "$OLD" && log "old volume $OLD deleted"; fi
   log "serving $BUILD_ID from $VOL on $DATA_IP:5433"
+  echo "$(date -u +%FT%TZ) LIVE: serving from $VOL on $DATA_IP:5433, check passed" | aws s3 cp --quiet - "$PREFIX/STATUS" || true
 else
   log "check FAILED on $VOL: swapping back"
+  echo "$(date -u +%FT%TZ) CHECK FAILED on $VOL: old volume back in service" | aws s3 cp --quiet - "$PREFIX/STATUS" || true
   unmount_osm; detach "$VOL"
   ec2 create-tags --resources "$VOL" --tags Key=State,Value=failed-check
   [ -z "$OLD" ] || { mount_osm "$OLD"; check || true; }

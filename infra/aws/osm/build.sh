@@ -20,6 +20,7 @@ log() { echo "$(date -u +%FT%TZ) [osm-build] $*"; }
 
 finish() {
   local rc=$?
+  status "build $( [ $rc = 0 ] && echo DONE || echo "FAILED (rc $rc)" ); swap and check follow on the data box"
   if [ $rc = 0 ]; then
     aws s3 cp --quiet "$SCRATCH/report.json" "$PREFIX/DONE"
   else
@@ -32,9 +33,15 @@ finish() {
 }
 trap finish EXIT
 
+status() {   # progress in S3, readable without the VM: osm/<build>/STATUS (one line) and the log so far
+  echo "$(date -u +%FT%TZ) $*" | aws s3 cp --quiet - "$PREFIX/STATUS" || true
+  aws s3 cp --quiet "$LOG" "s3://$OPS_BUCKET/logs/osm/$BUILD_ID-build.log" || true
+}
+
 phase() {   # phase NAME FUNCTION: run, time, record
   local t0=$SECONDS
   log "phase $1: start"
+  status "running $1 (done: $(paste -sd' ' "$SCRATCH/phases.jsonl" | grep -o '"phase": "[a-z0-9-]*"' | cut -d'"' -f4 | paste -sd,))"
   "$2"
   log "phase $1: done in $((SECONDS - t0)) s; scratch $(df -h --output=used "$SCRATCH" | tail -1), osm $(df -h --output=used /osm | tail -1)"
   echo "{\"phase\": \"$1\", \"seconds\": $((SECONDS - t0))}" >>"$SCRATCH/phases.jsonl"
@@ -70,34 +77,60 @@ psql_admin() { tools psql -X -v ON_ERROR_STOP=1 "$@"; }
 
 # --- download ------------------------------------------------------------------------------------------------------
 if [ -z "${EXTRACTS:-}" ]; then EXTRACTS=$(grep -v '^#' "$KIT/extracts.txt" | awk 'NF {print $1}'); fi
-download_one() {   # download_one PATH (e.g. europe/germany): <path>-latest.osm.pbf with its md5
-  local p=$1 f want got
+download_one() {   # download_one PATH (e.g. europe/germany): the dated file behind <path>-latest.osm.pbf, md5-checked
+  local p=$1 f url dir md5 want name got
   f="$SCRATCH/pbf/${p//\//_}.osm.pbf"
-  want=$(curl -fsSL --retry 5 "$GEOFABRIK/$p-latest.osm.pbf.md5" | awk '{print $1}')
-  [ -n "$want" ] || { log "no md5 for $p"; return 1; }
-  curl -fsSL --retry 5 --retry-delay 30 -R -o "$f" "$GEOFABRIK/$p-latest.osm.pbf"
+  # Geofabrik redirects its big files to a mirror (GWDG) that has the .md5 when download.geofabrik.de 404s it.
+  url=$(curl -fsSIL --retry 5 -o /dev/null -w '%{url_effective}' "$GEOFABRIK/$p-latest.osm.pbf")
+  dir=${url%/*}
+  md5=$(curl -fsSL --retry 5 "$url.md5" || curl -fsSL --retry 5 "$GEOFABRIK/$p-latest.osm.pbf.md5" || true)
+  want=$(awk '{print $1}' <<<"$md5")
+  name=$(awk '{print $2}' <<<"$md5")   # e.g. north-america-261026.osm.pbf: md5 and file stay one snapshot
+  [ -n "$want" ] && [ -n "$name" ] || { log "no md5 for $p ($url)"; return 1; }
+  # The dated name keeps md5 and file one snapshot; a mirror without dated files gets the "latest" URL instead.
+  curl -fsSL --retry 5 --retry-delay 30 -R -o "$f" "$dir/$name" ||
+    curl -fsSL --retry 5 --retry-delay 30 -R -o "$f" "$url"
   got=$(md5sum "$f" | awk '{print $1}')
-  [ "$got" = "$want" ] || { log "md5 mismatch for $p: got $got, want $want"; return 1; }
+  [ "$got" = "$want" ] || { log "md5 mismatch for $p ($name): got $got, want $want"; return 1; }
   echo "$p $(stat -c %s "$f") $got" >>"$SCRATCH/sources.txt"
 }
 do_download() {
   : >"$SCRATCH/sources.txt"
   export -f download_one log; export SCRATCH GEOFABRIK
-  # 4 at a time: Geofabrik asks for moderate use; the big files dominate anyway.
-  printf '%s\n' $EXTRACTS | xargs -P 4 -I{} bash -c 'download_one "$1"' _ {}
+  # 4 at a time: Geofabrik asks for moderate use; the big files dominate anyway. Up to 3 rounds for the ones that
+  # failed (mirror hiccups, a file replaced while we read it: the md5 no longer matches).
+  local round missing
+  for round in 1 2 3; do
+    missing=$(printf '%s\n' $EXTRACTS | grep -vxFf <(awk '{print $1}' "$SCRATCH/sources.txt") || true)
+    [ -n "$missing" ] || break
+    [ "$round" = 1 ] || { log "download round $round for: $(echo $missing)"; sleep 120; }
+    printf '%s\n' $missing | xargs -P 4 -I{} bash -c 'download_one "$1"' _ {} || true
+  done
   [ "$(wc -l <"$SCRATCH/sources.txt")" = "$(printf '%s\n' $EXTRACTS | wc -l)" ] || { log "some downloads failed"; return 1; }
   sort -o "$SCRATCH/sources.txt" "$SCRATCH/sources.txt"
   log "downloaded $(awk '{s += $2} END {printf "%.1f GB", s / 1e9}' "$SCRATCH/sources.txt") in $(wc -l <"$SCRATCH/sources.txt") files"
 }
 
 do_merge() {
-  # Extracts overlap at borders (and IE/GB, FR/GF); merge keeps one copy of each object version.
+  # Extracts overlap at borders (and IE/GB, FR/GF); merge keeps one copy of each object version. The extracts are
+  # not all from the same day (Geofabrik builds them one by one), so an object edited in between is in the merge
+  # twice, with two versions, and osm2pgsql refuses that ("Input data is not ordered: node id ... appears more than
+  # once", build 20261027T2113Z). time-filter without a time keeps the newest version of each object.
   local n
   n=$(ls "$SCRATCH"/pbf/*.osm.pbf | wc -l)
   if [ "$n" = 1 ]; then mv "$SCRATCH"/pbf/*.osm.pbf "$SCRATCH/merged.osm.pbf"; return; fi
-  tools osmium merge --overwrite -o "$SCRATCH/merged.osm.pbf" "$SCRATCH"/pbf/*.osm.pbf
+  tools osmium merge --overwrite -o "$SCRATCH/versions.osm.pbf" "$SCRATCH"/pbf/*.osm.pbf
   rm -f "$SCRATCH"/pbf/*.osm.pbf
+  tools osmium time-filter --overwrite -o "$SCRATCH/merged.osm.pbf" "$SCRATCH/versions.osm.pbf"
+  rm -f "$SCRATCH/versions.osm.pbf"
   ls -l "$SCRATCH/merged.osm.pbf"
+  # osm2pgsql needs one version per object, ordered; check the whole file now (~10 min) rather than hours into the
+  # import, where a duplicate way or relation would surface.
+  tools osmium fileinfo -e -j "$SCRATCH/merged.osm.pbf" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)["data"]
+print("merged:", d["count"], "ordered:", d["objects_ordered"], "multiple versions:", d["multiple_versions"])
+sys.exit(0 if d["objects_ordered"] and not d["multiple_versions"] else 1)'
 }
 
 do_upload_pbf() {

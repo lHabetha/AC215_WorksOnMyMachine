@@ -6,7 +6,7 @@ Overpass servers. Decided with Linus on 27 Oct 2026 (thread "Plan OSM storage fo
 ```
  data box eg-data (r7i.xlarge, 10.40.1.11)
    :5432  app Postgres 16 (/data, 1 TB)            unchanged
-   :5433  eg-osm-pg: Postgres 18 + PostGIS 3.6      /osm = one EBS volume tagged Role=osm (600 GB gp3, 3000 IOPS)
+   :5433  eg-osm-pg: Postgres 18 + PostGIS 3.6      /osm = one EBS volume tagged Role=osm (750 GB gp3, 3000 IOPS; the first one is 900)
           database osm: osm_polygons, osm_lines, osm_points (all tags, jsonb), regions (the index's 590 regions)
           role osm_reader (read-only, 60 s timeout), password earthgrep/shared/OSM_READER_PASSWORD
 ```
@@ -16,17 +16,28 @@ unchanged. Differences: all 43 countries, `regions` holds the 590 regions of the
 `searchable` = the 48 contiguous states + DC, so "CONUS" means what it did), and `--drop`: no middle tables and no
 flat-node file, so no diff updates. We rebuild instead.
 
+Readers: the App VMs (`infra/aws/app/vm/deploy-stack.sh` sets `EARTHGREP_OSM_BACKEND=postgis` and the DSN once the
+secret exists) and Anthony's research VM (security group `eg-research`; the VM's role may read the reader password):
+
+```bash
+PW=$(aws secretsmanager get-secret-value --region us-west-2 --secret-id earthgrep/shared/OSM_READER_PASSWORD \
+  --query SecretString --output text)
+psql "postgresql://osm_reader:$PW@10.40.1.11:5433/osm" -c "SELECT count(*) FROM regions"   # 590
+```
+
 ## Why this layout
 
 | | |
 |---|---|
 | Import on the data box itself | 4 vCPU / 32 GB: the node cache does not fit, the import would take a day+ and slow the app's Postgres |
 | Always-on OSM box | ~$470/month (rough) for read-only data that changes monthly |
-| **Temporary import VM + volume swap** | ~$48/month (600 GB gp3) + ~$15 per rebuild (rough); the app's Postgres is never touched |
+| **Temporary import VM + volume swap** | ~$60/month (750 GB gp3) + ~$15 per rebuild (rough); the app's Postgres is never touched |
 | GeoParquet in S3 + DuckDB | seconds per query over S3; fine for batch jobs, too slow for the agent |
 
 Sizes: the 24 Geofabrik extracts in `extracts.txt` are ~45 GB. Scaled from the US import (12.2 GB extract → 84 GB of
-tables and indexes), the database is ~330 GB (±30 %); hence 600 GB.
+tables and indexes), we estimated ~330 GB. The first full build (28 Oct, 6 h 28 min) gave 378 GB on disk (osm_polygons
+440 M rows / 208 GB, osm_lines 223 M / 92 GB, osm_points 214 M / 52 GB) but peaked at 576 GB while osm2pgsql clustered the
+tables with the middle tables still there; hence 750 GB. A golf-course query for one region (DE-BY) takes ~3 s.
 
 ## Rebuild (also the first build)
 
@@ -60,7 +71,16 @@ infra/aws/ops/run.sh status osm-rebuild
    During the swap (about a minute) `osm_find` falls back to Overpass on its own.
 
 The merged extract of the newest two full builds stays in `osm/<build>/merged.osm.pbf` (~45 GB each, ~$1/month).
-Logs: `s3://earthgrep-ops-…/logs/osm/<build>-build.log` (VM) and `logs/data/jobs/osm-rebuild-*.log` (data box).
+Logs: `s3://earthgrep-ops-…/logs/osm/<build>-build.log` (VM, uploaded at every phase) and
+`logs/data/jobs/osm-rebuild-*.log` (data box). Progress without the VM or the Mac: `osm/<build>/STATUS`, one line
+(current phase, then DONE/FAILED, then LIVE or CHECK FAILED after the swap):
+
+```bash
+aws s3 cp s3://earthgrep-data-094028239533-usw2/osm/<build>/STATUS -
+```
+
+The extracts are from different days, so the merge holds two versions of objects edited in between;
+`osmium time-filter` keeps the newest, and `osmium fileinfo -e` checks the result before the import.
 
 `--install-timer` adds `eg-osm-rebuild.timer` on the data box: a full rebuild from `origin/main` at 03:00 UTC on the
 1st of each month (22:00/23:00 Boston time the evening before).

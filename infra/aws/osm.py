@@ -7,6 +7,7 @@ Postgres on 5432. A rebuild swaps the volume. Nothing here creates the VM or the
 roles, the security group, the reader password and the port rule.
 """
 
+import importlib.util
 import json
 
 import pulumi
@@ -184,6 +185,34 @@ aws.iam.RolePolicy(
         )
     ),
 )
+
+# --- Anthony's research VM: read-only, as osm_reader (his login may not read earthgrep/* secrets; the VM's role may
+# read this one) --------------------------------------------------------------------------------------------------
+if importlib.util.find_spec("research"):
+    from research import role as research_role
+    from research import sg_research
+
+    aws.vpc.SecurityGroupIngressRule(
+        "data-5433-from-research",
+        security_group_id=sg_data.id,
+        referenced_security_group_id=sg_research.id,
+        ip_protocol="tcp",
+        from_port=OSM_PORT,
+        to_port=OSM_PORT,
+        tags=tags("data-5433-from-research"),
+    )
+    aws.iam.RolePolicy(
+        "eg-research-osm",
+        role=research_role.id,
+        policy=osm_reader_password.arn.apply(
+            lambda arn: json.dumps(
+                {
+                    "Version": "2012-10-17",
+                    "Statement": [{"Effect": "Allow", "Action": "secretsmanager:GetSecretValue", "Resource": arn}],
+                }
+            )
+        ),
+    )
 
 pulumi.export("sg_osm_build", sg_osm_build.id)
 pulumi.export("profile_osm_build", profile_osm_build.name)
