@@ -98,12 +98,17 @@ do_download() {
 }
 
 do_merge() {
-  # Extracts overlap at borders (and IE/GB, FR/GF); merge keeps one copy of each object version.
+  # Extracts overlap at borders (and IE/GB, FR/GF); merge keeps one copy of each object version. The extracts are
+  # not all from the same day (Geofabrik builds them one by one), so an object edited in between is in the merge
+  # twice, with two versions, and osm2pgsql refuses that ("Input data is not ordered: node id ... appears more than
+  # once", build 20261027T2113Z). time-filter without a time keeps the newest version of each object.
   local n
   n=$(ls "$SCRATCH"/pbf/*.osm.pbf | wc -l)
   if [ "$n" = 1 ]; then mv "$SCRATCH"/pbf/*.osm.pbf "$SCRATCH/merged.osm.pbf"; return; fi
-  tools osmium merge --overwrite -o "$SCRATCH/merged.osm.pbf" "$SCRATCH"/pbf/*.osm.pbf
+  tools osmium merge --overwrite -o "$SCRATCH/versions.osm.pbf" "$SCRATCH"/pbf/*.osm.pbf
   rm -f "$SCRATCH"/pbf/*.osm.pbf
+  tools osmium time-filter --overwrite -o "$SCRATCH/merged.osm.pbf" "$SCRATCH/versions.osm.pbf"
+  rm -f "$SCRATCH/versions.osm.pbf"
   ls -l "$SCRATCH/merged.osm.pbf"
 }
 
