@@ -7,7 +7,7 @@ export function failure(err: unknown, setUntil: (t: number) => void): string | n
     return null;
   }
   if (err instanceof ApiError && err.code === "validation_error")
-    return "Check the fields: a valid email, and a password of at least 10 characters.";
+    return "Check the fields: a valid email, and a password of at least 4 characters.";
   if (err instanceof NetworkError) return "Earthgrep can't be reached. Check your connection.";
   return err instanceof Error ? err.message : "Something went wrong. Try again.";
 }

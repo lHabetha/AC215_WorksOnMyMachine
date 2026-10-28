@@ -100,7 +100,7 @@ export default function Try() {
               autoComplete={setup ? "new-password" : "current-password"}
               value={password}
               onChange={setPassword}
-              hint={setup ? "At least 10 characters." : undefined}
+              hint={setup ? "At least 4 characters." : undefined}
             />
             {wait > 0 && (
               <p className="text-sm text-amber" role="alert">

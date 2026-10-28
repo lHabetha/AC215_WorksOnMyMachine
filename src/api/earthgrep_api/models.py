@@ -44,7 +44,7 @@ class Health(_Open):
 
 
 Email = Annotated[str, Field(min_length=3, max_length=254, pattern=r"^[^@\s]+@[^@\s]+$")]
-NewPassword = Annotated[str, Field(min_length=10, max_length=200)]
+NewPassword = Annotated[str, Field(min_length=4, max_length=200)]  # no other rules: kept easy on purpose
 Role = Literal["admin", "member"]
 
 
