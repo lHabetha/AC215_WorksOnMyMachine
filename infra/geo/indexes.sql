@@ -8,6 +8,13 @@ CREATE INDEX IF NOT EXISTS osm_polygons_tags_gin ON osm_polygons USING gin (tags
 CREATE INDEX IF NOT EXISTS osm_points_tags_gin ON osm_points USING gin (tags jsonb_path_ops);
 CREATE INDEX IF NOT EXISTS osm_lines_tags_gin ON osm_lines USING gin (tags jsonb_path_ops);
 
+-- Id lookups: osm_pg.py fetches the details of its candidates with WHERE (osm_type, osm_id) IN (VALUES ...).
+-- osm2pgsql creates an id index only in slim mode without --drop (the MS2 Geo VM); the 43-country build uses --drop,
+-- and without this index that step scanned the 208 GB osm_polygons and hit the 60 s limit (28 Oct 2026).
+CREATE INDEX IF NOT EXISTS osm_polygons_id ON osm_polygons (osm_id, osm_type);
+CREATE INDEX IF NOT EXISTS osm_points_id ON osm_points (osm_id, osm_type);
+CREATE INDEX IF NOT EXISTS osm_lines_id ON osm_lines (osm_id, osm_type);
+
 -- Partial expression indexes on frequent keys: a bare key (`leisure`, `power=*`) becomes tags ? 'k', which the
 -- jsonb_path_ops GIN cannot answer. Measured on eg-geo (docs/ms2/logs/geo-key-indexes.txt): key-only `leisure` in
 -- the MA bbox 86.7 s -> 0.70 s with a 13 MB index; k=v queries are unchanged (GIN).
