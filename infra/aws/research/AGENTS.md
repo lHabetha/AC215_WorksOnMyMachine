@@ -158,30 +158,47 @@ So a fresh VM was ready with data ~2.5 min after launch. S3 is in the same regio
 
 ## OpenStreetMap (OSM)
 
-**State on 27 Oct 2026:** the shared OSM database (PostGIS on `eg-data`, port 5433, all 43 countries, ~330 GB) is
-still being built; the build takes a few more hours. Even when it is done, **this VM cannot reach it yet**: `eg-data`'s
-firewall only admits the App VMs, and firewall rules are core infrastructure (off limits, see below). Linus will give
-this VM read access as soon as the OSM data is downloaded, and will tell Anthony.
+**This VM can read the shared OSM database** (since 28 Oct 2026). Details:
+- PostGIS 3.6 on `eg-data` 10.40.1.11, port 5433, database `osm`.
+- User `osm_reader`: read-only, 60 s statement timeout.
+- All 43 countries of the index, from Geofabrik, rebuilt on the 1st of every month. During the ~1 minute swap the port
+  is closed; retry.
+- The password is the secret `earthgrep/shared/OSM_READER_PASSWORD`. This VM's role can read it; Anthony's own login
+  cannot, by design. Never print it or write it to a file in the repo:
 
-**If Anthony has not heard from Linus about OSM access by Wed 28 Oct 2026, 15:40 Boston time (24 h after this was
-written), remind him at the start of every session to ask Linus about it,** until he confirms that he has access or
-has asked. Check first whether it already works (`timeout 3 bash -c '</dev/tcp/10.40.1.11/5433' && echo reachable`, or ask Anthony); once it does,
-stop reminding.
+```bash
+PW=$(aws secretsmanager get-secret-value --region us-west-2 --secret-id earthgrep/shared/OSM_READER_PASSWORD \
+  --query SecretString --output text)
+export OSM_DSN="postgresql://osm_reader:$PW@10.40.1.11:5433/osm"
+psql "$OSM_DSN" -c "SELECT count(*) FROM regions"   # 590
+```
 
-Until then, two options:
+Schema (`infra/geo/earthgrep-osm.lua`, `infra/aws/osm/regions.sql` in the repo; SRID 4326 everywhere):
 
-- **Public Overpass API** (`https://overpass-api.de/api/interpreter`): slow and rate-limited. Fine for spot checks of
-  a few places, not for scanning a state.
-- **Download a region yourself (recommended for real work).** The VM has outbound internet; no AWS permission is
-  involved. Geofabrik extracts, e.g. `https://download.geofabrik.de/north-america/us/massachusetts-latest.osm.pbf`
-  (a few hundred MB) or `https://download.geofabrik.de/europe/netherlands-latest.osm.pbf` (~1.3 GB), download in
-  about a minute. Put them under `/data/osm/` (the disk has ~275 GB free) and convert them once into something
-  queryable: GeoParquet via DuckDB (`spatial` extension) / `quackosm` or `pyosmium` is the lightest; a local PostGIS
-  with `osm2pgsql` also works on 8 vCPU / 64 GB. Minutes per state, not hours.
-- **At boot**, if useful: write a small script plus a systemd unit in the style of `eg-fetch` that downloads an extract
-  only when it is missing or older than N days. The disk survives stops, so it does not re-download every boot. A copy
-  may be cached in `s3://earthgrep-data-094028239533-usw2/research/osm/` (writable) to survive a rebuilt VM.
+- `osm_polygons(osm_type, osm_id, name, tags jsonb, geom multipolygon, area_m2)`: 440 M rows.
+- `osm_lines(osm_type, osm_id, name, tags jsonb, geom linestring)`: 223 M rows.
+- `osm_points(osm_type, osm_id, name, tags jsonb, geom point)`: 214 M rows.
+- Indexes: GiST on `geom`, GIN (`jsonb_path_ops`) on `tags`. Filter tags with `@>`.
+- `regions(id, name, country, searchable, geom)`: the index's 590 regions (`US-MA`, `DE-BY`, `NL`, ...).
+
+Fast pattern (the shape `src/tools/earthgrep_tools/osm_pg.py` uses):
+1. Tag filter with `@>`.
+2. `&&` against the region's bbox.
+3. The feature's bbox centre inside the exact outline.
+
+```sql
+SELECT p.osm_id, p.name
+FROM osm_polygons p, regions r
+WHERE r.id = 'DE-BY' AND p.tags @> '{"leisure": "golf_course"}' AND p.geom && r.geom
+  AND ST_Intersects(r.geom, ST_Point((ST_XMin(p.geom) + ST_XMax(p.geom)) / 2,
+                                     (ST_YMin(p.geom) + ST_YMax(p.geom)) / 2, 4326));   -- ~3 s, 215 rows
+```
+
+- A tag filter without a region can hit the 60 s limit for common tags; split by region.
+- In Python, `earthgrep_tools.osm_find` uses this database when `EARTHGREP_OSM_BACKEND=postgis` and
+  `EARTHGREP_OSM_DSN=$OSM_DSN` are set.
 - Licence: OSM data is ODbL; credit "© OpenStreetMap contributors" wherever it is shown.
+- Your own Geofabrik downloads under `/data/osm/` remain fine for anything the database does not cover.
 
 ## Rules: what not to touch
 
