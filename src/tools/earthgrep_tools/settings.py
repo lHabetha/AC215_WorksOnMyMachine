@@ -56,7 +56,7 @@ class ToolSettings(BaseSettings):
     # Matches fetched (centres only) before sampling; beyond this the sample comes from the first ones found.
     osm_pg_max_candidates: int = Field(20000, ge=1)
     # Tag filters matching at most this many objects worldwide (per table) skip the geometry index: osm_pg.py
-    osm_pg_tag_first_max: int = Field(20000, ge=0)
+    osm_pg_tag_first_max: int = Field(100_000, ge=0)
 
     # Nominatim usage policy: at most 1 request/s, a real User-Agent, cache results.
     nominatim_url: str = "https://nominatim.openstreetmap.org"

@@ -22,7 +22,8 @@ falls back to Overpass on PostgisUnavailable. Same inputs and OsmFindResult as t
   GIN with the geometry GiST, whose scan over a large region (14.5 M entries for DE-BY) costs 15-50 s when cold
   (28 Oct 2026, 43-country database). So a probe first counts the matches of the tag filter alone, up to
   osm_pg_tag_first_max per table; when no table exceeds it, step 1 tests the area without the geometry index
-  (ST_Envelope(geom) && env), reading only the few thousand tagged rows. Filters with a purely negative condition
+  (ST_Envelope(geom) && env, and a point's centre as ST_Envelope(geom)), reading only the tagged rows: all 28,483
+  golf polygons, 783 of them in US-TX, in 0.25 s with 663 cold blocks. Filters with a purely negative condition
   (!=, !~ only) have no index to probe and always take the geometry path.
 """
 
@@ -74,11 +75,12 @@ def conditions_sql(conds: list[Cond]) -> Any:
     return sql.SQL(" AND ").join(parts)
 
 
-def _centre_sql(table: str) -> Any:
+def _centre_sql(table: str, tag_first: bool = False) -> Any:
     from psycopg import sql
 
     if table == "osm_points":
-        return sql.SQL("geom")
+        # ST_Envelope of a point is the point; as an expression it keeps ST_Intersects(r.geom, ...) off the GiST
+        return sql.SQL("ST_Envelope(geom)" if tag_first else "geom")
     return sql.SQL("ST_Point((ST_XMin(geom) + ST_XMax(geom)) / 2, (ST_YMin(geom) + ST_YMax(geom)) / 2, 4326)")
 
 
@@ -88,7 +90,7 @@ def _area_sql(
     from psycopg import sql
 
     env = sql.SQL("ST_MakeEnvelope({}, {}, {}, {}, 4326)").format(*(sql.Literal(float(x)) for x in box))
-    c = _centre_sql(table)
+    c = _centre_sql(table, tag_first)
     # tag_first: the same test on an expression, which the geometry GiST cannot serve (see the module docstring)
     g = sql.SQL("ST_Envelope(geom)" if tag_first else "geom")
     if keep is None:  # plain bbox: the outline touches it

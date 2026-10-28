@@ -82,6 +82,9 @@ def test_tag_first_keeps_the_geometry_index_out(keep):
     assert "geom && ST_MakeEnvelope" not in tag
     assert "ST_Intersects(geom, ST_MakeEnvelope" not in tag
     assert "ST_Envelope(geom) && ST_MakeEnvelope" in tag
+    if keep:  # a point's centre is the indexed column itself: tag-first wraps it too
+        assert ", geom))" not in tag
+        assert ", geom))" in geo
 
 
 def test_settings_backend_from_environment(monkeypatch):
