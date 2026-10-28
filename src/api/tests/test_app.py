@@ -10,8 +10,10 @@ from earthgrep import jobs as store
 from earthgrep_api.app import create_app
 from earthgrep_api.settings import ApiSettings
 
+from .conftest import PASSWORD, seeded_accounts
+
 H = {"X-Earthgrep-Client": "web/1"}
-HASH = PasswordHasher().hash("open sesame")
+HASH = PasswordHasher().hash("shared setup pw")
 
 
 def search_transport(state: dict):
@@ -26,27 +28,28 @@ def search_transport(state: dict):
 
 
 @pytest.fixture
-def env(tmp_path):
+def env(tmp_path, accounts):
     state = {"search": "up", "enqueued": []}
     settings = ApiSettings(
         _env_file=None,
         app_password_hash=HASH,
         session_secret="test-secret",
         frontend_dist=tmp_path / "dist",
-        jobs_per_session_hour=3,
+        jobs_per_user_hour=3,
     )
     redis = fakeredis.FakeAsyncRedis()
 
     async def enqueue(job_id):
         state["enqueued"].append(job_id)
 
-    app = create_app(settings, redis=redis, enqueue=enqueue, http=httpx.AsyncClient(transport=search_transport(state)))
+    http = httpx.AsyncClient(transport=search_transport(state))
+    app = create_app(settings, redis=redis, enqueue=enqueue, http=http, accounts=accounts)
     with TestClient(app, base_url="https://testserver") as client:
         yield client, state, settings
 
 
-def login(client, password="open sesame"):
-    return client.post("/api/v1/session", json={"password": password}, headers=H)
+def login(client, password=PASSWORD, email="ada@example.com"):
+    return client.post("/api/v1/session", json={"email": email, "password": password}, headers=H)
 
 
 def new_job(client, text="golf courses in Massachusetts", cmid=None):
@@ -68,8 +71,17 @@ def assert_error(r, status, code):
 
 def test_session_flow(env):
     client, _, _ = env
-    assert client.get("/api/v1/session").json() == {"authenticated": False, "expires_at": None}
+    assert client.get("/api/v1/session").json() == {
+        "authenticated": False,
+        "expires_at": None,
+        "user": None,
+        "setup_required": False,
+    }
     assert_error(login(client, "wrong"), 401, "invalid_password")
+    assert_error(login(client, email="nobody@example.com"), 401, "invalid_password")
+    assert_error(client.post("/api/v1/session", json={"password": PASSWORD}, headers=H), 401, "invalid_password")
+    assert login(client, email="ADA@Example.com").status_code == 204  # emails are matched lower-case
+    client.cookies.clear()
     r = login(client)
     assert r.status_code == 204
     cookie = r.headers["set-cookie"]
@@ -78,6 +90,10 @@ def test_session_flow(env):
     s = client.get("/api/v1/session").json()
     assert s["authenticated"] is True
     assert s["expires_at"].endswith("Z")
+    assert s["user"]["email"] == "ada@example.com"
+    assert s["user"]["role"] == "admin"
+    assert s["user"]["last_login_at"]
+    assert "password_hash" not in s["user"]
     assert client.delete("/api/v1/session", headers=H).status_code == 204
     assert client.get("/api/v1/session").json()["authenticated"] is False
 
@@ -91,12 +107,13 @@ def test_session_needs_client_header_and_valid_body(env):
     assert err["details"]["fields"]
 
 
-def test_no_password_hash_means_nobody_gets_in(env, tmp_path):
-    settings = ApiSettings(_env_file=None, app_password_hash=None, frontend_dist=tmp_path)
+def test_no_database_means_nobody_gets_in(tmp_path):
+    settings = ApiSettings(_env_file=None, app_password_hash=HASH, frontend_dist=tmp_path)
     app = create_app(settings, redis=fakeredis.FakeAsyncRedis(), enqueue=lambda _: None)
     with TestClient(app, base_url="https://testserver") as client:
         assert_error(login(client, ""), 422, "validation_error")
-        assert_error(login(client, "anything"), 401, "invalid_password")
+        assert_error(login(client), 503, "accounts_unavailable")
+        assert client.get("/api/v1/session").json()["setup_required"] is False
 
 
 def test_forged_cookie_is_rejected(env):
@@ -113,7 +130,9 @@ def test_login_rate_limit_per_ip(env):
     err = assert_error(login(client), 429, "rate_limited")  # even the right password waits
     assert 0 < err["retry_after_s"] <= settings.login_window_s
     other_ip = client.post(
-        "/api/v1/session", json={"password": "open sesame"}, headers=H | {"CF-Connecting-IP": "9.9.9.9"}
+        "/api/v1/session",
+        json={"email": "ada@example.com", "password": PASSWORD},
+        headers=H | {"CF-Connecting-IP": "9.9.9.9"},
     )
     assert other_ip.status_code == 204
 
@@ -168,6 +187,9 @@ def test_create_and_read_job(env):
     assert g["events"][0]["type"] == "status"
     assert g["events"][0]["data"] == {"phase": "queued", "detail": None}
     assert "session_id" not in g
+    assert "user_id" not in g
+    meta = client.portal.call(store.get_meta, client.app.state.redis, job["job_id"])
+    assert meta["user_id"] == "u-ada"  # for per-user cost in query_runs
     assert client.get(f"/api/v1/jobs/{job['job_id']}?after=1").json()["events"] == []
     assert_error(client.get(f"/api/v1/jobs/{job['job_id']}?after=-1"), 422, "validation_error")
 
@@ -219,12 +241,19 @@ def test_idempotent_create(env):
     assert len(state["enqueued"]) == 1
 
 
-def test_other_sessions_job_is_404(env):
+def test_other_users_job_is_404(env, accounts):
     client, _, _ = env
     login(client)
     job_id = new_job(client).json()["job_id"]
     client.cookies.clear()
-    assert login(client).status_code == 204  # a second browser: new session id
+    assert login(client).status_code == 204  # the same user in a second browser sees it
+    assert client.get(f"/api/v1/jobs/{job_id}").status_code == 200
+    client.cookies.clear()
+    pw = accounts.users["u-ada"].password_hash
+    client.portal.call(
+        lambda: accounts.create_user(email="bob@example.com", name="Bob", password_hash=pw, role="member")
+    )
+    assert login(client, email="bob@example.com").status_code == 204
     assert_error(client.get(f"/api/v1/jobs/{job_id}"), 404, "not_found")
     assert_error(client.get("/api/v1/jobs/does-not-exist"), 404, "not_found")
 
@@ -248,13 +277,16 @@ def test_job_validation(env):
     assert client.post("/api/v1/jobs", json=body, headers=H).status_code == 202
 
 
-def test_job_rate_limit_per_session(env):
+def test_job_rate_limit_per_user(env):
     client, _, settings = env
     login(client)
-    for _ in range(settings.jobs_per_session_hour):
+    for _ in range(settings.jobs_per_user_hour):
         assert new_job(client).status_code == 202
     err = assert_error(new_job(client), 429, "rate_limited")
     assert 0 < err["retry_after_s"] <= 3600
+    client.cookies.clear()
+    login(client)  # a new login is still the same user
+    assert_error(new_job(client), 429, "rate_limited")
 
 
 def test_job_rate_limit_per_day(env, tmp_path):
@@ -265,6 +297,7 @@ def test_job_rate_limit_per_day(env, tmp_path):
         redis=fakeredis.FakeAsyncRedis(),
         enqueue=lambda _: _noop(),
         http=httpx.AsyncClient(transport=search_transport(state)),
+        accounts=seeded_accounts(),
     )
     with TestClient(app, base_url="https://testserver") as client:
         login(client)

@@ -9,6 +9,7 @@ import time
 import uuid
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -22,27 +23,37 @@ from redis.exceptions import RedisError
 from earthgrep import jobs as store
 from earthgrep.regions import us_states
 from earthgrep.runlog import get_logger
+from earthgrep_api import accounts as acc
 from earthgrep_api import errors, ratelimit
 from earthgrep_api.errors import ApiError
 from earthgrep_api.models import (
     ConceptList,
     ErrorResponse,
     Health,
+    InviteAccept,
+    InviteCreate,
+    InviteCreated,
+    InviteInfo,
     Job,
     JobCreate,
     JobCreated,
     RegionList,
     Session,
     SessionCreate,
+    SetupCreate,
+    UserInfo,
+    UserList,
+    UserUpdate,
 )
-from earthgrep_api.session import SessionCodec, client_ip, password_ok, require_session
+from earthgrep_api.session import Caller, SessionCodec, client_ip, current_caller, require_admin, require_session
 from earthgrep_api.settings import ApiSettings
 
 log = get_logger("api")
 Enqueue = Callable[[str], Awaitable[Any]]
 ERR = {"model": ErrorResponse, "description": "Error"}
 ClientHeader = Annotated[str, Header(alias="X-Earthgrep-Client", examples=["web/1"])]
-SessionId = Annotated[str, Depends(require_session)]
+LoggedIn = Annotated[Caller, Depends(require_session)]
+Admin = Annotated[Caller, Depends(require_admin)]
 
 # MS2: the agent finds its own examples, so there is no fixed concept list (frontend contract 1 predates the agent).
 EXAMPLE_PROMPTS = [
@@ -81,6 +92,11 @@ class SearchProbe:
         return self._value
 
 
+def user_info(u: acc.User) -> UserInfo:
+    keys = ("id", "email", "name", "role", "status", "created_at", "last_login_at")
+    return UserInfo.model_validate({k: getattr(u, k) for k in keys})
+
+
 def redis_from_url(url: str) -> ArqRedis:
     """One lazy client for the job store, rate limits and the arq queue (bytes mode, as arq needs)."""
     return ArqRedis(
@@ -93,8 +109,10 @@ def create_app(
     redis: Redis | None = None,
     enqueue: Enqueue | None = None,
     http: httpx.AsyncClient | None = None,
+    accounts: acc.AccountStore | None = None,
 ) -> FastAPI:
-    """`redis`, `enqueue` and `http` are injectable for tests; by default they come from the settings."""
+    """`redis`, `enqueue`, `http` and `accounts` are injectable for tests; by default they come from the settings
+    (accounts: Postgres at DATABASE_URL; without one nobody can log in)."""
     settings = settings or ApiSettings()
 
     @asynccontextmanager
@@ -110,7 +128,14 @@ def create_app(
                 log.info("migrations", extra={"applied": applied})
             except Exception as e:  # the API still serves; the worker's query_runs insert will fail loudly
                 log.error("migrations failed", extra={"error": repr(e)})
+        pg = None
+        if accounts is None and settings.database_url:
+            pg = acc.PgAccounts(settings.database_url)
+            await pg.open()  # the pool connects lazily after the first connection: a DB outage fails logins only
+            set_accounts(pg)
         yield
+        if pg is not None:
+            await pg.close()
         if own_http:
             await client.aclose()
 
@@ -128,6 +153,38 @@ def create_app(
     for a in (app, v1):
         a.state.settings, a.state.redis = settings, r
         a.state.sessions = SessionCodec(settings)
+        a.state.accounts, a.state.users = None, None
+
+    def set_accounts(store: acc.AccountStore) -> None:
+        cache = acc.UserCache(store)
+        for a in (app, v1):
+            a.state.accounts, a.state.users = store, cache
+
+    if accounts is not None:
+        set_accounts(accounts)
+
+    def store_() -> acc.AccountStore:
+        if v1.state.accounts is None:
+            raise ApiError(503, "accounts_unavailable", "Accounts are not available right now. Try again later.")
+        return v1.state.accounts
+
+    async def login_rate_limit(request: Request) -> None:
+        s = v1.state.settings
+        try:
+            wait = await ratelimit.hit(r, f"rl:login:{client_ip(request)}", s.login_attempts, s.login_window_s)
+        except RedisError, OSError:
+            wait = None  # fail open: Redis down must not lock everyone out (argon2 still slows guessing)
+            log.warning("login rate limit unavailable (redis)")
+        if wait is not None:
+            raise ApiError(429, "rate_limited", f"Too many attempts. Wait {wait} s.", retry_after_s=wait)
+
+    async def logged_in(user: acc.User) -> Response:
+        """204 with a fresh session cookie for `user`."""
+        await store_().touch_login(user.id)
+        v1.state.users.put(user)
+        resp = Response(status_code=204)
+        v1.state.sessions.issue(resp, user)
+        return resp
 
     async def _enqueue(job_id: str) -> Any:
         assert isinstance(r, ArqRedis)
@@ -156,39 +213,61 @@ def create_app(
     # ---- session ------------------------------------------------------------------------------------------------
     @v1.get("/session", operation_id="getSession", openapi_extra={"security": []})
     async def get_session(request: Request) -> Session:
-        s = v1.state.sessions.read(request)
-        return Session(authenticated=s is not None, expires_at=s[1] if s else None)
+        c = await current_caller(request)
+        if c is not None:
+            return Session(authenticated=True, expires_at=c.expires_at, user=user_info(c.user))
+        st = v1.state.accounts
+        setup = bool(settings.app_password_hash) and st is not None and await st.count_users() == 0
+        return Session(authenticated=False, setup_required=setup)
+
+    login_responses: dict[int | str, dict[str, Any]] = {
+        204: {
+            "description": "Logged in; sets the eg_session cookie",
+            "headers": {"Set-Cookie": {"schema": {"type": "string"}}},
+        },
+        401: ERR,
+        422: ERR,
+        429: ERR,
+    }
 
     @v1.post(
         "/session",
         operation_id="createSession",
         status_code=204,
         openapi_extra={"security": []},
-        responses={
-            204: {
-                "description": "Logged in; sets the eg_session cookie",
-                "headers": {"Set-Cookie": {"schema": {"type": "string"}}},
-            },
-            401: ERR,
-            422: ERR,
-            429: ERR,
-        },
+        responses=login_responses,
     )
     async def create_session(body: SessionCreate, request: Request, x_earthgrep_client: ClientHeader) -> Response:
-        s = v1.state.settings
-        try:
-            wait = await ratelimit.hit(r, f"rl:login:{client_ip(request)}", s.login_attempts, s.login_window_s)
-        except RedisError, OSError:
-            wait = None  # fail open: Redis down must not lock everyone out (argon2 still slows guessing)
-            log.warning("login rate limit unavailable (redis)")
-        if wait is not None:
-            raise ApiError(429, "rate_limited", f"Too many attempts. Wait {wait} s.", retry_after_s=wait)
-        # argon2 verification costs ~50 ms of CPU: keep it off the event loop
-        if not await asyncio.to_thread(password_ok, body.password, s.app_password_hash):
-            raise ApiError(401, "invalid_password", "That password is not right.")
-        resp = Response(status_code=204)
-        v1.state.sessions.issue(resp)
-        return resp
+        await login_rate_limit(request)
+        user = await store_().by_email(body.email) if body.email else None
+        # argon2 verification costs ~50 ms of CPU: keep it off the event loop. Unknown emails cost the same time.
+        ok = await asyncio.to_thread(acc.verify_password, body.password, user.password_hash if user else None)
+        if user is None or not ok:
+            raise ApiError(401, "invalid_password", "That email or password is not right.")
+        if user.status != "active":
+            raise ApiError(403, "forbidden", "This account is disabled. Ask an admin.")
+        return await logged_in(user)
+
+    @v1.post(
+        "/session/setup",
+        operation_id="setupFirstAdmin",
+        status_code=204,
+        openapi_extra={"security": []},
+        responses={**login_responses, 409: ERR},
+    )
+    async def setup(body: SetupCreate, request: Request, x_earthgrep_client: ClientHeader) -> Response:
+        """Create the first admin while there are no accounts, unlocked by the old shared password."""
+        await login_rate_limit(request)
+        if not await asyncio.to_thread(acc.verify_password, body.setup_password, settings.app_password_hash):
+            raise ApiError(401, "invalid_password", "That setup password is not right.")
+        pw = await asyncio.to_thread(acc.hash_password, body.password)
+        user = await store_().create_user(
+            email=body.email, name=body.name.strip(), password_hash=pw, role="admin", only_if_empty=True
+        )
+        if user is None:
+            raise ApiError(409, "conflict", "Earthgrep already has accounts. Log in instead.")
+        log.info("first admin created", extra={"user_id": user.id})
+        return await logged_in(user)
 
     @v1.delete(
         "/session", operation_id="deleteSession", status_code=204, responses={204: {"description": "Logged out"}}
@@ -198,14 +277,97 @@ def create_app(
         v1.state.sessions.clear(resp)
         return resp
 
+    # ---- invites (link = origin + path; an admin sends it) ------------------------------------------------------
+    @v1.post("/invites", operation_id="createInvite", status_code=201, responses={401: ERR, 403: ERR, 422: ERR})
+    async def create_invite(body: InviteCreate, caller: Admin, x_earthgrep_client: ClientHeader) -> InviteCreated:
+        """An invite for a new email, or a password reset link when the email already has an account."""
+        st = store_()
+        existing = await st.by_email(body.email)
+        token, th = acc.new_token()
+        invite = acc.Invite(
+            kind="reset" if existing else "invite",
+            email=acc.normalize_email(body.email),
+            role=existing.role if existing else body.role,
+            user_id=existing.id if existing else None,
+            expires_at=datetime.now(UTC) + acc.INVITE_TTL,
+        )
+        await st.create_invite(th, invite, created_by=caller.user_id)
+        log.info("invite created", extra={"kind": invite.kind, "by": caller.user_id})
+        info = {"kind": invite.kind, "email": invite.email, "expires_at": invite.expires_at}
+        return InviteCreated.model_validate(info | {"path": f"/invite/{token}"})
+
+    async def usable_invite(token: str) -> acc.Invite:
+        inv = await store_().get_invite(acc.token_hash(token))
+        if inv is None or not inv.usable():
+            raise ApiError(404, "not_found", "This link is not valid any more. Ask for a new one.")
+        return inv
+
+    @v1.get("/invites/{token}", operation_id="getInvite", openapi_extra={"security": []}, responses={404: ERR})
+    async def get_invite(token: str) -> InviteInfo:
+        inv = await usable_invite(token)
+        return InviteInfo.model_validate({"kind": inv.kind, "email": inv.email, "expires_at": inv.expires_at})
+
+    @v1.post(
+        "/invites/{token}/accept",
+        operation_id="acceptInvite",
+        status_code=204,
+        openapi_extra={"security": []},
+        responses={**login_responses, 404: ERR, 409: ERR},
+    )
+    async def accept_invite(
+        token: str, body: InviteAccept, request: Request, x_earthgrep_client: ClientHeader
+    ) -> Response:
+        """Set the password from an invite (creates the account) or a reset link, and log in."""
+        await login_rate_limit(request)
+        st = store_()
+        inv = await usable_invite(token)
+        if inv.kind == "invite" and not (body.name or "").strip():
+            raise ApiError(422, "validation_error", "Please enter your name.", details={"fields": []})
+        if inv.kind == "invite" and await st.by_email(inv.email):
+            raise ApiError(409, "conflict", "This email has an account already. Log in instead.")
+        pw = await asyncio.to_thread(acc.hash_password, body.password)
+        if not await st.claim_invite(acc.token_hash(token)):
+            raise ApiError(404, "not_found", "This link is not valid any more. Ask for a new one.")
+        if inv.kind == "invite":
+            try:
+                user = await st.create_user(
+                    email=inv.email, name=(body.name or "").strip(), password_hash=pw, role=inv.role
+                )
+            except acc.EmailTaken as e:
+                raise ApiError(409, "conflict", "This email has an account already. Log in instead.") from e
+        else:
+            user = await st.update_user(inv.user_id or "", password_hash=pw)
+        if user is None or user.status != "active":
+            raise ApiError(403, "forbidden", "This account is disabled. Ask an admin.")
+        log.info("invite used", extra={"kind": inv.kind, "user_id": user.id})
+        return await logged_in(user)
+
+    # ---- users (admin) ------------------------------------------------------------------------------------------
+    @v1.get("/users", operation_id="listUsers", responses={401: ERR, 403: ERR})
+    async def list_users(_: Admin) -> UserList:
+        return UserList(users=[user_info(u) for u in await store_().list_users()])
+
+    @v1.patch("/users/{user_id}", operation_id="updateUser", responses={401: ERR, 403: ERR, 404: ERR, 409: ERR})
+    async def update_user(user_id: str, body: UserUpdate, caller: Admin, x_earthgrep_client: ClientHeader) -> UserInfo:
+        if user_id == caller.user_id and (body.status == "disabled" or body.role == "member"):
+            raise ApiError(409, "conflict", "You can't disable or demote yourself. Ask another admin.")
+        user = await store_().update_user(user_id, role=body.role, status=body.status)
+        if user is None:
+            raise ApiError(404, "not_found", "No such user.")
+        v1.state.users.put(user)
+        log.info(
+            "user updated", extra={"user_id": user_id, "by": caller.user_id, "role": body.role, "status": body.status}
+        )
+        return user_info(user)
+
     # ---- reference data -----------------------------------------------------------------------------------------
     @v1.get("/concepts", operation_id="listConcepts", responses={401: ERR})
-    async def concepts(_: SessionId) -> ConceptList:
+    async def concepts(_: LoggedIn) -> ConceptList:
         # No fixed concepts: the agent searches for anything. `example_prompts` (additive) feeds the prompt chips.
         return ConceptList.model_validate({"layer": settings.layer, "concepts": [], "example_prompts": EXAMPLE_PROMPTS})
 
     @v1.get("/regions", operation_id="listRegions", responses={401: ERR})
-    async def regions(_: SessionId) -> RegionList:
+    async def regions(_: LoggedIn) -> RegionList:
         return RegionList.model_validate({"regions": list(us_states())})
 
     # ---- jobs ---------------------------------------------------------------------------------------------------
@@ -229,8 +391,9 @@ def create_app(
             503: ERR,
         },
     )
-    async def create_job(body: JobCreate, sid: SessionId, x_earthgrep_client: ClientHeader) -> JobCreated:
+    async def create_job(body: JobCreate, caller: LoggedIn, x_earthgrep_client: ClientHeader) -> JobCreated:
         s = v1.state.settings
+        sid, uid = caller.session_id, caller.user_id
         cmid = str(body.client_msg_id)
         existing = await r.get(store.idem_key(sid, cmid))
         if existing:
@@ -241,7 +404,7 @@ def create_app(
             raise ApiError(
                 503, "search_unavailable", "Search is starting up, try again in a few minutes.", retry_after_s=60
             )
-        wait = await ratelimit.hit(r, f"rl:jobs:s:{sid}", s.jobs_per_session_hour, 3600)
+        wait = await ratelimit.hit(r, f"rl:jobs:u:{uid}", s.jobs_per_user_hour, 3600)
         if wait is not None:
             raise ApiError(
                 429, "rate_limited", f"That is a lot of questions. Try again in {wait} s.", retry_after_s=wait
@@ -249,7 +412,7 @@ def create_app(
         day_key, day_window = ratelimit.day_key_and_window()
         wait = await ratelimit.hit(r, day_key, s.jobs_per_day, day_window)
         if wait is not None:
-            await ratelimit.undo(r, f"rl:jobs:s:{sid}")
+            await ratelimit.undo(r, f"rl:jobs:u:{uid}")
             raise ApiError(
                 429, "rate_limited", "Earthgrep has reached today's limit. Try again tomorrow.", retry_after_s=wait
             )
@@ -257,7 +420,7 @@ def create_app(
         job_id = uuid.uuid4().hex
         if not await r.set(store.idem_key(sid, cmid), job_id, nx=True, ex=store.JOB_TTL_S):
             # lost a race with the same client_msg_id: hand back the winner
-            await ratelimit.undo(r, f"rl:jobs:s:{sid}")
+            await ratelimit.undo(r, f"rl:jobs:u:{uid}")
             await ratelimit.undo(r, day_key)
             other = await r.get(store.idem_key(sid, cmid))
             meta = await store.get_meta(r, other.decode()) if other else None
@@ -269,6 +432,7 @@ def create_app(
             r,
             job_id=job_id,
             session_id=sid,
+            user_id=uid,
             conversation_id=str(body.conversation_id),
             client_msg_id=cmid,
             text=body.text,
@@ -279,11 +443,11 @@ def create_app(
         return JobCreated.model_validate(_created(meta))
 
     @v1.get("/jobs/{job_id}", operation_id="getJob", responses={401: ERR, 404: ERR})
-    async def get_job(job_id: str, sid: SessionId, after: Annotated[int, Query(ge=0)] = 0) -> Job:
+    async def get_job(job_id: str, caller: LoggedIn, after: Annotated[int, Query(ge=0)] = 0) -> Job:
         job = await store.get_job(r, job_id, after)
-        if job is None or job.get("session_id") != sid:
+        if job is None or job.get("user_id") != caller.user_id:  # the user's jobs, from any of their logins
             raise ApiError(404, "not_found", "This job does not exist or has expired.")
-        for k in ("session_id", "options"):
+        for k in ("session_id", "user_id", "options"):
             job.pop(k, None)
         return Job.model_validate(job)
 
@@ -300,7 +464,7 @@ def create_app(
             404: ERR,
         },
     )
-    async def get_chip(chip_id: str, _: SessionId) -> Response:
+    async def get_chip(chip_id: str, _: LoggedIn) -> Response:
         png = await store.get_chip(r, chip_id)  # chips the harness stored itself (fake tools)
         if png is None:
             from earthgrep_tools import get_chip_png

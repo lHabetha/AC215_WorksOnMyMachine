@@ -1,8 +1,8 @@
 """Job store and job events in Redis (docs/ms2/agent-contracts.md "Queue and job store"; events: frontend contract 4.4).
 
 Keys (all expire 24 h after the last write):
-- `job:{id}` hash: status, session_id, conversation_id, client_msg_id, text, options (JSON), created_at, updated_at,
-  last_seq;
+- `job:{id}` hash: status, session_id, user_id, conversation_id, client_msg_id, text, options (JSON), created_at,
+  updated_at, last_seq;
 - `job:{id}:events` list of JSON events `{seq, type, at, data}`, seq from 1, append-only;
 - `idem:{session_id}:{client_msg_id}` -> job id (idempotent create);
 - `chip:{chip_id}` -> PNG bytes of an imagery chip the agent looked at (served by GET /api/v1/chips/{chip_id}).
@@ -92,12 +92,14 @@ async def create_job(
     client_msg_id: str,
     text: str,
     options: dict[str, Any] | None = None,
+    user_id: str = "",
 ) -> dict[str, Any]:
     """Write the job hash (status queued) and its first `status` event. Idempotency is the caller's job."""
     now = now_iso()
     fields = {
         "status": "queued",
         "session_id": session_id,
+        "user_id": user_id,
         "conversation_id": conversation_id,
         "client_msg_id": client_msg_id,
         "text": text,
@@ -143,7 +145,7 @@ async def get_events(r: Redis, job_id: str, after: int = 0) -> list[dict[str, An
 
 
 async def get_job(r: Redis, job_id: str, after: int = 0) -> dict[str, Any] | None:
-    """The job as GET /api/v1/jobs/{id} returns it (plus session_id, which the API strips), or None."""
+    """The job as GET /api/v1/jobs/{id} returns it (plus session_id and user_id, which the API strips), or None."""
     meta = await get_meta(r, job_id)
     if meta is None:
         return None
