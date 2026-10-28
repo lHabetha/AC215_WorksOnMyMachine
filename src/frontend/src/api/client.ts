@@ -17,6 +17,10 @@ export type StatusData = Schemas["StatusData"];
 export type Concept = Schemas["Concept"];
 export type Region = Schemas["Region"];
 export type Health = Schemas["Health"];
+export type Session = Schemas["Session"];
+export type UserInfo = Schemas["UserInfo"];
+export type InviteInfo = Schemas["InviteInfo"];
+export type InviteCreated = Schemas["InviteCreated"];
 
 // The agent's own events, as docs/ms2/agent-contracts.md ("Events") defines them. openapi.yaml 1.0.0 lets their data
 // be any object; these types stand in until the contract names them (the 1.1.0 proposal adds the same four schemas).
@@ -109,8 +113,18 @@ export function apiClient(baseUrl = BASE, fetch?: ClientOptions["fetch"]) {
   return {
     getHealth: () => call(api.GET("/health")),
     getSession: () => call(api.GET("/session")),
-    signIn: (password: string) => call(api.POST("/session", { body: { password }, params: { header: CLIENT } })),
+    signIn: (email: string, password: string) =>
+      call(api.POST("/session", { body: { email, password }, params: { header: CLIENT } })),
     signOut: () => call(api.DELETE("/session", { params: { header: CLIENT } })),
+    setupFirstAdmin: (body: Schemas["SetupCreate"]) =>
+      call(api.POST("/session/setup", { body, params: { header: CLIENT } })),
+    getInvite: (token: string) => call(api.GET("/invites/{token}", { params: { path: { token } } })),
+    acceptInvite: (token: string, body: Schemas["InviteAccept"]) =>
+      call(api.POST("/invites/{token}/accept", { body, params: { path: { token }, header: CLIENT } })),
+    createInvite: (body: Schemas["InviteCreate"]) => call(api.POST("/invites", { body, params: { header: CLIENT } })),
+    listUsers: () => call(api.GET("/users")),
+    updateUser: (userId: string, body: Schemas["UserUpdate"]) =>
+      call(api.PATCH("/users/{user_id}", { body, params: { path: { user_id: userId }, header: CLIENT } })),
     listConcepts: () => call(api.GET("/concepts")),
     listRegions: () => call(api.GET("/regions")),
     createJob: (body: Schemas["JobCreate"]) => call(api.POST("/jobs", { body, params: { header: CLIENT } })),
@@ -119,7 +133,22 @@ export function apiClient(baseUrl = BASE, fetch?: ClientOptions["fetch"]) {
   };
 }
 
-export const { getHealth, getSession, signIn, signOut, listConcepts, listRegions, createJob, getJob } = apiClient();
+export const {
+  getHealth,
+  getSession,
+  signIn,
+  signOut,
+  setupFirstAdmin,
+  getInvite,
+  acceptInvite,
+  createInvite,
+  listUsers,
+  updateUser,
+  listConcepts,
+  listRegions,
+  createJob,
+  getJob,
+} = apiClient();
 
 /** The aerial image the agent looked at; an <img> fetches it with the session cookie. */
 export const chipUrl = (chipId: string) => `${BASE}/chips/${encodeURIComponent(chipId)}`;

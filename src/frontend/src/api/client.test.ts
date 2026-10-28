@@ -28,12 +28,12 @@ describe("api client", () => {
 
   it("accepts an empty 204", async () => {
     const { api } = client(() => new Response(null, { status: 204 }));
-    await expect(api.signIn("pw")).resolves.toBeUndefined();
+    await expect(api.signIn("a@b.co", "pw")).resolves.toBeUndefined();
   });
 
   it("treats 401 as a lost session, except a wrong password", async () => {
     await expect(client(() => err(401, "unauthenticated")).api.listConcepts()).rejects.toBeInstanceOf(SessionExpired);
-    const wrong = client(() => err(401, "invalid_password")).api.signIn("pw");
+    const wrong = client(() => err(401, "invalid_password")).api.signIn("a@b.co", "pw");
     await expect(wrong).rejects.toMatchObject({ status: 401, code: "invalid_password" });
     await expect(wrong).rejects.not.toBeInstanceOf(SessionExpired);
   });

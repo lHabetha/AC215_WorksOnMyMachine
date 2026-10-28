@@ -99,6 +99,17 @@ async function chip(id: string): Promise<Blob> {
   return c.convertToBlob({ type: "image/png" });
 }
 
+// The mock's only account; any email signs in with the password "dev".
+const DEV_USER = {
+  id: "u-dev",
+  email: "dev@earthgrep.local",
+  name: "Dev",
+  role: "admin",
+  status: "active",
+  created_at: "2026-10-28T12:00:00Z",
+  last_login_at: null,
+} as const;
+
 export const handlers = [
   http.get(
     `${API}/health`,
@@ -111,6 +122,8 @@ export const handlers = [
         HttpResponse.json({
           authenticated: signedIn(),
           expires_at: signedIn() ? iso(Date.now() + 7 * 86_400_000) : null,
+          user: signedIn() ? DEV_USER : null,
+          setup_required: false,
         }),
       true,
     ),
@@ -121,8 +134,8 @@ export const handlers = [
       if (!request.headers.get("X-Earthgrep-Client")) return err(422, "validation_error", "Missing client header.");
       if (++attempts > 10)
         return err(429, "rate_limited", "Too many attempts. Try again in 30 s.", { retry_after_s: 30 });
-      const body = (await request.json()) as { password?: string };
-      if (body.password !== "dev") return err(401, "invalid_password", "That password is not right.");
+      const body = (await request.json()) as { email?: string; password?: string };
+      if (body.password !== "dev") return err(401, "invalid_password", "That email or password is not right.");
       attempts = 0;
       store.set("session", "1");
       return new HttpResponse(null, { status: 204 });

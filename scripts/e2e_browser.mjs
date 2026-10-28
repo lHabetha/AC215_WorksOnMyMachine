@@ -4,7 +4,8 @@
 //   MODE=seq: one browser session, queries one after another, screenshots of every stage
 //   MODE=par: one browser context per query, all at once, screenshots of the results only
 //   CHROMIUM=/path/to/chrome   use this browser instead of Playwright's own download
-// The shared password is read from ~/.config/earthgrep/app-password and never printed.
+// Signs in with EG_EMAIL (or ~/.config/earthgrep/app-email) and the password in ~/.config/earthgrep/app-password,
+// which is never printed.
 // Each query waits for job status done|failed (from the API polls the page makes), not for the preliminary results.
 import { chromium } from "playwright";
 import fs from "node:fs";
@@ -13,7 +14,9 @@ import path from "node:path";
 
 const [base, out, mode, ...queries] = process.argv.slice(2);
 const EXE = process.env.CHROMIUM || undefined;
-const password = fs.readFileSync(path.join(os.homedir(), ".config/earthgrep/app-password"), "utf8").trim();
+const cfg = (f) => fs.readFileSync(path.join(os.homedir(), ".config/earthgrep", f), "utf8").trim();
+const email = process.env.EG_EMAIL || cfg("app-email");
+const password = cfg("app-password");
 fs.mkdirSync(out, { recursive: true });
 const t0 = Date.now();
 const log = (...a) => console.log(`[${((Date.now() - t0) / 1000).toFixed(1)}s]`, ...a);
@@ -29,8 +32,9 @@ async function signIn(page, shots) {
   const pw = page.locator('input[type="password"]');
   await pw.waitFor({ timeout: 20000 });
   if (shots) await shot(page, "02-password");
+  await page.locator('input[type="email"]').fill(email);
   await pw.fill(password);
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Sign in" }).click();
   await page.waitForURL(/\/app/, { timeout: 20000 });
   await page.getByPlaceholder("Search the planet").waitFor({ timeout: 20000 });
   log("signed in");

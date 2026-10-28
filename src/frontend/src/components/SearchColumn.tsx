@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import type { Concept, Health, Region } from "../api/client";
+import type { Concept, Health, Region, UserInfo } from "../api/client";
 import { regionWords } from "../lib/catalog";
 import { fmtHa, fmtMs, useCountdown } from "../lib/format";
 import { placeImages } from "../lib/imagery";
@@ -31,6 +31,7 @@ interface Props {
   selectedId: string | null;
   past: string[]; // earlier questions, newest first
   badge?: ReactNode; // the mock backend's badge, in development only
+  user: UserInfo | null; // who is signed in (null until the session is read)
   onSearch: (text: string, more?: boolean) => void;
   onShow: (text: string) => void; // an earlier search, as it was
   onSelect: (id: string) => void;
@@ -39,6 +40,7 @@ interface Props {
   onStartOver: () => void;
   onDownload: (kind: "csv" | "geojson") => void;
   onSignOut: () => void;
+  onUsers: () => void; // admins: the accounts page
 }
 
 export default function SearchColumn(props: Props) {
@@ -112,9 +114,14 @@ export default function SearchColumn(props: Props) {
         </a>
         <div className="brand-tools">
           {props.badge}
-          <Menu title="Past searches and sign out" label="Menu">
+          <Menu title="Past searches and your account" label="Menu">
             {(close) => (
               <>
+                {props.user && (
+                  <p className="truncate px-3 pt-1 pb-2 text-[12px] text-muted">
+                    Signed in as <span className="text-ink-2">{props.user.name}</span> ({props.user.email})
+                  </p>
+                )}
                 {props.past.length > 0 && <p className="px-3 pt-1.5 pb-1 text-[12px] text-muted">Past searches</p>}
                 <div className="max-h-72 overflow-y-auto">
                   {props.past.map((q) => (
@@ -131,13 +138,25 @@ export default function SearchColumn(props: Props) {
                     </button>
                   ))}
                 </div>
+                {props.user?.role === "admin" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      close();
+                      props.onUsers();
+                    }}
+                    className="mt-1 w-full border-t border-line px-3 py-2 text-left text-[13px] text-ink-2 hover:bg-raised"
+                  >
+                    Manage accounts
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
                     close();
                     props.onSignOut();
                   }}
-                  className="mt-1 w-full border-t border-line px-3 py-2 text-left text-[13px] text-ink-2 hover:bg-raised"
+                  className="w-full border-t border-line px-3 py-2 text-left text-[13px] text-ink-2 hover:bg-raised"
                 >
                   Sign out
                 </button>

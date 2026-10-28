@@ -3,7 +3,7 @@
 // a job in this browser's conversation (frontend-contract 3.3, 4.3), and nothing here is made up.
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
-import { getSession, SessionExpired, signOut, type CheckData } from "../api/client";
+import { getSession, SessionExpired, signOut, type CheckData, type UserInfo } from "../api/client";
 import MapView from "../components/MapView";
 import PlaceCard from "../components/PlaceCard";
 import SearchColumn from "../components/SearchColumn";
@@ -38,6 +38,7 @@ function Workspace({ id }: { id: string }) {
   const concepts = useConcepts();
   const health = useHealth();
   const { marks, mark } = useMarks();
+  const [user, setUser] = useState<UserInfo | null>(null);
 
   // The app needs a session: without one, sign in and come back to this page (the draft is kept).
   useEffect(() => {
@@ -45,7 +46,7 @@ function Workspace({ id }: { id: string }) {
     const toTry = () =>
       live && navigate("/try", { replace: true, state: { next: location.pathname + location.search } });
     getSession()
-      .then((s) => !s.authenticated && toTry())
+      .then((s) => (s.authenticated ? live && setUser(s.user ?? null) : toTry()))
       .catch((e: unknown) => e instanceof SessionExpired && toTry());
     return () => {
       live = false;
@@ -153,6 +154,8 @@ function Workspace({ id }: { id: string }) {
                 "application/geo+json",
               )
         }
+        user={user}
+        onUsers={() => navigate("/app/users")}
         onSignOut={() =>
           signOut()
             .catch(() => undefined)

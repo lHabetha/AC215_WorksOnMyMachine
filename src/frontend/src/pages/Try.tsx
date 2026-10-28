@@ -1,8 +1,11 @@
-// "/" and "/try": the shared password (frontend-contract 3.1, 4.2). Signed in already: straight on to the app.
+// "/" and "/try": sign in with email and password (frontend-contract 3.1, 4.2). Signed in already: straight on to the
+// app. While Earthgrep has no accounts yet, the same screen creates the first admin, unlocked by the old shared password.
 import { useEffect, useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { ApiError, getSession, NetworkError, signIn } from "../api/client";
+import { ApiError, getSession, setupFirstAdmin, signIn } from "../api/client";
 import { Wordmark } from "../components/Bits";
+import { Field, primary } from "../components/Form";
+import { failure } from "../lib/failure";
 import { useCountdown } from "../lib/format";
 
 export default function Try() {
@@ -10,7 +13,11 @@ export default function Try() {
   const asked = (useLocation().state as { next?: unknown } | null)?.next;
   const next = typeof asked === "string" && asked.startsWith("/app") ? asked : "/app"; // only back into the app
   const [checking, setChecking] = useState(true);
+  const [setup, setSetup] = useState(false);
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [name, setName] = useState("");
+  const [setupPassword, setSetupPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [until, setUntil] = useState<number | null>(null);
@@ -19,29 +26,39 @@ export default function Try() {
   useEffect(() => {
     let live = true;
     getSession()
-      .then((s) => live && (s.authenticated ? navigate(next, { replace: true }) : setChecking(false)))
+      .then((s) => {
+        if (!live) return;
+        if (s.authenticated) navigate(next, { replace: true });
+        else {
+          setSetup(s.setup_required ?? false);
+          setChecking(false);
+        }
+      })
       .catch(() => live && setChecking(false));
     return () => {
       live = false;
     };
   }, [navigate, next]);
 
+  const ready = email.trim() && password && (!setup || (name.trim() && setupPassword));
+
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!password || busy || wait > 0) return;
+    if (!ready || busy || wait > 0) return;
     setBusy(true);
     setError(null);
     try {
-      await signIn(password);
+      if (setup)
+        await setupFirstAdmin({ setup_password: setupPassword, email: email.trim(), name: name.trim(), password });
+      else await signIn(email.trim(), password);
       navigate(next, { replace: true });
     } catch (err) {
       setBusy(false);
-      if (err instanceof ApiError && err.code === "invalid_password") setError("That password is not right.");
-      else if (err instanceof ApiError && err.code === "rate_limited") {
-        setUntil(Date.now() + (err.retryAfterS ?? 60) * 1000);
-        setError(null);
-      } else if (err instanceof NetworkError) setError("Earthgrep can't be reached. Check your connection.");
-      else setError(err instanceof Error ? err.message : "Something went wrong. Try again.");
+      if (err instanceof ApiError && err.code === "invalid_password") setError(err.message);
+      else if (err instanceof ApiError && err.code === "conflict") {
+        setSetup(false); // someone else set up the first account meanwhile
+        setError(err.message);
+      } else setError(failure(err, setUntil));
     }
   }
 
@@ -53,17 +70,38 @@ export default function Try() {
           <p className="mt-8 text-sm text-muted">Checking…</p>
         ) : (
           <form onSubmit={submit} className="mt-8 space-y-4">
-            <label className="block">
-              <span className="text-sm text-ink-2">Password</span>
-              <input
-                type="password"
-                autoComplete="current-password"
-                autoFocus
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="mt-1.5 block w-full rounded-lg bg-panel px-3 py-2.5 text-ink ring-1 ring-line focus:ring-phosphor/60 focus:outline-none"
-              />
-            </label>
+            {setup && (
+              <>
+                <p className="text-sm text-ink-2">
+                  Earthgrep has no accounts yet. Create the first admin account with the shared password.
+                </p>
+                <Field
+                  label="Shared password"
+                  type="password"
+                  autoComplete="off"
+                  autoFocus
+                  value={setupPassword}
+                  onChange={setSetupPassword}
+                />
+                <Field label="Your name" autoComplete="name" value={name} onChange={setName} />
+              </>
+            )}
+            <Field
+              label="Email"
+              type="email"
+              autoComplete="username"
+              autoFocus={!setup}
+              value={email}
+              onChange={setEmail}
+            />
+            <Field
+              label={setup ? "New password" : "Password"}
+              type="password"
+              autoComplete={setup ? "new-password" : "current-password"}
+              value={password}
+              onChange={setPassword}
+              hint={setup ? "At least 10 characters." : undefined}
+            />
             {wait > 0 && (
               <p className="text-sm text-amber" role="alert">
                 Too many attempts. Wait {wait} s.
@@ -74,14 +112,13 @@ export default function Try() {
                 {error}
               </p>
             )}
-            <button
-              type="submit"
-              disabled={!password || busy || wait > 0}
-              className="w-full rounded-lg bg-phosphor py-2.5 font-medium text-ground disabled:bg-raised disabled:text-muted"
-            >
-              {busy ? "Signing in…" : "Continue"}
+            <button type="submit" disabled={!ready || busy || wait > 0} className={primary}>
+              {busy ? "Signing in…" : setup ? "Create account" : "Sign in"}
             </button>
-            <p className="text-xs text-muted">Earthgrep is in a closed preview. Use the password you were given.</p>
+            <p className="text-xs text-muted">
+              Earthgrep is in a closed preview. Accounts are by invitation; ask an admin for a link, also if you forgot
+              your password.
+            </p>
             <p className="font-mono text-[11px] text-muted">Results are similar places, not verified facts.</p>
           </form>
         )}
