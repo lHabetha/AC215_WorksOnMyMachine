@@ -1,12 +1,14 @@
 openapi: 3.1.0
 info:
   title: Earthgrep API
-  version: 1.1.0-ms2
+  version: 1.2.0-ms2
   description: >
     Contract between the Earthgrep frontend and the API (MS2). Additive changes only within v1.
     Clients must ignore unknown fields, event types and enum values.
     1.1.0: schemas for the agent's events tool, seeds and check (docs/ms2/agent-contracts.md) and details.chip_id;
     Event.data is anyOf (a oneOf with an any-object branch matched no event).
+    1.2.0: user accounts (email + password, invite only): SessionCreate.email, Session.user and setup_required,
+    /session/setup, /invites, /users. Jobs belong to the user, not the browser session.
 servers:
   - url: /api/v1
 security:
@@ -57,6 +59,120 @@ paths:
         - $ref: "#/components/parameters/ClientHeader"
       responses:
         "204": { description: Logged out }
+  /session/setup:
+    post:
+      operationId: setupFirstAdmin
+      description: Create the first admin while there are no accounts; unlocked by the old shared password.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SetupCreate" }
+      responses:
+        "204":
+          description: Logged in; sets the eg_session cookie
+          headers:
+            Set-Cookie:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+  /invites:
+    post:
+      operationId: createInvite
+      description: Admin only. An invite link for a new email, or a password reset link for an existing account.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InviteCreate" }
+      responses:
+        "201":
+          description: The link (the app's origin + path); valid 7 days, once
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InviteCreated" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+  /invites/{token}:
+    get:
+      operationId: getInvite
+      security: []
+      parameters:
+        - { name: token, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: A usable invite or reset link
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InviteInfo" }
+        "404": { $ref: "#/components/responses/Error" }
+  /invites/{token}/accept:
+    post:
+      operationId: acceptInvite
+      description: Set the password (an invite also creates the account, and needs a name) and log in.
+      security: []
+      parameters:
+        - { name: token, in: path, required: true, schema: { type: string } }
+        - $ref: "#/components/parameters/ClientHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InviteAccept" }
+      responses:
+        "204":
+          description: Logged in; sets the eg_session cookie
+          headers:
+            Set-Cookie:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+  /users:
+    get:
+      operationId: listUsers
+      description: Admin only.
+      responses:
+        "200":
+          description: All accounts, oldest first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserList" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+  /users/{user_id}:
+    patch:
+      operationId: updateUser
+      description: Admin only. Disabling signs the user out everywhere. Admins cannot disable or demote themselves.
+      parameters:
+        - { name: user_id, in: path, required: true, schema: { type: string } }
+        - $ref: "#/components/parameters/ClientHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UserUpdate" }
+      responses:
+        "200":
+          description: The updated user
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserInfo" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
   /concepts:
     get:
       operationId: listConcepts
@@ -170,8 +286,8 @@ components:
         code:
           type: string
           description: >
-            unauthenticated | invalid_password | not_found | validation_error | rate_limited |
-            search_unavailable | concept_unknown | region_unknown | llm_unavailable | internal.
+            unauthenticated | invalid_password | forbidden | conflict | not_found | validation_error | rate_limited |
+            search_unavailable | accounts_unavailable | concept_unknown | region_unknown | llm_unavailable | internal.
             More may be added; show unknown codes with their message.
         message: { type: string }
         retry_after_s: { type: [integer, "null"] }
@@ -193,12 +309,83 @@ components:
       properties:
         authenticated: { type: boolean }
         expires_at: { type: [string, "null"], format: date-time }
+        user:
+          oneOf:
+            - $ref: "#/components/schemas/UserInfo"
+            - { type: "null" }
+        setup_required:
+          type: boolean
+          default: false
+          description: No accounts yet; POST /session/setup creates the first admin
     SessionCreate:
       type: object
       required: [password]
       additionalProperties: false
       properties:
+        email: { type: [string, "null"], minLength: 3, maxLength: 254, pattern: "^[^@\\s]+@[^@\\s]+$" }
         password: { type: string, minLength: 1, maxLength: 200 }
+    SetupCreate:
+      type: object
+      required: [setup_password, email, name, password]
+      additionalProperties: false
+      properties:
+        setup_password: { type: string, minLength: 1, maxLength: 200 }
+        email: { type: string, minLength: 3, maxLength: 254, pattern: "^[^@\\s]+@[^@\\s]+$" }
+        name: { type: string, minLength: 1, maxLength: 100 }
+        password: { type: string, minLength: 10, maxLength: 200 }
+    UserInfo:
+      type: object
+      required: [id, email, name, role, status, created_at]
+      properties:
+        id: { type: string }
+        email: { type: string }
+        name: { type: string }
+        role: { type: string, enum: [admin, member] }
+        status: { type: string, enum: [active, disabled] }
+        created_at: { type: string, format: date-time }
+        last_login_at: { type: [string, "null"], format: date-time }
+    UserList:
+      type: object
+      required: [users]
+      properties:
+        users:
+          type: array
+          items: { $ref: "#/components/schemas/UserInfo" }
+    UserUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        role: { type: [string, "null"], enum: [admin, member] }
+        status: { type: [string, "null"], enum: [active, disabled] }
+    InviteCreate:
+      type: object
+      required: [email]
+      additionalProperties: false
+      properties:
+        email: { type: string, minLength: 3, maxLength: 254, pattern: "^[^@\\s]+@[^@\\s]+$" }
+        role: { type: string, enum: [admin, member], default: member }
+    InviteInfo:
+      type: object
+      required: [kind, email, expires_at]
+      properties:
+        kind: { type: string, enum: [invite, reset] }
+        email: { type: string }
+        expires_at: { type: string, format: date-time }
+    InviteCreated:
+      type: object
+      required: [kind, email, expires_at, path]
+      properties:
+        kind: { type: string, enum: [invite, reset] }
+        email: { type: string }
+        expires_at: { type: string, format: date-time }
+        path: { type: string, example: /invite/3q2-xY }
+    InviteAccept:
+      type: object
+      required: [password]
+      additionalProperties: false
+      properties:
+        name: { type: [string, "null"], minLength: 1, maxLength: 100, description: Required for kind invite }
+        password: { type: string, minLength: 10, maxLength: 200 }
     Concept:
       type: object
       required: [id, label, example_prompts]

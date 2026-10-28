@@ -1,9 +1,12 @@
 """One query through the public API, as the browser does it (stdlib only). Prints every event; exits 1 on failure.
 
-    python3 scripts/e2e_query.py BASE_URL "query text" [--password-env VAR] [--out FILE.jsonl]
+    python3 scripts/e2e_query.py BASE_URL "query text" [--email E] [--password-env VAR] [--out FILE.jsonl]
 
-The password comes from --password-file (e.g. ~/.config/earthgrep/app-password, mode 600), else from the environment
-variable named by --password-env (default EG_PASSWORD), else "dev" (the laptop password). It is never printed."""
+Logs in with an account: --email (default $EG_EMAIL, else dev@earthgrep.local) and the password from --password-file
+(e.g. ~/.config/earthgrep/app-password, mode 600), else from the environment variable named by --password-env (default
+EG_PASSWORD), else "dev-laptop-only". On a stack without accounts (fresh laptop) it first creates that account as the
+first admin, unlocked by the setup password $EG_SETUP_PASSWORD (default "dev", the laptop's). Passwords are never
+printed."""
 
 import argparse
 import http.cookiejar
@@ -22,6 +25,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("base")
     ap.add_argument("text")
+    ap.add_argument("--email", default=os.environ.get("EG_EMAIL", "dev@earthgrep.local"))
     ap.add_argument("--password-env", default="EG_PASSWORD")
     ap.add_argument("--password-file")
     ap.add_argument("--out", help="also write every event as JSON lines here")
@@ -55,8 +59,12 @@ def main() -> None:
         with open(os.path.expanduser(a.password_file)) as f:
             password = f.read().strip()
     else:
-        password = os.environ.get(a.password_env, "dev")
-    code, _ = call("POST", "/session", {"password": password})
+        password = os.environ.get(a.password_env, "dev-laptop-only")
+    if call("GET", "/session")[1].get("setup_required"):
+        setup = {"setup_password": os.environ.get("EG_SETUP_PASSWORD", "dev"), "email": a.email, "name": "Dev"}
+        code, _ = call("POST", "/session/setup", setup | {"password": password})
+        assert code == 204, f"first admin setup failed: {code}"
+    code, _ = call("POST", "/session", {"email": a.email, "password": password})
     del password
     assert code == 204, f"login failed: {code}"
     t0 = time.monotonic()

@@ -34,6 +34,7 @@ QUERY_RUN_JSON = (
 QUERY_RUN_TEXT = (
     "job_id",
     "session_id",
+    "user_id",
     "conversation_id",
     "client_msg_id",
     "text",

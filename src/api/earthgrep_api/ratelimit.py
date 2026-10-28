@@ -1,4 +1,4 @@
-"""Fixed-window rate limits in Redis (frontend contract 4.7): 30 jobs per session per hour, 300 jobs per day in
+"""Fixed-window rate limits in Redis (frontend contract 4.7): 30 jobs per user per hour, 300 jobs per day in
 total, 10 password attempts per IP per 10 minutes."""
 
 from datetime import UTC, datetime, timedelta

@@ -43,13 +43,67 @@ class Health(_Open):
     version: str | None = None
 
 
+Email = Annotated[str, Field(min_length=3, max_length=254, pattern=r"^[^@\s]+@[^@\s]+$")]
+NewPassword = Annotated[str, Field(min_length=10, max_length=200)]
+Role = Literal["admin", "member"]
+
+
+class UserInfo(_Open):
+    id: str
+    email: str
+    name: str
+    role: Role
+    status: Literal["active", "disabled"]
+    created_at: datetime
+    last_login_at: datetime | None = None
+
+
 class Session(_Open):
     authenticated: bool
     expires_at: datetime | None = None
+    user: UserInfo | None = None
+    setup_required: bool = False  # no accounts yet: POST /session/setup makes the first admin
 
 
 class SessionCreate(_Closed):
+    email: Email | None = None  # required since accounts (optional in the schema to stay additive)
     password: str = Field(min_length=1, max_length=200)
+
+
+class SetupCreate(_Closed):
+    setup_password: str = Field(min_length=1, max_length=200)  # the old shared password
+    email: Email
+    name: str = Field(min_length=1, max_length=100)
+    password: NewPassword
+
+
+class UserList(_Open):
+    users: list[UserInfo]
+
+
+class UserUpdate(_Closed):
+    role: Role | None = None
+    status: Literal["active", "disabled"] | None = None
+
+
+class InviteCreate(_Closed):
+    email: Email
+    role: Role = "member"
+
+
+class InviteInfo(_Open):
+    kind: Literal["invite", "reset"]
+    email: str
+    expires_at: datetime
+
+
+class InviteCreated(InviteInfo):
+    path: str = Field(examples=["/invite/3q2-xY..."])  # the link is the app's origin + path
+
+
+class InviteAccept(_Closed):
+    name: str | None = Field(None, min_length=1, max_length=100)  # required for kind invite
+    password: NewPassword
 
 
 class Concept(_Open):

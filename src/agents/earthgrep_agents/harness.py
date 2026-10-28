@@ -1251,6 +1251,7 @@ class Harness:
         return {
             "job_id": self.job_id,
             "session_id": self.meta.get("session_id", ""),
+            "user_id": self.meta.get("user_id") or None,
             "conversation_id": self.meta.get("conversation_id"),
             "client_msg_id": self.meta.get("client_msg_id"),
             "text": self.meta.get("text", ""),

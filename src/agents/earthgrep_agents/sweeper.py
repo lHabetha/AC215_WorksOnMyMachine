@@ -54,6 +54,7 @@ async def _row(r: Redis, job_id: str, version: str) -> dict[str, Any]:
     return {
         "job_id": job_id,
         "session_id": job.get("session_id") or "",
+        "user_id": job.get("user_id") or None,
         "conversation_id": job.get("conversation_id"),
         "client_msg_id": job.get("client_msg_id"),
         "text": job.get("text") or "",

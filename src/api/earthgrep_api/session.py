@@ -1,35 +1,48 @@
-"""Shared-password session (frontend contract 4.2): argon2id hash check, and an HttpOnly cookie `eg_session` that holds
-a random session id signed with EARTHGREP_SESSION_SECRET (itsdangerous, timestamped). Any App VM accepts any cookie,
-because they share the secret. No user accounts; the session id is what jobs and rate limits hang on."""
+"""Login session (frontend contract 4.2): an HttpOnly cookie `eg_session` holding {sid, uid, v}, signed with
+EARTHGREP_SESSION_SECRET (itsdangerous, timestamped). Any App VM accepts any cookie, because they share the secret.
+`uid` is the account (earthgrep_api.accounts), `v` its session_version: disabling a user or changing their password
+bumps the version and so ends every session of that user. `sid` is per login (job idempotency keys hang on it)."""
 
 import secrets
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from argon2 import PasswordHasher
-from argon2.exceptions import InvalidHashError, VerificationError
 from fastapi import Request, Response
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
+from earthgrep_api.accounts import User
 from earthgrep_api.errors import ApiError
 from earthgrep_api.settings import ApiSettings
 
 COOKIE = "eg_session"
-_hasher = PasswordHasher()
+
+
+@dataclass(frozen=True)
+class Caller:
+    """The logged-in user of a request."""
+
+    user: User
+    session_id: str
+    expires_at: datetime
+
+    @property
+    def user_id(self) -> str:
+        return self.user.id
 
 
 class SessionCodec:
     def __init__(self, settings: ApiSettings) -> None:
         # Without a secret (laptop, tests) cookies are signed with a random per-process key: they die on restart.
         secret = settings.session_secret or secrets.token_hex(32)
-        self._s = URLSafeTimedSerializer(secret, salt="eg-session-v1")
+        self._s = URLSafeTimedSerializer(secret, salt="eg-session-v2")  # v1 cookies (shared password) are invalid
         self.max_age = settings.session_max_age_s
         self.secure = settings.cookie_secure
 
-    def issue(self, response: Response) -> str:
+    def issue(self, response: Response, user: User) -> str:
         sid = secrets.token_urlsafe(18)
         response.set_cookie(
             COOKIE,
-            self._s.dumps({"sid": sid}),
+            self._s.dumps({"sid": sid, "uid": user.id, "v": user.session_version}),
             max_age=self.max_age,
             httponly=True,
             secure=self.secure,
@@ -41,8 +54,8 @@ class SessionCodec:
     def clear(self, response: Response) -> None:
         response.delete_cookie(COOKIE, path="/", httponly=True, secure=self.secure, samesite="lax")
 
-    def read(self, request: Request) -> tuple[str, datetime] | None:
-        """(session id, expiry) of a valid cookie, else None."""
+    def read(self, request: Request) -> tuple[str, str, int, datetime] | None:
+        """(session id, user id, session version, expiry) of a validly signed cookie, else None."""
         raw = request.cookies.get(COOKIE)
         if not raw:
             return None
@@ -50,27 +63,40 @@ class SessionCodec:
             data, signed_at = self._s.loads(raw, max_age=self.max_age, return_timestamp=True)
         except SignatureExpired, BadSignature:
             return None
-        sid = data.get("sid") if isinstance(data, dict) else None
-        if not isinstance(sid, str):
+        if not isinstance(data, dict):
             return None
-        return sid, signed_at.astimezone(UTC) + timedelta(seconds=self.max_age)
+        sid, uid, v = data.get("sid"), data.get("uid"), data.get("v")
+        if not (isinstance(sid, str) and isinstance(uid, str) and isinstance(v, int)):
+            return None
+        return sid, uid, v, signed_at.astimezone(UTC) + timedelta(seconds=self.max_age)
 
 
-def password_ok(password: str, password_hash: str | None) -> bool:
-    if not password_hash:
-        return False  # no password set yet: nobody gets in
-    try:
-        return _hasher.verify(password_hash, password)
-    except VerificationError, InvalidHashError:
-        return False
-
-
-def require_session(request: Request) -> str:
-    """FastAPI dependency: the caller's session id, or 401 unauthenticated."""
+async def current_caller(request: Request) -> Caller | None:
+    """The request's logged-in, active user, or None."""
     s = request.app.state.sessions.read(request)
-    if s is None:
+    users = request.app.state.users
+    if s is None or users is None:
+        return None
+    sid, uid, v, expires_at = s
+    user = await users.get(uid)
+    if user is None or user.status != "active" or user.session_version != v:
+        return None
+    return Caller(user=user, session_id=sid, expires_at=expires_at)
+
+
+async def require_session(request: Request) -> Caller:
+    """FastAPI dependency: the logged-in user, or 401 unauthenticated."""
+    caller = await current_caller(request)
+    if caller is None:
         raise ApiError(401, "unauthenticated", "Please log in again.")
-    return s[0]
+    return caller
+
+
+async def require_admin(request: Request) -> Caller:
+    caller = await require_session(request)
+    if caller.user.role != "admin":
+        raise ApiError(403, "forbidden", "Only admins can do this.")
+    return caller
 
 
 def client_ip(request: Request) -> str:
