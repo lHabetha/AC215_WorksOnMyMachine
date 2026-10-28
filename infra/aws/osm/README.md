@@ -69,7 +69,16 @@ infra/aws/ops/run.sh status osm-rebuild
    During the swap (about a minute) `osm_find` falls back to Overpass on its own.
 
 The merged extract of the newest two full builds stays in `osm/<build>/merged.osm.pbf` (~45 GB each, ~$1/month).
-Logs: `s3://earthgrep-ops-…/logs/osm/<build>-build.log` (VM) and `logs/data/jobs/osm-rebuild-*.log` (data box).
+Logs: `s3://earthgrep-ops-…/logs/osm/<build>-build.log` (VM, uploaded at every phase) and
+`logs/data/jobs/osm-rebuild-*.log` (data box). Progress without the VM or the Mac: `osm/<build>/STATUS`, one line
+(current phase, then DONE/FAILED, then LIVE or CHECK FAILED after the swap):
+
+```bash
+aws s3 cp s3://earthgrep-data-094028239533-usw2/osm/<build>/STATUS -
+```
+
+The extracts are from different days, so the merge holds two versions of objects edited in between;
+`osmium time-filter` keeps the newest, and `osmium fileinfo -e` checks the result before the import.
 
 `--install-timer` adds `eg-osm-rebuild.timer` on the data box: a full rebuild from `origin/main` at 03:00 UTC on the
 1st of each month (22:00/23:00 Boston time the evening before).

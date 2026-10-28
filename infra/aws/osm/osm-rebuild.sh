@@ -240,8 +240,10 @@ if check; then
   ec2 create-tags --resources "$VOL" --tags Key=State,Value=serving
   if [ -n "$OLD" ]; then ec2 delete-volume --volume-id "$OLD" && log "old volume $OLD deleted"; fi
   log "serving $BUILD_ID from $VOL on $DATA_IP:5433"
+  echo "$(date -u +%FT%TZ) LIVE: serving from $VOL on $DATA_IP:5433, check passed" | aws s3 cp --quiet - "$PREFIX/STATUS" || true
 else
   log "check FAILED on $VOL: swapping back"
+  echo "$(date -u +%FT%TZ) CHECK FAILED on $VOL: old volume back in service" | aws s3 cp --quiet - "$PREFIX/STATUS" || true
   unmount_osm; detach "$VOL"
   ec2 create-tags --resources "$VOL" --tags Key=State,Value=failed-check
   [ -z "$OLD" ] || { mount_osm "$OLD"; check || true; }
