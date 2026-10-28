@@ -230,6 +230,7 @@ LIVE_POINTS = {  # the probe's test points (ortho-config.json)
     "de_he": (8.68, 50.11),
     "de_hh": (10.00, 53.55),
     "de_mv": (12.10, 54.09),
+    "de_ni": (9.73, 52.37),
     "de_nw": (6.96, 50.94),
     "de_rp": (8.27, 50.00),
     "de_sh": (10.13, 54.32),
