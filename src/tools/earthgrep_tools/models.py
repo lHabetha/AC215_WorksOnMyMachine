@@ -13,6 +13,11 @@ NAIP_ATTRIBUTION = (
     "via Microsoft Planetary Computer"
 )
 
+# Copernicus Sentinel data licence: free, full and open, commercial use allowed; this credit line with the year.
+S2_ATTRIBUTION = (
+    "Contains modified Copernicus Sentinel data {year} (Sentinel-2 L2A, via Element 84 Earth Search on AWS)"
+)
+
 BBox = tuple[float, float, float, float]  # west, south, east, north (WGS84)
 
 
@@ -97,8 +102,8 @@ class WikidataResult(BaseModel):
 
 
 class Chip(BaseModel):
-    """An aerial image chip, north up, square on the ground (Web Mercator crop). png_bytes is None when no imagery
-    covers the point; `reason` then says why."""
+    """An aerial or satellite image chip, north up, square on the ground (Web Mercator crop). png_bytes is None when
+    no imagery covers the point; `reason` then says why. `source` names the imagery router's source (sources.py)."""
 
     chip_id: str
     lon: float
@@ -109,9 +114,9 @@ class Chip(BaseModel):
     png_bytes: bytes | None = Field(default=None, repr=False)
     reason: str | None = None
     source: str = "naip"
-    captured: date | None = None  # acquisition date of the (newest) NAIP image used
-    native_gsd_m: float | None = None  # NAIP resolution of that image: 0.3, 0.6 or 1.0 m
-    items: list[str] = Field(default_factory=list)  # Planetary Computer item ids that were cropped
+    captured: date | None = None  # acquisition date of the (first) image used
+    native_gsd_m: float | None = None  # resolution of that image (NAIP 0.3, 0.6 or 1.0 m; Sentinel-2 10 m)
+    items: list[str] = Field(default_factory=list)  # ids of the source's items that were cropped
     coverage: float = 0.0  # share of the chip with imagery (1.0 = full)
     attribution: str = NAIP_ATTRIBUTION
 

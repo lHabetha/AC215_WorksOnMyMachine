@@ -3,4 +3,5 @@ config:
   aws:region: us-west-2
   aws:profile: earthgrep-mgmt
   aws:allowedAccountIds: ["094028239533"]
+  earthgrep:anthonyEmail: acs@g.harvard.edu  # research.py: his Identity Center login
 encryptedkey: AQICAHiqwat4/GP1cZNi+5y+h5lRB3iMpDovCBXTWYVG02QMiwEy6qICMgqwH3EYe2pBPex/AAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMA8TkPbILTPvcB3fKAgEQgDviwL/so2Wva4pSg2QN/vCbYoPtYl3Bp/iZAWDf1WywhO7/tSVPnBeA9Sdox0+D4U21HY2DD8cVDLdOXg==

@@ -1,4 +1,4 @@
-"""Region sets beyond the CONUS states: a GeoParquet (region, geometry, country, source) that a build shards by
+"""Region sets beyond the CONUS states: a GeoParquet (region, geometry, country, name, source) that a build shards by
 (`--regions-file`).
 
     python -m earthgrep_index.clusters.regionsets americas-europe out.parquet [--only US-RI UY NL]
@@ -59,7 +59,12 @@ def us_states(cache_dir: Path) -> gpd.GeoDataFrame:
     st = gpd.read_file(f"zip://{Path(cache_dir) / 'census' / Path(CENSUS_STATES_5M_URL).name}").to_crs(4326)
     st = st[~st.STUSPS.isin({"PR", "VI", "GU", "MP", "AS"})]
     return gpd.GeoDataFrame(
-        {"region": "US-" + st.STUSPS.values, "country": "US", "source": "US Census Bureau, cb_2024_us_state_5m"},
+        {
+            "region": "US-" + st.STUSPS.values,
+            "country": "US",
+            "name": st.NAME.values,
+            "source": "US Census Bureau, cb_2024_us_state_5m",
+        },
         geometry=st.geometry.values,
         crs=4326,
     )
@@ -83,7 +88,9 @@ def geoboundaries(iso3: str, iso2: str, subgrouped: bool, cache_dir: Path) -> gp
     )
     if not subgrouped:
         return gpd.GeoDataFrame(
-            {"region": [iso2], "country": iso2, "source": source}, geometry=[g.union_all()], crs=4326
+            {"region": [iso2], "country": iso2, "name": str(g.shapeName.iloc[0]), "source": source},
+            geometry=[g.union_all()],
+            crs=4326,
         )
     codes = []
     for iso in g.get("shapeISO", [None] * len(g)):
@@ -92,7 +99,11 @@ def geoboundaries(iso3: str, iso2: str, subgrouped: bool, cache_dir: Path) -> gp
     # A code used by two units (MX-MEX for Mexico City and México state, EC-H twice) would merge them: use names.
     dup = {c for c in codes if c and codes.count(c) > 1}
     ids = [f"{iso2}-{c if c and c not in dup else slug(n)}" for c, n in zip(codes, g.shapeName, strict=True)]
-    out = gpd.GeoDataFrame({"region": ids, "country": iso2, "source": source}, geometry=g.geometry.values, crs=4326)
+    out = gpd.GeoDataFrame(
+        {"region": ids, "country": iso2, "name": g.shapeName.values, "source": source},
+        geometry=g.geometry.values,
+        crs=4326,
+    )
     # Several polygons with one id (multi-part units or reused codes): merge them.
     return gpd.GeoDataFrame(out.dissolve(by="region", aggfunc="first").reset_index())
 

@@ -60,6 +60,8 @@ if [ "$PROFILE" = app ]; then
   S_SEARCH=$(secret earthgrep/shared/SEARCH_INTERNAL_TOKEN)
   S_KEY=$(secret earthgrep/shared/ANTHROPIC_API_KEY "")
   S_KEY2=$(secret earthgrep/shared/ANTHROPIC_API_KEY_FALLBACK "")
+  # OSM PostGIS on the data box (:5433, infra/aws/osm/README.md); empty = osm_find stays on Overpass.
+  S_OSM=$(secret earthgrep/shared/OSM_READER_PASSWORD "")
   # NAIP footprint index for the imagery checks (~6 MB, earthgrep_tools.naip): s3://<data bucket>/imagery/naip-index/
   # -> /opt/earthgrep/data, mounted at /data in the containers. The newest file wins (its name is in every chip_id).
   mkdir -p "$EG/data/imagery/naip-index"
@@ -96,6 +98,10 @@ q() {   # single quotes: compose never interpolates the `$` in an argon2 hash. P
     q ANTHROPIC_API_KEY_FALLBACK "$S_KEY2"
     q EARTHGREP_HOST_DATA "$EG/data"
     [ -z "$NAIP_INDEX" ] || q EARTHGREP_TOOLS_NAIP_INDEX_PATH "/data/imagery/naip-index/$NAIP_INDEX"
+    if [ -n "$S_OSM" ]; then   # osm_find falls back to Overpass by itself while the database is unreachable
+      q EARTHGREP_OSM_BACKEND postgis
+      q EARTHGREP_OSM_DSN "postgresql://osm_reader:$S_OSM@$EG_DATA_HOST:5433/osm"
+    fi
   fi
 } >"$TMP"
 mv "$TMP" "$DIR/.env"
