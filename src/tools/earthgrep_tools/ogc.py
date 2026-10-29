@@ -54,9 +54,11 @@ class OrthoSource:
     tile_px: int = 256
     max_concurrency: int = 8  # requests in flight per process (polite; none of these publishes a limit)
     key: str = ""  # ToolSettings field holding the service's free key
-    # how the key is sent: "basic" = HTTP Basic auth user name (never in a URL, so never in a log line); "query" = the
-    # url's {key} is filled with it (for services that take nothing else; redacted from error messages)
-    key_auth: Literal["basic", "query"] = "query"
+    # how the key is sent: "basic" = HTTP Basic auth user name, "header" = the value of the key_header request header
+    # (neither is ever in a URL, so never in a log line); "query" = the url's {key} is filled with it (for services that
+    # take nothing else; redacted from error messages)
+    key_auth: Literal["basic", "header", "query"] = "query"
+    key_header: str = "token"
 
 
 def _key(ctx: ToolContext, src: OrthoSource) -> str | None:
@@ -131,10 +133,12 @@ def _is_image(r: Any) -> bool:
 
 
 def _auth(ctx: ToolContext, src: OrthoSource) -> dict[str, str]:
-    """Request headers carrying the key, for key_auth="basic"."""
+    """Request headers carrying the key, for key_auth="basic" or "header"."""
     key = _key(ctx, src)
-    if not key or src.key_auth != "basic":
+    if not key or src.key_auth == "query":
         return {}
+    if src.key_auth == "header":
+        return {src.key_header: key}
     return {"Authorization": "Basic " + base64.b64encode(f"{key}:".encode()).decode()}
 
 
@@ -301,8 +305,7 @@ DL_ZERO = "dl-de/zero-2-0"
 # Every row answered real pixels at a test point on 27 Oct 2026 (Project/imagery-tests/RESULTS.md and
 # ortho-config.json, which also has a GetMap example per row). max_zoom is the deepest level with imagery at every test
 # point; a missing level is a 404 and falls through to the next source.
-# Left out: Bremen (licence unclear), Denmark (its free token was refused at the 29 Oct check; DFD_GoogleMapsCompatible
-# WMTS at api.dataforsyningen.dk/orto_foraar_webm_DAF, KVP only).
+# Left out: Bremen (licence unclear).
 ORTHO_SOURCES: tuple[OrthoSource, ...] = (
     OrthoSource(
         "ign_fr",
@@ -379,6 +382,23 @@ ORTHO_SOURCES: tuple[OrthoSource, ...] = (
         max_zoom=17,
         key="mml_api_key",
         key_auth="basic",  # MML takes the key as the Basic auth user name (maanmittauslaitos.fi/en/node/13473)
+    ),
+    OrthoSource(
+        # Needs the free Dataforsyningen token (settings.dataforsyningen_token), sent as the "token" header (checked
+        # 29 Oct 2026: 200 image/jpeg in Copenhagen; TILEMATRIX=DFD_GoogleMapsCompatible:16 instead of 16 is a 400).
+        # Spring orthophotos ("Ortofoto foraar"), ~0.12 m; WMTS KVP only, tile matrix set DFD_GoogleMapsCompatible.
+        "dfd_dk",
+        frozenset({"DK"}),
+        0.12,
+        "tiles",
+        "https://api.dataforsyningen.dk/orto_foraar_webm_DAF?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0"
+        "&LAYER=orto_foraar_webm&STYLE=default&FORMAT=image/jpeg&TILEMATRIXSET=DFD_GoogleMapsCompatible"
+        "&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}",
+        "Contains data from Klimadatastyrelsen (Dataforsyningen), Ortofoto foraar",
+        "Dataforsyningen terms for free data (attribution)",
+        max_zoom=20,
+        key="dataforsyningen_token",
+        key_auth="header",
     ),
     OrthoSource(
         "lio_on",
