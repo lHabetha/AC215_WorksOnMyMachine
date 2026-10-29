@@ -79,7 +79,10 @@ def page(pairs: dict, rows: list[list[dict]]) -> str:
                 f"<figcaption>{yr} · {html.escape(when)}</figcaption></figure>"
                 if src
                 else f'<figure><div class="missing">{html.escape(when)}</div><figcaption>{yr}</figcaption></figure>'
-                for yr, src, when in ((a, c["src_a"], c["date_a"]), (b, c["src_b"], c["date_b"]))
+                for yr, src, when in (
+                    (c.get("year_a", a), c["src_a"], c["date_a"]),
+                    (c.get("year_b", b), c["src_b"], c["date_b"]),
+                )
             )
             tag = html.escape(c.get("tag") or f"{c['cos']:.3f}")  # a sample may label its cards itself
             cards.append(
@@ -108,15 +111,22 @@ def main() -> None:
     p.add_argument("pairs_json", type=Path)
     p.add_argument("naip_parts", type=Path)
     p.add_argument("out", type=Path)
+    p.add_argument("--fallback-a", type=int, help="NAIP year to use where year a has no photo (Maine skipped 2016)")
+    p.add_argument("--fallback-b", type=int, help="the same for year b")
     args = p.parse_args()
     pairs = json.loads(args.pairs_json.read_text())
-    idx = {y: year_index(args.naip_parts, y) for y in (pairs["a"], pairs["b"])}
     cells = [c for band in pairs["bands"] for c in band["cells"]]
-    with ThreadPoolExecutor(16) as pool:
-        got_a = list(pool.map(lambda c: chip(idx[pairs["a"]], *c["lonlat"]), cells))
-        got_b = list(pool.map(lambda c: chip(idx[pairs["b"]], *c["lonlat"]), cells))
-    for c, (sa, da), (sb, db) in zip(cells, got_a, got_b, strict=True):
-        c.update(src_a=sa, date_a=da, src_b=sb, date_b=db)
+    for side, fallback in (("a", args.fallback_a), ("b", args.fallback_b)):
+        for year in (pairs[side], fallback):
+            todo = [c for c in cells if c.get(f"src_{side}") is None] if year else []
+            if not todo:
+                continue
+            idx = year_index(args.naip_parts, year)
+            with ThreadPoolExecutor(16) as pool:
+                got = list(pool.map(lambda c, idx=idx: chip(idx, *c["lonlat"]), todo))
+            for c, (src, when) in zip(todo, got, strict=True):
+                if src or year == pairs[side]:
+                    c.update({f"src_{side}": src, f"date_{side}": when, f"year_{side}": year})
     rows, k = [], 0
     for band in pairs["bands"]:
         rows.append(cells[k : k + len(band["cells"])])

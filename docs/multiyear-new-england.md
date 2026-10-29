@@ -371,6 +371,21 @@ Run `20261029T034033Z-1a52582e`, cell level over all 107.3 M New England cells; 
 - **Keyframe (0.95, 0.97):** top-list precision and recall equal the full layers for all three tasks, so change
   queries lose nothing at τ = 0.97.
 
+### 6.9 New roads since 2017 (29 Oct)
+
+Run `20261029T172535Z-229688a3`, `experiments/multiyear-ne/src/multiyear_ne/roads.py`; table and NAIP check in
+`experiments/multiyear-ne/README.md`. A street (8–12 m) is too narrow for a 40 m cell, so the answer is built from OSM
+road segments as mapped today: a segment is a candidate new road when at least half of its cells changed between 2017
+and 2025 (cos < 0.90) and were undeveloped in NLCD 2017 [decision for this check].
+
+- 16,456 of 1.86 M segments (5,900 of 422,000 km). Residential and service candidates are mostly new subdivisions,
+  lots and commercial sites with their roads (~15 of 18 on NAIP) and include 70–90 % of the segments NLCD calls newly
+  developed. Track candidates are logging next to existing tracks. Major roads: almost none, as expected.
+- So "new roads since 2017" works as **OSM roads × change since A × undeveloped in A**, with the road class as a
+  filter. The agent needs a road layer (OSM) and a change layer; no road concept vector. Widenings stay invisible.
+- NLCD maps paved roads as developed (74 % of TIGER-road cells in 2017), which answers the earlier [verify].
+  OSM `start_date` / `opening_date` mostly mark rebuilt or planned roads, so OSM has no dated truth for new roads.
+
 ## 7. Risks and open items
 
 - ~~All nine layers finished~~, ~~2025 complete for New England~~, ~~Germany in the build~~: checked 27 Oct (§5.1).

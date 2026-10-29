@@ -22,6 +22,7 @@ USPVDB: USGS / LBNL (public domain). OSM data © OpenStreetMap contributors (ODb
 | `forest`, `nlcd` | change truth per 40 m cell: Hansen GFC v1.13 forest loss (T4) and OSM forest seeds; Annual NLCD 1.2 land cover per year (T5 became developed, T6 farmland lost to development) |
 | `keyframe`, `plot_keyframe` | 2025 in full plus, per older year, only cells with cos to 2025 below τ, vs exact per-year search: storage, recall@K, exact-score gap, solar change check |
 | `kfserve` | keyframe as real index builds (`build --tau`: delta shards `$EG_KF/tau97/l40-<year>/`, same format and centroids as the year) and served by `earthgrep_search` plan + scan (`bench`: full vs keyframe, storage, warm latency, cell and site recall) |
+| `roads` | new roads since 2017: OSM road segments (as mapped today) whose 40 m cells changed 2017→2025 (cos < 0.90) and were undeveloped in NLCD 2017; counts per road class, NLCD agreement, TIGER and dated-road controls, NAIP samples |
 
 ## Run (on the VM, as `ubuntu`)
 
@@ -145,3 +146,32 @@ Numbers go here and in the plan, each with its `run_id`. All over New England at
   delta scan is not cheaper than a full year (the cell floor dominates); for change queries over several years the 2025
   scan is shared. The drop check uses a binary search over the year's sorted stored ids; `np.isin` re-sorted all
   ~57 M ids on every query and made the first run ~25× slower.
+- **New roads since 2017** (`roads`, run `20261029T172535Z-229688a3`,
+  [`results/roads-…json`](results/roads-20261029T172535Z-229688a3.json); NAIP 2016 vs 2023 page of the samples:
+  [New Roads Since 2017](https://claude.ai/artifact/7hhe9gKUtJdf4GD5G4DyjD), private). A street is too narrow to see at
+  40 m, so the unit is the OSM road segment: 1.86 M segments (422,000 km) of motorway to track. A segment of at least 3
+  cells is a **candidate** when at least half its cells changed (cos(v_2017, v_2025) < 0.90) and were undeveloped in
+  NLCD 2017. 16,456 segments (5,900 km, 1.4 % of road km) are candidates.
+
+  | class | candidates (km) | also new by NLCD (½ the cells undeveloped 2017, developed 2025) | NLCD-new found | NAIP sample |
+  |---|---|---|---|---|
+  | residential | 2,937 (999) | 53 % | 90 % | ~8 of 10 new streets or construction |
+  | service | 9,338 (2,005) | 38 % | 70 % | ~7 of 8 new driveways, lots, buildings |
+  | track | 3,938 (2,746) | 2 % | 43 % | logging beside existing tracks; ~1 of 6 a new road |
+  | unclassified | 125 (121) | 19 % | 75 % | |
+  | tertiary to motorway | 32 (16) | 28 % | 63 % | 2–3 of 8: one new trunk road, one bridge; the rest vegetation next to old roads, water |
+  | all | 16,456 (5,913) | 32 % | 75 % | |
+
+  - **Works for new streets with development:** residential and service candidates are mostly subdivisions, lots and
+    commercial sites with their roads, and they find 70–90 % of the segments NLCD calls newly developed.
+  - **Tracks are logging:** most track candidates are cuts along a track that already existed. NLCD (2 %) agrees they
+    are not development. A forest-loss query, not a new-road query.
+  - **Major roads: almost nothing**, as expected for New England; most hits are changes beside an old road.
+  - **Controls:** TIGER-imported ways (in OSM since 2007–2008) are candidates at 0.6 % vs 1.0 % for other ways and make
+    up 12 % of candidates; on NAIP about 3 of 8 show new development along an older road, the rest logging or fields.
+    6 of 6 random non-candidate residential ways are unchanged. NLCD does map roads as developed (74 % of TIGER-road
+    cells were developed in 2017; motorway 99 %, residential 80 %, track 15 %), so the "undeveloped in 2017" rule
+    excludes most old paved roads.
+  - **OSM dates are no truth:** 29 ways carry a `start_date` / `opening_date` in 2017–2024 (more are planned dates);
+    the 3 new residential streets among them are candidates, the rest are rebuilt roads with no land change
+    (cos 0.93–0.99).
