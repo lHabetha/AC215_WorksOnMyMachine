@@ -1,6 +1,6 @@
 # Multiyear search on New England: plan
 
-**Status:** proposed 27 Oct 2026 (Anthony), team to confirm; decision record D20 in [`decisions.md`](decisions.md).
+**Status:** proposed 27 Oct 2026 (Anthony), team to confirm; decision record D22 in [`decisions.md`](decisions.md).
 **Target:** MS3 (12 Nov 2026). Legend as in [`CONTEXT.md`](CONTEXT.md): **[fact] / [calc] / [decision] / [open] / [verify]**.
 
 ## 1. Decision in short
@@ -273,7 +273,7 @@ by the image check (controls) and logged with its `job_id`.
 
 ## 8. Sources
 
-- CONTEXT §5.7 (change), §8 (scope); `decisions.md` D11 (USPVDB protocol), D18 (strict criterion), D20 (this decision).
+- CONTEXT §5.7 (change), §8 (scope); `decisions.md` D11 (USPVDB protocol), D18 (strict criterion), D22 (this decision).
 - `docs/ms2/ground-truth.md` §2.1 (sizes), §3 (experiments), §13 item 13 (coverage), §15 (decisions 8, 19, 23, 24).
 - Atlas P7: `experiments/cluster10m/atlas/ATLAS_REPORT.md`; feasibility test 3: `docs/feasibility.md`.
 - #37 (world build, 9 years), #44 (year and resolution per request), `experiments/aws-320m/RESULTS.md`.

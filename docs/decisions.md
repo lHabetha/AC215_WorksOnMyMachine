@@ -262,7 +262,7 @@ Plain HTML + JS with MapLibre GL from a CDN, served by nginx. nginx passes `/api
 - **Per-user cost (for later):** jobs carry `user_id` (Redis job hash) and `query_runs.user_id` records it, so spend can be summed per user. Jobs belong to the user, not the browser session; the per-hour job limit is per user.
 - **Not now:** Google sign-in (needs an OAuth app), email delivery (SES), spend limits and billing.
 
-## D20. Multiyear search and change queries start on New England, not Germany [decision, 27 Oct 2026 (Anthony); team to confirm. D19 is reserved for "MS2 as built"]
+## D22. Multiyear search and change queries start on New England, not Germany [decision, 27 Oct 2026 (Anthony); team to confirm. D19/D20 are reserved for the AWS/Pulumi docs]
 
 - **What:** the first region for searching years other than the current one, and for change queries ("became X between year A and year B"), is New England (US-ME, US-NH, US-VT, US-MA, US-RI, US-CT). This replaces the idea of adding Germany for the most recent five years first. Plan, steps and evaluation: [`multiyear-new-england.md`](multiyear-new-england.md).
 - **Why:**
