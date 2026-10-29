@@ -16,8 +16,12 @@ How it runs:
    ids -> row in the .bin (RowIndex, built on first use and kept on disk), split over the scan processes. Both
    layers must be on local disk. New England 2018 -> 2023 (4.5 M candidates): scan 2.1 s, join 4.0 s in one
    process.
-3. **Rank.** Candidates that fail the other year's line are dropped; the rest are ranked by the score change and
-   merged into sites (earthgrep_search.sites, the same rule as /v1/search).
+3. **Conditions** (optional). Each one is another vector with a min and/or max score in one of the two years, e.g.
+   "was farmland in 2020" for "farmland converted to solar since 2020": farm_q · v_2020 >= farm line. A condition on
+   the joined year costs one more dot product per cell in the join; one on the anchor year reads the anchor vectors
+   of the cells left after the line test (a second join, on fewer cells).
+4. **Rank.** Candidates that fail the other year's line or a condition are dropped; the rest are ranked by the score
+   change and merged into sites (earthgrep_search.sites, the same rule as /v1/search).
 """
 
 import threading
@@ -25,6 +29,7 @@ import time
 from concurrent.futures import Future, ProcessPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 import numpy as np
 
@@ -107,16 +112,16 @@ def gather(bin_path: Path, offsets: np.ndarray, counts: np.ndarray, rows: np.nda
 
 
 def join_part(
-    bin_path: str, offsets: np.ndarray, counts: np.ndarray, f_ids: str, f_rows: str, ids: np.ndarray, q: np.ndarray
+    bin_path: str, offsets: np.ndarray, counts: np.ndarray, f_ids: str, f_rows: str, ids: np.ndarray, Q: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray]:
-    """One piece of the join (runs in a scan process): (q · v of the ids found, found mask)."""
+    """One piece of the join (runs in a scan process): (v · Q.T [found, m] of the ids found, found mask)."""
     sorted_ids, rows = np.load(f_ids, mmap_mode="r"), np.load(f_rows, mmap_mode="r")
     if not len(sorted_ids):
-        return np.empty(0, np.float32), np.zeros(len(ids), bool)
+        return np.empty((0, len(Q)), np.float32), np.zeros(len(ids), bool)
     pos = np.minimum(np.searchsorted(sorted_ids, ids), len(sorted_ids) - 1)
     hit = sorted_ids[pos] == ids
     vec = gather(Path(bin_path), offsets, counts, np.asarray(rows[pos[hit]], np.int64))
-    return (decode(vec) @ q).astype(np.float32), hit
+    return (decode(vec) @ Q.T).astype(np.float32), hit
 
 
 def scores_of(
@@ -129,9 +134,10 @@ def scores_of(
     parts: int = 1,
 ) -> tuple[np.ndarray, np.ndarray]:
     """q · v of each cell id in `build` (regions[i] names the cell's region), split into about `parts` pieces over
-    `pool` (None = in this process). Returns (scores, found); cells the build does not hold (another region or a
-    different grid) get found = False and score NaN."""
-    s = np.full(len(ids), np.nan, np.float32)
+    `pool` (None = in this process). q is one vector [64] (scores [n]) or several [m, 64] (scores [n, m]). Returns
+    (scores, found); cells the build does not hold (another region or a different grid) get found = False and NaN."""
+    Q = np.atleast_2d(q).astype(np.float32)
+    s = np.full((len(ids), len(Q)), np.nan, np.float32)
     found = np.zeros(len(ids), bool)
     names = np.asarray(regions)
     per_part = max(1, -(-len(ids) // max(1, parts)))
@@ -144,13 +150,31 @@ def scores_of(
         sel = np.flatnonzero(names == name)
         for chunk in np.array_split(sel, -(-len(sel) // per_part)):
             args = (str(build.path / f"{name}.bin"), build.offsets[r], build.counts[r], str(f_ids), str(f_rows))
-            args += (ids[chunk], q)
+            args += (ids[chunk], Q)
             jobs.append((chunk, pool.submit(join_part, *args) if pool else join_part(*args)))
     for chunk, job in jobs:
         sc, hit = job.result() if isinstance(job, Future) else job
         s[chunk[hit]] = sc
         found[chunk[hit]] = True
-    return s, found
+    return (s[:, 0] if q.ndim == 1 else s), found
+
+
+@dataclass(frozen=True)
+class Condition:
+    """Another concept's score in one of the two years must be >= min and/or < max (unit vector)."""
+
+    vector: np.ndarray
+    layer: Literal["from", "to"]
+    min: float | None = None
+    max: float | None = None
+
+    def passes(self, s: np.ndarray) -> np.ndarray:
+        ok = ~np.isnan(s)
+        if self.min is not None:
+            ok &= s >= self.min
+        if self.max is not None:
+            ok &= s < self.max
+        return ok
 
 
 @dataclass
@@ -160,6 +184,7 @@ class ChangeResult:
     change: np.ndarray  # float32, s_to - s_from (gained) or s_from - s_to (lost)
     score_from: np.ndarray
     score_to: np.ndarray
+    conditions: np.ndarray  # float32 [n, len(conditions)], each condition's score
     stats: dict
 
 
@@ -177,9 +202,10 @@ def change_search(
     min_cells: int,
     max_cells: int,
     top_cells: int,
+    conditions: tuple[Condition, ...] = (),
 ) -> ChangeResult:
-    """Anchor scan above its line, join the other layer by cell id, keep cells below the other line, rank by change.
-    `anchor` is the `to` layer for direction "gained" and the `from` layer for "lost"."""
+    """Anchor scan above its line, join the other layer by cell id, keep cells below the other line that meet every
+    condition, rank by change. `anchor` is the `to` layer for direction "gained" and the `from` layer for "lost"."""
     build, scanner = anchor
     gained = direction == "gained"
     line_anchor, line_other = (line_to, line_from) if gained else (line_from, line_to)
@@ -189,8 +215,26 @@ def change_search(
     ((s_anchor, ids, reg_idx),), scan_stats = scanner.run(p, q[None, :], max_cells, floor=line_anchor)
     reg_names = [build.regions[i] for i in reg_idx.tolist()]
     t1 = time.perf_counter()
-    s_other, found = scores_of(other, rowidx, q, ids, reg_names, scanner.pool, scanner.processes)
+    other_side, anchor_side = ("from", "to") if gained else ("to", "from")
+    on_other = [i for i, c in enumerate(conditions) if c.layer == other_side]
+    on_anchor = [i for i, c in enumerate(conditions) if c.layer == anchor_side]
+    Q = np.stack([q, *(conditions[i].vector for i in on_other)])
+    S, found = scores_of(other, rowidx, Q, ids, reg_names, scanner.pool, scanner.processes)
+    s_other = S[:, 0]
     keep = found & (s_other < line_other)
+    below_line = int(keep.sum())
+    cond = np.full((len(ids), len(conditions)), np.nan, np.float32)
+    for j, i in enumerate(on_other):
+        cond[:, i] = S[:, 1 + j]
+        keep &= conditions[i].passes(cond[:, i])
+    if on_anchor:
+        sel = np.flatnonzero(keep)
+        Qa = np.stack([conditions[i].vector for i in on_anchor])
+        Sa, fa = scores_of(build, rowidx, Qa, ids[sel], [reg_names[i] for i in sel], scanner.pool, scanner.processes)
+        keep[sel] &= fa
+        for j, i in enumerate(on_anchor):
+            cond[sel, i] = Sa[:, j]
+            keep[sel] &= conditions[i].passes(Sa[:, j])
     t2 = time.perf_counter()
     delta = s_anchor - s_other  # s_to - s_from when gained, s_from - s_to when lost
     k = np.flatnonzero(keep)
@@ -204,6 +248,7 @@ def change_search(
         "candidates": len(ids),
         "capped": len(ids) >= max_cells,
         "joined": int(found.sum()),
+        "below_line": below_line,
         "kept": int(keep.sum()),
         "scan_ms": round((t1 - t0) * 1e3, 1),
         "join_ms": round((t2 - t1) * 1e3, 1),
@@ -215,5 +260,6 @@ def change_search(
         change=delta[k].astype(np.float32),
         score_from=s_from[k].astype(np.float32),
         score_to=s_to[k].astype(np.float32),
+        conditions=cond[k],
         stats=stats,
     )

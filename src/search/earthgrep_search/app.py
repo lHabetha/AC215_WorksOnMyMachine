@@ -30,11 +30,11 @@ from typing import Annotated, Any, Literal
 
 import numpy as np
 from fastapi import Depends, FastAPI, Header, HTTPException
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from earthgrep.runlog import get_logger
 from earthgrep.schemas import SearchRequest, SearchResponse
-from earthgrep_search.change import RowIndex, change_search
+from earthgrep_search.change import Condition, RowIndex, change_search
 from earthgrep_search.index import Build, Scanner, load_build, plan, resolve_build_dir
 from earthgrep_search.remote import LAYER_RE, Mirror, TooMuchData, newest_builds, open_store
 from earthgrep_search.settings import SearchSettings
@@ -102,6 +102,27 @@ class V1SearchResponse(BaseModel):
     stats: SearchStats
 
 
+class ChangeCondition(BaseModel):
+    """Another concept that must hold in one of the two years, e.g. "was farmland" in layer_from for "farmland
+    converted to solar": its score q_c · v must be >= min and/or < max in that layer (calibrate like the lines)."""
+
+    vector: list[float] = Field(min_length=64, max_length=64)
+    layer: Literal["from", "to"] = "from"
+    min: float | None = Field(None, ge=-1, le=1)
+    max: float | None = Field(None, ge=-1, le=1)
+
+    @field_validator("vector")
+    @classmethod
+    def _finite_nonzero(cls, v: list[float]) -> list[float]:
+        return finite_nonzero(v)
+
+    @model_validator(mode="after")
+    def _a_bound(self) -> ChangeCondition:
+        if self.min is None and self.max is None:
+            raise ValueError("a condition needs min, max or both")
+        return self
+
+
 class V1ChangeRequest(BaseModel):
     """Cells where q · v crosses the "is X" line between two layers of the same resolution. gained: X in `layer_to`,
     not in `layer_from`; lost: the reverse. The lines are per year (calibrate them on the seeds' scores in each
@@ -119,6 +140,7 @@ class V1ChangeRequest(BaseModel):
     min_cells: int = Field(655_360, ge=0)
     exclude: list[tuple[float, float]] = Field(default_factory=list, max_length=500)
     merge_m: float = Field(120, ge=0, le=2000)
+    conditions: list[ChangeCondition] = Field(default_factory=list, max_length=4)
 
     @field_validator("vector")
     @classmethod
@@ -133,6 +155,7 @@ class ChangeSite(BaseModel):
     change: float  # score_to - score_from (gained) or score_from - score_to (lost), at the best cell
     score_from: float
     score_to: float
+    conditions: list[float] = []  # each condition's score at the best cell, in request order
     cell_count: int
     area_m2: float
     region: str
@@ -150,7 +173,8 @@ class ChangeStats(BaseModel):
     candidates: int  # anchor-layer cells above their line
     capped: bool  # candidates hit EARTHGREP_CHANGE_MAX_CELLS (raise the line or name fewer regions)
     joined: int  # candidates found in the other layer
-    kept: int  # ... and below its line
+    below_line: int  # ... and below its line
+    kept: int  # ... and meeting every condition
     scan_ms: float
     join_ms: float
     ms: float
@@ -441,6 +465,10 @@ def v1_change(req: V1ChangeRequest) -> V1ChangeResponse:
     anchor, other = (req.layer_to, req.layer_from) if req.direction == "gained" else (req.layer_from, req.layer_to)
     q = np.asarray(req.vector, np.float32)
     q /= np.linalg.norm(q)
+    conds = tuple(
+        Condition(np.asarray(c.vector, np.float32) / np.linalg.norm(c.vector), c.layer, c.min, c.max)
+        for c in req.conditions
+    )
     s = st.settings
     try:
         res = change_search(
@@ -456,6 +484,7 @@ def v1_change(req: V1ChangeRequest) -> V1ChangeResponse:
             min_cells=req.min_cells,
             max_cells=s.change_max_cells,
             top_cells=s.change_top_cells,
+            conditions=conds,
         )
     except KeyError as e:
         msg = f"unknown region {e.args[0]!r}; use region ids like US-MA, country codes like US, or ALL"
@@ -481,6 +510,7 @@ def v1_change(req: V1ChangeRequest) -> V1ChangeResponse:
                 change=change,
                 score_from=round(float(res.score_from[n]), 6),
                 score_to=round(float(res.score_to[n]), 6),
+                conditions=[round(float(x), 6) for x in res.conditions[n]],
             )
         )
     stats = ChangeStats(

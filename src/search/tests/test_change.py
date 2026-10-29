@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from earthgrep.aef import decode
 from earthgrep_search.app import app
-from earthgrep_search.change import RowIndex, change_search, read_rows, region_ids, scores_of
+from earthgrep_search.change import Condition, RowIndex, change_search, read_rows, region_ids, scores_of
 from earthgrep_search.index import Scanner, load_build, plan
 
 TOKEN = {"X-Internal-Token": "test-token"}
@@ -130,6 +130,44 @@ def test_change_search_equals_brute_force(two_layers, tmp_path, direction, proce
     assert (np.diff(res.change) <= 1e-6).all()  # best change first
 
 
+@pytest.mark.parametrize("processes", [1, 2])
+def test_change_search_conditions(two_layers, tmp_path, processes):
+    """A condition on the joined year (from) and one on the anchor year (to), against brute force."""
+    _, b_from, b_to = two_layers
+    ids, v_from, _ = dense(b_from)
+    _, v_to, _ = dense(b_to)
+    q, c1, c2 = unit_q(3), unit_q(4), unit_q(5)
+    s_from, s_to = v_from @ q, v_to @ q
+    lf, lt = float(np.quantile(s_from, 0.7)), float(np.quantile(s_to, 0.6))
+    m1 = float(np.quantile(v_from @ c1, 0.3))  # "was c1 in from": at least its 30th percentile
+    m2 = float(np.quantile(v_to @ c2, 0.8))  # "is not c2 in to": below its 80th percentile
+    conds = (Condition(c1, "from", min=m1), Condition(c2, "to", max=m2))
+    keep = (s_to >= lt) & (s_from < lf) & (v_from @ c1 >= m1) & (v_to @ c2 < m2)
+    assert 20 < keep.sum() < ((s_to >= lt) & (s_from < lf)).sum()
+    scanner = Scanner(b_to, processes)
+    res = change_search(
+        (b_to, scanner),
+        b_from,
+        RowIndex(tmp_path / "ri"),
+        q,
+        ["US"],
+        direction="gained",
+        line_from=lf,
+        line_to=lt,
+        scan_fraction=1.0,
+        min_cells=0,
+        max_cells=100_000,
+        top_cells=100_000,
+        conditions=conds,
+    )
+    scanner.close()
+    assert res.stats["below_line"] == ((s_to >= lt) & (s_from < lf)).sum()
+    assert set(res.ids.tolist()) == set(ids[keep].tolist())
+    pos = np.searchsorted(ids, res.ids)
+    np.testing.assert_allclose(res.conditions[:, 0], (v_from @ c1)[pos], atol=1e-5)
+    np.testing.assert_allclose(res.conditions[:, 1], (v_to @ c2)[pos], atol=1e-5)
+
+
 def change_query(**kw):
     q = unit_q()
     return {
@@ -174,6 +212,16 @@ def test_v1_change(monkeypatch, tmp_path, two_layers, loaded):
         assert lost.status_code == 200, lost.text
         assert lost.json()["stats"]["kept"] == int(((s_from >= lf) & (s_to < lt)).sum())
 
+        c1 = unit_q(4)
+        m1 = float(np.quantile(v_from @ c1, 0.5))
+        cond = [{"vector": c1.tolist(), "layer": "from", "min": m1}]
+        r = c.post("/v1/change", json=change_query(line_from=lf, line_to=lt, conditions=cond), headers=TOKEN)
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body["stats"]["kept"] == int((keep & (v_from @ c1 >= m1)).sum())
+        assert body["stats"]["below_line"] == int(keep.sum())
+        assert all(s["conditions"][0] >= m1 - 1e-6 for s in body["sites"])
+
 
 @pytest.mark.parametrize(
     ("kw", "text"),
@@ -183,6 +231,8 @@ def test_v1_change(monkeypatch, tmp_path, two_layers, loaded):
         ({"layer_from": "l40-2019"}, "not on local disk"),
         ({"regions": ["US-ZZ"]}, "unknown region"),
         ({"line_to": 2.0}, "less than or equal"),
+        ({"conditions": [{"vector": [1.0] * 64, "layer": "from"}]}, "needs min, max or both"),
+        ({"conditions": [{"vector": [0.0] * 64, "min": 0.1}]}, "not all zero"),
     ],
 )
 def test_v1_change_rejects(monkeypatch, tmp_path, two_layers, loaded, kw, text):
