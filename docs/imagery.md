@@ -45,7 +45,8 @@ non-commercial).
 Element 84 Earth Search STAC (`sentinel-2-l2a`), the `visual` (TCI) COG read with the NAIP windowed read
 (`naip.read_rgba`). Cloud cover is only known per 110 km tile, so the least cloudy 5 % bucket wins, then the newest
 scene; chips across a tile edge are filled from the next scenes (at most 4). The search window starts on the first of
-a month, so chip ids stay the same for a month. Measured 27 Oct 2026: 161 chips/s from us-west-2, no rate limit seen.
+a month, so chip ids stay the same for a month. Measured 27 Oct 2026: 161 raw requests/s from us-west-2, no rate limit
+seen; whole chips through `imagery_chip` on an App VM: 4.9–7.0 chips/s (29 Oct, see "Speed of image checks").
 
 ## National orthophoto details
 
@@ -55,7 +56,8 @@ zoom just finer than the chip, capped at z18 (at most 16 tiles, stepping out for
 coverage it answers 404, transparent, white or black pixels; these count as no data, so a chip on a border has
 coverage below 1 and the router moves on. A WMS that answers with an XML exception is a failed read. Each source
 allows 8 requests in flight per process (none publishes a limit; Géoplateforme's WMS allows 40 req/s). Measured
-27 Oct 2026: 39–74 chips/s from German WMS, 4–18 chips/s from WMTS, no throttling in ~18,800 requests.
+27 Oct 2026: 39–74 raw requests/s from German WMS, 4–18 from WMTS, no throttling in ~18,800 requests; whole Bavarian
+chips through `imagery_chip` on an App VM: 4.5–5.2 chips/s at 8 requests in flight, 7.2–7.5 at 32 (29 Oct).
 `uv run pytest -m network src/tools/tests/test_ogc.py` reads one real chip per source.
 
 ## CBERS-4A details
@@ -65,6 +67,37 @@ windowed read. Items carry no cloud cover and no projection fields, so scenes ar
 the COG header, and pixels that are bright and grey (every band >= 215, spread <= 30) count as cloud; clouded parts
 are filled from older scenes (at most 4), and a chip still under 90 % sends the router to Sentinel-2. White sand, salt
 flats and white roofs are screened out too, so those fall back to Sentinel-2 as well.
+
+## Speed of image checks
+
+Measured 29 Oct 2026 on eg-app-1 (m7i.large, 2 vCPU) inside the dev stack's agents container, through
+`imagery_chip` and the harness's vision call (`experiments/imagery-speed/`, raw results in
+`s3://earthgrep-ops-094028239533-usw2/logs/app/imgbench/20261029T203223Z/`). 400 m chips at 512 px, random NAIP
+points, Haiku 5.5. "chip / LLM" = `AGENT_VISION_CONCURRENCY` / `AGENT_VISION_LLM_CONCURRENCY`, "threads" =
+`EARTHGREP_TOOLS_NAIP_READ_THREADS`.
+
+| Setting | Chips/s (alone, 100) | Haiku calls/s (alone) | s per 100 checks | s per 500 checks | run_id |
+|---|---|---|---|---|---|
+| PNG, chip 8 / LLM 16, threads 16 (before) | 4.2 | 10.4 at 16 | 24.3 | 100.4 | imgbench-e2e-20261029T210442-6d97, -210625-2fb0 |
+| PNG, chip 32 / LLM 32, threads 48 | 5.4 | 14.9 at 32 | 22.3 | 82.7 | imgbench-e2e-20261029T210649-9cb9, -210815-e432 |
+| JPEG, chip 8 / LLM 16, threads 16 | 4.8 | 10.4 at 16 | – | 76.0 | imgbench-e2e-20261029T211709-6115 |
+| JPEG, chip 32 / LLM 32, threads 48 | 6.7 | 14.9 at 32 | – | 55.0 | imgbench-e2e-20261029T211807-1de1 |
+| **JPEG, chip 16 / LLM 16, threads 32 (now)** | 6.7 at 32 | 10.4 at 16 | **18.6** | **56.5** | imgbench-e2e-20261029T212054-9dde, -212033-f60e |
+
+- **The chips are the limit, not Haiku.** One job's chips come from one Python process on a 2 vCPU VM; a NAIP chip
+  cost ~0.28 CPU-s, a third of it the PNG encode (90 ms; JPEG at quality 85: 1 ms, 58 KB instead of 423 KB). Since
+  29 Oct chips are JPEG (`models.encode_rgb`), which roughly halves a chip's CPU; the rest is reading the COG
+  windows (range reads + JPEG decode) and the warp.
+- **Haiku.** Both API keys have the same limits: 4,000 requests, 2 M input and 400 k output tokens per minute. One
+  key does ~10 calls/s at 16 in flight with no 429, and levels off at ~15 calls/s at 32–64 with bursts of 429s
+  (14 of 96 at 32, 125 of 192 at 64), far below the per-minute limits, so 16 in flight per job is enough and a
+  second key is not needed. A check is ~570 input + 57 output tokens, ~$0.00009. All workers also share
+  `CLAUDE_INFLIGHT_LIMIT` (40 calls at once).
+- **Per source** (chips alone, 400 m / 2 km, 8–32 in flight): NAIP 3.9–5.4 chips/s, Sentinel-2 4.9–7.0, Bavaria WMS
+  4.5–5.2 at 8 per source (7.2–7.5 at 32), all with PNG.
+- **AWS's NAIP copy** (`s3://naip-visualization`, us-west-2, requester pays) is no faster than the Azure copy (West
+  Europe) from an App VM: 2.3–4.8 vs 3.9–5.4 chips/s on the same points. Same campaigns (same file names), 3-band
+  JPEG-in-TIFF COGs, 512 px tiles, overviews to x32; 2024–2025 exist only as MRF in `naip-analytic`. Not used.
 
 ## Cluster-tagging sample
 
