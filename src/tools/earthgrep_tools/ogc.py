@@ -20,10 +20,12 @@ endpoints and throughput measured 27 Oct 2026 (Project/imagery-tests/RESULTS.md,
 """
 
 import asyncio
+import base64
 import io
 import math
 from dataclasses import dataclass
 from typing import Any, Literal
+from urllib.parse import parse_qsl
 
 import numpy as np
 
@@ -51,7 +53,10 @@ class OrthoSource:
     max_zoom: int = 18  # tiles
     tile_px: int = 256
     max_concurrency: int = 8  # requests in flight per process (polite; none of these publishes a limit)
-    key: str = ""  # ToolSettings field holding the service's free key; the url's {key} is filled with it
+    key: str = ""  # ToolSettings field holding the service's free key
+    # how the key is sent: "basic" = HTTP Basic auth user name (never in a URL, so never in a log line); "query" = the
+    # url's {key} is filled with it (for services that take nothing else; redacted from error messages)
+    key_auth: Literal["basic", "query"] = "query"
 
 
 def _key(ctx: ToolContext, src: OrthoSource) -> str | None:
@@ -125,12 +130,34 @@ def _is_image(r: Any) -> bool:
     return r.headers.get("content-type", "").startswith("image/")
 
 
+def _auth(ctx: ToolContext, src: OrthoSource) -> dict[str, str]:
+    """Request headers carrying the key, for key_auth="basic"."""
+    key = _key(ctx, src)
+    if not key or src.key_auth != "basic":
+        return {}
+    return {"Authorization": "Basic " + base64.b64encode(f"{key}:".encode()).decode()}
+
+
+def _url(ctx: ToolContext, src: OrthoSource, **kw: int) -> str:
+    key = _key(ctx, src) if src.key_auth == "query" else ""
+    return src.url.format(key=key or "", **kw)
+
+
 async def _get(ctx: ToolContext, src: OrthoSource, url: str, params: dict[str, Any] | None = None) -> bytes | None:
     """The image bytes, None on a 404 (no tile there); ToolError on anything else that is not an image."""
+    if params is not None and "?" in url:  # httpx would drop the URL's own query (e.g. a token) when given params
+        url, query = url.split("?", 1)
+        params = dict(parse_qsl(query, keep_blank_values=True)) | params
     async with ctx.semaphore(f"ortho:{src.name}", src.max_concurrency):
         try:
             r = await ctx.request(
-                f"ortho:{src.name}", "GET", url, params=params, timeout_s=ctx.settings.ortho_timeout_s
+                f"ortho:{src.name}",
+                "GET",
+                url,
+                params=params,
+                headers=_auth(ctx, src),
+                redact=(_key(ctx, src) or "") if src.key_auth == "query" else "",
+                timeout_s=ctx.settings.ortho_timeout_s,
             )
         except ToolError as e:
             if e.status == 404:
@@ -163,7 +190,7 @@ async def _wms(ctx: ToolContext, src: OrthoSource, merc: BBox, px: int) -> np.nd
         "HEIGHT": h,
         "FORMAT": src.fmt,
     }
-    content = await _get(ctx, src, src.url.format(key=_key(ctx, src)), params)
+    content = await _get(ctx, src, _url(ctx, src), params)
     img = decode(content) if content else None
     if img is None:
         return None
@@ -179,7 +206,7 @@ async def _arcgis(ctx: ToolContext, src: OrthoSource, merc: BBox, px: int) -> np
         "format": "jpg" if "jpeg" in src.fmt else "png",
         "f": "image",
     }
-    content = await _get(ctx, src, f"{src.url.format(key=_key(ctx, src))}/export", params)
+    content = await _get(ctx, src, f"{_url(ctx, src)}/export", params)
     return decode(content) if content else None
 
 
@@ -189,8 +216,7 @@ async def _tiles(ctx: ToolContext, src: OrthoSource, merc: BBox, px: int) -> np.
     while len(xy) > MAX_TILES:  # a chip much larger than the zoom suggests: step out
         z -= 1
         xy, bounds, (cols, rows) = tiles_for(merc, z, src.tile_px)
-    key = _key(ctx, src)
-    got = await asyncio.gather(*(_get(ctx, src, src.url.format(z=z, x=x, y=y, key=key)) for x, y in xy))
+    got = await asyncio.gather(*(_get(ctx, src, _url(ctx, src, z=z, x=x, y=y)) for x, y in xy))
     t = src.tile_px
     block = np.zeros((rows * t, cols * t, 4), np.uint8)
     x0, y0 = xy[0]
@@ -347,11 +373,12 @@ ORTHO_SOURCES: tuple[OrthoSource, ...] = (
         0.5,
         "tiles",
         "https://avoin-karttakuva.maanmittauslaitos.fi/avoin/wmts/1.0.0/ortokuva/default/WGS84_Pseudo-Mercator"
-        "/{z}/{y}/{x}.jpg?api-key={key}",
+        "/{z}/{y}/{x}.jpg",
         "Contains data from the National Land Survey of Finland (Maanmittauslaitos), orthophotos",
         CC_BY,
         max_zoom=17,
         key="mml_api_key",
+        key_auth="basic",  # MML takes the key as the Basic auth user name (maanmittauslaitos.fi/en/node/13473)
     ),
     OrthoSource(
         "lio_on",

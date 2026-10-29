@@ -63,11 +63,12 @@ class ToolContext:
         timeout_s: float,
         min_interval_s: float = 0.0,
         attempts: int | None = None,
+        redact: str = "",
         **kw: Any,
     ) -> httpx.Response:
         """Send with retries on 429/5xx/timeouts/connection errors (exponential backoff with jitter, Retry-After
         honoured); a rate-limit slot is taken before every attempt. Raises ToolError on final failure or on any
-        other 4xx."""
+        other 4xx. `redact` (e.g. a key the URL carries) is replaced by *** in logged and raised error text."""
         n = attempts or self.settings.max_attempts
         err = ""
         status: int | None = None
@@ -79,6 +80,8 @@ class ToolContext:
                 r = await self.client.request(method, url, timeout=timeout_s, **kw)
             except httpx.RequestError as e:  # timeouts, refused, reset, undecodable bodies
                 err, status = f"{type(e).__name__}: {e}"[:300], None
+                if redact:
+                    err = err.replace(redact, "***")
             else:
                 if r.status_code < 400:
                     log.info(
@@ -87,6 +90,8 @@ class ToolContext:
                     )
                     return r
                 status, err = r.status_code, f"HTTP {r.status_code}: {r.text[:300]}"
+                if redact:
+                    err = err.replace(redact, "***")
                 if r.status_code not in RETRY_STATUS:
                     raise ToolError(service, err, status)
                 retry_after = _retry_after(r)

@@ -305,3 +305,48 @@ def test_keyed_source_fills_the_key_and_hides_it_in_errors(mock_ctx, monkeypatch
         asyncio.run(go(bad))
     assert "s3cret" not in str(err.value)
     assert "***" in str(err.value)
+
+
+def test_basic_auth_key_stays_out_of_the_url(mock_ctx):
+    from pydantic import SecretStr
+
+    seen = []
+
+    def handler(r: httpx.Request) -> httpx.Response:
+        seen.append((str(r.url), r.headers.get("authorization", "")))
+        return httpx.Response(200, headers={"content-type": "image/png"}, content=textured((256, 256), (60, 90, 140)))
+
+    async def go():
+        ctx = mock_ctx(handler)
+        ctx.settings = ctx.settings.model_copy(update={"mml_api_key": SecretStr("s3cret")})
+        try:
+            source = src("tiles", "https://k.test/{z}/{x}/{y}.jpg", key="mml_api_key", key_auth="basic")
+            return await ogc.chip(ctx, source, 11.58, 48.14, 300, 512)
+        finally:
+            await ctx.aclose()
+
+    assert asyncio.run(go()).ok
+    assert all("s3cret" not in u for u, _ in seen)
+    assert {a for _, a in seen} == {"Basic czNjcmV0Og=="}  # base64("s3cret:")
+
+
+def test_query_key_is_redacted_in_retry_logs(mock_ctx, caplog):
+    from pydantic import SecretStr
+
+    def handler(r: httpx.Request) -> httpx.Response:
+        return httpx.Response(503, text=f"upstream down for {r.url}")
+
+    async def go():
+        ctx = mock_ctx(handler)
+        ctx.settings = ctx.settings.model_copy(update={"mml_api_key": SecretStr("s3cret"), "max_attempts": 2})
+        try:
+            source = src("wms", "https://k.test/wms?token={key}", layer="x", key="mml_api_key")
+            return await ogc.chip(ctx, source, 11.58, 48.14, 300, 64)
+        finally:
+            await ctx.aclose()
+
+    with caplog.at_level("WARNING"), pytest.raises(ToolError) as err:
+        asyncio.run(go())
+    assert "s3cret" not in str(err.value)
+    assert "s3cret" not in caplog.text
+    assert any("token=***" in str(getattr(r, "error", "")) for r in caplog.records)  # the token was sent
