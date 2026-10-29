@@ -101,6 +101,25 @@ class WikidataResult(BaseModel):
     attribution: str = WIKIDATA_ATTRIBUTION
 
 
+JPEG_QUALITY = 85  # chips are photos: ~58 KB and ~1 ms of CPU at 512 px, vs ~420 KB and ~90 ms as PNG
+
+
+def encode_rgb(rgb: Any) -> bytes:
+    """A chip's image bytes from an RGB uint8 array (h, w, 3): JPEG (experiments/imagery-speed, 29 Oct 2026)."""
+    import io
+
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.fromarray(rgb, "RGB").save(buf, format="JPEG", quality=JPEG_QUALITY)
+    return buf.getvalue()
+
+
+def image_type(data: bytes) -> str:
+    """Media type of chip bytes: JPEG since 29 Oct 2026, PNG before (still in the 24 h cache after a deploy)."""
+    return "image/jpeg" if data[:3] == b"\xff\xd8\xff" else "image/png"
+
+
 class Chip(BaseModel):
     """An aerial or satellite image chip, north up, square on the ground (Web Mercator crop). png_bytes is None when
     no imagery covers the point; `reason` then says why. `source` names the imagery router's source (sources.py)."""

@@ -13,7 +13,7 @@ import pyarrow.parquet as pq
 import pytest
 from PIL import Image
 
-from earthgrep_tools import imagery, imagery_chip, naip
+from earthgrep_tools import imagery, imagery_chip, models, naip
 from earthgrep_tools.imagery import chip_square
 
 EPSG = 26919  # NAD83 / UTM 19N, as Massachusetts NAIP
@@ -324,6 +324,8 @@ def test_direct_chip_across_four_items(corner_index, mock_ctx):
     assert again == c
     png = c.png_bytes
     assert Image.open(io.BytesIO(png)).size == (64, 64)
+    assert Image.open(io.BytesIO(png)).format == "JPEG"
+    assert models.image_type(png) == "image/jpeg"
     assert close(pixel(png, 8, 8), COLORS["nw"])  # north-up: row 0 is north
     assert close(pixel(png, 56, 8), COLORS["ne"])
     assert close(pixel(png, 8, 56), COLORS["sw"])

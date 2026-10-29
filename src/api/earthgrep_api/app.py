@@ -457,8 +457,11 @@ def create_app(
         response_class=Response,
         responses={
             200: {
-                "description": "The chip as a PNG image",
-                "content": {"image/png": {"schema": {"type": "string", "format": "binary"}}},
+                "description": "The chip as a JPEG image (PNG for chips made before 29 Oct 2026)",
+                "content": {
+                    "image/jpeg": {"schema": {"type": "string", "format": "binary"}},
+                    "image/png": {"schema": {"type": "string", "format": "binary"}},
+                },
             },
             401: ERR,
             404: ERR,
@@ -472,7 +475,8 @@ def create_app(
             png = await get_chip_png(chip_id)  # chips earthgrep_tools cached in Redis (24 h, any worker)
         if png is None:
             raise ApiError(404, "not_found", "This image has expired.")
-        return Response(png, media_type="image/png", headers={"Cache-Control": "private, max-age=86400"})
+        kind = "image/jpeg" if png[:3] == b"\xff\xd8\xff" else "image/png"
+        return Response(png, media_type=kind, headers={"Cache-Control": "private, max-age=86400"})
 
     @v1.api_route("/{path:path}", methods=["GET", "POST", "DELETE", "PUT", "PATCH"], include_in_schema=False)
     async def unknown(path: str) -> Response:
