@@ -1,6 +1,6 @@
-# MS2: the search service (`/v1/search`, `/v1/vectors`)
+# MS2: the search service (`/v1/search`, `/v1/change`, `/v1/vectors`)
 
-Code: `src/search/earthgrep_search/` (`app.py`, `index.py`, `sites.py`, `vectors.py`, `bench.py`), shared decoding
+Code: `src/search/earthgrep_search/` (`app.py`, `index.py`, `sites.py`, `change.py`, `vectors.py`, `bench.py`), shared decoding
 `earthgrep.aef.decode`. Contract: `earthgrep-agent-mvp-contracts.md` ("Vector space", "Search service"), to be
 copied to `docs/ms2/agent-contracts.md`. Runs on `eg-core` behind the search gate (port 9200, `X-Internal-Token`).
 
@@ -25,6 +25,7 @@ copied to `docs/ms2/agent-contracts.md`. Runs on `eg-core` behind the search gat
 |---|---|
 | `GET /health` | `{status: ok \| loading \| error, component, layer, build_id, loaded}`, always HTTP 200 |
 | `POST /v1/search` | `{vector[64], regions: ["US-MA", …] \| ["US"], layer, k_sites ≤ 100, scan_fraction 0.004, min_cells 655360, exclude: [[lon, lat]], merge_m 120}` → `{sites: [{site_id, lon, lat, similarity, cell_count, area_m2, region, bbox}], stats: {mode, regions, clusters_probed, cells_scanned, bytes_read, ms, build_id, processes}}` |
+| `POST /v1/change` | `{vector[64], layer_from, layer_to, direction: gained \| lost, line_from, line_to, regions, k_sites ≤ 100, scan_fraction 0.1, min_cells, exclude, merge_m}` → `{sites: [{site_id, lon, lat, change, score_from, score_to, cell_count, area_m2, region, bbox}], stats: {…, candidates, capped, joined, kept, scan_ms, join_ms, ms, build_ids}}` (added 29 Oct, see below) |
 | `POST /v1/vectors` | `{points: [{id, lon, lat}] ≤ 500, polygons: [{id, geometry}] ≤ 50, max_cells_per_polygon ≤ 25, layer}` → `{items: [{id, lon, lat, n_cells, vector \| null, valid}], layer, stats}` |
 | `POST /search` | the old MS1 stub, still 501 (`scripts/smoke.sh` checks the api's proxy against it) |
 
@@ -57,6 +58,43 @@ region, `US-NONE`, `k_sites` > 100, a non-polygon geometry, too many items), 503
    - `site_id` = `l40-2024:<best cell id>`, stable for the same build and query.
    - `cell_count` / `area_m2` count only the cells among the query's best 20,000, not the whole object on the ground.
    - `bbox` covers those cells, each with its half-cell margin.
+
+## How `/v1/change` works (added 29 Oct 2026)
+
+Change queries ("solar farms built between 2018 and 2023", "forest lost since 2020") over two layers of the same
+resolution, with the method chosen in the multiyear evaluation (`docs/multiyear-new-england.md` §4, §6.5;
+`experiments/multiyear-ne/`). Code: `earthgrep_search/change.py`.
+
+1. **Lines.** The caller sends the query vector and an "is X" line per year (`line_from`, `line_to`), calibrated on
+   its seeds in each layer (the evaluation used the 10th percentile of the seeds' cell scores). **gained** = score ≥
+   `line_to` in the later year and < `line_from` in the earlier one; **lost** = the reverse.
+2. **Anchor scan.** The year in which the cell must be X (`layer_to` for gained, `layer_from` for lost) is planned and
+   scanned like `/v1/search`, at `scan_fraction` 0.1 by default, but every cell above that year's line is kept (a
+   score floor in `index.scan`, up to `EARTHGREP_CHANGE_MAX_CELLS` = 6 M; `stats.capped` says when the cap was hit).
+   A top-k is not enough: the best sites by change are not the best cells by score (see the measurement below).
+3. **Join.** The candidates' vectors in the other year are read by cell id. Each (layer, region) gets a row index on
+   first use, its cell ids sorted with each one's row in the `.bin`. Building it is one pass over the ids plus a sort:
+   6.6 s for Maine (53.5 M cells), 15 s for New England. It is saved under `$EARTHGREP_CACHE_DIR/rowidx/<layer>/
+   <build_id>/` (12 bytes per cell, 1.3 GB per New England year) and memory-mapped after that. The lookups and reads
+   are split over the scan processes.
+4. **Rank.** Candidates at or above the other year's line are dropped. The `EARTHGREP_CHANGE_TOP_CELLS` (50,000) with
+   the largest change are merged into sites as in `/v1/search`, which ranks them by the change at their best cell.
+   Each site carries `change`, `score_from` and `score_to` of that cell.
+
+Both layers must be on local disk. A layer the service only reads from S3 on demand (sparse mirror, by cluster) has
+no per-cell join, so the request is a 422 that lists the local layers.
+
+**Measurement** (29 Oct 2026, research VM r7i.2xlarge with 8 processes, New England l40-2018 → l40-2023 on local
+disk, the solar query and lines of the go/no-go evaluation, seed draw 0):
+
+| | |
+|---|---|
+| year-2023 cells above the line, all of New England / in the nearest 10 % of clusters | 4.58 M / 4.53 M |
+| scanned / kept (below the 2018 line) | 10.7 M cells / 448,177, the same cells as the experiment's full computation |
+| top 100 sites vs the experiment's method (c) | the same: 18 new USPVDB facilities, 0 % stable, 80 % on no registry site |
+| warm latency | **3.7 s** (scan 2.1 s, join 1.4 s); before the join was parallel, 6.3 s |
+| first call | +15 s to build the 2018 row index (once per layer) |
+| scan share vs result (in-process sweep) | 3 % of clusters: 42 % of the candidates, 16 of 18 facilities; 10 %: 96 %, 18 of 18; 100 %: 16 s |
 
 ## How `/v1/vectors` works
 
@@ -209,6 +247,6 @@ $B vectors --points 20 --polygons 10 --repeat 2   # then again with --seed 7 (bl
 ## Settings (`EARTHGREP_*`)
 
 `INDEX_DIR` (default `$DATA_DIR/index`), `LAYER` (`l40-2024`), `INDEX_BUILD` (pin a build), `WORKERS` (0 = one per
-CPU), `TOP_CELLS` (20,000), `CHUNK_CELLS` (262,144), `VECTORS_SOURCE` (`gcs`), `CACHE_DIR`, `BLOCK_CACHE_RAM` (24),
+CPU), `TOP_CELLS` (20,000), `CHUNK_CELLS` (262,144), `CHANGE_MAX_CELLS` (6,000,000), `CHANGE_TOP_CELLS` (50,000), `VECTORS_SOURCE` (`gcs`), `CACHE_DIR`, `BLOCK_CACHE_RAM` (24),
 `BLOCK_CACHE_DISK_GB` (20), `READ_THREADS` (16), `BAND_THREADS` (64), `PREFETCH_TILE_INDEX`, `ALLOW_NO_TOKEN`; token
 `SEARCH_INTERNAL_TOKEN`.

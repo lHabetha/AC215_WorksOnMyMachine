@@ -30,6 +30,11 @@ No precomputed concept vectors, no probes, no click-to-search in the MVP.
   - `"US"` = every state shard, excluding `US-NONE`.
   - Planner: scan clusters nearest to the vector inside the chosen state shards until max(scan_fraction × cells in those shards, min_cells) cells are scanned; exact int8/decoded scoring; take the top cells; merge neighbouring cells (within `merge_m`) into sites; drop sites within ~200 m of `exclude` points.
   - response: `{sites: [{site_id, lon, lat, similarity, cell_count, area_m2, region, bbox: [minLon, minLat, maxLon, maxLat]}], stats: {mode, regions, clusters_probed, cells_scanned, bytes_read, ms}}`
+- `POST /v1/change` (added 29 Oct 2026 for multiyear change queries; design and measurements in `docs/ms2/search.md`)
+  - request: `{vector: [64 floats], layer_from: "l40-2018", layer_to: "l40-2023", direction: "gained" | "lost" (default gained), line_from: float, line_to: float, regions, k_sites ≤ 100, scan_fraction: 0.1, min_cells: 655360, exclude, merge_m: 120}`
+  - `line_*` = the "is X" score threshold in each year; calibrate on the seeds' scores in that layer (the evaluation used their 10th percentile). gained = X in `layer_to` (score ≥ line_to) and not X in `layer_from` (< line_from); lost = the reverse.
+  - Both layers must be on the search box's local disk and have the same resolution (422 otherwise).
+  - response: `{sites: [{site_id, lon, lat, change, score_from, score_to, cell_count, area_m2, region, bbox}], stats: {layer_from, layer_to, direction, mode, regions, clusters_probed, cells_scanned, candidates, capped, joined, kept, scan_ms, join_ms, ms, build_ids, processes}}`; sites ranked by `change` (score_to − score_from for gained, score_from − score_to for lost) at their best cell.
 - `POST /v1/vectors`
   - request: `{points: [{id, lon, lat}] (≤ 500), polygons: [{id, geometry: GeoJSON Polygon/MultiPolygon}] (≤ 50), max_cells_per_polygon: 25, layer: "l40-2024"}`
   - reads the 40 m cells directly from Google's public AlphaEarth 2024 files (the tile containing each location; cache tiles), never from the index.
