@@ -88,8 +88,8 @@ def test_scores_of_joins_by_id(two_layers, tmp_path):
     assert np.isnan(missing).all()
 
 
-@pytest.mark.parametrize("direction", ["gained", "lost"])
-def test_change_search_equals_brute_force(two_layers, tmp_path, direction):
+@pytest.mark.parametrize(("direction", "processes"), [("gained", 1), ("lost", 1), ("gained", 2)])
+def test_change_search_equals_brute_force(two_layers, tmp_path, direction, processes):
     _, b_from, b_to = two_layers
     ids, v_from, _ = dense(b_from)
     ids_to, v_to, _ = dense(b_to)
@@ -104,8 +104,9 @@ def test_change_search_equals_brute_force(two_layers, tmp_path, direction):
         keep = (s_from >= line_from) & (s_to < line_to)
         delta, anchor, other = s_from - s_to, b_from, b_to
     assert keep.sum() > 50
+    scanner = Scanner(anchor, processes)  # 2: the scan and the join run in a process pool
     res = change_search(
-        (anchor, Scanner(anchor, 1)),
+        (anchor, scanner),
         other,
         RowIndex(tmp_path / "ri"),
         q,
@@ -118,6 +119,7 @@ def test_change_search_equals_brute_force(two_layers, tmp_path, direction):
         max_cells=100_000,
         top_cells=100_000,
     )
+    scanner.close()
     assert res.stats["mode"] == "exact"
     assert res.stats["kept"] == keep.sum()
     assert set(res.ids.tolist()) == set(ids[keep].tolist())

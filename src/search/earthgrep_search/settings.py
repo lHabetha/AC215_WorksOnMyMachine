@@ -31,7 +31,8 @@ class SearchSettings(BaseSettings):
     chunk_cells: int = Field(1 << 18, ge=1024)  # cells decoded and scored per matrix product in a worker
 
     # /v1/change
-    change_max_cells: int = Field(2_000_000, ge=1000)  # anchor-year cells above the line kept per query
+    # anchor-year cells above the line kept per query: New England solar 2018 -> 2023 had 4.5 M in the scanned 10 %
+    change_max_cells: int = Field(6_000_000, ge=1000)
     change_top_cells: int = Field(50_000, ge=100)  # cells with the largest change merged into sites
 
     # /v1/vectors

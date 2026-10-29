@@ -13,13 +13,16 @@ How it runs:
    ranks up to 4.5 M of 4.6 M cells above the line. Scanning the nearest 10 % of the clusters found 96 % of the
    candidates and the same top 100 sites; 3 % found 42 %.
 2. **Join.** The candidates' vectors in the other year are read by cell id, through a per-region lookup of sorted
-   ids -> row in the .bin (RowIndex, built on first use and kept on disk). Both layers must be on local disk.
+   ids -> row in the .bin (RowIndex, built on first use and kept on disk), split over the scan processes. Both
+   layers must be on local disk. New England 2018 -> 2023 (4.5 M candidates): scan 2.1 s, join 4.0 s in one
+   process.
 3. **Rank.** Candidates that fail the other year's line are dropped; the rest are ranked by the score change and
    merged into sites (earthgrep_search.sites, the same rule as /v1/search).
 """
 
 import threading
 import time
+from concurrent.futures import Future, ProcessPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -41,16 +44,21 @@ class RowIndex:
     def __init__(self, cache: Path) -> None:
         self.cache = Path(cache)
         self.lock = threading.Lock()
-        self.loaded: dict[tuple[str, str, str], tuple[np.ndarray, np.ndarray]] = {}
+        self.loaded: dict[tuple[str, str, str], tuple[Path, Path]] = {}
 
     def get(self, build: Build, r: int) -> tuple[np.ndarray, np.ndarray]:
+        f_ids, f_rows = self.files(build, r)
+        return np.load(f_ids, mmap_mode="r"), np.load(f_rows, mmap_mode="r")
+
+    def files(self, build: Build, r: int) -> tuple[Path, Path]:
+        """(sorted ids .npy, rows .npy) of a region, built first if missing."""
         key = (build.layer, build.build_id, build.regions[r])
         with self.lock:
             if key not in self.loaded:
-                self.loaded[key] = self._open(build, r)
+                self.loaded[key] = self._build(build, r)
             return self.loaded[key]
 
-    def _open(self, build: Build, r: int) -> tuple[np.ndarray, np.ndarray]:
+    def _build(self, build: Build, r: int) -> tuple[Path, Path]:
         d = self.cache / build.layer / build.build_id
         f_ids, f_rows = d / f"{build.regions[r]}.ids.npy", d / f"{build.regions[r]}.rows.npy"
         if not (f_ids.is_file() and f_rows.is_file()):
@@ -66,7 +74,7 @@ class RowIndex:
                 "row index built",
                 extra={"layer": build.layer, "region": build.regions[r], "cells": len(ids), "s": time.time() - t0},
             )
-        return np.load(f_ids, mmap_mode="r"), np.load(f_rows, mmap_mode="r")
+        return f_ids, f_rows
 
 
 def region_ids(build: Build, r: int) -> np.ndarray:
@@ -82,11 +90,15 @@ def region_ids(build: Build, r: int) -> np.ndarray:
 
 def read_rows(build: Build, r: int, rows: np.ndarray) -> np.ndarray:
     """int8 vectors [n, 64] of the given rows of region r."""
-    counts = build.counts[r]
+    return gather(build.path / f"{build.regions[r]}.bin", build.offsets[r], build.counts[r], rows)
+
+
+def gather(bin_path: Path, offsets: np.ndarray, counts: np.ndarray, rows: np.ndarray) -> np.ndarray:
+    """int8 vectors [n, 64] of rows (file order) of one region's .bin, given its per-cluster offsets and counts."""
     starts = np.concatenate([[0], np.cumsum(counts)[:-1]])
     c = np.searchsorted(starts, rows, side="right") - 1
-    byte = build.offsets[r, c] + (rows - starts[c]) * DIM
-    mm = np.memmap(build.path / f"{build.regions[r]}.bin", dtype=np.uint8, mode="r")
+    byte = offsets[c] + (rows - starts[c]) * DIM
+    mm = np.memmap(bin_path, dtype=np.uint8, mode="r")
     out = np.empty((len(rows), DIM), np.int8)
     for i in range(0, len(rows), GATHER_ROWS):
         b = byte[i : i + GATHER_ROWS]
@@ -94,27 +106,50 @@ def read_rows(build: Build, r: int, rows: np.ndarray) -> np.ndarray:
     return out
 
 
-def scores_of(
-    build: Build, rowidx: RowIndex, q: np.ndarray, ids: np.ndarray, regions: list[str]
+def join_part(
+    bin_path: str, offsets: np.ndarray, counts: np.ndarray, f_ids: str, f_rows: str, ids: np.ndarray, q: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray]:
-    """q · v of each cell id in `build` (regions[i] names the cell's region). Returns (scores, found); cells the
-    build does not hold (another region or a different grid) get found = False and score NaN."""
+    """One piece of the join (runs in a scan process): (q · v of the ids found, found mask)."""
+    sorted_ids, rows = np.load(f_ids, mmap_mode="r"), np.load(f_rows, mmap_mode="r")
+    if not len(sorted_ids):
+        return np.empty(0, np.float32), np.zeros(len(ids), bool)
+    pos = np.minimum(np.searchsorted(sorted_ids, ids), len(sorted_ids) - 1)
+    hit = sorted_ids[pos] == ids
+    vec = gather(Path(bin_path), offsets, counts, np.asarray(rows[pos[hit]], np.int64))
+    return (decode(vec) @ q).astype(np.float32), hit
+
+
+def scores_of(
+    build: Build,
+    rowidx: RowIndex,
+    q: np.ndarray,
+    ids: np.ndarray,
+    regions: list[str],
+    pool: ProcessPoolExecutor | None = None,
+    parts: int = 1,
+) -> tuple[np.ndarray, np.ndarray]:
+    """q · v of each cell id in `build` (regions[i] names the cell's region), split into about `parts` pieces over
+    `pool` (None = in this process). Returns (scores, found); cells the build does not hold (another region or a
+    different grid) get found = False and score NaN."""
     s = np.full(len(ids), np.nan, np.float32)
     found = np.zeros(len(ids), bool)
     names = np.asarray(regions)
+    per_part = max(1, -(-len(ids) // max(1, parts)))
+    jobs: list[tuple[np.ndarray, Future | tuple[np.ndarray, np.ndarray]]] = []
     for name in np.unique(names).tolist():
         if name not in build.regions:
             continue
         r = build.regions.index(name)
+        f_ids, f_rows = rowidx.files(build, r)
         sel = np.flatnonzero(names == name)
-        sorted_ids, rows = rowidx.get(build, r)
-        if not len(sorted_ids):
-            continue
-        pos = np.minimum(np.searchsorted(sorted_ids, ids[sel]), len(sorted_ids) - 1)
-        hit = sorted_ids[pos] == ids[sel]
-        sel, pos = sel[hit], pos[hit]
-        s[sel] = decode(read_rows(build, r, np.asarray(rows[pos], np.int64))) @ q
-        found[sel] = True
+        for chunk in np.array_split(sel, -(-len(sel) // per_part)):
+            args = (str(build.path / f"{name}.bin"), build.offsets[r], build.counts[r], str(f_ids), str(f_rows))
+            args += (ids[chunk], q)
+            jobs.append((chunk, pool.submit(join_part, *args) if pool else join_part(*args)))
+    for chunk, job in jobs:
+        sc, hit = job.result() if isinstance(job, Future) else job
+        s[chunk[hit]] = sc
+        found[chunk[hit]] = True
     return s, found
 
 
@@ -154,7 +189,7 @@ def change_search(
     ((s_anchor, ids, reg_idx),), scan_stats = scanner.run(p, q[None, :], max_cells, floor=line_anchor)
     reg_names = [build.regions[i] for i in reg_idx.tolist()]
     t1 = time.perf_counter()
-    s_other, found = scores_of(other, rowidx, q, ids, reg_names)
+    s_other, found = scores_of(other, rowidx, q, ids, reg_names, scanner.pool, scanner.processes)
     keep = found & (s_other < line_other)
     t2 = time.perf_counter()
     delta = s_anchor - s_other  # s_to - s_from when gained, s_from - s_to when lost
