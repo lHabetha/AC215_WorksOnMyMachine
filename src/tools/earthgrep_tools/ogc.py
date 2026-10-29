@@ -275,7 +275,8 @@ DL_ZERO = "dl-de/zero-2-0"
 # Every row answered real pixels at a test point on 27 Oct 2026 (Project/imagery-tests/RESULTS.md and
 # ortho-config.json, which also has a GetMap example per row). max_zoom is the deepest level with imagery at every test
 # point; a missing level is a 404 and falls through to the next source.
-# Left out: Bremen (licence unclear), Denmark and Finland (free keys to register).
+# Left out: Bremen (licence unclear), Denmark (its free token was refused at the 29 Oct check; DFD_GoogleMapsCompatible
+# WMTS at api.dataforsyningen.dk/orto_foraar_webm_DAF, KVP only).
 ORTHO_SOURCES: tuple[OrthoSource, ...] = (
     OrthoSource(
         "ign_fr",
@@ -338,6 +339,19 @@ ORTHO_SOURCES: tuple[OrthoSource, ...] = (
         "© ČÚZK",
         CC_BY,
         max_zoom=20,
+    ),
+    OrthoSource(
+        # Needs the free MML API key (settings.mml_api_key). Tiles exist to z18, but z17 (~0.6 m) is about native.
+        "mml_fi",
+        frozenset({"FI"}),
+        0.5,
+        "tiles",
+        "https://avoin-karttakuva.maanmittauslaitos.fi/avoin/wmts/1.0.0/ortokuva/default/WGS84_Pseudo-Mercator"
+        "/{z}/{y}/{x}.jpg?api-key={key}",
+        "Contains data from the National Land Survey of Finland (Maanmittauslaitos), orthophotos",
+        CC_BY,
+        max_zoom=17,
+        key="mml_api_key",
     ),
     OrthoSource(
         "lio_on",

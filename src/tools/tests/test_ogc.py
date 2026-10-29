@@ -218,6 +218,7 @@ LIVE_POINTS = {  # the probe's test points (ortho-config.json)
     "basemap_at": (16.37, 48.21),
     "cuzk_cz": (14.42, 50.08),
     "lio_on": (-79.38, 43.65),
+    "mml_fi": (24.94, 60.17),
     "mrnf_qc": (-71.25, 46.85),
     "gugik_pl": (21.01, 52.23),
     "omw_vl": (3.72, 51.05),

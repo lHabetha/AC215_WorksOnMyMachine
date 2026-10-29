@@ -32,8 +32,8 @@ vision model ("Image: Sentinel-2 satellite image, 1200 m wide, 10 m per pixel, t
 |---|---|---|---|---|---|
 | `naip` | contiguous US | 0.3–0.6 m, newest 2023 | public domain | `imagery.py`, `naip.py` | live |
 | `sentinel2` | everywhere | 10 m, last 18 months, ≤ 20 % cloud per tile | Copernicus open licence, commercial OK | `sentinel2.py` | live |
-| national orthophotos (27 services) | FR + French Guiana, ES, NL, CH, AT, CZ, PL, Flanders + Brussels, Wallonia, UY, Ontario, Québec; DE: 15 states (all but Bremen) | 0.08–0.5 m | CC BY 4.0, Licence Ouverte, dl-de, OGD, OGL | `ogc.py` (WMS, WMTS/XYZ, ArcGIS export) | live |
-| more orthophotos | Bremen (licence unclear), Denmark and Finland (free key needed) | 0.1–0.25 m | open | `ogc.py` rows | to add |
+| national orthophotos (28 services) | FR + French Guiana, ES, NL, CH, AT, CZ, PL, FI (free key), Flanders + Brussels, Wallonia, UY, Ontario, Québec; DE: 15 states (all but Bremen) | 0.08–0.5 m | CC BY 4.0, Licence Ouverte, dl-de, OGD, OGL | `ogc.py` (WMS, WMTS/XYZ, ArcGIS export) | live |
+| more orthophotos | Bremen (licence unclear), Denmark (free token refused at the check) | 0.1–0.25 m | open | `ogc.py` rows | to add |
 | `cbers4a` | Brazil | 2 m, last 12 months | CC BY 4.0 (INPE) | `cbers.py` (STAC + COG, own cloud screen) | live |
 
 All of these allow commercial use, keeping chips and sending them to an LLM, with attribution. Not used, on purpose:
