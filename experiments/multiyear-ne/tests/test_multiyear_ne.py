@@ -310,3 +310,29 @@ def test_roads_segment_cells_and_per_segment():
     s = roads.summary(df)
     assert s["all"]["segments"] == 2
     assert s["residential"]["km"] == pytest.approx(0.4, rel=0.01)
+
+
+def test_gonogo_sites_and_labels():
+    from multiyear_ne import gonogo
+
+    head = pack(Cell(19, False, 40, 0, 0))
+    cell = lambda r, c: np.uint64(head | (r << 24) | c)  # noqa: E731
+    # two blobs: (10,10),(10,11),(11,12) connected diagonally; (20,20) alone
+    ids = np.sort(np.array([cell(10, 10), cell(10, 11), cell(11, 12), cell(20, 20)], np.uint64))
+    rank = np.array([0.5 if i != cell(11, 12) else 0.9 for i in ids], np.float32)
+    rank[ids == cell(20, 20)] = 0.7
+    peaks, best = gonogo.sites(ids, rank)
+    assert peaks.tolist() == [int(cell(11, 12)), int(cell(20, 20))]
+    assert best.tolist() == pytest.approx([0.9, 0.7])
+
+    t = gonogo.Truth.__new__(gonogo.Truth)
+    t.year = np.array([2020, 2015, 2018])
+    t.cells = np.array([cell(11, 12), cell(20, 20), cell(30, 30)], np.uint64)
+    t.fac = np.array([0, 1, 2])
+    lab, fac = t.label(np.array([cell(11, 12), cell(20, 20), cell(30, 30), cell(40, 40)], np.uint64), 2018, 2023)
+    assert lab.tolist() == [gonogo.NEW, gonogo.STABLE, gonogo.DROP, gonogo.OTHER]
+    assert fac.tolist() == [0, -1, -1, -1]
+    m = gonogo.metrics(lab, fac)
+    assert m["sites"] == 3
+    assert m["new_fac_100"] == 1
+    assert m["stable_share_50"] == pytest.approx(1 / 3)
