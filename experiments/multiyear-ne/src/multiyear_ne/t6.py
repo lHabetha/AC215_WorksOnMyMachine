@@ -14,7 +14,12 @@
    dev_or_solar   max(dev delta, solar delta) + farm drop (year-matched)
    both_soft      both_yearq where farm(2022) >= the 1st percentile of the farmland seeds' cell scores, else -9
    generic_farm   1 - cos(v_2022, v_2025), soft farmland gate as above
-   Metrics as multiyear_ne.change, once with all positives and once with solar positives set to don't-care.
+   both_rel       both_yearq where the cell looks more like farmland than like forest or developed in 2022
+                  (relative gate; forest q from the forest seeds of multiyear_ne.forest)
+   Metrics as multiyear_ne.change against four truths: strict (T6 as defined), no_solar (solar positives set to
+   don't-care), cluster (positives without a positive neighbour set to don't-care), open (farmland = 71, 81 or 82
+   in 2021 and 2022: NLCD often calls hay fields grassland), any (developed from y = 2023 or 2024 on, from any class
+   but 21: "became developed since 2022").
 3. **Samples for NAIP** (2021 before, 2023 after): 20 random positives and, for the best method, 10 true and 20 false
    positives among its top 1,000 cells.
 Writes $EG_WORK/t6-<run_id>.json (results) and t6-samples-<run_id>.json (input of multiyear_ne.gallery).
@@ -59,9 +64,9 @@ def isolated(ids: np.ndarray) -> np.ndarray:
 def year_queries(draw: int) -> tuple[dict, dict]:
     """q[(concept, year)] for developed and farmland in A and B, and the farmland soft line (p1 of seed cells) in A."""
     q, line = {}, {}
-    for c in ("developed", "farmland"):
+    for c in ("developed", "farmland", "forest"):
         seeds = gpd.read_parquet(change.seed_file(c, draw))
-        for y in (A, B):
+        for y in (A, B) if c != "forest" else (A,):
             sv = [v for v in change.seed_vectors(seeds, y) if len(v)]
             m = np.mean([v.mean(axis=0) / np.linalg.norm(v.mean(axis=0)) for v in sv], axis=0)
             q[(c, y)] = (m / np.linalg.norm(m)).astype(np.float32)
@@ -81,9 +86,11 @@ def main() -> None:
         q, line = year_queries(args.draw)
         q_solar = np.asarray(json.loads((args.score_run / "seeds.json").read_text())["q"], np.float32)
         names = [("developed", A), ("developed", B), ("farmland", A), ("farmland", B)]
-        qa = np.stack([q[k] for k in names] + [q_solar])  # columns: dev22 dev25 farm22 farm25 solar
+        qa = np.stack([q[k] for k in names] + [q_solar, q[("forest", A)]])  # dev22 dev25 farm22 farm25 solar forest22
         solar = solar_cells()
-        parts: dict[str, list] = {k: [] for k in ("ids", "sa", "sb", "cos", "lab", "cls", "y", "t5", "reg")}
+        parts: dict[str, list] = {
+            k: [] for k in ("ids", "sa", "sb", "cos", "lab", "cls", "y", "t5", "reg", "open", "any")
+        }
         for region in NE:
             ids, va = Shard(A, region).sorted()
             idb, vb = Shard(B, region).sorted()
@@ -91,7 +98,7 @@ def main() -> None:
             if not (np.array_equal(ids, idb) and np.array_equal(ids, d["ids"])):
                 raise SystemExit(f"{region}: ids differ between {A}, {B} and the NLCD truth")
             n = len(ids)
-            sa, sb, cos = np.empty((n, 5), np.float32), np.empty((n, 5), np.float32), np.empty(n, np.float32)
+            sa, sb, cos = np.empty((n, 6), np.float32), np.empty((n, 6), np.float32), np.empty(n, np.float32)
             for i in range(0, n, change.CHUNK):
                 da, db = decode(va[i : i + change.CHUNK]), decode(vb[i : i + change.CHUNK])
                 sa[i : i + change.CHUNK], sb[i : i + change.CHUNK] = da @ qa.T, db @ qa.T
@@ -102,7 +109,11 @@ def main() -> None:
             lab[t["t6_stable"]] = 3
             lab[t["t6_stable_farm"]] = 2
             lab[t["t6_new"]] = 1
-            _, y = nlcd.became_developed(d["cls"], A, B)
+            new, y = nlcd.became_developed(d["cls"], A, B)
+            i21, i22 = nlcd.YEARS.index(2021), nlcd.YEARS.index(2022)
+            open_farm = np.isin(d["cls"][:, i21], (71, *nlcd.FARM)) & np.isin(d["cls"][:, i22], (71, *nlcd.FARM))
+            parts["open"].append(np.where(new & open_farm, 1, np.where(lab == 1, 0, lab)).astype(np.int8))
+            parts["any"].append(np.where(new & (d["cls"][:, i22] != nlcd.OPEN_SPACE), 1, np.where(lab == 1, 0, lab)))
             for k, v in (("ids", ids), ("sa", sa), ("sb", sb), ("cos", cos), ("lab", lab)):
                 parts[k].append(v)
             parts["cls"].append(d["cls"][:, -1])
@@ -113,6 +124,7 @@ def main() -> None:
         ids, sa, sb, cos, lab = (np.concatenate(parts[k]) for k in ("ids", "sa", "sb", "cos", "lab"))
         cls25, ydev, t5 = np.concatenate(parts["cls"]), np.concatenate(parts["y"]), np.concatenate(parts["t5"])
         reg = np.concatenate(parts["reg"])
+        lab_open, lab_any = np.concatenate(parts["open"]).astype(np.int8), np.concatenate(parts["any"]).astype(np.int8)
         on_solar = np.isin(ids, solar)
 
         # 1. what the positives are
@@ -143,17 +155,25 @@ def main() -> None:
             "dev_or_solar": np.maximum(dev_d, solar_d) + farm_d,
             "both_soft": np.where(soft, dev_d + farm_d, change.OFF),
             "generic_farm": np.where(soft, 1 - cos, change.OFF),
+            "both_rel": np.where((sa[:, 2] > sa[:, 5]) & (sa[:, 2] > sa[:, 0]), dev_d + farm_d, change.OFF),
         }
-        lab_ns = np.where(pos & on_solar, 0, lab).astype(np.int8)  # solar positives -> don't-care
+        truths = {
+            "strict": lab,
+            "no_solar": np.where(pos & on_solar, 0, lab).astype(np.int8),  # solar positives -> don't-care
+            "cluster": np.where(iso, 0, lab).astype(np.int8),  # isolated positives -> don't-care
+            "open": lab_open,
+            "any": lab_any,
+        }
+        profile |= {f"positives_{k}": int((v == 1).sum()) for k, v in truths.items()}
         res: dict = {"run_id": run_id, "a": A, "b": B, "profile": profile, "soft_line": line, "methods": {}}
         for name, score in variants.items():
             score = score.astype(np.float32)
-            res["methods"][name] = {
-                "all": change.metrics(score, lab, NEG, rng),
-                "no_solar": change.metrics(score, lab_ns, NEG, rng),
-            }
-            log.info("t6 method", extra={"method": name, **res["methods"][name]["all"]["precision"]})
-        best = max(res["methods"], key=lambda k: res["methods"][k]["all"]["precision"]["1000"])
+            res["methods"][name] = {k: change.metrics(score, v, NEG, rng) for k, v in truths.items()}
+            log.info(
+                "t6 method",
+                extra={"method": name, **{k: v["precision"]["1000"] for k, v in res["methods"][name].items()}},
+            )
+        best = max(res["methods"], key=lambda k: res["methods"][k]["strict"]["precision"]["1000"])
         res["best"] = best
 
         # 3. samples for NAIP
