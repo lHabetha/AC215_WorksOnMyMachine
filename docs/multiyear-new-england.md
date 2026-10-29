@@ -341,6 +341,22 @@ Ranked by how much they would add. Like Hansen, each one is evaluation truth onl
 5. **Power plant retirements (EIA-860 retirement year):** a retired plant usually still stands, so only demolitions
    show. A handful of New England cases. A hand-checked before/after gallery, not a metric.
 
+### 6.8 First results for T4–T6 (29 Oct)
+
+Run `20261029T034033Z-1a52582e`, cell level over all 107.3 M New England cells; details and every method in
+`experiments/multiyear-ne/README.md` and `results/change-20261029T034033Z-1a52582e.md`.
+
+- **T4 forest loss since 2020:** generic change `1 − cos(v_A, v_B)` is best: 91 % of the top 1,000 cells and 82 % of
+  the top 10,000 are Hansen loss cells, AUC 0.98 against stable forest. The forest concept adds little, because in
+  New England most big vector changes are forest loss.
+- **T5 developed since 2017:** the developed-concept delta is best: 85 % / 70 % at the top 1,000 / 10,000, AUC 0.79.
+  Generic change finds only 7 % (it ranks logging first).
+- **T6 farmland to development since 2022:** 10 % at the top 1,000 at best. Not usable yet **[open]**: small,
+  scattered truth over two years, and possibly solar farms on farmland that the developed seeds do not resemble.
+- **Gating by the seed line per cell** drops most true positives. Rank by the delta instead.
+- **Keyframe (0.95, 0.97):** top-list precision and recall equal the full layers for all three tasks, so change
+  queries lose nothing at τ = 0.97.
+
 ## 7. Risks and open items
 
 - ~~All nine layers finished~~, ~~2025 complete for New England~~, ~~Germany in the build~~: checked 27 Oct (§5.1).

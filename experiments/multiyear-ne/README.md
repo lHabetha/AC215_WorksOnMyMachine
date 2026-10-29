@@ -82,3 +82,25 @@ Numbers go here and in the plan, each with its `run_id`. All over New England at
   (few cells sit between 0.90 and 0.95) while search quality does. The solar change check is not hurt at any τ: AUC
   0.96–0.97 vs 0.94 exact, and pre-existing farms flagged as new drop from 18 % to 3–10 % (T2a), because unchanged
   cells no longer add year-to-year noise.
+- **Change queries per cell** (run `20261029T034033Z-1a52582e`, [`results/change-…md`](results/change-20261029T034033Z-1a52582e.md);
+  30 held-out seeds per concept from NY/NJ/PA, q from 2025). Best method per task, precision among the top 1,000 /
+  10,000 cells and recall at |P| (base rate in brackets):
+
+  | Task | Best method | P@1k | P@10k | R@P | AUC vs stable |
+  |---|---|---|---|---|---|
+  | T4 deforested since 2020 (1.53 M cells, 1.4 %) | generic `1 − cos` | 91 % | 82 % | 40 % | 0.98 |
+  | T5 developed since 2017 (138 k cells, 0.13 %) | developed delta | 85 % | 70 % | 25 % | 0.79 |
+  | T6 farmland to development since 2022 (9.7 k cells, 0.01 %) | developed delta + farmland drop | 10 % | 2 % | 2 % | 0.50 |
+
+  - **Forest loss needs no concept:** in New England most large vector changes *are* forest loss, so generic change
+    wins (the forest gate adds 2 points at the top 1,000). This is the opposite of solar, where generic change failed.
+  - **Development needs the concept:** generic change finds 7 % at the top 10,000 (it finds logging); the developed
+    delta finds 70 %.
+  - **T6 does not work yet:** 10 % at the top 1,000 is a 1,000× lift over the base rate but not a usable answer. Likely
+    causes, to check [open]: the positives are few and scattered over a short window (2023–2024); some may be solar
+    farms on farmland, which NLCD can count as developed but the residential/commercial seeds do not resemble.
+  - **Hard gates hurt:** requiring the seed line (p10 of the seeds' means) per cell removes most true positives
+    (AUC drops to 0.3–0.5) without improving the top lists. Rank by the delta; gate softly if at all.
+  - **Keyframe:** at 0.95 and 0.97 the top-10,000 precision and R@P are identical to the full layers for all three
+    tasks. The cells that matter changed enough to be stored. Year A is stored for 14–36 % (T4), 25–53 % (T5) and
+    9–26 % (T6) of cells. Only AUC moves (±0.03), from unstored cells tying at zero change.
