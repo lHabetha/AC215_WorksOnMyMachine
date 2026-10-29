@@ -1,0 +1,4324 @@
+{
+ "lines": {
+  "solar": [
+   0.6177088916301727,
+   0.6537861227989197
+  ],
+  "farm": {
+   "1": 0.4945860207080841,
+   "10": 0.6660928130149841,
+   "25": 0.7209832072257996
+  }
+ },
+ "truth": {
+  "farm": 108,
+  "forest": 107,
+  "other": 91
+ },
+ "runs": {
+  "no condition": {
+   "top50": {
+    "no USPVDB site": 40,
+    "new solar on forest": 9,
+    "new solar on farm": 1
+   },
+   "top100": {
+    "no USPVDB site": 80,
+    "new solar on forest": 13,
+    "new solar on farm": 4,
+    "don't-care": 2,
+    "new solar on other": 1
+   },
+   "farm_facilities_top100": 4,
+   "stats": {
+    "candidates": 4531472,
+    "below_line": 448177,
+    "kept": 448177,
+    "scan_ms": 2090.1,
+    "join_ms": 1435.6,
+    "ms": 3720.8
+   },
+   "sites": [
+    {
+     "lon": -70.956434,
+     "lat": 41.909509,
+     "change": 0.61689,
+     "score_from": 0.170423,
+     "score_to": 0.787313,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.11649,
+     "lat": 41.93693,
+     "change": 0.577412,
+     "score_from": 0.192628,
+     "score_to": 0.77004,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.354588,
+     "lat": 42.021991,
+     "change": 0.558,
+     "score_from": 0.255165,
+     "score_to": 0.813165,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.765762,
+     "lat": 42.077955,
+     "change": 0.552619,
+     "score_from": 0.114632,
+     "score_to": 0.66725,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.615945,
+     "lat": 41.833028,
+     "change": 0.551438,
+     "score_from": 0.186925,
+     "score_to": 0.738363,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.807833,
+     "lat": 41.821882,
+     "change": 0.548225,
+     "score_from": 0.177534,
+     "score_to": 0.725759,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.190662,
+     "lat": 41.772565,
+     "change": 0.540102,
+     "score_from": 0.260343,
+     "score_to": 0.800444,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.475733,
+     "lat": 41.975875,
+     "change": 0.536801,
+     "score_from": 0.203226,
+     "score_to": 0.740026,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.590028,
+     "lat": 42.192345,
+     "change": 0.529008,
+     "score_from": 0.133435,
+     "score_to": 0.662442,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.737979,
+     "lat": 41.910142,
+     "change": 0.52855,
+     "score_from": 0.161492,
+     "score_to": 0.690042,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.576322,
+     "lat": 42.31981,
+     "change": 0.525288,
+     "score_from": 0.276404,
+     "score_to": 0.801692,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.905168,
+     "lat": 41.709709,
+     "change": 0.523807,
+     "score_from": 0.194829,
+     "score_to": 0.718637,
+     "conditions": [],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -71.597271,
+     "lat": 42.732847,
+     "change": 0.522777,
+     "score_from": 0.132246,
+     "score_to": 0.655023,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.259611,
+     "lat": 41.927329,
+     "change": 0.521437,
+     "score_from": 0.245217,
+     "score_to": 0.766654,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.735548,
+     "lat": 42.177264,
+     "change": 0.517467,
+     "score_from": 0.318656,
+     "score_to": 0.836123,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.275387,
+     "lat": 42.246859,
+     "change": 0.516485,
+     "score_from": 0.226802,
+     "score_to": 0.743287,
+     "conditions": [],
+     "kind": "new solar on forest"
+    },
+    {
+     "lon": -70.887798,
+     "lat": 41.887962,
+     "change": 0.51488,
+     "score_from": 0.186544,
+     "score_to": 0.701424,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.690307,
+     "lat": 42.066841,
+     "change": 0.512263,
+     "score_from": 0.193691,
+     "score_to": 0.705954,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.154676,
+     "lat": 41.98197,
+     "change": 0.511514,
+     "score_from": 0.332616,
+     "score_to": 0.84413,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.035852,
+     "lat": 41.889395,
+     "change": 0.511451,
+     "score_from": 0.182712,
+     "score_to": 0.694163,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.010518,
+     "lat": 42.075641,
+     "change": 0.511194,
+     "score_from": 0.231781,
+     "score_to": 0.742975,
+     "conditions": [],
+     "kind": "new solar on forest"
+    },
+    {
+     "lon": -71.668739,
+     "lat": 42.071307,
+     "change": 0.509014,
+     "score_from": 0.32966,
+     "score_to": 0.838674,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.167337,
+     "lat": 41.970924,
+     "change": 0.507365,
+     "score_from": 0.188069,
+     "score_to": 0.695434,
+     "conditions": [],
+     "kind": "new solar on forest"
+    },
+    {
+     "lon": -70.915054,
+     "lat": 42.154092,
+     "change": 0.503399,
+     "score_from": 0.329192,
+     "score_to": 0.832591,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.851793,
+     "lat": 42.16257,
+     "change": 0.501324,
+     "score_from": 0.226134,
+     "score_to": 0.727458,
+     "conditions": [],
+     "kind": "new solar on forest"
+    },
+    {
+     "lon": -70.969182,
+     "lat": 41.963328,
+     "change": 0.499134,
+     "score_from": 0.197702,
+     "score_to": 0.696836,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.940747,
+     "lat": 41.668049,
+     "change": 0.497031,
+     "score_from": 0.31687,
+     "score_to": 0.813902,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.44262,
+     "lat": 43.525102,
+     "change": 0.496962,
+     "score_from": 0.275934,
+     "score_to": 0.772896,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.595575,
+     "lat": 42.32766,
+     "change": 0.495637,
+     "score_from": 0.305482,
+     "score_to": 0.801119,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.143723,
+     "lat": 41.986498,
+     "change": 0.493946,
+     "score_from": 0.259466,
+     "score_to": 0.753412,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.144661,
+     "lat": 41.827252,
+     "change": 0.492922,
+     "score_from": 0.314466,
+     "score_to": 0.807388,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.746952,
+     "lat": 42.097335,
+     "change": 0.492532,
+     "score_from": 0.28906,
+     "score_to": 0.781592,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.749907,
+     "lat": 41.781709,
+     "change": 0.492514,
+     "score_from": 0.234074,
+     "score_to": 0.726588,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.310055,
+     "lat": 42.229667,
+     "change": 0.491648,
+     "score_from": 0.187554,
+     "score_to": 0.679202,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.327061,
+     "lat": 42.1281,
+     "change": 0.491605,
+     "score_from": 0.212997,
+     "score_to": 0.704602,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.731832,
+     "lat": 41.807562,
+     "change": 0.4916,
+     "score_from": 0.163512,
+     "score_to": 0.655112,
+     "conditions": [],
+     "kind": "new solar on forest"
+    },
+    {
+     "lon": -72.023793,
+     "lat": 42.194855,
+     "change": 0.490652,
+     "score_from": 0.169304,
+     "score_to": 0.659956,
+     "conditions": [],
+     "kind": "new solar on forest"
+    },
+    {
+     "lon": -73.287199,
+     "lat": 42.158371,
+     "change": 0.490377,
+     "score_from": 0.2018,
+     "score_to": 0.692177,
+     "conditions": [],
+     "kind": "new solar on forest"
+    },
+    {
+     "lon": -71.037041,
+     "lat": 41.9571,
+     "change": 0.487713,
+     "score_from": 0.368762,
+     "score_to": 0.856475,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.40571,
+     "lat": 41.697871,
+     "change": 0.487453,
+     "score_from": 0.253595,
+     "score_to": 0.741048,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.321783,
+     "lat": 42.748132,
+     "change": 0.48722,
+     "score_from": 0.200771,
+     "score_to": 0.687991,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.991055,
+     "lat": 41.672947,
+     "change": 0.486052,
+     "score_from": 0.259322,
+     "score_to": 0.745374,
+     "conditions": [],
+     "kind": "new solar on forest"
+    },
+    {
+     "lon": -71.891043,
+     "lat": 41.85591,
+     "change": 0.485735,
+     "score_from": 0.243369,
+     "score_to": 0.729104,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.508728,
+     "lat": 41.367928,
+     "change": 0.485553,
+     "score_from": 0.250041,
+     "score_to": 0.735594,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.476216,
+     "lat": 41.579477,
+     "change": 0.48511,
+     "score_from": 0.206134,
+     "score_to": 0.691244,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.584265,
+     "lat": 41.896155,
+     "change": 0.484494,
+     "score_from": 0.207741,
+     "score_to": 0.692235,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.14125,
+     "lat": 41.984743,
+     "change": 0.483069,
+     "score_from": 0.178657,
+     "score_to": 0.661726,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -69.304923,
+     "lat": 44.838543,
+     "change": 0.482393,
+     "score_from": 0.174089,
+     "score_to": 0.656482,
+     "conditions": [],
+     "kind": "new solar on forest"
+    },
+    {
+     "lon": -70.796425,
+     "lat": 42.119267,
+     "change": 0.482304,
+     "score_from": 0.185021,
+     "score_to": 0.667326,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.932463,
+     "lat": 41.718333,
+     "change": 0.482287,
+     "score_from": 0.203434,
+     "score_to": 0.685721,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.91597,
+     "lat": 43.279357,
+     "change": 0.481083,
+     "score_from": 0.228345,
+     "score_to": 0.709428,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.642922,
+     "lat": 41.757711,
+     "change": 0.479985,
+     "score_from": 0.200851,
+     "score_to": 0.680836,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.198371,
+     "lat": 41.681786,
+     "change": 0.479422,
+     "score_from": 0.269188,
+     "score_to": 0.74861,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.998623,
+     "lat": 41.746668,
+     "change": 0.479403,
+     "score_from": 0.228361,
+     "score_to": 0.707764,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.442184,
+     "lat": 43.050344,
+     "change": 0.477893,
+     "score_from": 0.195076,
+     "score_to": 0.672969,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.436359,
+     "lat": 43.532384,
+     "change": 0.477026,
+     "score_from": 0.295869,
+     "score_to": 0.772896,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.931207,
+     "lat": 41.984507,
+     "change": 0.47701,
+     "score_from": 0.251087,
+     "score_to": 0.728096,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.632883,
+     "lat": 43.453818,
+     "change": 0.475941,
+     "score_from": 0.235907,
+     "score_to": 0.711848,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.644664,
+     "lat": 41.629498,
+     "change": 0.475292,
+     "score_from": 0.179602,
+     "score_to": 0.654894,
+     "conditions": [],
+     "kind": "don't-care"
+    },
+    {
+     "lon": -71.794884,
+     "lat": 42.344944,
+     "change": 0.474987,
+     "score_from": 0.207317,
+     "score_to": 0.682304,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.058037,
+     "lat": 42.706857,
+     "change": 0.473926,
+     "score_from": 0.254472,
+     "score_to": 0.728398,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.453339,
+     "lat": 41.629127,
+     "change": 0.47339,
+     "score_from": 0.244608,
+     "score_to": 0.717997,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.931054,
+     "lat": 41.75079,
+     "change": 0.472527,
+     "score_from": 0.292623,
+     "score_to": 0.76515,
+     "conditions": [],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -71.923564,
+     "lat": 42.156227,
+     "change": 0.471116,
+     "score_from": 0.216956,
+     "score_to": 0.688072,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.653684,
+     "lat": 42.278061,
+     "change": 0.470294,
+     "score_from": 0.359197,
+     "score_to": 0.829491,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.813542,
+     "lat": 41.967344,
+     "change": 0.46991,
+     "score_from": 0.227875,
+     "score_to": 0.697785,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.827376,
+     "lat": 41.797795,
+     "change": 0.469451,
+     "score_from": 0.191858,
+     "score_to": 0.661309,
+     "conditions": [],
+     "kind": "new solar on forest"
+    },
+    {
+     "lon": -71.223703,
+     "lat": 41.800892,
+     "change": 0.468891,
+     "score_from": 0.269769,
+     "score_to": 0.73866,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.603239,
+     "lat": 41.806776,
+     "change": 0.466906,
+     "score_from": 0.430655,
+     "score_to": 0.89756,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.030425,
+     "lat": 41.96154,
+     "change": 0.466804,
+     "score_from": 0.359995,
+     "score_to": 0.826799,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.239001,
+     "lat": 41.599022,
+     "change": 0.466229,
+     "score_from": 0.319279,
+     "score_to": 0.785508,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.466743,
+     "lat": 41.885979,
+     "change": 0.464945,
+     "score_from": 0.384015,
+     "score_to": 0.84896,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.232364,
+     "lat": 41.717506,
+     "change": 0.463988,
+     "score_from": 0.344617,
+     "score_to": 0.808606,
+     "conditions": [],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -71.493518,
+     "lat": 43.141441,
+     "change": 0.463612,
+     "score_from": 0.225621,
+     "score_to": 0.689233,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.6028,
+     "lat": 42.314528,
+     "change": 0.461674,
+     "score_from": 0.321987,
+     "score_to": 0.783661,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.640316,
+     "lat": 41.749822,
+     "change": 0.46122,
+     "score_from": 0.232643,
+     "score_to": 0.693864,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.733988,
+     "lat": 42.329124,
+     "change": 0.461203,
+     "score_from": 0.378443,
+     "score_to": 0.839645,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.482987,
+     "lat": 42.596685,
+     "change": 0.461018,
+     "score_from": 0.245013,
+     "score_to": 0.706031,
+     "conditions": [],
+     "kind": "new solar on forest"
+    },
+    {
+     "lon": -71.634334,
+     "lat": 42.139464,
+     "change": 0.460971,
+     "score_from": 0.229619,
+     "score_to": 0.69059,
+     "conditions": [],
+     "kind": "new solar on forest"
+    },
+    {
+     "lon": -70.722161,
+     "lat": 41.949648,
+     "change": 0.460763,
+     "score_from": 0.338014,
+     "score_to": 0.798777,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.068806,
+     "lat": 42.467247,
+     "change": 0.460652,
+     "score_from": 0.257288,
+     "score_to": 0.71794,
+     "conditions": [],
+     "kind": "new solar on forest"
+    },
+    {
+     "lon": -70.967871,
+     "lat": 41.732068,
+     "change": 0.459354,
+     "score_from": 0.270678,
+     "score_to": 0.730032,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.576925,
+     "lat": 41.911387,
+     "change": 0.458927,
+     "score_from": 0.342597,
+     "score_to": 0.801524,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.110564,
+     "lat": 42.193474,
+     "change": 0.458641,
+     "score_from": 0.272847,
+     "score_to": 0.731488,
+     "conditions": [],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -71.92543,
+     "lat": 41.92312,
+     "change": 0.458626,
+     "score_from": 0.289966,
+     "score_to": 0.748592,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.315786,
+     "lat": 42.066212,
+     "change": 0.457934,
+     "score_from": 0.212933,
+     "score_to": 0.670867,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.708132,
+     "lat": 41.96643,
+     "change": 0.457906,
+     "score_from": 0.280556,
+     "score_to": 0.738462,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.12186,
+     "lat": 41.734731,
+     "change": 0.457795,
+     "score_from": 0.399078,
+     "score_to": 0.856872,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.96635,
+     "lat": 41.713721,
+     "change": 0.457727,
+     "score_from": 0.352419,
+     "score_to": 0.810146,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.813785,
+     "lat": 42.117192,
+     "change": 0.457525,
+     "score_from": 0.212857,
+     "score_to": 0.670381,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.084806,
+     "lat": 44.451628,
+     "change": 0.457249,
+     "score_from": 0.269389,
+     "score_to": 0.726637,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.640512,
+     "lat": 42.842075,
+     "change": 0.456074,
+     "score_from": 0.227227,
+     "score_to": 0.6833,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -69.789347,
+     "lat": 44.361247,
+     "change": 0.456004,
+     "score_from": 0.314396,
+     "score_to": 0.7704,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.249347,
+     "lat": 41.955657,
+     "change": 0.455781,
+     "score_from": 0.313234,
+     "score_to": 0.769015,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.870415,
+     "lat": 41.879482,
+     "change": 0.455684,
+     "score_from": 0.349447,
+     "score_to": 0.805131,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -69.635029,
+     "lat": 44.758324,
+     "change": 0.45561,
+     "score_from": 0.255233,
+     "score_to": 0.710844,
+     "conditions": [],
+     "kind": "don't-care"
+    },
+    {
+     "lon": -71.003463,
+     "lat": 41.670209,
+     "change": 0.455605,
+     "score_from": 0.244791,
+     "score_to": 0.700396,
+     "conditions": [],
+     "kind": "new solar on other"
+    },
+    {
+     "lon": -71.003476,
+     "lat": 41.748025,
+     "change": 0.454648,
+     "score_from": 0.234529,
+     "score_to": 0.689177,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.960158,
+     "lat": 41.73148,
+     "change": 0.454239,
+     "score_from": 0.316856,
+     "score_to": 0.771095,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.907398,
+     "lat": 42.204906,
+     "change": 0.45422,
+     "score_from": 0.317718,
+     "score_to": 0.771938,
+     "conditions": [],
+     "kind": "no USPVDB site"
+    }
+   ]
+  },
+  "was farmland (p1)": {
+   "top50": {
+    "no USPVDB site": 37,
+    "new solar on farm": 6,
+    "new solar on forest": 5,
+    "don't-care": 1,
+    "new solar on other": 1
+   },
+   "top100": {
+    "no USPVDB site": 76,
+    "new solar on forest": 12,
+    "new solar on farm": 8,
+    "don't-care": 2,
+    "new solar on other": 2
+   },
+   "farm_facilities_top100": 8,
+   "stats": {
+    "candidates": 4531472,
+    "below_line": 448175,
+    "kept": 282664,
+    "scan_ms": 2080.4,
+    "join_ms": 1453.2,
+    "ms": 3693.8
+   },
+   "sites": [
+    {
+     "lon": -71.668739,
+     "lat": 42.071307,
+     "change": 0.509014,
+     "score_from": 0.32966,
+     "score_to": 0.838674,
+     "conditions": [
+      0.497874
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.940747,
+     "lat": 41.668049,
+     "change": 0.497031,
+     "score_from": 0.31687,
+     "score_to": 0.813902,
+     "conditions": [
+      0.589044
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.143723,
+     "lat": 41.986498,
+     "change": 0.493946,
+     "score_from": 0.259466,
+     "score_to": 0.753412,
+     "conditions": [
+      0.506241
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.40571,
+     "lat": 41.697871,
+     "change": 0.487453,
+     "score_from": 0.253595,
+     "score_to": 0.741048,
+     "conditions": [
+      0.600694
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.436359,
+     "lat": 43.532384,
+     "change": 0.477026,
+     "score_from": 0.295869,
+     "score_to": 0.772896,
+     "conditions": [
+      0.614598
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.441136,
+     "lat": 43.525121,
+     "change": 0.47509,
+     "score_from": 0.284651,
+     "score_to": 0.759741,
+     "conditions": [
+      0.541101
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.931054,
+     "lat": 41.75079,
+     "change": 0.472527,
+     "score_from": 0.292623,
+     "score_to": 0.76515,
+     "conditions": [
+      0.606097
+     ],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -71.653684,
+     "lat": 42.278061,
+     "change": 0.470294,
+     "score_from": 0.359197,
+     "score_to": 0.829491,
+     "conditions": [
+      0.583977
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.155677,
+     "lat": 41.983032,
+     "change": 0.468804,
+     "score_from": 0.435588,
+     "score_to": 0.904392,
+     "conditions": [
+      0.616787
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.603239,
+     "lat": 41.806776,
+     "change": 0.466906,
+     "score_from": 0.430655,
+     "score_to": 0.89756,
+     "conditions": [
+      0.608607
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.239001,
+     "lat": 41.599022,
+     "change": 0.466229,
+     "score_from": 0.319279,
+     "score_to": 0.785508,
+     "conditions": [
+      0.713488
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.59703,
+     "lat": 42.327627,
+     "change": 0.465575,
+     "score_from": 0.342925,
+     "score_to": 0.8085,
+     "conditions": [
+      0.504078
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.466743,
+     "lat": 41.885979,
+     "change": 0.464945,
+     "score_from": 0.384015,
+     "score_to": 0.84896,
+     "conditions": [
+      0.677082
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.232364,
+     "lat": 41.717506,
+     "change": 0.463988,
+     "score_from": 0.344617,
+     "score_to": 0.808606,
+     "conditions": [
+      0.559853
+     ],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -71.034652,
+     "lat": 41.957863,
+     "change": 0.463241,
+     "score_from": 0.41163,
+     "score_to": 0.874871,
+     "conditions": [
+      0.500418
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.6028,
+     "lat": 42.314528,
+     "change": 0.461674,
+     "score_from": 0.321987,
+     "score_to": 0.783661,
+     "conditions": [
+      0.56497
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.733988,
+     "lat": 42.329124,
+     "change": 0.461203,
+     "score_from": 0.378443,
+     "score_to": 0.839645,
+     "conditions": [
+      0.588005
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.576925,
+     "lat": 41.911387,
+     "change": 0.458927,
+     "score_from": 0.342597,
+     "score_to": 0.801524,
+     "conditions": [
+      0.546628
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.110564,
+     "lat": 42.193474,
+     "change": 0.458641,
+     "score_from": 0.272847,
+     "score_to": 0.731488,
+     "conditions": [
+      0.649046
+     ],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -71.12186,
+     "lat": 41.734731,
+     "change": 0.457795,
+     "score_from": 0.399078,
+     "score_to": 0.856872,
+     "conditions": [
+      0.542473
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -69.789347,
+     "lat": 44.361247,
+     "change": 0.456004,
+     "score_from": 0.314396,
+     "score_to": 0.7704,
+     "conditions": [
+      0.509895
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -69.635029,
+     "lat": 44.758324,
+     "change": 0.45561,
+     "score_from": 0.255233,
+     "score_to": 0.710844,
+     "conditions": [
+      0.58967
+     ],
+     "kind": "don't-care"
+    },
+    {
+     "lon": -72.057515,
+     "lat": 42.707564,
+     "change": 0.45555,
+     "score_from": 0.291654,
+     "score_to": 0.747204,
+     "conditions": [
+      0.538577
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.987421,
+     "lat": 42.130526,
+     "change": 0.45312,
+     "score_from": 0.327299,
+     "score_to": 0.780419,
+     "conditions": [
+      0.519047
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.786051,
+     "lat": 43.182229,
+     "change": 0.450981,
+     "score_from": 0.351233,
+     "score_to": 0.802214,
+     "conditions": [
+      0.577056
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -68.808132,
+     "lat": 44.779734,
+     "change": 0.450718,
+     "score_from": 0.332054,
+     "score_to": 0.782771,
+     "conditions": [
+      0.625298
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -69.616555,
+     "lat": 44.58918,
+     "change": 0.450345,
+     "score_from": 0.33083,
+     "score_to": 0.781175,
+     "conditions": [
+      0.575316
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.001648,
+     "lat": 42.068926,
+     "change": 0.450334,
+     "score_from": 0.296383,
+     "score_to": 0.746717,
+     "conditions": [
+      0.538309
+     ],
+     "kind": "new solar on forest"
+    },
+    {
+     "lon": -70.708199,
+     "lat": 41.96895,
+     "change": 0.449612,
+     "score_from": 0.308533,
+     "score_to": 0.758145,
+     "conditions": [
+      0.497639
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.277545,
+     "lat": 41.332277,
+     "change": 0.447461,
+     "score_from": 0.330244,
+     "score_to": 0.777705,
+     "conditions": [
+      0.542344
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -69.793063,
+     "lat": 44.227257,
+     "change": 0.447295,
+     "score_from": 0.232902,
+     "score_to": 0.680198,
+     "conditions": [
+      0.504531
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.469732,
+     "lat": 41.936876,
+     "change": 0.444597,
+     "score_from": 0.307322,
+     "score_to": 0.751919,
+     "conditions": [
+      0.600933
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.761145,
+     "lat": 43.278245,
+     "change": 0.444039,
+     "score_from": 0.298423,
+     "score_to": 0.742462,
+     "conditions": [
+      0.586548
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.904511,
+     "lat": 42.20534,
+     "change": 0.443261,
+     "score_from": 0.371248,
+     "score_to": 0.814509,
+     "conditions": [
+      0.584201
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -69.032741,
+     "lat": 45.010344,
+     "change": 0.44274,
+     "score_from": 0.24449,
+     "score_to": 0.687229,
+     "conditions": [
+      0.635076
+     ],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -72.002122,
+     "lat": 42.079384,
+     "change": 0.44167,
+     "score_from": 0.285479,
+     "score_to": 0.727149,
+     "conditions": [
+      0.521347
+     ],
+     "kind": "new solar on forest"
+    },
+    {
+     "lon": -70.418987,
+     "lat": 43.53044,
+     "change": 0.440383,
+     "score_from": 0.312966,
+     "score_to": 0.753349,
+     "conditions": [
+      0.527556
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.345219,
+     "lat": 42.012603,
+     "change": 0.440213,
+     "score_from": 0.34117,
+     "score_to": 0.781383,
+     "conditions": [
+      0.581544
+     ],
+     "kind": "new solar on forest"
+    },
+    {
+     "lon": -69.801354,
+     "lat": 44.247726,
+     "change": 0.43957,
+     "score_from": 0.28915,
+     "score_to": 0.72872,
+     "conditions": [
+      0.561034
+     ],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -72.205163,
+     "lat": 42.036244,
+     "change": 0.439356,
+     "score_from": 0.28622,
+     "score_to": 0.725576,
+     "conditions": [
+      0.640783
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.230112,
+     "lat": 42.502965,
+     "change": 0.438818,
+     "score_from": 0.333058,
+     "score_to": 0.771876,
+     "conditions": [
+      0.5991
+     ],
+     "kind": "new solar on other"
+    },
+    {
+     "lon": -71.75851,
+     "lat": 42.011908,
+     "change": 0.437915,
+     "score_from": 0.360585,
+     "score_to": 0.7985,
+     "conditions": [
+      0.527862
+     ],
+     "kind": "new solar on forest"
+    },
+    {
+     "lon": -70.352887,
+     "lat": 43.607236,
+     "change": 0.437849,
+     "score_from": 0.351744,
+     "score_to": 0.789593,
+     "conditions": [
+      0.678674
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.475265,
+     "lat": 41.975505,
+     "change": 0.437199,
+     "score_from": 0.339987,
+     "score_to": 0.777186,
+     "conditions": [
+      0.557869
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.145576,
+     "lat": 41.825794,
+     "change": 0.436724,
+     "score_from": 0.343022,
+     "score_to": 0.779746,
+     "conditions": [
+      0.52522
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.071918,
+     "lat": 42.264534,
+     "change": 0.434696,
+     "score_from": 0.350329,
+     "score_to": 0.785025,
+     "conditions": [
+      0.695876
+     ],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -72.830079,
+     "lat": 41.36096,
+     "change": 0.434461,
+     "score_from": 0.382132,
+     "score_to": 0.816593,
+     "conditions": [
+      0.5874
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.939715,
+     "lat": 41.370158,
+     "change": 0.434328,
+     "score_from": 0.393736,
+     "score_to": 0.828064,
+     "conditions": [
+      0.676424
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.123925,
+     "lat": 43.847778,
+     "change": 0.434059,
+     "score_from": 0.309229,
+     "score_to": 0.743288,
+     "conditions": [
+      0.495067
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.065738,
+     "lat": 42.261855,
+     "change": 0.433952,
+     "score_from": 0.262092,
+     "score_to": 0.696044,
+     "conditions": [
+      0.7342
+     ],
+     "kind": "new solar on forest"
+    },
+    {
+     "lon": -73.355642,
+     "lat": 41.644206,
+     "change": 0.433329,
+     "score_from": 0.306773,
+     "score_to": 0.740102,
+     "conditions": [
+      0.614049
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -69.649802,
+     "lat": 44.948727,
+     "change": 0.433133,
+     "score_from": 0.267351,
+     "score_to": 0.700484,
+     "conditions": [
+      0.576037
+     ],
+     "kind": "new solar on forest"
+    },
+    {
+     "lon": -72.207427,
+     "lat": 42.226853,
+     "change": 0.432375,
+     "score_from": 0.318619,
+     "score_to": 0.750994,
+     "conditions": [
+      0.560378
+     ],
+     "kind": "new solar on forest"
+    },
+    {
+     "lon": -72.003188,
+     "lat": 42.138847,
+     "change": 0.432193,
+     "score_from": 0.269321,
+     "score_to": 0.701514,
+     "conditions": [
+      0.670858
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.408843,
+     "lat": 41.590193,
+     "change": 0.431495,
+     "score_from": 0.357231,
+     "score_to": 0.788725,
+     "conditions": [
+      0.509586
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.050533,
+     "lat": 42.710626,
+     "change": 0.431314,
+     "score_from": 0.262169,
+     "score_to": 0.693483,
+     "conditions": [
+      0.541129
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.491935,
+     "lat": 42.202092,
+     "change": 0.430858,
+     "score_from": 0.391374,
+     "score_to": 0.822232,
+     "conditions": [
+      0.578601
+     ],
+     "kind": "new solar on forest"
+    },
+    {
+     "lon": -71.634113,
+     "lat": 42.15748,
+     "change": 0.430393,
+     "score_from": 0.367921,
+     "score_to": 0.798314,
+     "conditions": [
+      0.57009
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -69.41321,
+     "lat": 44.623226,
+     "change": 0.430257,
+     "score_from": 0.285375,
+     "score_to": 0.715632,
+     "conditions": [
+      0.651171
+     ],
+     "kind": "don't-care"
+    },
+    {
+     "lon": -73.019607,
+     "lat": 41.497321,
+     "change": 0.430249,
+     "score_from": 0.363913,
+     "score_to": 0.794162,
+     "conditions": [
+      0.596697
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.983679,
+     "lat": 42.28147,
+     "change": 0.430217,
+     "score_from": 0.286651,
+     "score_to": 0.716868,
+     "conditions": [
+      0.651491
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.261648,
+     "lat": 41.812039,
+     "change": 0.429075,
+     "score_from": 0.349789,
+     "score_to": 0.778864,
+     "conditions": [
+      0.500081
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.777088,
+     "lat": 43.131405,
+     "change": 0.42772,
+     "score_from": 0.324356,
+     "score_to": 0.752076,
+     "conditions": [
+      0.55194
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.676826,
+     "lat": 41.501713,
+     "change": 0.427345,
+     "score_from": 0.390695,
+     "score_to": 0.81804,
+     "conditions": [
+      0.732162
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.26577,
+     "lat": 41.50466,
+     "change": 0.426961,
+     "score_from": 0.360752,
+     "score_to": 0.787712,
+     "conditions": [
+      0.515278
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.45799,
+     "lat": 42.322409,
+     "change": 0.426101,
+     "score_from": 0.370886,
+     "score_to": 0.796988,
+     "conditions": [
+      0.510812
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.108468,
+     "lat": 41.78109,
+     "change": 0.425935,
+     "score_from": 0.393583,
+     "score_to": 0.819519,
+     "conditions": [
+      0.559283
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.109241,
+     "lat": 41.775312,
+     "change": 0.425298,
+     "score_from": 0.369925,
+     "score_to": 0.795224,
+     "conditions": [
+      0.558881
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.982541,
+     "lat": 42.277898,
+     "change": 0.424715,
+     "score_from": 0.295623,
+     "score_to": 0.720338,
+     "conditions": [
+      0.65214
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.485065,
+     "lat": 42.593489,
+     "change": 0.424552,
+     "score_from": 0.313813,
+     "score_to": 0.738364,
+     "conditions": [
+      0.553514
+     ],
+     "kind": "new solar on forest"
+    },
+    {
+     "lon": -71.525492,
+     "lat": 41.823469,
+     "change": 0.423798,
+     "score_from": 0.352018,
+     "score_to": 0.775816,
+     "conditions": [
+      0.575062
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.786414,
+     "lat": 43.046256,
+     "change": 0.423492,
+     "score_from": 0.33847,
+     "score_to": 0.761962,
+     "conditions": [
+      0.556429
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.365225,
+     "lat": 43.692446,
+     "change": 0.422751,
+     "score_from": 0.304862,
+     "score_to": 0.727613,
+     "conditions": [
+      0.581761
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.336708,
+     "lat": 43.682339,
+     "change": 0.422514,
+     "score_from": 0.387451,
+     "score_to": 0.809965,
+     "conditions": [
+      0.550621
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.485063,
+     "lat": 41.590262,
+     "change": 0.422316,
+     "score_from": 0.367678,
+     "score_to": 0.789994,
+     "conditions": [
+      0.586005
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.957177,
+     "lat": 43.577898,
+     "change": 0.421607,
+     "score_from": 0.373074,
+     "score_to": 0.794681,
+     "conditions": [
+      0.651865
+     ],
+     "kind": "new solar on other"
+    },
+    {
+     "lon": -72.590818,
+     "lat": 41.919631,
+     "change": 0.42083,
+     "score_from": 0.459992,
+     "score_to": 0.880822,
+     "conditions": [
+      0.702062
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.670262,
+     "lat": 42.253764,
+     "change": 0.420456,
+     "score_from": 0.38053,
+     "score_to": 0.800986,
+     "conditions": [
+      0.611638
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.583372,
+     "lat": 41.899049,
+     "change": 0.420349,
+     "score_from": 0.287717,
+     "score_to": 0.708066,
+     "conditions": [
+      0.50357
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.841324,
+     "lat": 43.174331,
+     "change": 0.420078,
+     "score_from": 0.313481,
+     "score_to": 0.733559,
+     "conditions": [
+      0.580585
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.292514,
+     "lat": 43.066768,
+     "change": 0.419726,
+     "score_from": 0.282073,
+     "score_to": 0.701799,
+     "conditions": [
+      0.561493
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.663797,
+     "lat": 42.218751,
+     "change": 0.419356,
+     "score_from": 0.267767,
+     "score_to": 0.687123,
+     "conditions": [
+      0.498455
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.400304,
+     "lat": 42.05049,
+     "change": 0.419155,
+     "score_from": 0.30827,
+     "score_to": 0.727424,
+     "conditions": [
+      0.683567
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.150008,
+     "lat": 41.612978,
+     "change": 0.418266,
+     "score_from": 0.37231,
+     "score_to": 0.790576,
+     "conditions": [
+      0.618743
+     ],
+     "kind": "new solar on forest"
+    },
+    {
+     "lon": -72.720713,
+     "lat": 41.888422,
+     "change": 0.418022,
+     "score_from": 0.372009,
+     "score_to": 0.790031,
+     "conditions": [
+      0.56004
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -69.525737,
+     "lat": 44.40886,
+     "change": 0.417759,
+     "score_from": 0.262989,
+     "score_to": 0.680748,
+     "conditions": [
+      0.611572
+     ],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -71.115329,
+     "lat": 42.813727,
+     "change": 0.417734,
+     "score_from": 0.369386,
+     "score_to": 0.787121,
+     "conditions": [
+      0.535399
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.441032,
+     "lat": 41.920039,
+     "change": 0.417331,
+     "score_from": 0.40996,
+     "score_to": 0.827291,
+     "conditions": [
+      0.567748
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.222827,
+     "lat": 42.536712,
+     "change": 0.417231,
+     "score_from": 0.281316,
+     "score_to": 0.698547,
+     "conditions": [
+      0.533087
+     ],
+     "kind": "new solar on forest"
+    },
+    {
+     "lon": -71.725996,
+     "lat": 42.323911,
+     "change": 0.417217,
+     "score_from": 0.389839,
+     "score_to": 0.807056,
+     "conditions": [
+      0.582553
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.657074,
+     "lat": 42.05825,
+     "change": 0.417135,
+     "score_from": 0.38738,
+     "score_to": 0.804515,
+     "conditions": [
+      0.579924
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.131446,
+     "lat": 41.893424,
+     "change": 0.416482,
+     "score_from": 0.364711,
+     "score_to": 0.781193,
+     "conditions": [
+      0.505437
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.93945,
+     "lat": 42.837374,
+     "change": 0.416449,
+     "score_from": 0.359526,
+     "score_to": 0.775975,
+     "conditions": [
+      0.534363
+     ],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -70.573291,
+     "lat": 43.410646,
+     "change": 0.416182,
+     "score_from": 0.322761,
+     "score_to": 0.738943,
+     "conditions": [
+      0.574316
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -69.621422,
+     "lat": 44.572949,
+     "change": 0.415981,
+     "score_from": 0.393729,
+     "score_to": 0.809711,
+     "conditions": [
+      0.612427
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.940805,
+     "lat": 42.204414,
+     "change": 0.415979,
+     "score_from": 0.319498,
+     "score_to": 0.735476,
+     "conditions": [
+      0.494797
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.396528,
+     "lat": 42.186467,
+     "change": 0.415539,
+     "score_from": 0.345406,
+     "score_to": 0.760945,
+     "conditions": [
+      0.520129
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.934964,
+     "lat": 41.732524,
+     "change": 0.415087,
+     "score_from": 0.359639,
+     "score_to": 0.774725,
+     "conditions": [
+      0.582759
+     ],
+     "kind": "new solar on forest"
+    },
+    {
+     "lon": -71.972102,
+     "lat": 41.597717,
+     "change": 0.414992,
+     "score_from": 0.409638,
+     "score_to": 0.824629,
+     "conditions": [
+      0.581821
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.141657,
+     "lat": 41.577651,
+     "change": 0.414882,
+     "score_from": 0.321682,
+     "score_to": 0.736564,
+     "conditions": [
+      0.634147
+     ],
+     "kind": "no USPVDB site"
+    }
+   ]
+  },
+  "was farmland (p10)": {
+   "top50": {
+    "no USPVDB site": 31,
+    "new solar on farm": 11,
+    "new solar on forest": 5,
+    "new solar on other": 2,
+    "don't-care": 1
+   },
+   "top100": {
+    "no USPVDB site": 71,
+    "new solar on farm": 17,
+    "new solar on forest": 6,
+    "new solar on other": 5,
+    "don't-care": 1
+   },
+   "farm_facilities_top100": 13,
+   "stats": {
+    "candidates": 4531472,
+    "below_line": 448175,
+    "kept": 64786,
+    "scan_ms": 2085.4,
+    "join_ms": 1462.5,
+    "ms": 3651.4
+   },
+   "sites": [
+    {
+     "lon": -72.239001,
+     "lat": 41.599022,
+     "change": 0.466229,
+     "score_from": 0.319279,
+     "score_to": 0.785508,
+     "conditions": [
+      0.713488
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.466743,
+     "lat": 41.885979,
+     "change": 0.464945,
+     "score_from": 0.384015,
+     "score_to": 0.84896,
+     "conditions": [
+      0.677082
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.934003,
+     "lat": 41.752155,
+     "change": 0.463875,
+     "score_from": 0.323261,
+     "score_to": 0.787136,
+     "conditions": [
+      0.680149
+     ],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -72.111032,
+     "lat": 42.193846,
+     "change": 0.442427,
+     "score_from": 0.308163,
+     "score_to": 0.75059,
+     "conditions": [
+      0.699995
+     ],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -72.112065,
+     "lat": 42.192431,
+     "change": 0.440707,
+     "score_from": 0.275428,
+     "score_to": 0.716134,
+     "conditions": [
+      0.668568
+     ],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -70.352887,
+     "lat": 43.607236,
+     "change": 0.437849,
+     "score_from": 0.351744,
+     "score_to": 0.789593,
+     "conditions": [
+      0.678674
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.071918,
+     "lat": 42.264534,
+     "change": 0.434696,
+     "score_from": 0.350329,
+     "score_to": 0.785025,
+     "conditions": [
+      0.695876
+     ],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -71.939715,
+     "lat": 41.370158,
+     "change": 0.434328,
+     "score_from": 0.393736,
+     "score_to": 0.828064,
+     "conditions": [
+      0.676424
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.065738,
+     "lat": 42.261855,
+     "change": 0.433952,
+     "score_from": 0.262092,
+     "score_to": 0.696044,
+     "conditions": [
+      0.7342
+     ],
+     "kind": "new solar on forest"
+    },
+    {
+     "lon": -72.003188,
+     "lat": 42.138847,
+     "change": 0.432193,
+     "score_from": 0.269321,
+     "score_to": 0.701514,
+     "conditions": [
+      0.670858
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.676826,
+     "lat": 41.501713,
+     "change": 0.427345,
+     "score_from": 0.390695,
+     "score_to": 0.81804,
+     "conditions": [
+      0.732162
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -69.03071,
+     "lat": 45.010344,
+     "change": 0.424877,
+     "score_from": 0.297767,
+     "score_to": 0.722644,
+     "conditions": [
+      0.675545
+     ],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -72.590818,
+     "lat": 41.919631,
+     "change": 0.42083,
+     "score_from": 0.459992,
+     "score_to": 0.880822,
+     "conditions": [
+      0.702062
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.400304,
+     "lat": 42.05049,
+     "change": 0.419155,
+     "score_from": 0.30827,
+     "score_to": 0.727424,
+     "conditions": [
+      0.683567
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.984665,
+     "lat": 42.281805,
+     "change": 0.415555,
+     "score_from": 0.327999,
+     "score_to": 0.743554,
+     "conditions": [
+      0.688157
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.657408,
+     "lat": 42.037366,
+     "change": 0.412285,
+     "score_from": 0.394437,
+     "score_to": 0.806722,
+     "conditions": [
+      0.668903
+     ],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -73.345721,
+     "lat": 42.01189,
+     "change": 0.409822,
+     "score_from": 0.393304,
+     "score_to": 0.803126,
+     "conditions": [
+      0.671145
+     ],
+     "kind": "new solar on forest"
+    },
+    {
+     "lon": -69.524224,
+     "lat": 44.408146,
+     "change": 0.40959,
+     "score_from": 0.282263,
+     "score_to": 0.691853,
+     "conditions": [
+      0.672937
+     ],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -71.81537,
+     "lat": 42.161817,
+     "change": 0.409535,
+     "score_from": 0.341488,
+     "score_to": 0.751022,
+     "conditions": [
+      0.66794
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.013791,
+     "lat": 41.974867,
+     "change": 0.406546,
+     "score_from": 0.362456,
+     "score_to": 0.769003,
+     "conditions": [
+      0.679182
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.181913,
+     "lat": 41.609524,
+     "change": 0.405345,
+     "score_from": 0.403201,
+     "score_to": 0.808546,
+     "conditions": [
+      0.712149
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.531331,
+     "lat": 42.421598,
+     "change": 0.405055,
+     "score_from": 0.312811,
+     "score_to": 0.717867,
+     "conditions": [
+      0.698402
+     ],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -73.288641,
+     "lat": 42.158753,
+     "change": 0.404928,
+     "score_from": 0.297022,
+     "score_to": 0.70195,
+     "conditions": [
+      0.700128
+     ],
+     "kind": "new solar on forest"
+    },
+    {
+     "lon": -71.941194,
+     "lat": 41.667317,
+     "change": 0.404412,
+     "score_from": 0.407915,
+     "score_to": 0.812328,
+     "conditions": [
+      0.685125
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.081492,
+     "lat": 44.827874,
+     "change": 0.401613,
+     "score_from": 0.382624,
+     "score_to": 0.784237,
+     "conditions": [
+      0.747924
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.983408,
+     "lat": 42.275714,
+     "change": 0.399152,
+     "score_from": 0.296326,
+     "score_to": 0.695478,
+     "conditions": [
+      0.678908
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.928805,
+     "lat": 41.743642,
+     "change": 0.395241,
+     "score_from": 0.340027,
+     "score_to": 0.735268,
+     "conditions": [
+      0.670378
+     ],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -69.413215,
+     "lat": 44.623946,
+     "change": 0.392814,
+     "score_from": 0.30946,
+     "score_to": 0.702274,
+     "conditions": [
+      0.670485
+     ],
+     "kind": "don't-care"
+    },
+    {
+     "lon": -72.381232,
+     "lat": 42.102357,
+     "change": 0.392452,
+     "score_from": 0.404522,
+     "score_to": 0.796974,
+     "conditions": [
+      0.671872
+     ],
+     "kind": "new solar on other"
+    },
+    {
+     "lon": -71.971591,
+     "lat": 41.565669,
+     "change": 0.391965,
+     "score_from": 0.384872,
+     "score_to": 0.776837,
+     "conditions": [
+      0.688095
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.408914,
+     "lat": 41.587312,
+     "change": 0.391119,
+     "score_from": 0.455639,
+     "score_to": 0.846758,
+     "conditions": [
+      0.678802
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.298107,
+     "lat": 41.567351,
+     "change": 0.391075,
+     "score_from": 0.338529,
+     "score_to": 0.729604,
+     "conditions": [
+      0.69075
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.709201,
+     "lat": 42.289851,
+     "change": 0.390058,
+     "score_from": 0.405224,
+     "score_to": 0.795282,
+     "conditions": [
+      0.680647
+     ],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -73.261677,
+     "lat": 42.470668,
+     "change": 0.388811,
+     "score_from": 0.46185,
+     "score_to": 0.850662,
+     "conditions": [
+      0.749783
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.024659,
+     "lat": 42.197039,
+     "change": 0.388217,
+     "score_from": 0.285355,
+     "score_to": 0.673572,
+     "conditions": [
+      0.674093
+     ],
+     "kind": "new solar on forest"
+    },
+    {
+     "lon": -69.033756,
+     "lat": 45.009984,
+     "change": 0.388127,
+     "score_from": 0.286309,
+     "score_to": 0.674436,
+     "conditions": [
+      0.672481
+     ],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -72.887634,
+     "lat": 41.503258,
+     "change": 0.387165,
+     "score_from": 0.40564,
+     "score_to": 0.792805,
+     "conditions": [
+      0.669895
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.97205,
+     "lat": 42.219818,
+     "change": 0.386835,
+     "score_from": 0.381485,
+     "score_to": 0.76832,
+     "conditions": [
+      0.68157
+     ],
+     "kind": "new solar on other"
+    },
+    {
+     "lon": -73.154338,
+     "lat": 41.713562,
+     "change": 0.385912,
+     "score_from": 0.272017,
+     "score_to": 0.657929,
+     "conditions": [
+      0.669131
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.06855,
+     "lat": 44.851781,
+     "change": 0.384942,
+     "score_from": 0.27603,
+     "score_to": 0.660972,
+     "conditions": [
+      0.687751
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.024538,
+     "lat": 41.989023,
+     "change": 0.38435,
+     "score_from": 0.466651,
+     "score_to": 0.851002,
+     "conditions": [
+      0.667977
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.418174,
+     "lat": 42.148364,
+     "change": 0.383812,
+     "score_from": 0.319913,
+     "score_to": 0.703725,
+     "conditions": [
+      0.727362
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.409639,
+     "lat": 41.532388,
+     "change": 0.381767,
+     "score_from": 0.408985,
+     "score_to": 0.790752,
+     "conditions": [
+      0.716311
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.571286,
+     "lat": 42.645418,
+     "change": 0.38119,
+     "score_from": 0.317206,
+     "score_to": 0.698396,
+     "conditions": [
+      0.704218
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.660117,
+     "lat": 41.98987,
+     "change": 0.379845,
+     "score_from": 0.323105,
+     "score_to": 0.702951,
+     "conditions": [
+      0.719547
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.527766,
+     "lat": 42.027671,
+     "change": 0.379745,
+     "score_from": 0.348263,
+     "score_to": 0.728008,
+     "conditions": [
+      0.683236
+     ],
+     "kind": "new solar on forest"
+    },
+    {
+     "lon": -72.51169,
+     "lat": 44.214425,
+     "change": 0.379661,
+     "score_from": 0.319933,
+     "score_to": 0.699594,
+     "conditions": [
+      0.669139
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -68.878892,
+     "lat": 44.789913,
+     "change": 0.378523,
+     "score_from": 0.362127,
+     "score_to": 0.74065,
+     "conditions": [
+      0.688573
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.201293,
+     "lat": 41.549837,
+     "change": 0.378487,
+     "score_from": 0.350218,
+     "score_to": 0.728705,
+     "conditions": [
+      0.676184
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.083825,
+     "lat": 44.450891,
+     "change": 0.377198,
+     "score_from": 0.353659,
+     "score_to": 0.730858,
+     "conditions": [
+      0.709314
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.386983,
+     "lat": 41.796654,
+     "change": 0.376979,
+     "score_from": 0.389256,
+     "score_to": 0.766236,
+     "conditions": [
+      0.668708
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.307726,
+     "lat": 41.60316,
+     "change": 0.376962,
+     "score_from": 0.325884,
+     "score_to": 0.702846,
+     "conditions": [
+      0.668886
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.509177,
+     "lat": 42.242412,
+     "change": 0.376601,
+     "score_from": 0.373245,
+     "score_to": 0.749846,
+     "conditions": [
+      0.670914
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.824523,
+     "lat": 43.25456,
+     "change": 0.375207,
+     "score_from": 0.31581,
+     "score_to": 0.691017,
+     "conditions": [
+      0.690101
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.725141,
+     "lat": 44.985166,
+     "change": 0.375199,
+     "score_from": 0.31914,
+     "score_to": 0.694339,
+     "conditions": [
+      0.706121
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.088501,
+     "lat": 41.987954,
+     "change": 0.375044,
+     "score_from": 0.375324,
+     "score_to": 0.750368,
+     "conditions": [
+      0.677812
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.818839,
+     "lat": 41.868513,
+     "change": 0.374886,
+     "score_from": 0.365597,
+     "score_to": 0.740482,
+     "conditions": [
+      0.711586
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.672615,
+     "lat": 42.198014,
+     "change": 0.374249,
+     "score_from": 0.367956,
+     "score_to": 0.742205,
+     "conditions": [
+      0.686001
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.706338,
+     "lat": 42.216314,
+     "change": 0.374021,
+     "score_from": 0.422344,
+     "score_to": 0.796365,
+     "conditions": [
+      0.698573
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.162006,
+     "lat": 44.121229,
+     "change": 0.373959,
+     "score_from": 0.309746,
+     "score_to": 0.683705,
+     "conditions": [
+      0.712667
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.103976,
+     "lat": 44.648886,
+     "change": 0.373051,
+     "score_from": 0.297425,
+     "score_to": 0.670476,
+     "conditions": [
+      0.670269
+     ],
+     "kind": "new solar on other"
+    },
+    {
+     "lon": -68.985978,
+     "lat": 45.267797,
+     "change": 0.373036,
+     "score_from": 0.291385,
+     "score_to": 0.664421,
+     "conditions": [
+      0.666193
+     ],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -72.470668,
+     "lat": 41.872017,
+     "change": 0.372204,
+     "score_from": 0.411916,
+     "score_to": 0.78412,
+     "conditions": [
+      0.689254
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.604602,
+     "lat": 41.575884,
+     "change": 0.371776,
+     "score_from": 0.447501,
+     "score_to": 0.819276,
+     "conditions": [
+      0.694936
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.634649,
+     "lat": 41.973498,
+     "change": 0.371558,
+     "score_from": 0.486706,
+     "score_to": 0.858265,
+     "conditions": [
+      0.78246
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.118955,
+     "lat": 42.328402,
+     "change": 0.371361,
+     "score_from": 0.338442,
+     "score_to": 0.709804,
+     "conditions": [
+      0.710534
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -69.697433,
+     "lat": 44.525696,
+     "change": 0.369967,
+     "score_from": 0.332419,
+     "score_to": 0.702386,
+     "conditions": [
+      0.666521
+     ],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -72.542632,
+     "lat": 42.356282,
+     "change": 0.369901,
+     "score_from": 0.375283,
+     "score_to": 0.745184,
+     "conditions": [
+      0.792978
+     ],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -71.158925,
+     "lat": 41.778711,
+     "change": 0.369831,
+     "score_from": 0.433002,
+     "score_to": 0.802833,
+     "conditions": [
+      0.683015
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.324779,
+     "lat": 42.055176,
+     "change": 0.369803,
+     "score_from": 0.387099,
+     "score_to": 0.756902,
+     "conditions": [
+      0.702406
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.714936,
+     "lat": 41.56264,
+     "change": 0.36951,
+     "score_from": 0.401516,
+     "score_to": 0.771026,
+     "conditions": [
+      0.694822
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.232795,
+     "lat": 41.716056,
+     "change": 0.369376,
+     "score_from": 0.407107,
+     "score_to": 0.776482,
+     "conditions": [
+      0.685634
+     ],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -72.383135,
+     "lat": 42.103121,
+     "change": 0.368445,
+     "score_from": 0.42147,
+     "score_to": 0.789916,
+     "conditions": [
+      0.667976
+     ],
+     "kind": "new solar on other"
+    },
+    {
+     "lon": -72.724962,
+     "lat": 41.604989,
+     "change": 0.367787,
+     "score_from": 0.446398,
+     "score_to": 0.814185,
+     "conditions": [
+      0.672013
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.355975,
+     "lat": 41.327884,
+     "change": 0.367316,
+     "score_from": 0.419203,
+     "score_to": 0.786519,
+     "conditions": [
+      0.748743
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.826396,
+     "lat": 43.251289,
+     "change": 0.366994,
+     "score_from": 0.326428,
+     "score_to": 0.693422,
+     "conditions": [
+      0.67868
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.522798,
+     "lat": 41.94484,
+     "change": 0.366853,
+     "score_from": 0.404287,
+     "score_to": 0.77114,
+     "conditions": [
+      0.721144
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.847831,
+     "lat": 41.590784,
+     "change": 0.36685,
+     "score_from": 0.371676,
+     "score_to": 0.738525,
+     "conditions": [
+      0.677462
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.10163,
+     "lat": 41.478169,
+     "change": 0.366787,
+     "score_from": 0.352264,
+     "score_to": 0.719051,
+     "conditions": [
+      0.691268
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -69.524214,
+     "lat": 44.407066,
+     "change": 0.366003,
+     "score_from": 0.303928,
+     "score_to": 0.669931,
+     "conditions": [
+      0.739722
+     ],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -70.723574,
+     "lat": 43.396594,
+     "change": 0.365609,
+     "score_from": 0.330524,
+     "score_to": 0.696133,
+     "conditions": [
+      0.668564
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.41088,
+     "lat": 41.546267,
+     "change": 0.365536,
+     "score_from": 0.470658,
+     "score_to": 0.836194,
+     "conditions": [
+      0.677424
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.283522,
+     "lat": 41.665128,
+     "change": 0.365281,
+     "score_from": 0.341897,
+     "score_to": 0.707177,
+     "conditions": [
+      0.746552
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.083978,
+     "lat": 44.844479,
+     "change": 0.363983,
+     "score_from": 0.417309,
+     "score_to": 0.781292,
+     "conditions": [
+      0.682323
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -69.549974,
+     "lat": 44.742562,
+     "change": 0.36076,
+     "score_from": 0.362859,
+     "score_to": 0.723619,
+     "conditions": [
+      0.732903
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.096958,
+     "lat": 44.634403,
+     "change": 0.359423,
+     "score_from": 0.315756,
+     "score_to": 0.675178,
+     "conditions": [
+      0.684601
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.976883,
+     "lat": 43.566363,
+     "change": 0.358783,
+     "score_from": 0.311411,
+     "score_to": 0.670194,
+     "conditions": [
+      0.716064
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.511859,
+     "lat": 41.878681,
+     "change": 0.357936,
+     "score_from": 0.409999,
+     "score_to": 0.767935,
+     "conditions": [
+      0.721776
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.724168,
+     "lat": 41.340179,
+     "change": 0.357581,
+     "score_from": 0.472123,
+     "score_to": 0.829704,
+     "conditions": [
+      0.75463
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.543346,
+     "lat": 42.238147,
+     "change": 0.357358,
+     "score_from": 0.359801,
+     "score_to": 0.717159,
+     "conditions": [
+      0.668778
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.490105,
+     "lat": 41.418354,
+     "change": 0.357198,
+     "score_from": 0.384848,
+     "score_to": 0.742046,
+     "conditions": [
+      0.713145
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.481918,
+     "lat": 41.953677,
+     "change": 0.356395,
+     "score_from": 0.385469,
+     "score_to": 0.741865,
+     "conditions": [
+      0.706669
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.604268,
+     "lat": 41.804996,
+     "change": 0.355676,
+     "score_from": 0.501163,
+     "score_to": 0.856839,
+     "conditions": [
+      0.681044
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.775305,
+     "lat": 42.605484,
+     "change": 0.355641,
+     "score_from": 0.301796,
+     "score_to": 0.657436,
+     "conditions": [
+      0.66833
+     ],
+     "kind": "new solar on forest"
+    },
+    {
+     "lon": -71.692644,
+     "lat": 42.270308,
+     "change": 0.355395,
+     "score_from": 0.503252,
+     "score_to": 0.858648,
+     "conditions": [
+      0.686151
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.46197,
+     "lat": 41.933425,
+     "change": 0.35509,
+     "score_from": 0.366012,
+     "score_to": 0.721103,
+     "conditions": [
+      0.687657
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -70.105461,
+     "lat": 44.647431,
+     "change": 0.354884,
+     "score_from": 0.311854,
+     "score_to": 0.666738,
+     "conditions": [
+      0.678081
+     ],
+     "kind": "new solar on other"
+    },
+    {
+     "lon": -73.217485,
+     "lat": 41.603237,
+     "change": 0.354117,
+     "score_from": 0.326649,
+     "score_to": 0.680765,
+     "conditions": [
+      0.687985
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.129686,
+     "lat": 42.589262,
+     "change": 0.353949,
+     "score_from": 0.308273,
+     "score_to": 0.662221,
+     "conditions": [
+      0.695069
+     ],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -73.469241,
+     "lat": 41.93723,
+     "change": 0.35366,
+     "score_from": 0.435106,
+     "score_to": 0.788766,
+     "conditions": [
+      0.67823
+     ],
+     "kind": "no USPVDB site"
+    }
+   ]
+  },
+  "was farmland (p25)": {
+   "top50": {
+    "no USPVDB site": 39,
+    "new solar on farm": 7,
+    "new solar on forest": 3,
+    "don't-care": 1
+   },
+   "top100": {
+    "no USPVDB site": 79,
+    "new solar on farm": 14,
+    "new solar on forest": 5,
+    "don't-care": 2
+   },
+   "farm_facilities_top100": 12,
+   "stats": {
+    "candidates": 4531472,
+    "below_line": 448175,
+    "kept": 24751,
+    "scan_ms": 2057.7,
+    "join_ms": 1428.1,
+    "ms": 3544.3
+   },
+   "sites": [
+    {
+     "lon": -72.065738,
+     "lat": 42.261855,
+     "change": 0.433952,
+     "score_from": 0.262092,
+     "score_to": 0.696044,
+     "conditions": [
+      0.7342
+     ],
+     "kind": "new solar on forest"
+    },
+    {
+     "lon": -72.676826,
+     "lat": 41.501713,
+     "change": 0.427345,
+     "score_from": 0.390695,
+     "score_to": 0.81804,
+     "conditions": [
+      0.732162
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.466714,
+     "lat": 41.886699,
+     "change": 0.419711,
+     "score_from": 0.418197,
+     "score_to": 0.837908,
+     "conditions": [
+      0.725227
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.081492,
+     "lat": 44.827874,
+     "change": 0.401613,
+     "score_from": 0.382624,
+     "score_to": 0.784237,
+     "conditions": [
+      0.747924
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.072403,
+     "lat": 42.264547,
+     "change": 0.401464,
+     "score_from": 0.371353,
+     "score_to": 0.772817,
+     "conditions": [
+      0.753285
+     ],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -71.984164,
+     "lat": 42.281458,
+     "change": 0.400484,
+     "score_from": 0.353488,
+     "score_to": 0.753972,
+     "conditions": [
+      0.738753
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.934964,
+     "lat": 41.752131,
+     "change": 0.397792,
+     "score_from": 0.370018,
+     "score_to": 0.76781,
+     "conditions": [
+      0.738493
+     ],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -73.261677,
+     "lat": 42.470668,
+     "change": 0.388811,
+     "score_from": 0.46185,
+     "score_to": 0.850662,
+     "conditions": [
+      0.749783
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.418174,
+     "lat": 42.148364,
+     "change": 0.383812,
+     "score_from": 0.319913,
+     "score_to": 0.703725,
+     "conditions": [
+      0.727362
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.004621,
+     "lat": 42.139244,
+     "change": 0.382647,
+     "score_from": 0.31166,
+     "score_to": 0.694306,
+     "conditions": [
+      0.721092
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.238985,
+     "lat": 41.599382,
+     "change": 0.37591,
+     "score_from": 0.358846,
+     "score_to": 0.734756,
+     "conditions": [
+      0.735631
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.34573,
+     "lat": 42.011529,
+     "change": 0.375425,
+     "score_from": 0.412612,
+     "score_to": 0.788037,
+     "conditions": [
+      0.727382
+     ],
+     "kind": "new solar on forest"
+    },
+    {
+     "lon": -72.112533,
+     "lat": 42.192803,
+     "change": 0.374132,
+     "score_from": 0.332821,
+     "score_to": 0.706953,
+     "conditions": [
+      0.722353
+     ],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -72.002705,
+     "lat": 42.138834,
+     "change": 0.373384,
+     "score_from": 0.342358,
+     "score_to": 0.715742,
+     "conditions": [
+      0.728151
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.634649,
+     "lat": 41.973498,
+     "change": 0.371558,
+     "score_from": 0.486706,
+     "score_to": 0.858265,
+     "conditions": [
+      0.78246
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.542632,
+     "lat": 42.356282,
+     "change": 0.369901,
+     "score_from": 0.375283,
+     "score_to": 0.745184,
+     "conditions": [
+      0.792978
+     ],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -73.355975,
+     "lat": 41.327884,
+     "change": 0.367316,
+     "score_from": 0.419203,
+     "score_to": 0.786519,
+     "conditions": [
+      0.748743
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.522798,
+     "lat": 41.94484,
+     "change": 0.366853,
+     "score_from": 0.404287,
+     "score_to": 0.77114,
+     "conditions": [
+      0.721144
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -69.524214,
+     "lat": 44.407066,
+     "change": 0.366003,
+     "score_from": 0.303928,
+     "score_to": 0.669931,
+     "conditions": [
+      0.739722
+     ],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -73.283522,
+     "lat": 41.665128,
+     "change": 0.365281,
+     "score_from": 0.341897,
+     "score_to": 0.707177,
+     "conditions": [
+      0.746552
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.289125,
+     "lat": 42.15876,
+     "change": 0.364941,
+     "score_from": 0.344292,
+     "score_to": 0.709234,
+     "conditions": [
+      0.73624
+     ],
+     "kind": "new solar on forest"
+    },
+    {
+     "lon": -71.984393,
+     "lat": 42.276049,
+     "change": 0.363552,
+     "score_from": 0.343482,
+     "score_to": 0.707034,
+     "conditions": [
+      0.722764
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.818823,
+     "lat": 41.868153,
+     "change": 0.362555,
+     "score_from": 0.40865,
+     "score_to": 0.771206,
+     "conditions": [
+      0.749338
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -69.549974,
+     "lat": 44.742562,
+     "change": 0.36076,
+     "score_from": 0.362859,
+     "score_to": 0.723619,
+     "conditions": [
+      0.732903
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.308215,
+     "lat": 41.602807,
+     "change": 0.358747,
+     "score_from": 0.370165,
+     "score_to": 0.728913,
+     "conditions": [
+      0.743648
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.511859,
+     "lat": 41.878681,
+     "change": 0.357936,
+     "score_from": 0.409999,
+     "score_to": 0.767935,
+     "conditions": [
+      0.721776
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.724168,
+     "lat": 41.340179,
+     "change": 0.357581,
+     "score_from": 0.472123,
+     "score_to": 0.829704,
+     "conditions": [
+      0.75463
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.545608,
+     "lat": 42.429469,
+     "change": 0.352817,
+     "score_from": 0.431558,
+     "score_to": 0.784375,
+     "conditions": [
+      0.725862
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.662794,
+     "lat": 41.903468,
+     "change": 0.352749,
+     "score_from": 0.536826,
+     "score_to": 0.889575,
+     "conditions": [
+      0.76198
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.217332,
+     "lat": 41.645331,
+     "change": 0.352145,
+     "score_from": 0.338278,
+     "score_to": 0.690423,
+     "conditions": [
+      0.743947
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.217291,
+     "lat": 42.491599,
+     "change": 0.350179,
+     "score_from": 0.379194,
+     "score_to": 0.729373,
+     "conditions": [
+      0.728117
+     ],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -69.4132,
+     "lat": 44.621786,
+     "change": 0.350065,
+     "score_from": 0.337703,
+     "score_to": 0.687768,
+     "conditions": [
+      0.729045
+     ],
+     "kind": "don't-care"
+    },
+    {
+     "lon": -73.193118,
+     "lat": 41.650772,
+     "change": 0.349887,
+     "score_from": 0.38345,
+     "score_to": 0.733337,
+     "conditions": [
+      0.729886
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.409624,
+     "lat": 41.532747,
+     "change": 0.349003,
+     "score_from": 0.43482,
+     "score_to": 0.783823,
+     "conditions": [
+      0.727569
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.029158,
+     "lat": 41.813436,
+     "change": 0.348145,
+     "score_from": 0.334172,
+     "score_to": 0.682317,
+     "conditions": [
+      0.724338
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.200504,
+     "lat": 41.557938,
+     "change": 0.347525,
+     "score_from": 0.493038,
+     "score_to": 0.840564,
+     "conditions": [
+      0.748478
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.403128,
+     "lat": 41.7664,
+     "change": 0.346902,
+     "score_from": 0.32625,
+     "score_to": 0.673152,
+     "conditions": [
+      0.73128
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.201787,
+     "lat": 41.549489,
+     "change": 0.346549,
+     "score_from": 0.391347,
+     "score_to": 0.737896,
+     "conditions": [
+      0.724934
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.083837,
+     "lat": 44.450531,
+     "change": 0.345384,
+     "score_from": 0.397422,
+     "score_to": 0.742806,
+     "conditions": [
+      0.739834
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.213687,
+     "lat": 41.601737,
+     "change": 0.342703,
+     "score_from": 0.427058,
+     "score_to": 0.769761,
+     "conditions": [
+      0.774245
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.385337,
+     "lat": 41.789772,
+     "change": 0.341408,
+     "score_from": 0.388553,
+     "score_to": 0.729961,
+     "conditions": [
+      0.770166
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.895481,
+     "lat": 41.676404,
+     "change": 0.339519,
+     "score_from": 0.422903,
+     "score_to": 0.762421,
+     "conditions": [
+      0.736664
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.037911,
+     "lat": 41.504674,
+     "change": 0.338851,
+     "score_from": 0.463296,
+     "score_to": 0.802146,
+     "conditions": [
+      0.766064
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.03135,
+     "lat": 41.694588,
+     "change": 0.338407,
+     "score_from": 0.458595,
+     "score_to": 0.797003,
+     "conditions": [
+      0.72976
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.190725,
+     "lat": 43.603804,
+     "change": 0.338266,
+     "score_from": 0.324894,
+     "score_to": 0.663161,
+     "conditions": [
+      0.726817
+     ],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -73.298097,
+     "lat": 41.567711,
+     "change": 0.33819,
+     "score_from": 0.39417,
+     "score_to": 0.732359,
+     "conditions": [
+      0.732993
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.086361,
+     "lat": 44.450214,
+     "change": 0.337802,
+     "score_from": 0.395277,
+     "score_to": 0.733078,
+     "conditions": [
+      0.726874
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.721741,
+     "lat": 41.341212,
+     "change": 0.33724,
+     "score_from": 0.448378,
+     "score_to": 0.785618,
+     "conditions": [
+      0.7273
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.616452,
+     "lat": 41.982487,
+     "change": 0.33527,
+     "score_from": 0.503247,
+     "score_to": 0.838517,
+     "conditions": [
+      0.750412
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.59035,
+     "lat": 41.919261,
+     "change": 0.334506,
+     "score_from": 0.547639,
+     "score_to": 0.882146,
+     "conditions": [
+      0.727348
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.085086,
+     "lat": 44.396896,
+     "change": 0.333856,
+     "score_from": 0.335612,
+     "score_to": 0.669468,
+     "conditions": [
+      0.733586
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.544885,
+     "lat": 41.884795,
+     "change": 0.333105,
+     "score_from": 0.372643,
+     "score_to": 0.705748,
+     "conditions": [
+      0.7358
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.517481,
+     "lat": 41.945086,
+     "change": 0.332835,
+     "score_from": 0.345289,
+     "score_to": 0.678124,
+     "conditions": [
+      0.725792
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.952672,
+     "lat": 43.579258,
+     "change": 0.332793,
+     "score_from": 0.361888,
+     "score_to": 0.694681,
+     "conditions": [
+      0.752123
+     ],
+     "kind": "don't-care"
+    },
+    {
+     "lon": -71.528234,
+     "lat": 42.027301,
+     "change": 0.332121,
+     "score_from": 0.375655,
+     "score_to": 0.707775,
+     "conditions": [
+      0.724862
+     ],
+     "kind": "new solar on forest"
+    },
+    {
+     "lon": -71.939577,
+     "lat": 42.062883,
+     "change": 0.330659,
+     "score_from": 0.398032,
+     "score_to": 0.728691,
+     "conditions": [
+      0.724672
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.942138,
+     "lat": 41.666933,
+     "change": 0.329483,
+     "score_from": 0.465819,
+     "score_to": 0.795302,
+     "conditions": [
+      0.742689
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.942945,
+     "lat": 41.674117,
+     "change": 0.328932,
+     "score_from": 0.410783,
+     "score_to": 0.739714,
+     "conditions": [
+      0.72496
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.683166,
+     "lat": 42.285365,
+     "change": 0.32878,
+     "score_from": 0.343083,
+     "score_to": 0.671863,
+     "conditions": [
+      0.728621
+     ],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -73.488728,
+     "lat": 41.415814,
+     "change": 0.328506,
+     "score_from": 0.435614,
+     "score_to": 0.76412,
+     "conditions": [
+      0.72434
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.062264,
+     "lat": 42.263567,
+     "change": 0.32796,
+     "score_from": 0.41692,
+     "score_to": 0.74488,
+     "conditions": [
+      0.738218
+     ],
+     "kind": "new solar on forest"
+    },
+    {
+     "lon": -73.162505,
+     "lat": 44.121237,
+     "change": 0.327959,
+     "score_from": 0.371915,
+     "score_to": 0.699874,
+     "conditions": [
+      0.755506
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.205661,
+     "lat": 42.035896,
+     "change": 0.327806,
+     "score_from": 0.351642,
+     "score_to": 0.679448,
+     "conditions": [
+      0.739795
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.50148,
+     "lat": 42.021107,
+     "change": 0.327293,
+     "score_from": 0.405795,
+     "score_to": 0.733088,
+     "conditions": [
+      0.733991
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.773674,
+     "lat": 41.500387,
+     "change": 0.327266,
+     "score_from": 0.520578,
+     "score_to": 0.847845,
+     "conditions": [
+      0.75299
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.660477,
+     "lat": 41.900899,
+     "change": 0.326844,
+     "score_from": 0.516514,
+     "score_to": 0.843358,
+     "conditions": [
+      0.741612
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.139843,
+     "lat": 42.624728,
+     "change": 0.326115,
+     "score_from": 0.358087,
+     "score_to": 0.684201,
+     "conditions": [
+      0.767008
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.464013,
+     "lat": 41.933917,
+     "change": 0.325216,
+     "score_from": 0.361616,
+     "score_to": 0.686832,
+     "conditions": [
+      0.724495
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.245762,
+     "lat": 41.784611,
+     "change": 0.325171,
+     "score_from": 0.442914,
+     "score_to": 0.768086,
+     "conditions": [
+      0.757019
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.506877,
+     "lat": 41.459285,
+     "change": 0.324356,
+     "score_from": 0.541672,
+     "score_to": 0.866028,
+     "conditions": [
+      0.76394
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.850241,
+     "lat": 41.590469,
+     "change": 0.322197,
+     "score_from": 0.469546,
+     "score_to": 0.791743,
+     "conditions": [
+      0.7232
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.489693,
+     "lat": 41.949749,
+     "change": 0.322056,
+     "score_from": 0.382687,
+     "score_to": 0.704743,
+     "conditions": [
+      0.750463
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.251118,
+     "lat": 41.423975,
+     "change": 0.321453,
+     "score_from": 0.437587,
+     "score_to": 0.75904,
+     "conditions": [
+      0.73917
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -69.920732,
+     "lat": 44.736213,
+     "change": 0.321337,
+     "score_from": 0.341876,
+     "score_to": 0.663213,
+     "conditions": [
+      0.730999
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.456395,
+     "lat": 42.209045,
+     "change": 0.32125,
+     "score_from": 0.38127,
+     "score_to": 0.70252,
+     "conditions": [
+      0.732517
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.075413,
+     "lat": 41.82863,
+     "change": 0.320958,
+     "score_from": 0.424696,
+     "score_to": 0.745653,
+     "conditions": [
+      0.765887
+     ],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -72.514316,
+     "lat": 41.939614,
+     "change": 0.319169,
+     "score_from": 0.45819,
+     "score_to": 0.777359,
+     "conditions": [
+      0.769794
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.977342,
+     "lat": 43.567452,
+     "change": 0.319146,
+     "score_from": 0.336026,
+     "score_to": 0.655172,
+     "conditions": [
+      0.745498
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.300206,
+     "lat": 41.340404,
+     "change": 0.319053,
+     "score_from": 0.464252,
+     "score_to": 0.783305,
+     "conditions": [
+      0.731516
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.66013,
+     "lat": 41.98951,
+     "change": 0.318143,
+     "score_from": 0.353824,
+     "score_to": 0.671967,
+     "conditions": [
+      0.729783
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -69.621502,
+     "lat": 44.580511,
+     "change": 0.31808,
+     "score_from": 0.356936,
+     "score_to": 0.675016,
+     "conditions": [
+      0.721941
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.358326,
+     "lat": 42.141399,
+     "change": 0.317529,
+     "score_from": 0.339813,
+     "score_to": 0.657342,
+     "conditions": [
+      0.772098
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.153435,
+     "lat": 41.656733,
+     "change": 0.317493,
+     "score_from": 0.44009,
+     "score_to": 0.757583,
+     "conditions": [
+      0.746376
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.936787,
+     "lat": 41.749923,
+     "change": 0.317424,
+     "score_from": 0.425349,
+     "score_to": 0.742772,
+     "conditions": [
+      0.754744
+     ],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -73.306173,
+     "lat": 42.045896,
+     "change": 0.317301,
+     "score_from": 0.397582,
+     "score_to": 0.714883,
+     "conditions": [
+      0.753391
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.658361,
+     "lat": 42.037746,
+     "change": 0.316143,
+     "score_from": 0.459891,
+     "score_to": 0.776034,
+     "conditions": [
+      0.726351
+     ],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -73.408242,
+     "lat": 42.042314,
+     "change": 0.316067,
+     "score_from": 0.353936,
+     "score_to": 0.670003,
+     "conditions": [
+      0.725645
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.889573,
+     "lat": 41.502573,
+     "change": 0.316044,
+     "score_from": 0.476937,
+     "score_to": 0.792981,
+     "conditions": [
+      0.724767
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -69.555876,
+     "lat": 44.673035,
+     "change": 0.315808,
+     "score_from": 0.373307,
+     "score_to": 0.689115,
+     "conditions": [
+      0.735186
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -71.932878,
+     "lat": 41.748582,
+     "change": 0.314711,
+     "score_from": 0.463803,
+     "score_to": 0.778514,
+     "conditions": [
+      0.737634
+     ],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -72.570798,
+     "lat": 42.645408,
+     "change": 0.314675,
+     "score_from": 0.342799,
+     "score_to": 0.657474,
+     "conditions": [
+      0.732939
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -73.253102,
+     "lat": 42.323925,
+     "change": 0.314627,
+     "score_from": 0.370509,
+     "score_to": 0.685136,
+     "conditions": [
+      0.776895
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.714924,
+     "lat": 41.563,
+     "change": 0.314213,
+     "score_from": 0.469111,
+     "score_to": 0.783324,
+     "conditions": [
+      0.741576
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.50394,
+     "lat": 42.032328,
+     "change": 0.31402,
+     "score_from": 0.452631,
+     "score_to": 0.766652,
+     "conditions": [
+      0.75072
+     ],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -73.30618,
+     "lat": 41.662221,
+     "change": 0.313747,
+     "score_from": 0.375753,
+     "score_to": 0.689499,
+     "conditions": [
+      0.742123
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.119424,
+     "lat": 42.328774,
+     "change": 0.313315,
+     "score_from": 0.403716,
+     "score_to": 0.717031,
+     "conditions": [
+      0.730868
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.273028,
+     "lat": 42.893714,
+     "change": 0.313201,
+     "score_from": 0.410428,
+     "score_to": 0.723629,
+     "conditions": [
+      0.724656
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.491933,
+     "lat": 41.969026,
+     "change": 0.312667,
+     "score_from": 0.38809,
+     "score_to": 0.700757,
+     "conditions": [
+      0.754916
+     ],
+     "kind": "no USPVDB site"
+    },
+    {
+     "lon": -72.531887,
+     "lat": 42.419809,
+     "change": 0.312472,
+     "score_from": 0.40022,
+     "score_to": 0.712692,
+     "conditions": [
+      0.751207
+     ],
+     "kind": "new solar on farm"
+    },
+    {
+     "lon": -73.158683,
+     "lat": 41.645542,
+     "change": 0.312221,
+     "score_from": 0.43524,
+     "score_to": 0.747461,
+     "conditions": [
+      0.798423
+     ],
+     "kind": "no USPVDB site"
+    }
+   ]
+  }
+ }
+}

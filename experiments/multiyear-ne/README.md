@@ -190,3 +190,19 @@ Numbers go here and in the plan, each with its `run_id`. All over New England at
   - The margin (0 to 0.1) changes nothing; p25 is no better than p5/p10.
   - So the formal test passes trivially ((b) has nothing to halve or keep). Change queries work; the solar concept
     vector does not separate arrays from other new built surfaces.
+- **Farmland converted to solar** (`scripts/farm_solar_change.py`, needs `/v1/change` from branch
+  `feat/change-search`; [`results/farm-solar-2018-2023.json`](results/farm-solar-2018-2023.json),
+  [`results/farm-solar-2020-2025.json`](results/farm-solar-2020-2025.json); NAIP page of the top 40:
+  [Farmland to Solar](https://claude.ai/artifact/M35Y3GE6YYfb759N4oBovQ), private). Gained solar (draw 0 query, p10
+  lines) plus the condition "farmland score in year A ≥ a percentile of 30 NLCD-checked farmland seeds' cells":
+
+  | top 100, 2018→2023 | new USPVDB farms on farmland in 2018 (NLCD) | new on forest | on no USPVDB site |
+  |---|---|---|---|
+  | no condition | 4 | 13 | 80 |
+  | was farmland, p1 | 8 | 12 | 76 |
+  | was farmland, p10 | **13** | 6 | 71 |
+  | was farmland, p25 | 12 | 5 | 79 |
+
+  On NAIP, 22 of the p10 top 40 are solar farms (at least 4 not in USPVDB), against 9 of 40 without the condition;
+  the rest are new houses, warehouses, parking and gravel pits on former fields. 2020→2025 is weak before any
+  condition (5 new farms in the top 100; 2–3 on farmland with it): every window ending in 2025 has been weak [open].

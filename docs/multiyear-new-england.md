@@ -409,6 +409,15 @@ and 2025 (cos < 0.90) and were undeveloped in NLCD 2017 [decision for this check
 - NLCD maps paved roads as developed (74 % of TIGER-road cells in 2017), which answers the earlier [verify].
   OSM `start_date` / `opening_date` mostly mark rebuilt or planned roads, so OSM has no dated truth for new roads.
 
+### 6.10 Two concepts: farmland converted to solar (29 Oct)
+
+`/v1/change` (branch `feat/change-search`) takes optional conditions: another concept's score in one of the two
+years. "Farmland converted to solar since A" = gained solar plus farmland score in A ≥ a farmland line. On 2018→2023,
+with the farmland line at p10 of the farmland seeds' cells, new USPVDB farms on 2018 farmland in the top 100 rise from 4 to 13;
+on NAIP 22 of the top 40 are solar (9 without the condition). Windows ending in 2025 are weak before any condition
+(2020→2025: 5 new farms in the top 100) **[open]**: the 2025 layer, or the 2024-based query. Details in
+`experiments/multiyear-ne/README.md` and `docs/ms2/search.md` on that branch.
+
 ## 7. Risks and open items
 
 - ~~All nine layers finished~~, ~~2025 complete for New England~~, ~~Germany in the build~~: checked 27 Oct (§5.1).
