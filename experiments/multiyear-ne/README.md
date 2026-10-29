@@ -21,6 +21,7 @@ USPVDB: USGS / LBNL (public domain). OSM data © OpenStreetMap contributors (ODb
 | `sample_pairs`, `gallery` | random cells per cosine band (2021 vs 2023) and a NAIP before/after page of them |
 | `forest`, `nlcd` | change truth per 40 m cell: Hansen GFC v1.13 forest loss (T4) and OSM forest seeds; Annual NLCD 1.2 land cover per year (T5 became developed, T6 farmland lost to development) |
 | `keyframe`, `plot_keyframe` | 2025 in full plus, per older year, only cells with cos to 2025 below τ, vs exact per-year search: storage, recall@K, exact-score gap, solar change check |
+| `kfserve` | keyframe as real index builds (`build --tau`: delta shards `$EG_KF/tau97/l40-<year>/`, same format and centroids as the year) and served by `earthgrep_search` plan + scan (`bench`: full vs keyframe, storage, warm latency, cell and site recall) |
 
 ## Run (on the VM, as `ubuntu`)
 
@@ -124,3 +125,23 @@ Numbers go here and in the plan, each with its `run_id`. All over New England at
   - **Keyframe:** at 0.95 and 0.97 the top-10,000 precision and R@P are identical to the full layers for all three
     tasks. The cells that matter changed enough to be stored. Year A is stored for 14–36 % (T4), 25–53 % (T5) and
     9–26 % (T6) of cells. Only AUC moves (±0.03), from unstored cells tying at zero change.
+- **Keyframe served by `src/search`** (`kfserve`, τ = 0.97, run `20261029T054231Z-2445e838`,
+  [`results/kfserve-…md`](results/kfserve-20261029T054231Z-2445e838.md)): the delta shards are ordinary index builds,
+  so the service's `plan` and `Scanner` search them unchanged. A year's search = scan that year's delta, scan 2025, drop
+  2025 hits whose cell is stored for the year, merge. Same 21 queries as `keyframe` (solar + 20 land-cover centroids),
+  service defaults (scan fraction 0.004, at least 655,360 cells, top 20,000), years 2017–2024. The reference is the
+  full layer searched the same way, not exact search.
+
+  | | full | keyframe |
+  |---|---|---|
+  | storage, 9 years | 69.6 GB (7.7 GB a year) | 29.9 GB (43 %): 2025 plus deltas of 1.1 GB (2024) to 4.1 GB (2017) |
+  | warm scan, one year | 95–111 ms (median per year) | 210–229 ms: two scans, each held up by the 655,360-cell floor |
+  | solar, cell recall@1k / site recall@50 | | 0.73–0.99 / 0.82–1.00; worst 2022, 2024, 2019 as before |
+  | land cover, cell recall@1k / site recall@50 (medians) | | 0.23–0.42 / 0.28–0.42 |
+
+  This repeats the offline result with the real search code: a query for something that changed (solar) finds almost
+  the same cells and sites; a broad land-cover query does not, because unchanged cells are scored with their 2025
+  vector and small differences reorder near-tied top lists. Keyframe search costs about 2× the scan time, since the
+  delta scan is not cheaper than a full year (the cell floor dominates); for change queries over several years the 2025
+  scan is shared. The drop check uses a binary search over the year's sorted stored ids; `np.isin` re-sorted all
+  ~57 M ids on every query and made the first run ~25× slower.

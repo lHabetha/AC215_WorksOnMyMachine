@@ -139,12 +139,21 @@ keyframe also makes change queries cheaper: comparing year A with 2025 only need
 latency of a single-year search and of a change search, and quality: recall and quality loss for single years, and the
 change metrics of §6 for solar (T2) and forest loss (T4).
 
+**Result at τ = 0.97** (run `20261029T054231Z-2445e838`, `experiments/multiyear-ne/results/kfserve-…md`): the delta
+shards are written as ordinary index builds and searched by `earthgrep_search` `plan` + `Scanner` unchanged (delta
+scan + 2025 scan, minus 2025 hits stored for the year, merged). Storage 29.9 GB vs 69.6 GB for nine years (43 %). Warm
+scan of one year ~220 ms vs ~105 ms, since both scans hit the 655,360-cell floor. Against the full layer searched the
+same way: solar keeps cell recall@1k 0.73–0.99 and site recall@50 0.82–1.00; land-cover queries keep only 0.23–0.42 and
+0.28–0.42 (medians). Change tasks T4–T6 are unaffected (§6.8). So the keyframe is good enough for change queries and
+targeted concepts, not as a stand-in for a full older year in broad single-year search [open: team to decide whether
+older years are served from full layers, deltas, or both].
+
 
 | # | Step | Touches | Done when |
 |---|---|---|---|
 | 1 | **Data on the research VM.** ~~Confirm finished builds and New England shards~~ and ~~NAIP campaign years~~ (done 27 Oct, §5.1). Add `US-ME US-NH US-VT US-RI US-CT` to `~/earthgrep-regions.txt` next to `US-MA` and run `eg-fetch`; copy USPVDB and the OSM solar outlines to the VM (regenerate with `earthgrep_labels` or copy `data/labels/` to `research/anthony/labels/`) | research VM | `/data/index/FETCHED` lists the six regions × 9 years; `ids` of every year equal per region (assert) |
 | 2 | **Method and evaluation (no LLM).** §4 with fixed seeds: per-cell join, scores for all nine years, sites, tasks T1–T3, metrics and baselines of §6; report with chips and map links | `experiments/multiyear-ne/` (uv project on Python 3.14 importing `earthgrep`, like `bench-40m`), run on the research VM | report in `docs/reports/` with a `run_id`; go/no-go of §6 decided |
-| 2a | **Keyframe dataset and comparison** (§4.1). Pick τ from the 0.90–0.98 sweep; write delta shards for 2017–2024; run `src/search` on the VM against full and keyframe layers | `experiments/multiyear-ne/`, research VM | table of storage, latency and quality for both, with `run_id`s |
+| 2a | **Keyframe dataset and comparison** (§4.1). ~~Pick τ from the 0.90–0.98 sweep; write delta shards for 2017–2024; run `src/search` on the VM against full and keyframe layers~~ (done 29 Oct at τ = 0.97, §4.1) | `experiments/multiyear-ne/`, research VM | table of storage, latency and quality for both, with `run_id`s |
 | 2b | **Forest loss** (§6.6). Hansen truth per 40 m cell, OSM forest seeds, task T4 with the §4 method reversed (X in A, not in B) | `experiments/multiyear-ne/forest.py`, research VM | T4 metrics for full and keyframe layers |
 | 3 | **Change search in the service.** `POST /v1/change` with the method and variant chosen in step 2 (§4 "Where it runs"); New England years on the search box's disk | `src/search`, `infra/aws` (Linus deploys) | tests on the RI sample equal the step 2 code on the same cells; latency for all New England logged |
 | 4 | **Year plumbing in the agent.** Layer per call instead of per worker (`HttpSearch(..., s.layer)` in `worker.py`); `set_plan` takes a year or a year pair; the system prompt drops "year 2024"; a `change_search` tool; events and results carry the layer | `src/agents`, `src/common/earthgrep/schemas.py` (`QueryPlan.years` exists), `src/api` models, `openapi.yaml` | fake-agent e2e passes with a year and with a change query |
