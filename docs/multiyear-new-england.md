@@ -125,9 +125,11 @@ per-year search (run `20261028T012924Z-5a4ac515`, `experiments/multiyear-ne/resu
 |---|---|---|---|
 | 0.90 | 15 % | 29 % (17 %) | 101 % |
 | 0.95 | 24 % | 67 % (40 %) | 77 % |
+| 0.96 | 31 % | 80 % (58 %) | 67 % |
+| 0.97 | 43 % | 92 % (79 %) | 58 % |
 | 0.98 | 67 % | 99 % (96 %) | 38 % |
 
-0.96 and 0.97 are being measured (28 Oct). The change check at USPVDB sites is not hurt at any τ (AUC 0.96–0.97 vs
+0.96 and 0.97: run `20261029T025008Z-e5a81eb8`. The worst years are always 2019, 2022 and 2024. The change check at USPVDB sites is not hurt at any τ (AUC 0.96–0.97 vs
 0.94 exact). Unchanged cells stop adding year-to-year noise, so fewer pre-existing farms are flagged as new. A
 keyframe also makes change queries cheaper: comparing year A with 2025 only needs the cells stored for year A.
 
@@ -314,7 +316,19 @@ Ranked by how much they would add. Like Hansen, each one is evaluation truth onl
    developed since A" (forest or farmland to developed, rising impervious share), "farmland lost" and "forest
    converted" in all six states with many thousands of cases. Joined per 40 m cell like Hansen (§6.6). Pixel grid,
    class codes and file layout come from the product metadata when this is built; nothing is assumed here **[verify]**.
-   Next truth source after solar and forest.
+   **In progress (28 Oct)**, `experiments/multiyear-ne/src/multiyear_ne/nlcd.py`, two tasks:
+   - **T5 "areas that became developed since 2017"** (A = 2017, B = 2025). Developed = classes 22–24 (≥ 20 %
+     impervious); class 21 (lawns, parks) counts as neither. **New** = not developed and not 21 in 2017, first
+     developed in a year y with 2017 < y < 2025 and developed every year after. **Stable** = developed in every year.
+     **Never** = neither developed nor 21 in any year.
+   - **T6 "farmland lost to development since 2022"** (A = 2022, B = 2025). **New** = pasture/hay or crops (81, 82)
+     in 2021 and 2022, then developed from y = 2023 or 2024 onwards. Negatives: stable farmland (81/82 every year
+     2021–2025) and stable developed. This is a two-concept query: the agent needs a farmland vector for year A and a
+     developed vector for year B, then asks for cells high on the first in A and on the second in B.
+   - Each 40 m cell gets the majority class of five samples, as in §6.6. The USGS bucket
+     `s3://usgs-landcover/annual-nlcd/c1/v2/cu/mosaic/` (requester-pays) holds the files. The VM's role cannot read
+     other accounts' buckets, so 2017–2025 were copied server-side to
+     `s3://earthgrep-data-094028239533-usw2/research/anthony/nlcd/` (12.9 GB).
 2. **Wind turbines (USWTDB, USGS):** turbine points with year online, from the same group as USPVDB. Maine ridgeline
    projects; pads and access roads cut into forest may show at 40 m. A test of the size floor.
 3. **Golf course closures:** 9 New England polygons in OSM are tagged `disused:leisure` or `was:leisure=golf_course`

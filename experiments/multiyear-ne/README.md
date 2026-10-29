@@ -19,6 +19,7 @@ USPVDB: USGS / LBNL (public domain). OSM data © OpenStreetMap contributors (ODb
 | `first` | first look at known footprints: per-year detection, AUC of `s_B − s_A` new vs stable, estimated build year |
 | `drift`, `plot_drift` | per-cell cosine between years (consecutive and vs 2025), histogram, chart and table |
 | `sample_pairs`, `gallery` | random cells per cosine band (2021 vs 2023) and a NAIP before/after page of them |
+| `forest`, `nlcd` | change truth per 40 m cell: Hansen GFC v1.13 forest loss (T4) and OSM forest seeds; Annual NLCD 1.2 land cover per year (T5 became developed, T6 farmland lost to development) |
 | `keyframe`, `plot_keyframe` | 2025 in full plus, per older year, only cells with cos to 2025 below τ, vs exact per-year search: storage, recall@K, exact-score gap, solar change check |
 
 ## Run (on the VM, as `ubuntu`)
@@ -63,14 +64,17 @@ Numbers go here and in the plan, each with its `run_id`. All over New England at
   `s3://…/research/anthony/multiyear-ne/gallery-2021-2023-20261027T204338Z-34a57689.html`, too big for git): at 0.98
   and 0.95 nothing changes visibly (0.95 is mostly cropland in another stage); logging shows around 0.90; clear-cuts
   and new clearings below 0.80.
-- **Keyframe** (run `20261028T012924Z-5a4ac515`, [`results/keyframe-…md`](results/keyframe-20261028T012924Z-5a4ac515.md),
-  chart [`.png`](results/keyframe-20261028T012924Z-5a4ac515.png)): keep 2025 in full, and for each older year only
+- **Keyframe** (runs `20261028T012924Z-5a4ac515` and `20261029T025008Z-e5a81eb8`, all nine thresholds in
+  [`results/keyframe-…-all.md`](results/keyframe-20261029T025008Z-e5a81eb8-all.md), chart
+  [`.png`](results/keyframe-20261029T025008Z-e5a81eb8-all.png)): keep 2025 in full, and for each older year only
   cells whose cos to 2025 is below τ.
 
   | τ | stored, 9 years | solar recall@1,000 mean (worst year) | land-cover recall@1,000 median | land-cover quality loss median |
   |---|---|---|---|---|
   | 0.90 | 15 % | 29 % (17 %) | 17 % | 101 % |
   | 0.95 | 24 % | 67 % (40 %) | 21 % | 77 % |
+  | 0.96 | 31 % | 80 % (58 %) | 23 % | 67 % |
+  | 0.97 | 43 % | 92 % (79 %) | 29 % | 58 % |
   | 0.98 | 67 % | 99 % (96 %) | 46 % | 38 % |
 
   Quality loss = drop in mean exact score of the keyframe's top 1,000 as a share of the exact top 1,000's score range
