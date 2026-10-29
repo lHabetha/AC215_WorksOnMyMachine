@@ -25,7 +25,7 @@ copied to `docs/ms2/agent-contracts.md`. Runs on `eg-core` behind the search gat
 |---|---|
 | `GET /health` | `{status: ok \| loading \| error, component, layer, build_id, loaded}`, always HTTP 200 |
 | `POST /v1/search` | `{vector[64], regions: ["US-MA", …] \| ["US"], layer, k_sites ≤ 100, scan_fraction 0.004, min_cells 655360, exclude: [[lon, lat]], merge_m 120}` → `{sites: [{site_id, lon, lat, similarity, cell_count, area_m2, region, bbox}], stats: {mode, regions, clusters_probed, cells_scanned, bytes_read, ms, build_id, processes}}` |
-| `POST /v1/change` | `{vector[64], layer_from, layer_to, direction: gained \| lost, line_from, line_to, regions, k_sites ≤ 100, scan_fraction 0.1, min_cells, exclude, merge_m}` → `{sites: [{site_id, lon, lat, change, score_from, score_to, cell_count, area_m2, region, bbox}], stats: {…, candidates, capped, joined, kept, scan_ms, join_ms, ms, build_ids}}` (added 29 Oct, see below) |
+| `POST /v1/change` | `{vector[64], layer_from, layer_to, direction: gained \| lost, line_from, line_to, conditions: [{vector, layer: from \| to, min, max}] ≤ 4, regions, k_sites ≤ 100, scan_fraction 0.1, min_cells, exclude, merge_m}` → `{sites: [{site_id, lon, lat, change, score_from, score_to, conditions, cell_count, area_m2, region, bbox}], stats: {…, candidates, capped, joined, below_line, kept, scan_ms, join_ms, ms, build_ids}}` (added 29 Oct, see below) |
 | `POST /v1/vectors` | `{points: [{id, lon, lat}] ≤ 500, polygons: [{id, geometry}] ≤ 50, max_cells_per_polygon ≤ 25, layer}` → `{items: [{id, lon, lat, n_cells, vector \| null, valid}], layer, stats}` |
 | `POST /search` | the old MS1 stub, still 501 (`scripts/smoke.sh` checks the api's proxy against it) |
 
@@ -77,7 +77,11 @@ resolution, with the method chosen in the multiyear evaluation (`docs/multiyear-
    6.6 s for Maine (53.5 M cells), 15 s for New England. It is saved under `$EARTHGREP_CACHE_DIR/rowidx/<layer>/
    <build_id>/` (12 bytes per cell, 1.3 GB per New England year) and memory-mapped after that. The lookups and reads
    are split over the scan processes.
-4. **Rank.** Candidates at or above the other year's line are dropped. The `EARTHGREP_CHANGE_TOP_CELLS` (50,000) with
+4. **Conditions** (optional, up to 4). Each is another concept's vector with a `min` and/or `max` score in one of the two
+   years, for queries with two concepts such as "farmland converted to solar since 2018": gained solar plus
+   farm_q · v_2018 ≥ the farmland line. A condition on the joined year costs one more dot product per cell. A
+   condition on the anchor year reads the anchor vectors of the cells left after the line test.
+5. **Rank.** Candidates at or above the other year's line, or failing a condition, are dropped. The `EARTHGREP_CHANGE_TOP_CELLS` (50,000) with
    the largest change are merged into sites as in `/v1/search`, which ranks them by the change at their best cell.
    Each site carries `change`, `score_from` and `score_to` of that cell.
 
@@ -95,6 +99,24 @@ disk, the solar query and lines of the go/no-go evaluation, seed draw 0):
 | warm latency | **3.7 s** (scan 2.1 s, join 1.4 s); before the join was parallel, 6.3 s |
 | first call | +15 s to build the 2018 row index (once per layer) |
 | scan share vs result (in-process sweep) | 3 % of clusters: 42 % of the candidates, 16 of 18 facilities; 10 %: 96 %, 18 of 18; 100 %: 16 s |
+
+**A condition: farmland converted to solar, 2018 → 2023** (same layers and solar lines). The farmland vector is the
+2018 mean of 30 NLCD-checked OSM farmland seeds in NY/NJ/PA; the condition's `min` is a percentile of those seeds'
+cell scores. USPVDB facilities built 2019–2022 are labelled by their NLCD 2018 cover (108 on crops, pasture or
+grassland, 107 on forest, 91 other):
+
+| top 100 sites | new USPVDB farms on farmland (distinct) | new on forest | on no USPVDB site | ms |
+|---|---|---|---|---|
+| no condition | 4 | 13 | 80 | 3,721 |
+| was farmland, min = p1 | 8 | 12 | 76 | 3,694 |
+| was farmland, min = p10 | **13** (11 in the top 50) | 6 | 71 | 3,651 |
+| was farmland, min = p25 | 12 | 5 | 79 | 3,544 |
+
+On NAIP 2018 vs 2023, 22 of the top 40 sites at p10 are solar farms, at least 4 of them not in USPVDB, nearly all
+on former fields. The other 18 are new houses, warehouses, parking lots and gravel pits on former fields. Without the
+condition, 9 of the top 40 were solar (go/no-go check, plan §6.5). For 2020 → 2025 the base query is weak (5 new
+USPVDB farms in the top 100, against 24 for 2018 → 2023), and the condition lifts farms on farmland from 0 to 2–3. The
+2025 layer was weak in every window ending in 2025 [open].
 
 ## How `/v1/vectors` works
 
