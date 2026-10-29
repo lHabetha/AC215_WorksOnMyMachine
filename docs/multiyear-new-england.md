@@ -304,6 +304,29 @@ The loss counterpart of T2: "areas in New England that have become deforested si
   regrows. "Deforested" in a query maps to "forest loss" here, not to permanent conversion.
 - **Code and runs:** `experiments/multiyear-ne/src/multiyear_ne/forest.py` (`fetch`, `truth`, `seeds`).
 
+### 6.7 Candidate truths for more change queries (added 28 Oct, not started)
+
+Ranked by how much they would add. Like Hansen, each one is evaluation truth only; the live agent never reads it.
+
+1. **Annual NLCD, Collection 1.2** (USGS, released 30 Jun 2026, doi:10.5066/P94UXNTS): land cover, land cover
+   change, confidence and fractional impervious surface for every year 1985–2025, conterminous US **[fact, data.gov
+   catalog entry, read 28 Oct]**, public domain (USGS). It covers all of 2017–2025, so it gives dated truth for "became
+   developed since A" (forest or farmland to developed, rising impervious share), "farmland lost" and "forest
+   converted" in all six states with many thousands of cases. Joined per 40 m cell like Hansen (§6.6). Pixel grid,
+   class codes and file layout come from the product metadata when this is built; nothing is assumed here **[verify]**.
+   Next truth source after solar and forest.
+2. **Wind turbines (USWTDB, USGS):** turbine points with year online, from the same group as USPVDB. Maine ridgeline
+   projects; pads and access roads cut into forest may show at 40 m. A test of the size floor.
+3. **Golf course closures:** 9 New England polygons in OSM are tagged `disused:leisure` or `was:leisure=golf_course`
+   (28 Oct). A loss query, and with solar a two-concept demo ("golf course to solar farm"). New golf courses since
+   2017 have no dated truth (10 of 867 OSM courses carry a `start_date`, none after 2010) and serve as a control whose
+   answer should be "almost nothing" (§6.4).
+4. **Data centres since 2020:** few in New England. The showcase region is Northern Virginia (Loudoun, Prince
+   William), which would need `US-VA` on the VM. There is no dated public list yet **[open]**. Main confusion:
+   warehouses.
+5. **Power plant retirements (EIA-860 retirement year):** a retired plant usually still stands, so only demolitions
+   show. A handful of New England cases. A hand-checked before/after gallery, not a metric.
+
 ## 7. Risks and open items
 
 - ~~All nine layers finished~~, ~~2025 complete for New England~~, ~~Germany in the build~~: checked 27 Oct (§5.1).
@@ -324,6 +347,8 @@ The loss counterpart of T2: "areas in New England that have become deforested si
 
 ## 8. Sources
 
+- Annual NLCD Collection 1.2, USGS (2026): https://doi.org/10.5066/P94UXNTS; catalog entry
+  https://catalog.data.gov/dataset/annual-national-land-cover-database-nlcd-conterminous-united-states-collection-1-2-land-co
 - Hansen, M. C., et al. 2013. High-Resolution Global Maps of 21st-Century Forest Cover Change. Science 342: 850–53.
   Data: https://storage.googleapis.com/earthenginepartners-hansen/GFC-2025-v1.13/download.html (v1.13, CC BY 4.0).
 - CONTEXT §5.7 (change), §8 (scope); `decisions.md` D11 (USPVDB protocol), D18 (strict criterion), D22 (this decision).
