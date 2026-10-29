@@ -1,12 +1,15 @@
 """Development truth for change queries: Annual NLCD land cover per 40 m New England cell and year, 2017-2025.
 Tasks T5 "areas that became developed since 2017" and T6 "farmland lost to development since 2022" (plan §6.7).
 
-    uv run python -m multiyear_ne.nlcd fetch     # 9 CONUS land cover zips from ScienceBase -> $EG_LABELS/nlcd/*.tif
+    uv run python -m multiyear_ne.nlcd fetch     # 9 CONUS land cover GeoTIFFs (1.4 GB each) -> $EG_LABELS/nlcd/
     uv run python -m multiyear_ne.nlcd truth     # -> $EG_WORK/nlcd/<REGION>.npz, summary JSON
 
-Annual NLCD Collection 1.2 Land Cover (USGS, June 2026, doi:10.5066/P94UXNTS; ScienceBase item
-697b9279b66b0197c3043cc3, files Annual_NLCD_LndCov_<year>_CU_C1V2.zip). From its metadata
-(Annual_NLCD_LndCov_Summary_C1V2.xml, read 28 Oct 2026): 30 m, Albers equal area on WGS84, 105,000 x 160,000 pixels;
+Annual NLCD Collection 1.2 Land Cover (USGS, June 2026, doi:10.5066/P94UXNTS), files
+Annual_NLCD_LndCov_<year>_CU_C1V2.tif. USGS's requester-pays bucket s3://usgs-landcover/annual-nlcd/c1/v2/cu/mosaic/
+holds them; the VM's role cannot read other accounts' buckets, so 2017-2025 were copied server-side (same region) to
+$NLCD_S3 with Anthony's login on 28 Oct 2026 (`aws s3 cp --request-payer requester ...`). ScienceBase serves the same
+data as zips behind a JavaScript download page. From the metadata (Annual_NLCD_LndCov_2025_CU_C1V2.xml, read 28 Oct
+2026): 30 m, Albers equal area on WGS84, 105,000 x 160,000 pixels;
 classes 11 water, 12 ice/snow, 21 developed open space, 22/23/24 developed low/medium/high intensity (impervious
 20-49 / 50-79 / 80-100 %), 31 barren, 41/42/43 forest, 52 shrub, 71 grassland, 81 pasture/hay, 82 cultivated crops,
 90/95 wetlands, 250 no data. The CRS and grid are read from each file, not assumed. Public domain (USGS).
@@ -23,8 +26,8 @@ multiyear_ne.forest); a tie goes to the centre's class. Rules [decision, this ex
 
 import argparse
 import json
-import urllib.request
-import zipfile
+import os
+import subprocess
 
 import numpy as np
 import rasterio
@@ -37,7 +40,7 @@ from multiyear_ne.layers import NE, WORK, YEARS, Shard
 from multiyear_ne.truth import LABELS
 
 log = get_logger("multiyear-ne")
-ITEM = "697b9279b66b0197c3043cc3"
+NLCD_S3 = os.environ.get("NLCD_S3", "s3://earthgrep-data-094028239533-usw2/research/anthony/nlcd/")
 NAME = "Annual_NLCD_LndCov_{year}_CU_C1V2"
 NLCD = LABELS / "nlcd"
 OUT = WORK / "nlcd"
@@ -48,20 +51,11 @@ FARM = (81, 82)
 
 def fetch() -> None:
     NLCD.mkdir(parents=True, exist_ok=True)
-    with urllib.request.urlopen(f"https://www.sciencebase.gov/catalog/item/{ITEM}?format=json") as r:
-        files = {f["name"]: f["url"] for f in json.load(r)["files"]}
     for year in YEARS:
-        name = NAME.format(year=year)
-        if any(NLCD.glob(f"{name}*.tif")):
-            continue
-        zpath = NLCD / f"{name}.zip"
-        urllib.request.urlretrieve(files[f"{name}.zip"], zpath)
-        with zipfile.ZipFile(zpath) as z:
-            members = [m for m in z.namelist() if m.lower().endswith((".tif", ".tif.ovr", ".xml"))]
-            log.info("nlcd zip", extra={"year": year, "members": z.namelist()})
-            for m in members:
-                z.extract(m, NLCD)
-        zpath.unlink()
+        name = f"{NAME.format(year=year)}.tif"
+        if not (NLCD / name).exists():
+            subprocess.run(["aws", "s3", "cp", "--only-show-errors", NLCD_S3 + name, str(NLCD / name)], check=True)
+        log.info("nlcd tif", extra={"file": name, "bytes": (NLCD / name).stat().st_size})
 
 
 def tif(year: int) -> str:
@@ -146,7 +140,7 @@ def tasks(cls: np.ndarray) -> dict[str, np.ndarray]:
 def truth() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     with run() as run_id:
-        summary: dict = {"run_id": run_id, "item": ITEM, "years": list(YEARS), "regions": {}}
+        summary: dict = {"run_id": run_id, "source": NLCD_S3, "years": list(YEARS), "regions": {}}
         for region in NE:
             ids = Shard(YEARS[-1], region).ids()
             ids.sort()
