@@ -103,6 +103,8 @@ def points_box(box: tuple[float, float, float, float], n: int, seed: int) -> lis
 
 
 async def chips(a: argparse.Namespace) -> dict[str, Any]:
+    if a.jpeg:
+        jpeg_chips(a.jpeg)
     from earthgrep_tools import ogc, sources
     from earthgrep_tools.context import ToolContext
     from earthgrep_tools.imagery import imagery_chip
@@ -154,6 +156,7 @@ async def chips(a: argparse.Namespace) -> dict[str, Any]:
     await ctx.aclose()
     return {
         "run_id": run_id("chips"),
+        "jpeg": a.jpeg,
         "source": a.source,
         "copy": "alt" if a.href_map else "default",
         "index": index,
@@ -174,6 +177,24 @@ async def chips(a: argparse.Namespace) -> dict[str, Any]:
     }
 
 
+def media_type(img: bytes) -> str:
+    return "image/jpeg" if img[:3] == b"\xff\xd8\xff" else "image/png"
+
+
+def jpeg_chips(quality: int) -> None:
+    """Make the chip code's PNG encode write JPEG instead (a what-if for --jpeg; the bytes stay in png_bytes)."""
+    from PIL import Image
+
+    save = Image.Image.save
+
+    def as_jpeg(self: Any, fp: Any, format: str | None = None, **kw: Any) -> Any:  # noqa: A002
+        if format == "PNG" and self.mode == "RGB":
+            return save(self, fp, format="JPEG", quality=quality)
+        return save(self, fp, format=format, **kw)
+
+    Image.Image.save = as_jpeg
+
+
 def vision_params(png: bytes, lon: float, lat: float, model: str) -> dict[str, Any]:
     """Exactly what harness._vision sends for a search result."""
     from earthgrep_agents import prompts
@@ -188,7 +209,7 @@ def vision_params(png: bytes, lon: float, lat: float, model: str) -> dict[str, A
             {
                 "role": "user",
                 "content": [
-                    {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": data}},
+                    {"type": "image", "source": {"type": "base64", "media_type": media_type(png), "data": data}},
                     {
                         "type": "text",
                         "text": f"Place: search result r1 at ({lon:.5f}, {lat:.5f}).\n"
@@ -246,7 +267,7 @@ async def call(client: Any, params: dict[str, Any]) -> tuple[Any, dict[str, str]
         try:
             raw = await client.beta.messages.with_raw_response.create(**params)
             hdr = {h: raw.headers.get(h) for h in RL_HEADERS if raw.headers.get(h) is not None}
-            return raw.parse(), hdr, time.monotonic() - t, n429
+            return await raw.parse(), hdr, time.monotonic() - t, n429
         except anthropic.RateLimitError as e:
             n429 += 1
             await asyncio.sleep(float(e.response.headers.get("retry-after") or 2))
@@ -341,6 +362,8 @@ async def limits(a: argparse.Namespace) -> list[dict[str, Any]]:
 
 async def e2e(a: argparse.Namespace) -> dict[str, Any]:
     """tool_inspect_places' loop: a chip semaphore released before the vision call, a separate LLM semaphore."""
+    if a.jpeg:
+        jpeg_chips(a.jpeg)
     import anthropic
     from earthgrep_agents.pricing import cost_usd, usage_tokens
     from earthgrep_tools.context import ToolContext
@@ -392,6 +415,7 @@ async def e2e(a: argparse.Namespace) -> dict[str, Any]:
     await client.close()
     return {
         "run_id": run_id("e2e"),
+        "jpeg": a.jpeg,
         "index": index,
         "size_m": a.size,
         "chip_conc": a.chip_conc,
@@ -486,7 +510,8 @@ def main() -> None:
         c.add_argument("--href-map")
         c.add_argument("--read-threads", type=int, default=0)
         c.add_argument("--model", default="claude-haiku-5-5")
-        c.add_argument("--key", type=int, default=0)  # 0 = ANTHROPIC_API_KEY, 1 = ANTHROPIC_API_KEY_FALLBACK
+        c.add_argument("--key", type=int, default=0)
+        c.add_argument("--jpeg", type=int, default=0)  # > 0: chips as JPEG of this quality instead of PNG  # 0 = ANTHROPIC_API_KEY, 1 = ANTHROPIC_API_KEY_FALLBACK
     sub.choices["chips"].add_argument("--source", default="naip")
     sub.choices["chips"].add_argument("--conc", type=int, default=8)
     sub.choices["chips"].add_argument("--ortho-conc", type=int, default=0)
