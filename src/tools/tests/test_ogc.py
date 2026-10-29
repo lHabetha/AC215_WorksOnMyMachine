@@ -219,6 +219,7 @@ LIVE_POINTS = {  # the probe's test points (ortho-config.json)
     "cuzk_cz": (14.42, 50.08),
     "lio_on": (-79.38, 43.65),
     "mml_fi": (24.94, 60.17),
+    "dfd_dk": (12.57, 55.68),
     "mrnf_qc": (-71.25, 46.85),
     "gugik_pl": (21.01, 52.23),
     "omw_vl": (3.72, 51.05),
@@ -328,6 +329,29 @@ def test_basic_auth_key_stays_out_of_the_url(mock_ctx):
     assert asyncio.run(go()).ok
     assert all("s3cret" not in u for u, _ in seen)
     assert {a for _, a in seen} == {"Basic czNjcmV0Og=="}  # base64("s3cret:")
+
+
+def test_header_key_stays_out_of_the_url(mock_ctx):
+    from pydantic import SecretStr
+
+    seen = []
+
+    def handler(r: httpx.Request) -> httpx.Response:
+        seen.append((str(r.url), r.headers.get("token", "")))
+        return httpx.Response(200, headers={"content-type": "image/png"}, content=textured((256, 256), (60, 90, 140)))
+
+    async def go():
+        ctx = mock_ctx(handler)
+        ctx.settings = ctx.settings.model_copy(update={"dataforsyningen_token": SecretStr("s3cret")})
+        try:
+            source = src("tiles", "https://k.test/t?z={z}&x={x}&y={y}", key="dataforsyningen_token", key_auth="header")
+            return await ogc.chip(ctx, source, 11.58, 48.14, 300, 512)
+        finally:
+            await ctx.aclose()
+
+    assert asyncio.run(go()).ok
+    assert all("s3cret" not in u for u, _ in seen)
+    assert {t for _, t in seen} == {"s3cret"}
 
 
 def test_query_key_is_redacted_in_retry_logs(mock_ctx, caplog):
