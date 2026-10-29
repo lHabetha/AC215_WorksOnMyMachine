@@ -225,3 +225,11 @@ def test_change_methods_and_metrics(monkeypatch):
     assert r["auc"] == {"a": 1.0, "b": 1.0}
     assert r["precision"] == {"1": 1.0, "2": 0.5}
     assert r["recall_at_p"] == 1.0
+
+
+def test_t6_isolated():
+    from multiyear_ne.t6 import isolated
+
+    cells = [Cell(19, False, 40, 100, 100), Cell(19, False, 40, 101, 101), Cell(19, False, 40, 200, 200)]
+    ids = np.sort(np.array([pack(c) for c in cells], dtype=np.uint64))
+    assert isolated(ids).tolist() == [False, False, True]  # diagonal neighbours count

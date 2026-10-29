@@ -69,7 +69,7 @@ def page(pairs: dict, rows: list[list[dict]]) -> str:
     sections = []
     for band, cells in zip(pairs["bands"], rows, strict=True):
         lo, hi = band["lo"], min(band["hi"], 1.0)
-        name = f"cosine {lo:.3f} to {hi:.3f}" if lo > -1 else f"cosine below {hi:.2f}"
+        name = band.get("label") or (f"cosine {lo:.3f} to {hi:.3f}" if lo > -1 else f"cosine below {hi:.2f}")
         cards = []
         for c in cells:
             lon, lat = c["lonlat"]
@@ -81,16 +81,22 @@ def page(pairs: dict, rows: list[list[dict]]) -> str:
                 else f'<figure><div class="missing">{html.escape(when)}</div><figcaption>{yr}</figcaption></figure>'
                 for yr, src, when in ((a, c["src_a"], c["date_a"]), (b, c["src_b"], c["date_b"]))
             )
+            tag = html.escape(c.get("tag") or f"{c['cos']:.3f}")  # a sample may label its cards itself
             cards.append(
-                f'<article class="card"><div class="pair">{figs}</div><p class="meta"><span class="cos">'
-                f'{c["cos"]:.3f}</span> {c["state"][3:]} · <a href="{maps}" target="_blank" rel="noopener">'
-                f"{lat:.5f}, {lon:.5f}</a></p></article>"
+                f'<article class="card"><div class="pair">{figs}</div><p class="meta"><span class="cos">{tag}</span> '
+                f'{c["state"][3:]} · <a href="{maps}" target="_blank" rel="noopener">{lat:.5f}, {lon:.5f}</a></p>'
+                "</article>"
             )
+        note = band.get("note") or f"{100 * band['share']:.1f} % of New England cells are in this band"
         sections.append(
-            f'<section><h2>{name}</h2><p class="share">{100 * band["share"]:.1f} % of New England cells '
-            f'are in this band</p><div class="grid">{"".join(cards)}</div></section>'
+            f'<section><h2>{html.escape(name)}</h2><p class="share">{html.escape(note)}</p>'
+            f'<div class="grid">{"".join(cards)}</div></section>'
         )
-    return TEMPLATE.format(a=a, b=b, run=pairs["run_id"], n=f"{pairs['cells']:,}", sections="".join(sections))
+    title = pairs.get("title", "What a cosine of 0.95 vs 0.98 looks like on the ground")
+    lede = pairs.get("lede") or LEDE.format(a=a, b=b, n=f"{pairs['cells']:,}")
+    return TEMPLATE.format(
+        title=html.escape(title), lede=html.escape(lede), run=pairs["run_id"], sections="".join(sections)
+    )
 
 
 def main() -> None:
@@ -115,6 +121,12 @@ def main() -> None:
     missing = sum(1 for c in cells for s in (c["src_a"], c["src_b"]) if s is None)
     print(f"{args.out} ({args.out.stat().st_size / 1e6:.1f} MB, {len(cells)} cells, {missing} chips missing)")
 
+
+LEDE = (
+    "Random New England cells from each similarity band between their {a} and {b} AlphaEarth vectors ({n} cells in "
+    "all), shown on the NAIP aerial photos of those two years. The yellow square is the 40 m cell; each photo is 240 m "
+    "across. Cells are drawn uniformly within a band, so the mix of forest, farm and town is the band's own."
+)
 
 TEMPLATE = """<title>Drift on the Ground</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -157,11 +169,8 @@ footer {{ color: var(--ink2); font-size: 12px; max-width: 90ch; }}
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600&family=Source+Serif+4:wght@600&display=swap">
 <main>
 <header>
-  <h1>What a cosine of 0.95 vs 0.98 looks like on the ground</h1>
-  <p class="lede">Random New England cells from each similarity band between their {a} and {b} AlphaEarth vectors
-  ({n} cells in all), shown on the NAIP aerial photos of those two years. The yellow square is the 40 m cell; each
-  photo is 240 m across. Cells are drawn uniformly within a band, so the mix of forest, farm and town is the band's
-  own.</p>
+  <h1>{title}</h1>
+  <p class="lede">{lede}</p>
 </header>
 {sections}
 <footer>Run {run}. Imagery: USDA NAIP (public domain), read from the Planetary Computer's public COGs. The AlphaEarth
