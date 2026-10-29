@@ -60,6 +60,9 @@ if [ "$PROFILE" = app ]; then
   S_SEARCH=$(secret earthgrep/shared/SEARCH_INTERNAL_TOKEN)
   S_KEY=$(secret earthgrep/shared/ANTHROPIC_API_KEY "")
   S_KEY2=$(secret earthgrep/shared/ANTHROPIC_API_KEY_FALLBACK "")
+  # Free keys of the Danish and Finnish orthophoto services (earthgrep_tools.ogc); without one the source is skipped
+  S_DK=$(secret earthgrep/shared/DATAFORSYNINGEN_TOKEN "")
+  S_FI=$(secret earthgrep/shared/MML_API_KEY "")
   # OSM PostGIS on the data box (:5433, infra/aws/osm/README.md); empty = osm_find stays on Overpass.
   S_OSM=$(secret earthgrep/shared/OSM_READER_PASSWORD "")
   # NAIP footprint index for the imagery checks (~6 MB, earthgrep_tools.naip): s3://<data bucket>/imagery/naip-index/
@@ -96,6 +99,8 @@ q() {   # single quotes: compose never interpolates the `$` in an argon2 hash. P
     q SEARCH_INTERNAL_TOKEN "$S_SEARCH"
     q ANTHROPIC_API_KEY "$S_KEY"
     q ANTHROPIC_API_KEY_FALLBACK "$S_KEY2"
+    q DATAFORSYNINGEN_TOKEN "$S_DK"
+    q MML_API_KEY "$S_FI"
     q EARTHGREP_HOST_DATA "$EG/data"
     [ -z "$NAIP_INDEX" ] || q EARTHGREP_TOOLS_NAIP_INDEX_PATH "/data/imagery/naip-index/$NAIP_INDEX"
     if [ -n "$S_OSM" ]; then   # osm_find falls back to Overpass by itself while the database is unreachable

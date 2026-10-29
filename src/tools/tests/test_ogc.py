@@ -266,3 +266,41 @@ def test_real_chip(name):
     c = asyncio.run(go())
     assert c.ok, c.reason
     assert c.coverage > 0.9
+
+
+def test_keyed_source_without_a_key_is_skipped(mock_ctx):
+    def handler(r: httpx.Request) -> httpx.Response:
+        raise AssertionError("no request without a key")
+
+    c = run(mock_ctx, handler, src("tiles", "https://k.test/{z}/{x}/{y}.jpg?api-key={key}", key="mml_api_key"))
+    assert not c.ok
+    assert "MML_API_KEY" in (c.reason or "")
+
+
+def test_keyed_source_fills_the_key_and_hides_it_in_errors(mock_ctx, monkeypatch):
+    from pydantic import SecretStr
+
+    seen = []
+
+    def ok(r: httpx.Request) -> httpx.Response:
+        seen.append(str(r.url))
+        return httpx.Response(200, headers={"content-type": "image/png"}, content=textured((256, 256), (60, 90, 140)))
+
+    def bad(r: httpx.Request) -> httpx.Response:
+        return httpx.Response(403, text=f"bad key for {r.url}")
+
+    async def go(handler):
+        ctx = mock_ctx(handler)
+        ctx.settings = ctx.settings.model_copy(update={"mml_api_key": SecretStr("s3cret")})
+        try:
+            source = src("tiles", "https://k.test/{z}/{x}/{y}.jpg?api-key={key}", key="mml_api_key")
+            return await ogc.chip(ctx, source, 11.58, 48.14, 300, 512)
+        finally:
+            await ctx.aclose()
+
+    assert asyncio.run(go(ok)).ok
+    assert all("api-key=s3cret" in u for u in seen)
+    with pytest.raises(ToolError) as err:
+        asyncio.run(go(bad))
+    assert "s3cret" not in str(err.value)
+    assert "***" in str(err.value)
