@@ -22,6 +22,7 @@ USPVDB: USGS / LBNL (public domain). OSM data © OpenStreetMap contributors (ODb
 | `forest`, `nlcd` | change truth per 40 m cell: Hansen GFC v1.13 forest loss (T4) and OSM forest seeds; Annual NLCD 1.2 land cover per year (T5 became developed, T6 farmland lost to development) |
 | `keyframe`, `plot_keyframe` | 2025 in full plus, per older year, only cells with cos to 2025 below τ, vs exact per-year search: storage, recall@K, exact-score gap, solar change check |
 | `kfserve` | keyframe as real index builds (`build --tau`: delta shards `$EG_KF/tau97/l40-<year>/`, same format and centroids as the year) and served by `earthgrep_search` plan + scan (`bench`: full vs keyframe, storage, warm latency, cell and site recall) |
+| `gonogo` | plan §6.5 go / no-go: sites grown from cells over all of New England; (b) year-B search, (c) change, (d) (b)'s top 1,000 re-ranked by change; USPVDB labels with the D11 year rule; `--samples` writes NAIP samples of T2b |
 | `roads` | new roads since 2017: OSM road segments (as mapped today) whose 40 m cells changed 2017→2025 (cos < 0.90) and were undeveloped in NLCD 2017; counts per road class, NLCD agreement, TIGER and dated-road controls, NAIP samples |
 
 ## Run (on the VM, as `ubuntu`)
@@ -175,3 +176,17 @@ Numbers go here and in the plan, each with its `run_id`. All over New England at
   - **OSM dates are no truth:** 29 ways carry a `start_date` / `opening_date` in 2017–2024 (more are planned dates);
     the 3 new residential streets among them are candidates, the rest are rebuilt roads with no land change
     (cos 0.93–0.99).
+- **Go / no-go of plan §6.5** (`gonogo`, run `20261029T184720Z-a99b69f1` over seed draws 0–2,
+  [`results/gonogo-…md`](results/gonogo-20261029T184720Z-a99b69f1.md); NAIP page of draw 0's top T2b sites:
+  [Solar Built 2018-2023](https://claude.ai/artifact/5yxb94Htrk1Ty7FCWQsjZR), private). Sites over all of New
+  England, ranked; labels from USPVDB footprints buffered by one cell.
+  - **(b) year-B search finds almost no USPVDB sites:** 0–3 new facilities in its top 100 and 96–100 % of its top 50
+    on no registry site, for every window, draw and line. On NAIP its top 20 are existing schools, flat roofs and
+    sports fields that score ≈ 0.9 in both years.
+  - **(c) change finds new solar:** T2b 24 (18–28) new facilities in the top 100, T2a 8–9, T2c Maine 18 (p5) or
+    13 (p10). Stable share 0 %. On NAIP all 40 of draw 0's top T2b sites are real new construction, 9 of them solar
+    farms (one not in USPVDB); the rest are warehouses, parking, apartments, subdivisions and gravel pits.
+  - **(d)** (b)'s top 1,000 re-ranked by change: 2–7 new facilities; year-B search alone does not reach the solar farms.
+  - The margin (0 to 0.1) changes nothing; p25 is no better than p5/p10.
+  - So the formal test passes trivially ((b) has nothing to halve or keep). Change queries work; the solar concept
+    vector does not separate arrays from other new built surfaces.

@@ -292,6 +292,29 @@ by the image check (controls) and logged with its `job_id`.
 - **Otherwise ship per-year search only** (T1), with a "compare with year A" view that shows the before/after NAIP pair
   and lets the user judge. Change ranking moves to the roadmap with probes (CONTEXT §5.7 signal 1 on probe scores).
 
+**Result (29 Oct, run `20261029T184720Z-a99b69f1`, three seed draws; NAIP check run `20261029T185230Z-b4d25dc4`):
+formally go, but the test is degenerate, so the decision rests on the numbers below.** Site-level search over all of
+New England (`experiments/multiyear-ne/src/multiyear_ne/gonogo.py`, details in its README):
+
+| T2b 2018→2023, line p10 | stable share top 50 | new facilities in top 100 | top 50 on no USPVDB site |
+|---|---|---|---|
+| (b) year-B search | 0 % | 0 (0 to 1) | 99 % |
+| (d) (b)'s top 1,000 re-ranked by change | 0 % | 4 (1 to 9) | 93 % |
+| (c) change, margin 0 to 0.1 | 0 % | 24 (18 to 28) | 77 % |
+
+- **Why "go" is trivial:** (b) finds almost no USPVDB sites at all, old or new, so "halve its stable share" (0 %) and
+  "keep 70 % of its new sites" (0) both pass automatically. The same holds for T2a and T2c, all three draws and every
+  line (p5/p10/p25). The margin changes nothing.
+- **What the sites are (NAIP 2018 vs 2023, draw 0):** (b)'s top 20 are existing school campuses, flat commercial roofs
+  and sports fields (scores ≈ 0.9 in both years): the seed vector from NY/NJ/PA solar farms is closest to large
+  roofs, not to New England arrays. (c)'s top 40 are all real new construction: 9 solar farms (8 in USPVDB, one
+  unlisted), the rest new warehouses, parking lots, apartment blocks, subdivisions and gravel pits.
+- **Decision:** ship change queries (step 3). The change ranking is the only one that finds new solar farms
+  (24 of the 306 in its top 100, against 0), and what it returns otherwise is genuine change, which the live
+  verifier can reject on the NAIP pair. The weak part is the concept, not the change method: a seed-mean vector does
+  not separate solar arrays from other new built surfaces **[open]**: a probe, New England seeds, or a
+  verifier-side filter.
+
 ### 6.6 Forest loss (added 28 Oct)
 
 The loss counterpart of T2: "areas in New England that have become deforested since 2020".
