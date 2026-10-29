@@ -89,7 +89,7 @@ class ToolSettings(BaseSettings):
     # SAS token: "auto" = anonymous reads (the container is public) and a token only after a refused read.
     naip_sas: Literal["auto", "always", "never"] = "auto"
     pc_sas_url: str = "https://planetarycomputer.microsoft.com/api/sas/v1"
-    naip_read_threads: int = Field(16, ge=1)  # GDAL reads in flight per process
+    naip_read_threads: int = Field(32, ge=1)  # GDAL reads in flight per process (docs/imagery.md, speed)
     naip_timeout_s: float = Field(30, gt=0)  # per HTTP request inside GDAL (it retries 3 times itself)
 
     # Imagery router (sources.py): sources tried in order of resolution among those that cover the point's country;

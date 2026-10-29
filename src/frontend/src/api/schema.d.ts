@@ -904,12 +904,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The chip as a PNG image */
+            /** @description The chip as a JPEG image (PNG for chips made before 29 Oct 2026) */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
+                    "image/jpeg": string;
                     "image/png": string;
                 };
             };

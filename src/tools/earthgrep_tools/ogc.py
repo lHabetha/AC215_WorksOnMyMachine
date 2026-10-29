@@ -31,7 +31,7 @@ import numpy as np
 
 from earthgrep_tools.cache import key_hash
 from earthgrep_tools.context import ToolContext, ToolError
-from earthgrep_tools.models import BBox, Chip
+from earthgrep_tools.models import BBox, Chip, encode_rgb
 
 R = 6378137.0
 WORLD = 2 * math.pi * R  # Web Mercator width in metres
@@ -241,7 +241,6 @@ async def _tiles(ctx: ToolContext, src: OrthoSource, merc: BBox, px: int) -> np.
 
 async def chip(ctx: ToolContext, src: OrthoSource, lon: float, lat: float, size_m: float, px: int) -> Chip:
     """A chip from one orthophoto source; Chip with a reason when it has nothing here."""
-    from PIL import Image
 
     from earthgrep_tools.imagery import _store, chip_square, get_chip
 
@@ -280,11 +279,9 @@ async def chip(ctx: ToolContext, src: OrthoSource, lon: float, lat: float, size_
         return c
     alpha = img[..., 3] > 0
     rgb = np.where(alpha[..., None], img[..., :3], 0).astype(np.uint8)
-    buf = io.BytesIO()
-    Image.fromarray(rgb, "RGB").save(buf, format="PNG")
     c = Chip(
         **base,
-        png_bytes=buf.getvalue(),
+        png_bytes=encode_rgb(rgb),
         native_gsd_m=src.gsd_m,
         items=[src.layer or src.url.split("?")[0]],
         coverage=round(float(alpha.mean()), 4),

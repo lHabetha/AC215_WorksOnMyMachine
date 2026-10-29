@@ -329,6 +329,8 @@ def test_chips(env):
     assert r.status_code == 200
     assert r.headers["content-type"] == "image/png"
     assert r.content == b"\x89PNG fake"
+    client.portal.call(store.store_chip, client.app.state.redis, "c2", b"\xff\xd8\xff\xe0 fake")
+    assert client.get("/api/v1/chips/c2").headers["content-type"] == "image/jpeg"
     assert_error(client.get("/api/v1/chips/nope"), 404, "not_found")
 
 

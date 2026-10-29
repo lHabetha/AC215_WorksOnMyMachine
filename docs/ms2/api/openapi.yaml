@@ -249,8 +249,10 @@ paths:
           schema: { type: string }
       responses:
         "200":
-          description: The chip as a PNG image
+          description: The chip as a JPEG image (PNG for chips made before 29 Oct 2026)
           content:
+            image/jpeg:
+              schema: { type: string, format: binary }
             image/png:
               schema: { type: string, format: binary }
         "401": { $ref: "#/components/responses/Error" }

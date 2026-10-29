@@ -28,9 +28,10 @@ class AgentSettings(Settings):
 
     inflight_limit: int = Field(40, ge=1, validation_alias="CLAUDE_INFLIGHT_LIMIT")  # Redis claude:inflight, all VMs
     worker_jobs: int = Field(4, ge=1, validation_alias="AGENT_WORKER_JOBS")  # jobs in parallel per worker process
-    # chips fetched at once per job. 8 since direct NAIP reads (no per-IP limit; 4.3-4.7 chips/s at 8 in
-    # parallel on an App VM vs 3.1-3.8 at 4, docs/ms2/imagery.md). With EARTHGREP_IMAGERY_BACKEND=pc_tiler use 4.
-    vision_concurrency: int = Field(8, ge=1, validation_alias="AGENT_VISION_CONCURRENCY")
+    # chips fetched at once per job. 16 since JPEG chips (29 Oct 2026, docs/imagery.md "Speed of image checks"): with
+    # 16 Haiku calls and 32 NAIP read threads, 500 checks take ~57 s on an App VM (100 s at 8 with PNG chips).
+    # With EARTHGREP_IMAGERY_BACKEND=pc_tiler use 4.
+    vision_concurrency: int = Field(16, ge=1, validation_alias="AGENT_VISION_CONCURRENCY")
     # vision model calls at once per job, separate from the chip limit: a chip slot is freed as soon as its image is
     # read, so chips keep flowing while Haiku answers (100 result checks + 20-40 seed checks per job since 20 Oct).
     vision_llm_concurrency: int = Field(16, ge=1, validation_alias="AGENT_VISION_LLM_CONCURRENCY")

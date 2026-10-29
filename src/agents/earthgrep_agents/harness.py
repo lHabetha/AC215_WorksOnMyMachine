@@ -166,6 +166,11 @@ class Usage:
         return t
 
 
+def image_type(data: bytes) -> str:
+    """Media type of chip bytes: earthgrep_tools sends JPEG since 29 Oct 2026, PNG before (and the fakes do)."""
+    return "image/jpeg" if data[:3] == b"\xff\xd8\xff" else "image/png"
+
+
 def chip_size(target: Place | Site, typical_m: float | None) -> int:
     """Image width in metres when the model gives none. Result sites: 1.6 x their bbox (at least 300 m), and at least
     1.2 x the object's typical size, so a site that is only a fragment of a large object (an airport's runway end)
@@ -781,7 +786,7 @@ class Harness:
                             "type": "image",
                             "source": {
                                 "type": "base64",
-                                "media_type": "image/png",
+                                "media_type": image_type(png),
                                 "data": base64.b64encode(png).decode(),
                             },
                         },
@@ -903,7 +908,7 @@ class Harness:
             {"type": "text", "text": f"{t.id} at ({t.lon:.5f}, {t.lat:.5f}), north up. {note}".strip()},
             {
                 "type": "image",
-                "source": {"type": "base64", "media_type": "image/png", "data": base64.b64encode(png).decode()},
+                "source": {"type": "base64", "media_type": image_type(png), "data": base64.b64encode(png).decode()},
             },
         ]
         return content, f"Looked at {t.id}"
