@@ -161,3 +161,35 @@ def test_forest_zones_centres_and_cell_truth():
     assert forest.lost(t, 2020, 2025).tolist() == [True]
     assert forest.lost(t, 2021, 2025).tolist() == [False]
     assert forest.stable(t).tolist() == [False]
+
+
+def test_nlcd_mode5_and_tasks():
+    from multiyear_ne import nlcd
+
+    s = np.array([[41, 22, 22, 41, 81], [41, 22, 41, 22, 81], [82, 82, 23, 23, 23]], np.uint8)
+    assert nlcd.mode5(s).tolist() == [41, 41, 23]  # a tie goes to the centre (sample 0)
+
+    def row(*c):
+        return list(c)
+
+    #           2017 ... 2025
+    cls = np.array(
+        [
+            row(41, 41, 41, 22, 22, 22, 22, 22, 22),  # forest -> developed 2020: T5 new
+            row(22, 22, 22, 22, 22, 22, 22, 22, 22),  # always developed: stable
+            row(41, 41, 41, 41, 41, 41, 41, 41, 22),  # developed only in 2025 (y = B): don't-care
+            row(41, 41, 22, 41, 22, 22, 22, 22, 22),  # flickers in 2019, developed from 2021: new, y = 2021
+            row(81, 81, 81, 81, 82, 82, 23, 23, 23),  # farm in 2021/2022 -> developed 2023: T5 and T6 new
+            row(81, 81, 81, 81, 81, 81, 81, 81, 81),  # stable farm, never developed
+            row(21, 21, 22, 22, 22, 22, 22, 22, 22),  # lawn in 2017: not T5 new
+        ],
+        np.uint8,
+    )
+    t = nlcd.tasks(cls)
+    assert t["t5_new"].tolist() == [True, False, False, True, True, False, False]
+    assert t["t5_stable"].tolist() == [False, True, False, False, False, False, False]
+    assert t["t5_never"].tolist() == [False, False, False, False, False, True, False]
+    assert t["t6_new"].tolist() == [False, False, False, False, True, False, False]
+    assert t["t6_stable_farm"].tolist() == [False, False, False, False, False, True, False]
+    _, y = nlcd.became_developed(cls, 2017, 2025)
+    assert y.tolist()[:5] == [2020, 2017, 2025, 2021, 2023]
