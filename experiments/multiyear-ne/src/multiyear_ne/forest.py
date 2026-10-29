@@ -179,27 +179,36 @@ WHERE r.id = %(region)s AND p.tags @> %(tag)s::jsonb AND p.area_m2 BETWEEN 2e4 A
 """
 
 
-def seeds(n: int, draw: int) -> None:
+def osm_polygons(tags: list[str]) -> gpd.GeoDataFrame:
+    """OSM polygons of 2-50 ha with any of `tags` (JSON objects) in SEED_REGIONS, one row per OSM object."""
     rows = []
     with psycopg.connect(os.environ["OSM_DSN"]) as con:
         for region in SEED_REGIONS:
-            for tag in ('{"landuse": "forest"}', '{"natural": "wood"}'):
+            for tag in tags:
                 got = con.execute(SEED_SQL, {"region": region, "tag": tag}).fetchall()
                 rows += [(region, *r) for r in got]
-                log.info("osm forest", extra={"region": region, "tag": tag, "polygons": len(got)})
-    g = gpd.GeoDataFrame(
+                log.info("osm polygons", extra={"region": region, "tag": tag, "polygons": len(got)})
+    return gpd.GeoDataFrame(
         [r[:5] for r in rows],
         columns=["region", "osm_type", "osm_id", "leaf_type", "area_m2"],
         geometry=[shapely.from_wkb(bytes(r[5])) for r in rows],
         crs=4326,
     ).drop_duplicates(["osm_type", "osm_id"], ignore_index=True)
+
+
+def polygon_cells(geom: shapely.Geometry) -> np.ndarray:
+    """40 m cell ids of a WGS84 polygon, in the UTM zone of its centroid."""
+    zone = int((geom.centroid.x + 180) // 6) + 1
+    return zone_cells(gpd.GeoSeries([geom], crs=4326).to_crs(32600 + zone).iloc[0], zone)
+
+
+def seeds(n: int, draw: int) -> None:
+    g = osm_polygons(['{"landuse": "forest"}', '{"natural": "wood"}'])
     hansen = Hansen()
     order = np.random.default_rng(draw).permutation(len(g))
     keep, cells = [], []
     for i in order:
-        geom = g.geometry.iloc[i]
-        zone = int((geom.centroid.x + 180) // 6) + 1
-        c = zone_cells(gpd.GeoSeries([geom], crs=4326).to_crs(32600 + zone).iloc[0], zone)
+        c = polygon_cells(g.geometry.iloc[i])
         t = cell_truth(hansen, c)
         if t["tc2000"].mean() >= 70 and (t["loss_n"] == 0).all():  # points outside the tiles count as 0 cover
             keep.append(i)

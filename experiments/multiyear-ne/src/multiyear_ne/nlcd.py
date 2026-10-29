@@ -3,6 +3,7 @@ Tasks T5 "areas that became developed since 2017" and T6 "farmland lost to devel
 
     uv run python -m multiyear_ne.nlcd fetch     # 9 CONUS land cover GeoTIFFs (1.4 GB each) -> $EG_LABELS/nlcd/
     uv run python -m multiyear_ne.nlcd truth     # -> $EG_WORK/nlcd/<REGION>.npz, summary JSON
+    uv run python -m multiyear_ne.nlcd seeds --concept developed   # or farmland -> $EG_WORK/nlcd/seeds-*.parquet
 
 Annual NLCD Collection 1.2 Land Cover (USGS, June 2026, doi:10.5066/P94UXNTS), files
 Annual_NLCD_LndCov_<year>_CU_C1V2.tif. USGS's requester-pays bucket s3://usgs-landcover/annual-nlcd/c1/v2/cu/mosaic/
@@ -22,6 +23,11 @@ multiyear_ne.forest); a tie goes to the centre's class. Rules [decision, this ex
   developed nor 21 in any year. Others are don't-care.
 - T6, A = 2022, B = 2025: **new** = 81 or 82 in 2021 and 2022, first developed in y with A < y < B, developed from y
   to 2025; **stable farm** = 81 or 82 in every year 2021-2025; **stable** developed as in T5.
+
+Seeds (held out, NY/NJ/PA, like the solar and forest seeds): OSM polygons of 2-50 ha, `landuse` = residential,
+commercial, industrial or retail for **developed**, farmland or meadow for **farmland**, from the shared PostGIS
+database ($OSM_DSN). A polygon is kept when, in every year 2017-2025, at least SEED_SHARE of its cells have the
+concept's NLCD classes (developed 22-24; farmland 81-82). OSM data (c) OpenStreetMap contributors (ODbL).
 """
 
 import argparse
@@ -35,7 +41,7 @@ from pyproj import Transformer
 from rasterio.windows import Window
 
 from earthgrep.runlog import get_logger, run
-from multiyear_ne.forest import CHUNK, OFFSETS, zones
+from multiyear_ne.forest import CHUNK, OFFSETS, osm_polygons, polygon_cells, zones
 from multiyear_ne.layers import NE, WORK, YEARS, Shard
 from multiyear_ne.truth import LABELS
 
@@ -47,6 +53,12 @@ OUT = WORK / "nlcd"
 DEVELOPED = (22, 23, 24)
 OPEN_SPACE = 21
 FARM = (81, 82)
+SEED_TAGS = {
+    "developed": [f'{{"landuse": "{v}"}}' for v in ("residential", "commercial", "industrial", "retail")],
+    "farmland": [f'{{"landuse": "{v}"}}' for v in ("farmland", "meadow")],
+}
+SEED_CLASSES = {"developed": DEVELOPED, "farmland": FARM}
+SEED_SHARE = {"developed": 0.6, "farmland": 0.8}
 
 
 def fetch() -> None:
@@ -163,14 +175,54 @@ def truth() -> None:
         print(path)
 
 
+def seeds(concept: str, n: int, draw: int, tries: int = 400) -> None:
+    g = osm_polygons(SEED_TAGS[concept])
+    order = np.random.default_rng(draw).permutation(len(g))[:tries]
+    cells = [polygon_cells(g.geometry.iloc[i]) for i in order]
+    cls = cell_classes(np.concatenate(cells))
+    keep, kept_cells, start = [], [], 0
+    for i, c in zip(order, cells, strict=True):
+        share = np.isin(cls[start : start + len(c)], SEED_CLASSES[concept]).mean(axis=0)  # per year
+        start += len(c)
+        if share.min() >= SEED_SHARE[concept]:
+            keep.append(i)
+            kept_cells.append(c)
+            if len(keep) == n:
+                break
+    if not keep:
+        raise SystemExit(f"no {concept} seed among {len(order)} OSM polygons passes the NLCD check")
+    s = g.iloc[keep].reset_index(drop=True)
+    s["cells"] = [c.tolist() for c in kept_cells]
+    s["draw"] = draw
+    OUT.mkdir(parents=True, exist_ok=True)
+    path = OUT / f"seeds-{concept}-draw{draw}.parquet"
+    s.to_parquet(path)
+    log.info(
+        "nlcd seeds",
+        extra={
+            "concept": concept,
+            "candidates": len(g),
+            "tried": len(order),
+            "kept": len(s),
+            "by_region": s["region"].value_counts().to_dict(),
+        },
+    )
+    print(path)
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("step", choices=["fetch", "truth"])
+    p.add_argument("step", choices=["fetch", "truth", "seeds"])
+    p.add_argument("--concept", choices=sorted(SEED_TAGS), default="developed", help="seeds: which concept")
+    p.add_argument("--n", type=int, default=30, help="seeds: how many")
+    p.add_argument("--draw", type=int, default=0, help="seeds: random draw")
     args = p.parse_args()
     if args.step == "fetch":
         fetch()
-    else:
+    elif args.step == "truth":
         truth()
+    else:
+        seeds(args.concept, args.n, args.draw)
 
 
 if __name__ == "__main__":

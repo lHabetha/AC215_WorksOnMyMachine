@@ -193,3 +193,35 @@ def test_nlcd_mode5_and_tasks():
     assert t["t6_stable_farm"].tolist() == [False, False, False, False, False, True, False]
     _, y = nlcd.became_developed(cls, 2017, 2025)
     assert y.tolist()[:5] == [2020, 2017, 2025, 2021, 2023]
+
+
+def test_change_methods_and_metrics(monkeypatch):
+    from multiyear_ne import change
+
+    # 4 cells; scores [len(YS)=4 years, 3 concepts, n]; concept 1 = developed, 2 = farmland
+    s = np.zeros((4, 3, 4), np.float32)
+    s[:, 1] = [[0.1, 0.8, 0.1, 0.2], [0.1, 0.8, 0.1, 0.2], [0.1, 0.8, 0.1, 0.2], [0.9, 0.8, 0.1, 0.9]]
+    s[:, 2] = [[0.9, 0.1, 0.9, 0.2], [0.9, 0.1, 0.9, 0.2], [0.9, 0.1, 0.9, 0.2], [0.1, 0.1, 0.9, 0.2]]
+    cos = np.array([[0.5, 0.99, 0.99, 0.6]] * 3, np.float32)  # cos(v_Y, v_2025)
+    lines = {c: {y: 0.5 for y in change.YS} for c in change.CONCEPTS}
+    m = change.methods("T6", s, cos, lines, None)
+    assert np.allclose(m["delta"], [0.8, 0.0, 0.0, 0.7])
+    assert m["prior"].tolist()[:3] == pytest.approx([0.8, change.OFF, 0.0])  # cell 1 was not farmland in A
+    assert m["prior_gated"].tolist() == pytest.approx([0.8, change.OFF, change.OFF, change.OFF])
+    assert np.allclose(m["generic"], [0.5, 0.01, 0.01, 0.4])
+    # keyframe 0.95: cells 1 and 2 are not stored for A, so A takes the 2025 vector: no change there
+    k = change.methods("T6", s, cos, lines, 0.95)
+    assert np.allclose(k["delta"], [0.8, 0.0, 0.0, 0.7])
+    assert np.allclose(k["generic"], [0.5, 0.0, 0.0, 0.4])
+    # T4 is a loss of forest (concept 0) between 2020 and 2025
+    s[:, 0] = [[0.9, 0.9, 0.2, 0.9]] * 3 + [[0.1, 0.9, 0.2, 0.9]]
+    t4 = change.methods("T4", s, cos, lines, None)
+    assert np.allclose(t4["delta"], [0.8, 0.0, 0.0, 0.0])
+    assert t4["delta_gated"][2] == change.OFF  # not forest in 2020
+
+    monkeypatch.setattr(change, "KS", (1, 2))
+    lab = np.array([1, 2, 0, 3], np.int8)
+    r = change.metrics(np.array([0.9, 0.1, 0.5, 0.2], np.float32), lab, ("a", "b"), np.random.default_rng(0))
+    assert r["auc"] == {"a": 1.0, "b": 1.0}
+    assert r["precision"] == {"1": 1.0, "2": 0.5}
+    assert r["recall_at_p"] == 1.0
