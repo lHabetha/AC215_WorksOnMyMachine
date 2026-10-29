@@ -128,7 +128,7 @@ LEDE = (
     "across. Cells are drawn uniformly within a band, so the mix of forest, farm and town is the band's own."
 )
 
-TEMPLATE = """<title>Drift on the Ground</title>
+TEMPLATE = """<title>{page_title}</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
 /* Layout: one column of bands, each a responsive grid of before/after cards; the cosine is the label that matters. */

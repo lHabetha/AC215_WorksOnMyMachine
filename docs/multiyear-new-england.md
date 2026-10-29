@@ -353,6 +353,11 @@ Run `20261029T034033Z-1a52582e`, cell level over all 107.3 M New England cells; 
   Generic change finds only 7 % (it ranks logging first).
 - **T6 farmland to development since 2022:** 10 % at the top 1,000 at best. Not usable yet **[open]**: small,
   scattered truth over two years, and possibly solar farms on farmland that the developed seeds do not resemble.
+- **T6 diagnosis (29 Oct, `t6`):** not solar (2.3 % of positives). 60 % of the positives are isolated single cells.
+  The top 1,000 cells are 37–39 % "developed since 2022 from any cover" by NLCD, and most of the rest look like real
+  new construction on NAIP, mostly on former forest. So "became developed since 2022" works. The farmland condition
+  does not: absolute, soft and relative gates reach at most 11–14 % at the top 1,000. **[open]** a better farmland
+  test (a probe, or seeds matched to New England hay fields), and whether a 3-year window is too short for NLCD.
 - **Gating by the seed line per cell** drops most true positives. Rank by the delta instead.
 - **Keyframe (0.95, 0.97):** top-list precision and recall equal the full layers for all three tasks, so change
   queries lose nothing at τ = 0.97.

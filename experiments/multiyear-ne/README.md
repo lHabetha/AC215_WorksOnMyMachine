@@ -99,6 +99,26 @@ Numbers go here and in the plan, each with its `run_id`. All over New England at
   - **T6 does not work yet:** 10 % at the top 1,000 is a 1,000× lift over the base rate but not a usable answer. Likely
     causes, to check [open]: the positives are few and scattered over a short window (2023–2024); some may be solar
     farms on farmland, which NLCD can count as developed but the residential/commercial seeds do not resemble.
+- **Why T6 fails** (`t6`, runs `20261029T035518Z-34477d89` and `20261029T040153Z-7bdc3ebe`; NAIP page of the first
+  run's samples: [Farmland to Development](https://claude.ai/artifact/9k88GS4cnXeCg9LkUJAbXw), private):
+  - **Not solar:** 224 of 9,716 positives (2.3 %) lie on a known solar farm; leaving them out changes nothing.
+  - **The truth is thin and noisy:** 60 % of positives have no positive neighbour, and 83 % only reach NLCD class 22.
+    On NAIP, about 5 of 20 random positives show visible construction. NAIP ends in 2023, though, and 55 % of positives
+    were first developed in 2024.
+  - **The search finds development, mostly not from farmland:** among the top 1,000 cells of the change methods, 37–39 %
+    became developed after 2022 by NLCD from any cover. Of 20 sampled misses, about 15 are visibly new warehouses,
+    parking lots, housing or clearings on NAIP (NLCD lags or calls them barren/open space), mostly on former forest.
+  - **The farmland condition is the weak link:** precision at the top 1,000 by truth (strict / clustered / farmland incl.
+    grassland 71 / developed from anything):
+
+    | method | strict | cluster | open | any |
+    |---|---|---|---|---|
+    | dev delta + farm drop, year-matched q | 10 % | 10 % | 13 % | 39 % |
+    | same, soft farmland gate (p1 of seed cells) | 10 % | 10 % | 13 % | 37 % |
+    | same, relative gate (more farmland than forest or developed in 2022) | 11 % | 11 % | 14 % | 17 % |
+
+    No farmland condition tried (absolute, soft, relative) separates farmland-to-development from forest-to-development
+    well. Year-matched query vectors and the solar query did not help either.
   - **Hard gates hurt:** requiring the seed line (p10 of the seeds' means) per cell removes most true positives
     (AUC drops to 0.3–0.5) without improving the top lists. Rank by the delta; gate softly if at all.
   - **Keyframe:** at 0.95 and 0.97 the top-10,000 precision and R@P are identical to the full layers for all three

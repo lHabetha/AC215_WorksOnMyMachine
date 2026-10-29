@@ -207,6 +207,7 @@ def main() -> None:
             "b": 2023,
             "cells": len(ids),
             "bands": bands,
+            "page_title": "Farmland to Development",
             "title": "Farmland lost to development since 2022: what the truth and the search show",
             "lede": "New England 40 m cells (yellow square) on NAIP 2021 (left, before) and 2023 (right; NAIP has "
             "nothing later, so cells first developed in 2024 still look unbuilt). Labels: Annual NLCD truth for T6, "
