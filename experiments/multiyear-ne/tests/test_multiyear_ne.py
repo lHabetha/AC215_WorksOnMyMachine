@@ -269,3 +269,44 @@ def test_kfserve_build_and_search_match_full(tmp_path, monkeypatch):
     assert k[1].tolist() == f[1].tolist()
     assert np.allclose(k[0], f[0])
     assert st["dropped"] == 2
+
+
+def test_roads_segment_cells_and_per_segment():
+    import pandas as pd
+    from pyproj import Transformer
+
+    from multiyear_ne import roads
+
+    # a 400 m east-west line in zone 19 crosses 10 or 11 cells of one row; a second line lies outside the table
+    to_wgs = Transformer.from_crs(32619, 4326, always_xy=True)
+    x0, y = 300_020.0, 4_700_020.0
+    line = shapely.LineString([to_wgs.transform(x0, y), to_wgs.transform(x0 + 400, y)])
+    far = shapely.LineString([to_wgs.transform(x0, y + 5_000), to_wgs.transform(x0 + 100, y + 5_000)])
+    cols = np.arange(-2, 14) + int((x0 - 160) // 40)
+    ids = roads.zone_ids(160 + cols * 40 + 20.0, np.full(len(cols), y), 19)
+
+    class Table:
+        def __init__(self):
+            self.ids = np.sort(ids)
+            self.cos = np.where(np.arange(len(ids)) % 2 == 0, 0.5, 0.99).astype(np.float32)
+            self.cls_a = np.full(len(ids), 81, np.uint8)
+            self.cls_b = np.where(self.cos < 0.9, 22, 81).astype(np.uint8)
+
+        find = roads.CellTable.find
+
+    t = Table()
+    seg, pos, length = roads.segment_cells(np.array([line, far]), t)
+    assert set(seg.tolist()) == {0}
+    assert len(pos) == len(np.unique(pos))
+    assert 10 <= len(pos) <= 11
+    assert length[0] == pytest.approx(400, rel=0.01)
+    out = roads.per_segment(seg, pos, 2, t)
+    assert out.loc[1, "n"] == 0
+    assert out.loc[0, "n"] == len(pos)
+    assert 0.4 <= out.loc[0, "new_emb"] <= 0.6
+    assert out.loc[0, "new_emb"] == out.loc[0, "new_nlcd"]
+    assert out.loc[0, "min_cos"] == pytest.approx(0.5)
+    df = pd.DataFrame({"cls": ["residential", "track"], "tiger": [False, True], "length_m": length}).join(out)
+    s = roads.summary(df)
+    assert s["all"]["segments"] == 2
+    assert s["residential"]["km"] == pytest.approx(0.4, rel=0.01)

@@ -95,7 +95,11 @@ def page(pairs: dict, rows: list[list[dict]]) -> str:
     title = pairs.get("title", "What a cosine of 0.95 vs 0.98 looks like on the ground")
     lede = pairs.get("lede") or LEDE.format(a=a, b=b, n=f"{pairs['cells']:,}")
     return TEMPLATE.format(
-        title=html.escape(title), lede=html.escape(lede), run=pairs["run_id"], sections="".join(sections)
+        page_title=html.escape(pairs.get("page_title", "Cosine Bands on NAIP")),
+        title=html.escape(title),
+        lede=html.escape(lede),
+        run=pairs["run_id"],
+        sections="".join(sections),
     )
 
 
