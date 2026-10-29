@@ -32,6 +32,7 @@ from scipy.sparse.csgraph import connected_components
 
 from earthgrep.runlog import get_logger, run
 from multiyear_ne.layers import NE, WORK, YEARS
+from multiyear_ne.sample_pairs import centre_lonlat
 from multiyear_ne.truth import footprints
 
 log = get_logger("multiyear-ne")
@@ -215,10 +216,75 @@ def table(res: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def samples(sr: Path, run_id: str, n_b: int = 20, n_c: int = 40) -> dict:
+    """NAIP check of T2b (plan §6.3 "registry gaps"): the top sites of (b) and (c) at p10, margin 0, first draw."""
+    a, b = WINDOWS["T2b"][:2]
+    meta = json.loads((sr / "seeds.json").read_text())
+    ids, scores, reg = load(sr)
+    sa, sb = scores[a - YEARS[0]], scores[b - YEARS[0]]
+    del scores
+    lb, la = line(meta, b, DEFAULT[0]), line(meta, a, DEFAULT[0])
+    on_b = np.flatnonzero(sb >= lb)
+    keep = sa[on_b] < la
+    truth = Truth()
+    names = {NEW: "new", STABLE: "stable", OTHER: "no USPVDB site", DROP: "don't-care"}
+    bands = []
+    for label, (peaks, _), k in (
+        ("(c) change: top sites", sites(ids[on_b[keep]], (sb - sa)[on_b[keep]]), n_c),
+        ("(b) year-B search: top sites", sites(ids[on_b], sb[on_b]), n_b),
+    ):
+        lab, _ = truth.label(peaks, a, b)
+        peaks = peaks[lab != DROP][:k]
+        lab = lab[lab != DROP][:k]
+        cells = []
+        for rank, (pk, lb_) in enumerate(zip(peaks, lab, strict=True), start=1):
+            pos = int(np.searchsorted(ids, pk))
+            lon, lat = centre_lonlat(int(pk))
+            cells.append(
+                {
+                    "id": int(pk),
+                    "state": NE[reg[pos]],
+                    "cos": 0.0,
+                    "lonlat": (lon, lat),
+                    "tag": f"#{rank} {names[int(lb_)]}, s {a} {sa[pos]:.2f} → {b} {sb[pos]:.2f}",
+                }
+            )
+        bands.append(
+            {
+                "label": label,
+                "note": f"{len(cells)} sites, don't-care dropped",
+                "lo": 0,
+                "hi": 0,
+                "share": 0,
+                "cells": cells,
+            }
+        )
+    return {
+        "run_id": run_id,
+        "a": a,
+        "b": b,
+        "cells": len(ids),
+        "bands": bands,
+        "page_title": "Solar Built 2018-2023",
+        "title": "Solar farms built between 2018 and 2023: what the change search and the plain search return",
+        "lede": f"Top-ranked sites over all of New England (seed draw {meta['args']['draw']}, line p{DEFAULT[0]}) on "
+        f"NAIP {a} (left) and {b} (right); the yellow square is the site's peak 40 m cell. Labels: rank, USPVDB "
+        "status of the peak cell (new = built in 2019-2022, stable = before 2018, no USPVDB site = a false positive "
+        "or a site the registry misses), and the solar score in both years.",
+    }
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("score_runs", type=Path, nargs="+")
+    p.add_argument("--samples", action="store_true", help="only write NAIP samples of T2b for the first score run")
     args = p.parse_args()
+    if args.samples:
+        with run() as run_id:
+            path = WORK / f"gonogo-samples-{run_id}.json"
+            path.write_text(json.dumps(samples(args.score_runs[0], run_id), indent=1))
+            print(path)
+        return
     truths = {None: Truth(), "ME": Truth("ME")}
     with run() as run_id:
         res: dict = {"run_id": run_id, "score_runs": [r.name for r in args.score_runs], "windows": {}}
