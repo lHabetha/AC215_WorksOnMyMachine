@@ -233,3 +233,39 @@ def test_t6_isolated():
     cells = [Cell(19, False, 40, 100, 100), Cell(19, False, 40, 101, 101), Cell(19, False, 40, 200, 200)]
     ids = np.sort(np.array([pack(c) for c in cells], dtype=np.uint64))
     assert isolated(ids).tolist() == [False, False, True]  # diagonal neighbours count
+
+
+def test_kfserve_build_and_search_match_full(tmp_path, monkeypatch):
+    from earthgrep_search.index import Scanner, load_build, resolve_build_dir
+    from multiyear_ne import kfserve
+
+    rng = np.random.default_rng(1)
+    ids = np.array([11, 12, 13, 14, 15, 16], dtype=np.uint64)
+    key = rng.integers(-127, 128, size=(6, 64)).astype(np.int8)
+    old = key.copy()
+    old[[1, 4]] = rng.integers(-127, 128, size=(2, 64))  # two cells changed between 2024 and 2025
+    for year, v, bid in ((2024, old, "b24"), (2025, key, "b25")):
+        d = tmp_path / "index" / f"l40-{year}" / bid
+        write_shard(d, "US-RI", [(v[:3], ids[:3]), (v[3:], ids[3:])])
+        (d / "manifest.json").write_text(json.dumps({"build_id": bid, "k": 2, "regions": ["US-RI"]}))
+        np.ones((2, 64), np.float32).tofile(d / "centroids.f32")
+    monkeypatch.setattr(layers, "INDEX", tmp_path / "index")
+    monkeypatch.setattr(kfserve, "KF", tmp_path / "kf")
+    for name, value in (("YEARS", (2024, 2025)), ("KEY", 2025), ("NE", ("US-RI",)), ("TOP", 6), ("MIN_CELLS", 0)):
+        monkeypatch.setattr(kfserve, name, value)
+    monkeypatch.setattr(kfserve, "FRAC", 1.0)
+
+    kfserve.build(0.99)
+    delta = load_build(resolve_build_dir(tmp_path / "kf" / "tau99", "l40-2024"), "l40-2024")
+    assert delta.cells == 2  # only the changed cells are stored
+    stored = np.sort(layers.Shard(2024, "US-RI", index=tmp_path / "kf" / "tau99").ids())
+    assert stored.tolist() == [12, 15]
+
+    full24 = load_build(resolve_build_dir(tmp_path / "index", "l40-2024"), "l40-2024")
+    full25 = load_build(resolve_build_dir(tmp_path / "index", "l40-2025"), "l40-2025")
+    q = np.ones(64, np.float32) / 8
+    f, _ = kfserve.search(full24, Scanner(full24, 1), q, 6)
+    k, st = kfserve.search_kf((delta, Scanner(delta, 1)), (full25, Scanner(full25, 1)), stored, q)
+    assert k[1].tolist() == f[1].tolist()
+    assert np.allclose(k[0], f[0])
+    assert st["dropped"] == 2

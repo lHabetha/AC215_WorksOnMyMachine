@@ -8,6 +8,7 @@ description = "Per-cell, per-year scores over the New England 40 m index and cha
 requires-python = ">=3.14,<3.15"
 dependencies = [
     "earthgrep-common",
+    "earthgrep-search",  # keyframe serving test runs the service's own plan and scan (earthgrep_search.index)
     "earthgrep-tools",
     "geopandas>=1.0",
     "matplotlib>=3.10",
@@ -22,6 +23,7 @@ dev = ["pytest>=8.3", "ruff>=0.6"]
 
 [tool.uv.sources]
 earthgrep-common = { path = "../../src/common", editable = true }
+earthgrep-search = { path = "../../src/search", editable = true }
 earthgrep-tools = { path = "../../src/tools", editable = true }
 
 [build-system]
