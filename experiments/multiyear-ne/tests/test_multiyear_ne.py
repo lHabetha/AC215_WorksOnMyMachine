@@ -103,3 +103,61 @@ def test_keyframe_ranked_and_recalls(monkeypatch):
     r = keyframe.ranked(x, 4)
     assert r.tolist() == [1, 5, 3, 2]
     assert keyframe.recalls(r, np.array([1, 3, 5, 0])) == {"2": 0.5, "4": 0.75}
+
+
+def test_plot_keyframe_merges_thresholds():
+    from multiyear_ne.plot_keyframe import merge
+
+    def run(run_id, taus):
+        return {
+            "run_id": run_id,
+            "score_run": "s",
+            "queries": ["solar"],
+            "taus": taus,
+            "years": {"2024": {"kept": {str(t): t for t in taus}, "queries": {"solar": {str(t): t for t in taus}}}},
+            "solar_change": {"exact": 0, **{str(t): t for t in taus}},
+        }
+
+    d = merge([run("a", [0.9, 0.98]), run("b", [0.96])])
+    assert d["taus"] == [0.9, 0.96, 0.98]
+    assert list(d["solar_change"]) == ["exact", "0.9", "0.96", "0.98"]
+    assert d["years"]["2024"]["queries"]["solar"]["0.96"] == 0.96
+    assert d["run_id"] == "a + b"
+    other = run("c", [0.97]) | {"score_run": "t"}
+    with pytest.raises(SystemExit):
+        merge([run("a", [0.9]), other])
+
+
+def test_forest_zones_centres_and_cell_truth():
+    from multiyear_ne import forest
+
+    cells = [Cell(19, False, 40, 120_000, 7_000), Cell(18, False, 40, 115_000, 9_000), Cell(19, False, 40, 1, 2)]
+    ids = np.array([pack(c) for c in cells], dtype=np.uint64)
+    got = {}
+    for pos, epsg, x, y in forest.zones(ids):
+        for p, xx, yy in zip(pos, x, y, strict=True):
+            got[int(p)] = (epsg, xx, yy)
+    for i, c in enumerate(cells):
+        assert got[i] == (c.epsg, *c.centre_xy())
+
+    class Fake:
+        """Loss year from the sample's order within a cell: 21, 21, 22, 22, 0 for cell 0; nothing for the others."""
+
+        def __init__(self):
+            self.k = 0
+
+        def sample(self, lon, lat):
+            years = [21, 21, 22, 22, 0][self.k]
+            self.k += 1
+            n = len(lon)
+            ly = np.zeros(n, np.uint8)
+            ly[0] = years
+            return {"lossyear": ly, "treecover2000": np.full(n, 80, np.uint8)}
+
+    t = forest.cell_truth(Fake(), ids[:1])
+    assert t["loss_n"].tolist() == [4]
+    assert t["lossyear"].tolist() == [21]  # tie between 2021 and 2022 goes to the earliest
+    assert t["tc2000"].tolist() == [80]
+    assert forest.lost(t, 2020, 2025).tolist() == [True]
+    assert forest.lost(t, 2021, 2025).tolist() == [False]
+    assert forest.stable(t).tolist() == [False]

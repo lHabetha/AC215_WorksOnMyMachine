@@ -1,11 +1,12 @@
 """Chart and table of a multiyear_ne.keyframe result: storage vs search quality as a function of the threshold.
 
-    uv run python -m multiyear_ne.plot_keyframe results/keyframe-<run_id>.json
+    uv run python -m multiyear_ne.plot_keyframe results/keyframe-<run_id>.json [results/keyframe-<run_id>.json ...]
 
 Four panels, threshold on the x axis (each a single measure, years and queries summarised as a line and a band):
 storage for all nine years, solar recall@1,000, land-cover recall@1,000, and land-cover quality loss (how much lower
 the keyframe's top 1,000 scores by exact score, as a share of the true top 1,000's score range). Writes
-<json stem>.png and <json stem>.md next to the JSON.
+<json stem>.png and <json stem>.md next to the JSON. Several runs of the same score run and queries (different
+--taus) are merged into one chart, written as <last json stem>-all.png and .md.
 """
 
 import argparse
@@ -39,11 +40,31 @@ def band(ax: mpl.axes.Axes, x: list[float], mid: np.ndarray, lo: np.ndarray, hi:
     ax.plot(x, mid, color=BLUE, lw=2, marker="o", ms=4)
 
 
+def merge(runs: list[dict]) -> dict:
+    """One result with the thresholds of all runs (same score run, queries and years; the first run wins a tie)."""
+    d = runs[0]
+    for r in runs[1:]:
+        if (r["score_run"], r["queries"], sorted(r["years"])) != (d["score_run"], d["queries"], sorted(d["years"])):
+            raise SystemExit(f"run {r['run_id']} has another score run, query set or years than {d['run_id']}")
+        for y, yr in r["years"].items():
+            d["years"][y]["kept"] = {**yr["kept"], **d["years"][y]["kept"]}
+            for n, per in yr["queries"].items():
+                d["years"][y]["queries"][n] = {**per, **d["years"][y]["queries"][n]}
+        d["solar_change"] = {**r["solar_change"], **d["solar_change"]}
+        d["taus"] = sorted(set(d["taus"]) | set(r["taus"]))
+        d["run_id"] += f" + {r['run_id']}"
+    # solar_change in threshold order, exact first
+    d["solar_change"] = {"exact": d["solar_change"]["exact"], **{str(t): d["solar_change"][str(t)] for t in d["taus"]}}
+    return d
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("keyframe_json", type=Path)
+    p.add_argument("keyframe_json", type=Path, nargs="+")
     args = p.parse_args()
-    d = json.loads(args.keyframe_json.read_text())
+    d = merge([json.loads(f.read_text()) for f in args.keyframe_json])
+    last = args.keyframe_json[-1]
+    stem = last.with_name(last.stem + "-all") if len(args.keyframe_json) > 1 else last
     years = sorted(d["years"], key=int)
     taus = [float(t) for t in d["taus"]]
     ts = [str(t) for t in d["taus"]]
@@ -103,7 +124,7 @@ def main() -> None:
         ha="left",
         wrap=True,
     )
-    png = args.keyframe_json.with_suffix(".png")
+    png = stem.with_suffix(".png")
     fig.savefig(png, dpi=160, bbox_inches="tight", facecolor=SURFACE)
 
     head = (
@@ -134,7 +155,7 @@ def main() -> None:
     for label, w in d["solar_change"].items():
         cells = [f"{v['auc_delta']:.3f} ({v['flagged_new']:.2f} / {v['flagged_stable']:.2f})" for v in w.values()]
         lines.append(f"| {label} | " + " | ".join(cells) + " |")
-    md = args.keyframe_json.with_suffix(".md")
+    md = stem.with_suffix(".md")
     md.write_text(f"# Keyframe experiment, run {d['run_id']}\n\n" + "\n".join(lines) + "\n")
     print(png)
     print(md)
