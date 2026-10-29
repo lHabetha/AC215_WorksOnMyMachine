@@ -110,6 +110,12 @@ class ToolSettings(BaseSettings):
     s2_timeout_s: float = Field(30, gt=0)
     s2_max_concurrency: int = Field(8, ge=1)  # STAC searches in flight per process
     ortho_timeout_s: float = Field(30, gt=0)  # per request to a national orthophoto service (ogc.py)
+    # Free keys of the orthophoto services that need one (ogc.OrthoSource.key); without a key the source is skipped.
+    # Secrets earthgrep/shared/<NAME>, written into the stack's .env under these unprefixed names.
+    dataforsyningen_token: SecretStr | None = Field(
+        None, validation_alias=AliasChoices("DATAFORSYNINGEN_TOKEN", "EARTHGREP_DATAFORSYNINGEN_TOKEN")
+    )
+    mml_api_key: SecretStr | None = Field(None, validation_alias=AliasChoices("MML_API_KEY", "EARTHGREP_MML_API_KEY"))
 
     # CBERS-4A WPM 2 m for Brazil (cbers.py): INPE Brazil Data Cube STAC; no cloud cover in the metadata, so pixels
     # with every band >= cbers_cloud_min (bright grey) count as cloud.

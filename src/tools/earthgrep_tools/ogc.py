@@ -51,6 +51,15 @@ class OrthoSource:
     max_zoom: int = 18  # tiles
     tile_px: int = 256
     max_concurrency: int = 8  # requests in flight per process (polite; none of these publishes a limit)
+    key: str = ""  # ToolSettings field holding the service's free key; the url's {key} is filled with it
+
+
+def _key(ctx: ToolContext, src: OrthoSource) -> str | None:
+    """The source's key ("" if it needs none), None if it needs one and none is configured."""
+    if not src.key:
+        return ""
+    secret = getattr(ctx.settings, src.key)
+    return (secret.get_secret_value() or None) if secret else None  # an empty .env line counts as no key
 
 
 def zoom_for(merc_res: float, tile_px: int, max_zoom: int) -> int:
@@ -154,7 +163,7 @@ async def _wms(ctx: ToolContext, src: OrthoSource, merc: BBox, px: int) -> np.nd
         "HEIGHT": h,
         "FORMAT": src.fmt,
     }
-    content = await _get(ctx, src, src.url, params)
+    content = await _get(ctx, src, src.url.format(key=_key(ctx, src)), params)
     img = decode(content) if content else None
     if img is None:
         return None
@@ -170,7 +179,7 @@ async def _arcgis(ctx: ToolContext, src: OrthoSource, merc: BBox, px: int) -> np
         "format": "jpg" if "jpeg" in src.fmt else "png",
         "f": "image",
     }
-    content = await _get(ctx, src, f"{src.url}/export", params)
+    content = await _get(ctx, src, f"{src.url.format(key=_key(ctx, src))}/export", params)
     return decode(content) if content else None
 
 
@@ -180,7 +189,8 @@ async def _tiles(ctx: ToolContext, src: OrthoSource, merc: BBox, px: int) -> np.
     while len(xy) > MAX_TILES:  # a chip much larger than the zoom suggests: step out
         z -= 1
         xy, bounds, (cols, rows) = tiles_for(merc, z, src.tile_px)
-    got = await asyncio.gather(*(_get(ctx, src, src.url.format(z=z, x=x, y=y)) for x, y in xy))
+    key = _key(ctx, src)
+    got = await asyncio.gather(*(_get(ctx, src, src.url.format(z=z, x=x, y=y, key=key)) for x, y in xy))
     t = src.tile_px
     block = np.zeros((rows * t, cols * t, 4), np.uint8)
     x0, y0 = xy[0]
@@ -219,14 +229,21 @@ async def chip(ctx: ToolContext, src: OrthoSource, lon: float, lat: float, size_
         "source": src.name,
         "attribution": src.attribution,
     }
+    key = _key(ctx, src)
+    if key is None:
+        return Chip(**base, reason=f"{src.name}: no API key configured ({src.key.upper()})")
     merc, _ = chip_square(lon, lat, size_m)
     read = {"wms": _wms, "tiles": _tiles, "arcgis": _arcgis}[src.kind]
     try:
         img = await read(ctx, src, merc, px)
-    except ToolError:
+    except ToolError as e:
+        if key and key in str(e):  # never log or show a key that a URL in the message carries
+            msg = str(e).removeprefix(f"{e.service}: ").replace(key, "***")
+            raise ToolError(e.service, msg, e.status) from None
         raise
     except Exception as e:  # undecodable image, reprojection errors
-        raise ToolError("imagery", f"{src.name}: {type(e).__name__}: {e}"[:400]) from e
+        msg = f"{src.name}: {type(e).__name__}: {e}"
+        raise ToolError("imagery", (msg.replace(key, "***") if key else msg)[:400]) from e
     if img is None:
         c = Chip(**base, reason=f"{src.name}: no imagery at this point")
         await _store(ctx, c)
@@ -258,7 +275,8 @@ DL_ZERO = "dl-de/zero-2-0"
 # Every row answered real pixels at a test point on 27 Oct 2026 (Project/imagery-tests/RESULTS.md and
 # ortho-config.json, which also has a GetMap example per row). max_zoom is the deepest level with imagery at every test
 # point; a missing level is a 404 and falls through to the next source.
-# Left out: Bremen (licence unclear), Denmark and Finland (free keys to register).
+# Left out: Bremen (licence unclear), Denmark (its free token was refused at the 29 Oct check; DFD_GoogleMapsCompatible
+# WMTS at api.dataforsyningen.dk/orto_foraar_webm_DAF, KVP only).
 ORTHO_SOURCES: tuple[OrthoSource, ...] = (
     OrthoSource(
         "ign_fr",
@@ -321,6 +339,19 @@ ORTHO_SOURCES: tuple[OrthoSource, ...] = (
         "© ČÚZK",
         CC_BY,
         max_zoom=20,
+    ),
+    OrthoSource(
+        # Needs the free MML API key (settings.mml_api_key). Tiles exist to z18, but z17 (~0.6 m) is about native.
+        "mml_fi",
+        frozenset({"FI"}),
+        0.5,
+        "tiles",
+        "https://avoin-karttakuva.maanmittauslaitos.fi/avoin/wmts/1.0.0/ortokuva/default/WGS84_Pseudo-Mercator"
+        "/{z}/{y}/{x}.jpg?api-key={key}",
+        "Contains data from the National Land Survey of Finland (Maanmittauslaitos), orthophotos",
+        CC_BY,
+        max_zoom=17,
+        key="mml_api_key",
     ),
     OrthoSource(
         "lio_on",
