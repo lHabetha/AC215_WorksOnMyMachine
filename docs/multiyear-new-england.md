@@ -35,6 +35,10 @@ CT 8.1 M, RI 1.8 M), 72 bytes per cell, 7.73 GB per year, **69.6 GB for all nine
 - Search any single year 2017–2025 at 40 m in New England (the agent picks the year from the query; default stays the
   current year).
 - Change queries "became X between year A and year B" for objects of roughly ≥ 1 ha, evaluated on solar farms.
+- Losses too: "areas in New England that have become deforested since 2020" (X in year A, not in year B), evaluated on
+  Hansen Global Forest Change loss years (§6.6). Added 28 Oct.
+- A keyframe copy of the layers (2025 in full, older years only where a cell changed, §4.1) next to the full layers,
+  so storage, speed and quality of the two can be compared on the same queries.
 - Year-matched NAIP chips: the image check uses the NAIP campaign nearest the layer year, and change results show a
   before/after pair.
 - An offline evaluation (no LLM) against USPVDB with fixed seeds on the research VM, joining years cell by cell, plus
@@ -110,12 +114,36 @@ Gate on the concept first, then compare years on the same query vector, cell by 
   year B, then read year A only for the top sites' cells, from the COGs through `/v1/vectors`), if the evaluation
   shows it loses little against the full join.
 
-## 5. Steps
+### 4.1 Keyframe storage (added 28 Oct)
+
+Vectors change little between years: the median cosine between consecutive years is ≈ 0.984 and 95–97 % of cells stay
+at ≥ 0.95 **[fact, run `20261027T201205Z-9a51cab8`]**. A **keyframe** layer set keeps 2025 in full and, for each
+older year Y, only the cells with `cos(v_Y, v_2025) < τ`. Elsewhere the 2025 vector stands in. Measured against exact
+per-year search (run `20261028T012924Z-5a4ac515`, `experiments/multiyear-ne/results/`):
+
+| τ | stored, 9 years | solar recall@1,000, mean (worst year) | land-cover quality loss, median |
+|---|---|---|---|
+| 0.90 | 15 % | 29 % (17 %) | 101 % |
+| 0.95 | 24 % | 67 % (40 %) | 77 % |
+| 0.98 | 67 % | 99 % (96 %) | 38 % |
+
+0.96 and 0.97 are being measured (28 Oct). The change check at USPVDB sites is not hurt at any τ (AUC 0.96–0.97 vs
+0.94 exact). Unchanged cells stop adding year-to-year noise, so fewer pre-existing farms are flagged as new. A
+keyframe also makes change queries cheaper: comparing year A with 2025 only needs the cells stored for year A.
+
+**Two datasets, same queries [decision, 28 Oct].** Once τ is chosen, the research VM holds (a) the full nine
+`l40-<year>` New England layers and (b) the keyframe set, with older years as delta shards in the same cluster format
+(only the stored cells, plus their ids). A copy of `src/search` runs on the VM against each. Compare bytes on disk,
+latency of a single-year search and of a change search, and quality: recall and quality loss for single years, and the
+change metrics of §6 for solar (T2) and forest loss (T4).
+
 
 | # | Step | Touches | Done when |
 |---|---|---|---|
 | 1 | **Data on the research VM.** ~~Confirm finished builds and New England shards~~ and ~~NAIP campaign years~~ (done 27 Oct, §5.1). Add `US-ME US-NH US-VT US-RI US-CT` to `~/earthgrep-regions.txt` next to `US-MA` and run `eg-fetch`; copy USPVDB and the OSM solar outlines to the VM (regenerate with `earthgrep_labels` or copy `data/labels/` to `research/anthony/labels/`) | research VM | `/data/index/FETCHED` lists the six regions × 9 years; `ids` of every year equal per region (assert) |
 | 2 | **Method and evaluation (no LLM).** §4 with fixed seeds: per-cell join, scores for all nine years, sites, tasks T1–T3, metrics and baselines of §6; report with chips and map links | `experiments/multiyear-ne/` (uv project on Python 3.14 importing `earthgrep`, like `bench-40m`), run on the research VM | report in `docs/reports/` with a `run_id`; go/no-go of §6 decided |
+| 2a | **Keyframe dataset and comparison** (§4.1). Pick τ from the 0.90–0.98 sweep; write delta shards for 2017–2024; run `src/search` on the VM against full and keyframe layers | `experiments/multiyear-ne/`, research VM | table of storage, latency and quality for both, with `run_id`s |
+| 2b | **Forest loss** (§6.6). Hansen truth per 40 m cell, OSM forest seeds, task T4 with the §4 method reversed (X in A, not in B) | `experiments/multiyear-ne/forest.py`, research VM | T4 metrics for full and keyframe layers |
 | 3 | **Change search in the service.** `POST /v1/change` with the method and variant chosen in step 2 (§4 "Where it runs"); New England years on the search box's disk | `src/search`, `infra/aws` (Linus deploys) | tests on the RI sample equal the step 2 code on the same cells; latency for all New England logged |
 | 4 | **Year plumbing in the agent.** Layer per call instead of per worker (`HttpSearch(..., s.layer)` in `worker.py`); `set_plan` takes a year or a year pair; the system prompt drops "year 2024"; a `change_search` tool; events and results carry the layer | `src/agents`, `src/common/earthgrep/schemas.py` (`QueryPlan.years` exists), `src/api` models, `openapi.yaml` | fake-agent e2e passes with a year and with a change query |
 | 5 | **Year-matched imagery.** A NAIP footprint index that keeps every campaign since 2016, not only the newest per footprint (`naip.build_index`; the index file grows from 5.8 MB to a few times that); NAIP chip for the campaign nearest the layer year (today: newest campaign, `naip.py`); before/after pair for change results; the check prompt for a change asks whether the object is in the later image and absent from the earlier one; the `check` event records both capture dates | `src/tools`, `src/agents` | 20 hand-checked change results show the right years |
@@ -253,6 +281,29 @@ by the image check (controls) and logged with its `job_id`.
 - **Otherwise ship per-year search only** (T1), with a "compare with year A" view that shows the before/after NAIP pair
   and lets the user judge. Change ranking moves to the roadmap with probes (CONTEXT §5.7 signal 1 on probe scores).
 
+### 6.6 Forest loss (added 28 Oct)
+
+The loss counterpart of T2: "areas in New England that have become deforested since 2020".
+
+- **Truth: Hansen Global Forest Change v1.13** (`GFC-2025-v1.13`, granules `50N_080W` and `50N_070W`, CC BY 4.0,
+  "Source: Hansen/UMD/Google/USGS/NASA"). `lossyear` 1–25 marks a stand-replacing loss detected mainly in 2001–2025,
+  and `treecover2000` gives canopy cover in 2000 **[fact, download page, read 28 Oct]**. 2011–2025 were produced with
+  an updated method, which does not matter for 2017–2025. Hansen pixels are 0.00025° (40,000 per 10° granule; ≈ 28 m north–south × 20 m east–west at 44° N) **[fact, file transform]**. Each
+  40 m cell is sampled at five points (centre and 10 m in from each corner).
+- **Rules [decision]:** a cell **lost forest between A and B** if at least 3 of its 5 samples have a loss and the most
+  common loss year y satisfies `A < y < B` (the D11 year rule). It is **stable forest** if mean `treecover2000` ≥ 60 %
+  and no sample has any loss in 2001–2025. Other cells are don't-care.
+- **Seeds:** 30 OSM `landuse=forest` / `natural=wood` polygons of 2–50 ha in NY/NJ/PA (held out, like the solar seeds).
+  They come from the shared PostGIS database and are kept only if Hansen agrees they are stable forest (mean cover
+  ≥ 70 %, no loss).
+- **T4:** A = 2020, B = 2025, all of New England (T4a), and per state. Metrics as in §6.3: AUC of `s_A − s_B`, lost vs
+  stable, at the cell level; precision@50/100 of grown loss sites; recall of Hansen loss area. Baseline (a), generic
+  change `1 − cos(v_A, v_B)`, matters more here than for solar: a clear-cut changes the whole vector, so generic
+  change may already do well. The question is whether the forest query removes non-forest change (crops, building).
+- **Caveat:** Hansen counts clear-cut harvests as loss, and in New England most loss is rotational logging that
+  regrows. "Deforested" in a query maps to "forest loss" here, not to permanent conversion.
+- **Code and runs:** `experiments/multiyear-ne/src/multiyear_ne/forest.py` (`fetch`, `truth`, `seeds`).
+
 ## 7. Risks and open items
 
 - ~~All nine layers finished~~, ~~2025 complete for New England~~, ~~Germany in the build~~: checked 27 Oct (§5.1).
@@ -273,6 +324,8 @@ by the image check (controls) and logged with its `job_id`.
 
 ## 8. Sources
 
+- Hansen, M. C., et al. 2013. High-Resolution Global Maps of 21st-Century Forest Cover Change. Science 342: 850–53.
+  Data: https://storage.googleapis.com/earthenginepartners-hansen/GFC-2025-v1.13/download.html (v1.13, CC BY 4.0).
 - CONTEXT §5.7 (change), §8 (scope); `decisions.md` D11 (USPVDB protocol), D18 (strict criterion), D22 (this decision).
 - `docs/ms2/ground-truth.md` §2.1 (sizes), §3 (experiments), §13 item 13 (coverage), §15 (decisions 8, 19, 23, 24).
 - Atlas P7: `experiments/cluster10m/atlas/ATLAS_REPORT.md`; feasibility test 3: `docs/feasibility.md`.
