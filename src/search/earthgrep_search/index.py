@@ -230,10 +230,16 @@ def _chunks(work: np.ndarray, rows: int) -> list[np.ndarray]:
 
 
 def scan(
-    work: np.ndarray, Q: np.ndarray, top: int, chunk_rows: int, source: tuple[str, tuple[str, ...]] | None = None
+    work: np.ndarray,
+    Q: np.ndarray,
+    top: int,
+    chunk_rows: int,
+    source: tuple[str, tuple[str, ...]] | None = None,
+    floor: float | None = None,
 ) -> list[tuple[np.ndarray, np.ndarray, np.ndarray]]:
     """Score every cell of the work rows against each query row of Q [m, 64] (float32 unit vectors). `source` =
     (build path, regions) selects the build first (a pool shared by several layers); None = the last one selected.
+    `floor` drops cells scoring below it (change search keeps every cell above a line, not a fixed number).
     Returns per query (scores float32 [t], cell ids uint64 [t], region index int16 [t]), best first, t <= top."""
     if source is not None:
         init_worker(*source)
@@ -254,6 +260,8 @@ def scan(
         for qi in range(m):
             s = S[:, qi]
             idx = np.argpartition(-s, top)[:top] if len(s) > top else np.arange(len(s))
+            if floor is not None:
+                idx = idx[s[idx] >= floor]
             p = np.searchsorted(starts, idx, side="right") - 1
             j = ch[p, 3] + idx - starts[p]
             id_off = ch[p, 1] + ch[p, 2] * DIM + j * 8
@@ -311,17 +319,20 @@ class Scanner:
                 self.processes, mp_context=get_context("spawn"), initializer=init_worker, initargs=self.source
             )
 
-    def run(self, p: Plan, Q: np.ndarray, top: int) -> tuple[list[tuple[np.ndarray, ...]], dict]:
-        """Scan a plan for each query row of Q. Returns per query (scores, ids, regions) and timing stats."""
+    def run(
+        self, p: Plan, Q: np.ndarray, top: int, floor: float | None = None
+    ) -> tuple[list[tuple[np.ndarray, ...]], dict]:
+        """Scan a plan for each query row of Q (cells below `floor` dropped). Returns per query (scores, ids,
+        regions) and timing stats."""
         t0 = time.perf_counter()
         Q = np.ascontiguousarray(np.atleast_2d(Q), dtype=np.float32)
         per_part = max(1024, min(self.chunk_rows, -(-p.cells // (self.processes * 4))))
         work = pieces(self.build, p, per_part)
         parts = split(work, self.processes)
         if self.pool is None:
-            outs = [scan(w, Q, top, self.chunk_rows, self.source) for w in parts]
+            outs = [scan(w, Q, top, self.chunk_rows, self.source, floor) for w in parts]
         else:
-            futs = [self.pool.submit(scan, w, Q, top, self.chunk_rows, self.source) for w in parts]
+            futs = [self.pool.submit(scan, w, Q, top, self.chunk_rows, self.source, floor) for w in parts]
             outs = [f.result() for f in futs]
         merged = [merge_top([o[qi] for o in outs], top) for qi in range(len(Q))]
         stats = {"processes": len(parts), "scan_ms": round((time.perf_counter() - t0) * 1e3, 1)}

@@ -30,6 +30,10 @@ class SearchSettings(BaseSettings):
     top_cells: int = Field(20_000, ge=100)  # best cells kept per query before merging them into sites
     chunk_cells: int = Field(1 << 18, ge=1024)  # cells decoded and scored per matrix product in a worker
 
+    # /v1/change
+    change_max_cells: int = Field(2_000_000, ge=1000)  # anchor-year cells above the line kept per query
+    change_top_cells: int = Field(50_000, ge=100)  # cells with the largest change merged into sites
+
     # /v1/vectors
     vectors_source: str = "gcs"  # tile index whose files are read: "gcs" (Google's bucket) or "sourcecoop"
     cache_dir: Path | None = None  # None = data_dir / "cache"; tile index + block cache (aef-blocks/)

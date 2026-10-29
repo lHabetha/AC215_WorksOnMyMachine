@@ -1,4 +1,4 @@
-"""Search service on eg-core (port 9200 behind the search gate): /v1/search and /v1/vectors.
+"""Search service on eg-core (port 9200 behind the search gate): /v1/search, /v1/change and /v1/vectors.
 
 Contract: docs/ms2/agent-contracts.md, "Vector space" and "Search service". Design and measurements:
 docs/ms2/search.md.
@@ -8,6 +8,8 @@ docs/ms2/search.md.
 - POST /v1/search   query vector -> sites, over the clustered region shards (earthgrep_search.index, .sites). `layer`
                     picks year and resolution (l40-2025, l320-2017, ...): layers on local disk are loaded at start-up,
                     layers only in EARTHGREP_STORE are read from S3 on demand (earthgrep_search.remote).
+- POST /v1/change   query vector + two layers -> sites that became (or stopped being) like the query between them
+                    (earthgrep_search.change). Both layers must be on local disk.
 - POST /v1/vectors  points / polygons -> vectors from the source COGs (earthgrep_search.vectors).
 - POST /search      the old MS1 stub, still 501 (scripts/smoke.sh checks the api's proxy against it).
 
@@ -32,6 +34,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from earthgrep.runlog import get_logger
 from earthgrep.schemas import SearchRequest, SearchResponse
+from earthgrep_search.change import RowIndex, change_search
 from earthgrep_search.index import Build, Scanner, load_build, plan, resolve_build_dir
 from earthgrep_search.remote import LAYER_RE, Mirror, TooMuchData, newest_builds, open_store
 from earthgrep_search.settings import SearchSettings
@@ -60,9 +63,13 @@ class V1SearchRequest(BaseModel):
     @field_validator("vector")
     @classmethod
     def _finite_nonzero(cls, v: list[float]) -> list[float]:
-        if not all(math.isfinite(x) for x in v) or not any(v):
-            raise ValueError("vector must be 64 finite numbers, not all zero")
-        return v
+        return finite_nonzero(v)
+
+
+def finite_nonzero(v: list[float]) -> list[float]:
+    if not all(math.isfinite(x) for x in v) or not any(v):
+        raise ValueError("vector must be 64 finite numbers, not all zero")
+    return v
 
 
 class Site(BaseModel):
@@ -93,6 +100,67 @@ class SearchStats(BaseModel):
 class V1SearchResponse(BaseModel):
     sites: list[Site]
     stats: SearchStats
+
+
+class V1ChangeRequest(BaseModel):
+    """Cells where q · v crosses the "is X" line between two layers of the same resolution. gained: X in `layer_to`,
+    not in `layer_from`; lost: the reverse. The lines are per year (calibrate them on the seeds' scores in each
+    layer, e.g. their 10th percentile); sites are ranked by the score change at their best cell."""
+
+    vector: list[float] = Field(min_length=64, max_length=64)
+    layer_from: str = Field(pattern=LAYER_RE.pattern)
+    layer_to: str = Field(pattern=LAYER_RE.pattern)
+    direction: Literal["gained", "lost"] = "gained"
+    line_from: float = Field(ge=-1, le=1)
+    line_to: float = Field(ge=-1, le=1)
+    regions: list[str] = Field(default_factory=lambda: ["US"], min_length=1, max_length=60)
+    k_sites: int = Field(100, ge=1, le=100)
+    scan_fraction: float = Field(0.1, gt=0, le=1)  # of the anchor layer (10 %: plan §4, measured on New England)
+    min_cells: int = Field(655_360, ge=0)
+    exclude: list[tuple[float, float]] = Field(default_factory=list, max_length=500)
+    merge_m: float = Field(120, ge=0, le=2000)
+
+    @field_validator("vector")
+    @classmethod
+    def _finite_nonzero(cls, v: list[float]) -> list[float]:
+        return finite_nonzero(v)
+
+
+class ChangeSite(BaseModel):
+    site_id: str
+    lon: float
+    lat: float
+    change: float  # score_to - score_from (gained) or score_from - score_to (lost), at the best cell
+    score_from: float
+    score_to: float
+    cell_count: int
+    area_m2: float
+    region: str
+    bbox: tuple[float, float, float, float]
+
+
+class ChangeStats(BaseModel):
+    layer_from: str
+    layer_to: str
+    direction: Literal["gained", "lost"]
+    mode: Literal["clusters", "exact"]
+    regions: list[str]
+    clusters_probed: int
+    cells_scanned: int
+    candidates: int  # anchor-layer cells above their line
+    capped: bool  # candidates hit EARTHGREP_CHANGE_MAX_CELLS (raise the line or name fewer regions)
+    joined: int  # candidates found in the other layer
+    kept: int  # ... and below its line
+    scan_ms: float
+    join_ms: float
+    ms: float
+    build_ids: tuple[str, str]
+    processes: int
+
+
+class V1ChangeResponse(BaseModel):
+    sites: list[ChangeSite]
+    stats: ChangeStats
 
 
 class PointIn(BaseModel):
@@ -161,6 +229,7 @@ class State:
         self.readers: dict[str, VectorReader] = {}
         self.readers_lock = threading.Lock()
         self.vectors = self.reader(settings.layer)
+        self.rowidx = RowIndex(settings.cache_root / "rowidx")
         self.stop = threading.Event()
 
     def reader(self, layer: str) -> VectorReader:
@@ -350,6 +419,80 @@ def v1_search(req: V1SearchRequest) -> V1SearchResponse:
     )
     log.info("search", extra=stats.model_dump(exclude={"regions"}) | {"n_regions": len(regions), "sites": len(sites)})
     return V1SearchResponse(sites=[Site(**s) for s in sites], stats=stats)
+
+
+@app.post("/v1/change", dependencies=[Depends(require_token)])
+def v1_change(req: V1ChangeRequest) -> V1ChangeResponse:
+    st = _state()
+    if st.build is None or st.scanner is None:
+        raise HTTPException(503, "index loading")
+    if req.layer_from == req.layer_to:
+        raise HTTPException(422, "layer_from and layer_to must differ")
+    if req.layer_from.split("-")[0] != req.layer_to.split("-")[0]:
+        raise HTTPException(422, "layer_from and layer_to must have the same resolution (l40-2018 and l40-2023)")
+    t0 = time.perf_counter()
+    layers = {}
+    for name in (req.layer_from, req.layer_to):
+        if name not in st.layers or name in st.remote:  # remote layers are sparse mirrors: no per-cell join
+            local = sorted(k for k in st.layers if k not in st.remote)
+            raise HTTPException(422, f"layer {name!r} is not on local disk; /v1/change needs: {', '.join(local)}")
+        build, scanner, _ = st.get_layer(name)
+        layers[name] = (build, scanner)
+    anchor, other = (req.layer_to, req.layer_from) if req.direction == "gained" else (req.layer_from, req.layer_to)
+    q = np.asarray(req.vector, np.float32)
+    q /= np.linalg.norm(q)
+    s = st.settings
+    try:
+        res = change_search(
+            layers[anchor],
+            layers[other][0],
+            st.rowidx,
+            q,
+            req.regions,
+            direction=req.direction,
+            line_from=req.line_from,
+            line_to=req.line_to,
+            scan_fraction=req.scan_fraction,
+            min_cells=req.min_cells,
+            max_cells=s.change_max_cells,
+            top_cells=s.change_top_cells,
+        )
+    except KeyError as e:
+        msg = f"unknown region {e.args[0]!r}; use region ids like US-MA, country codes like US, or ALL"
+        raise HTTPException(422, msg) from e
+    sites = make_sites(
+        res.change,
+        res.ids,
+        res.regions,
+        k_sites=req.k_sites,
+        merge_m=req.merge_m,
+        exclude=req.exclude,
+        exclude_m=EXCLUDE_M,
+        layer=anchor,
+    )
+    at = {int(i): n for n, i in enumerate(res.ids.tolist())}
+    out = []
+    for site in sites:
+        n = at[int(site["site_id"].rsplit(":", 1)[1])]
+        change = site.pop("similarity")
+        out.append(
+            ChangeSite(
+                **site,
+                change=change,
+                score_from=round(float(res.score_from[n]), 6),
+                score_to=round(float(res.score_to[n]), 6),
+            )
+        )
+    stats = ChangeStats(
+        layer_from=req.layer_from,
+        layer_to=req.layer_to,
+        direction=req.direction,
+        ms=round((time.perf_counter() - t0) * 1e3, 1),
+        build_ids=(layers[req.layer_from][0].build_id, layers[req.layer_to][0].build_id),
+        **res.stats,
+    )
+    log.info("change", extra=stats.model_dump(exclude={"regions"}) | {"sites": len(out)})
+    return V1ChangeResponse(sites=out, stats=stats)
 
 
 @app.post("/v1/vectors", dependencies=[Depends(require_token)])
