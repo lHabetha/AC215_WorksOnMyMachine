@@ -43,7 +43,10 @@ CHIP_WAIT_S = 120.0  # a chip waits at most this long for a rate-limited provide
 HAIKU_RETRIES = 3  # 429 / overloaded: waits ~2, 4, 8 s (+ jitter)
 MAX_TOKENS = 300
 FULL_COVERAGE = 0.95  # less imagery than this in the chip: a partial image
-COARSE_PX = 8.0  # the thing's smallest feature spans fewer pixels than this: at most likely (+-0.5)
+# The thing's smallest feature spans fewer pixels than this: at most likely (+-0.5). 5, not 8, since E3 (30 Oct
+# 2026, evals.check_calibration): at 8, 2 km NAIP chips at 512 px (3.9 m pixels) capped 66 of 96 raw sure_yes that
+# were 93 % right (golf and solar 100 %); at 5 that run keeps them, and 10 m (20 m feature = 2 px) stays capped.
+COARSE_PX = 5.0  # default of AgentSettings.check_coarse_px (AGENT_CHECK_COARSE_PX)
 INVISIBLE_PX = 2.0  # ... fewer than this: it cannot be seen, so no "no" either (unsure at most on the no side)
 OLD_IMAGE_YEARS = 2  # a volatile thing on an image this many years older than YEAR: no sure_no
 
@@ -153,10 +156,10 @@ def _year(captured: Any) -> int | None:
 
 
 def cap_label(
-    raw: CheckLabel, seen: Seen | None, card: ConceptCard, chip: dict[str, Any]
+    raw: CheckLabel, seen: Seen | None, card: ConceptCard, chip: dict[str, Any], coarse_px: float = COARSE_PX
 ) -> tuple[CheckLabel, str | None]:
     """The label code keeps, and why it differs from Haiku's (None if it does not). Sureness is capped when:
-    the thing's smallest feature spans < COARSE_PX effective pixels (+-0.5; < INVISIBLE_PX: no "no" at all), the image
+    the thing's smallest feature spans < coarse_px effective pixels (+-0.5; < INVISIBLE_PX: no "no" at all), the image
     is partial (+-0.5), Haiku could not see the thing (no "no"), or a volatile thing's image is OLD_IMAGE_YEARS or more
     older than YEAR (no sure_no)."""
     pos_max, neg_max, why = 1.0, 1.0, []
@@ -164,7 +167,7 @@ def cap_label(
     feature = card.min_feature_m or card.typical_size_m
     if feature and gsd:
         px = feature / float(gsd)
-        if px < COARSE_PX:
+        if px < coarse_px:
             pos_max, neg_max = min(pos_max, 0.5), min(neg_max, 0.5)
             why.append(f"image too coarse: a {feature:g} m feature is {px:.1f} px at {float(gsd):g} m")
         if px < INVISIBLE_PX:
@@ -297,7 +300,7 @@ class HaikuChecker:
                         place_id=item.place_id, label=None, chip_id=chip["chip_id"], error="no usable answer"
                     )
                 else:
-                    label, why = cap_label(raw, seen, req.card, chip)
+                    label, why = cap_label(raw, seen, req.card, chip, self.s.check_coarse_px)
                     stats["capped"] += why is not None
                     v = CheckVerdict(
                         place_id=item.place_id, label=label, raw_label=raw, cap_reason=why, reason=reason,
