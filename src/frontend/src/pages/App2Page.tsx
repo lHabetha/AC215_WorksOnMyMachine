@@ -8,6 +8,7 @@ import ChatsPane, { ChatsRail } from "../app2/ChatsPane";
 import MapPane from "../app2/MapPane";
 import ResultsPane from "../app2/ResultsPane";
 import Shell, { type PhoneTab } from "../app2/Shell";
+import { useMarksLoader } from "../app2/marks";
 import { usePicked } from "../app2/results";
 import { chatsChanged, getApp2, setApp2, useApp2 } from "../app2/store";
 import { useChat } from "../app2/useChat";
@@ -31,6 +32,7 @@ export default function App2Page() {
     if (!chat.busy) queueMicrotask(chatsChanged);
   }
   const listedCount = usePicked().places.length;
+  useMarksLoader(chatId);
   // A place picked in the results or on the map is a click on its search: the next message is about that search.
   const selected = useApp2((s) => s.selected);
   const { pickSearch } = chat;

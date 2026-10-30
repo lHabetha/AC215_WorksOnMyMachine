@@ -208,6 +208,15 @@ export const FINAL_WORDS = {
     })[reason ?? ""] ?? "Can't answer",
 } as const;
 
+/** The user's own Yes / No on a result (app2/marks.ts). */
+export const MARK_WORDS = {
+  yes: "Yes",
+  no: "No",
+  you: (m: "yes" | "no") => `you: ${m === "yes" ? "yes" : "no"}`,
+  button: (m: "yes" | "no", rank: number) => `Mark #${rank} ${m === "yes" ? "yes, a match" : "no, not a match"}`,
+  hint: "Mark results yes or no, then ask me to refine.",
+} as const;
+
 /** The large view of a checked chip. */
 export const VIEWER_WORDS = {
   title: "Checked image",
