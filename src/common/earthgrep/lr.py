@@ -26,6 +26,7 @@ from scipy.optimize import minimize
 from scipy.spatial import KDTree
 from scipy.special import expit, log_expit
 from scipy.stats import rankdata
+from threadpoolctl import threadpool_limits
 
 from earthgrep.agent_schemas import (
     EMBED_DIM,
@@ -42,10 +43,16 @@ log = get_logger("lr")
 
 USER_MARK_WEIGHT = 2.0  # 03-long-version: user marks count double [E2 may change]
 DEFAULT_C = 1.0  # penalty on w before cross-validation can choose one [E2]
-C_GRID = (0.1, 1.0, 10.0, 100.0, 1000.0)
+C_GRID = (0.1, 1.0, 10.0, 100.0)  # tried in this order, warm-started; stops once the held-out loss rises twice
 FREE_RIDGE = 1e-6  # numerical only: keeps gamma and b finite when the labels separate perfectly
 CV_MIN_PLACES = 10  # cross-validate once there are this many yes places and this many no places
-CV_FOLDS = 5
+CV_FOLDS = 3
+CV_BACKGROUND = 4_000  # background cells the cross-validation fits use (reweighted); the final fit uses all
+CV_MAXITER = 60  # solver iterations per cross-validation fit
+FINAL_MAXITER = 200  # ... and for the final fit
+FIT_CV_BUDGET_S = 1.0  # no new C is tried after this ...
+CV_FIT_GRACE_S = 0.5  # a cross-validation fit running past the budget stops this much later
+FIT_HARD_S = 3.0  # ... and the final fit stops here, whatever its state (live box: a C=100 fit once took 153 s)
 EARTH_RADIUS_M = 6_371_000.0
 
 
@@ -181,14 +188,52 @@ def build_training_set(
     )
 
 
+class _Design:
+    """The fit's columns, centred so the solver converges in few steps: [x - mu, (x - mu).m / sd, 1]. Centring only
+    moves the intercept and the m column is rescaled by its free gamma, so w, its penalty and the optimum are the same
+    as for [x, x.m, 1]; `unpack` maps a solution back to (w, gamma, b)."""
+
+    def __init__(self, x: np.ndarray, s: np.ndarray, m: np.ndarray) -> None:
+        self.m = m
+        self.mu = (s @ x) / s.sum()
+        xc = x - self.mu
+        mx = xc @ m
+        self.sd = float(np.sqrt((s @ mx**2) / s.sum())) or 1.0
+        self.a = np.column_stack([xc, mx / self.sd, np.ones(len(x))])
+
+    def unpack(self, th: np.ndarray) -> tuple[np.ndarray, float, float]:
+        w, gamma = th[:EMBED_DIM], float(th[EMBED_DIM]) / self.sd
+        return w, gamma, float(th[EMBED_DIM + 1] - (w + gamma * self.m) @ self.mu)
+
+
+class _Deadline(Exception):
+    pass
+
+
+@dataclass
+class _Best:
+    """The best point the solver evaluated so far (returned when the deadline stops it)."""
+
+    theta: np.ndarray | None = None
+    loss: float = np.inf
+    n: int = 0
+
+
 def _fit(
-    x: np.ndarray, y: np.ndarray, s: np.ndarray, m: np.ndarray, c: float, theta0: np.ndarray | None = None
-) -> np.ndarray:
-    """Weighted logistic loss + ||w||^2/(2c); gamma and b are free (bar FREE_RIDGE). Returns theta = (w, gamma, b);
-    theta0 warm-starts it (cross-validation passes the previous C's solution)."""
-    a = np.column_stack([x, x @ m, np.ones(len(x))])  # (N, 66)
+    a: np.ndarray,
+    y: np.ndarray,
+    s: np.ndarray,
+    c: float,
+    theta0: np.ndarray | None = None,
+    maxiter: int = FINAL_MAXITER,
+    deadline: float | None = None,
+) -> tuple[np.ndarray, int]:
+    """Weighted logistic loss + ||w||^2/(2c) on design rows a; gamma and b are free (bar FREE_RIDGE). Returns
+    theta = (w, gamma', b') in the design's terms and the iterations used. theta0 warm-starts it; at most maxiter
+    iterations, and it stops with the best point so far at `deadline` (perf_counter seconds)."""
     sign = 2 * y - 1
-    d = x.shape[1]
+    d = EMBED_DIM
+    best = _Best()
 
     def f(theta: np.ndarray) -> tuple[float, np.ndarray]:
         z = sign * (a @ theta)
@@ -197,15 +242,26 @@ def _fit(
             + float(theta[:d] @ theta[:d]) / (2 * c)
             + FREE_RIDGE * float(theta[d:] @ theta[d:])
         )
+        if loss < best.loss:
+            best.theta, best.loss = theta.copy(), loss
         grad = -a.T @ (s * sign * expit(-z))
         grad[:d] += theta[:d] / c
         grad[d:] += 2 * FREE_RIDGE * theta[d:]
         return loss, grad
 
+    def stop(_: np.ndarray) -> None:
+        best.n += 1
+        if deadline is not None and time.perf_counter() > deadline:
+            raise _Deadline
+
     if theta0 is None:
         theta0 = np.zeros(d + 2)
         theta0[d] = 1.0
-    return minimize(f, theta0, jac=True, method="L-BFGS-B", options={"maxiter": 500}).x
+    try:
+        res = minimize(f, theta0, jac=True, method="L-BFGS-B", callback=stop, options={"maxiter": maxiter})
+        return res.x, int(res.nit)
+    except _Deadline:
+        return (best.theta if best.theta is not None else theta0), best.n
 
 
 def _auc(scores: np.ndarray, labels: np.ndarray) -> float | None:
@@ -220,32 +276,52 @@ def _place_scores(z: np.ndarray, group: np.ndarray, places: np.ndarray) -> np.nd
     return np.array([z[group == g].mean() for g in places])
 
 
-def _cross_validate(ts: TrainingSet, m: np.ndarray, seed: int) -> tuple[float, float | None, np.ndarray]:
-    """Place-grouped k-fold over C_GRID. C is picked by held-out weighted log loss (place AUC saturates fast);
-    returns the best C, its held-out place AUC and its out-of-fold cell scores."""
+def _cross_validate(
+    ts: TrainingSet, des: _Design, seed: int, deadline: float
+) -> tuple[float, float | None, np.ndarray, np.ndarray, list[np.ndarray]]:
+    """Place-grouped k-fold over C_GRID (ascending, warm-started), on the labelled cells plus CV_BACKGROUND of the
+    background cells. C is picked by held-out weighted log loss (place AUC saturates fast). Stops early when the loss
+    rose twice in a row or at `deadline` (keeping the best C so far). Returns the best C, its held-out place AUC, the
+    rows used, their out-of-fold scores and the best C's fold solutions (to warm-start the final fit)."""
     rng = np.random.default_rng(seed)
+    bg = np.flatnonzero(ts.group < 0)
+    keep_bg = rng.choice(bg, CV_BACKGROUND, replace=False) if len(bg) > CV_BACKGROUND else bg
+    rows = np.concatenate([np.flatnonzero(ts.group >= 0), np.sort(keep_bg)])
+    a, y, group = des.a[rows], ts.y[rows], ts.group[rows]
+    s = ts.s[rows].copy()
+    if len(keep_bg):
+        s[group < 0] *= ts.s[bg].sum() / ts.s[keep_bg].sum()  # the background keeps its total weight
     fold_of_place = np.empty(len(ts.place_y), dtype=np.int64)
     for cls in (0.0, 1.0):  # stratified by class
         idx = rng.permutation(np.flatnonzero(ts.place_y == cls))
         fold_of_place[idx] = np.arange(len(idx)) % CV_FOLDS
-    bg = ts.group < 0
-    fold = np.where(bg, rng.integers(0, CV_FOLDS, len(ts.group)), fold_of_place[np.maximum(ts.group, 0)])
-    sign = 2 * ts.y - 1
-    best: tuple[float, float, np.ndarray] | None = None
+    fold = np.where(group < 0, rng.integers(0, CV_FOLDS, len(group)), fold_of_place[np.maximum(group, 0)])
+    sign = 2 * y - 1
+    best: tuple[float, float, np.ndarray, list[np.ndarray]] | None = None
     warm: list[np.ndarray | None] = [None] * CV_FOLDS
+    rises = 0
     for c in C_GRID:
-        oof = np.zeros(len(ts.y))
+        if best is not None and time.perf_counter() > deadline:
+            break
+        oof = np.zeros(len(y))
+        thetas = []
         for k in range(CV_FOLDS):
             tr, te = fold != k, fold == k
-            th = warm[k] = _fit(ts.x[tr], ts.y[tr], ts.s[tr], m, c, warm[k])
-            oof[te] = ts.x[te] @ (th[:EMBED_DIM] + th[EMBED_DIM] * m) + th[EMBED_DIM + 1]
-        loss = -float(ts.s @ log_expit(sign * oof))
+            th, _ = _fit(a[tr], y[tr], s[tr], c, warm[k], CV_MAXITER, deadline + CV_FIT_GRACE_S)
+            warm[k] = th
+            thetas.append(th)
+            oof[te] = a[te] @ th
+        loss = -float(s @ log_expit(sign * oof))
         if best is None or loss < best[1] - 1e-9:  # ties keep the smaller C (closer to m)
-            best = (c, loss, oof)
+            best, rises = (c, loss, oof, thetas), 0
+        else:
+            rises += 1
+            if rises >= 2:
+                break
     assert best is not None
-    c, _, oof = best
+    c, _, oof, thetas = best
     places = np.arange(len(ts.place_y))
-    return c, _auc(_place_scores(oof, ts.group, places), ts.place_y), oof
+    return c, _auc(_place_scores(oof, group, places), ts.place_y), rows, oof, thetas
 
 
 def _platt(z: np.ndarray, y: np.ndarray, s: np.ndarray) -> tuple[float, float]:
@@ -310,20 +386,32 @@ class LrModel:
 
 
 def fit_training_set(ts: TrainingSet, m: np.ndarray, c: float | None = None, seed: int = 0) -> LrModel:
-    """Fit the anchored LR. c=None: cross-validate when there are enough places, else DEFAULT_C."""
+    """Fit the anchored LR. c=None: cross-validate when there are enough places, else DEFAULT_C. Bounded in time:
+    no new C after FIT_CV_BUDGET_S, and the final fit returns its best point at FIT_HARD_S. BLAS runs on one thread:
+    the matrices are small, and on the search box every core is busy with scan processes (an OpenBLAS pool per core
+    spinning against them is what made live fits take seconds to minutes)."""
+    with threadpool_limits(limits=1, user_api="blas"):
+        return _fit_training_set(ts, m, c, seed)
+
+
+def _fit_training_set(ts: TrainingSet, m: np.ndarray, c: float | None, seed: int) -> LrModel:
     t0 = time.perf_counter()
     m = np.asarray(m, dtype=np.float64).reshape(EMBED_DIM)
     m = m / (np.linalg.norm(m) or 1.0)
-    cv_auc, oof = None, None
+    des = _Design(ts.x, ts.s, m)
+    cv_auc, rows, oof, warm = None, None, None, None
     if c is None:
         if ts.positives >= CV_MIN_PLACES and ts.negatives >= CV_MIN_PLACES:
-            c, cv_auc, oof = _cross_validate(ts, m, seed)
+            c, cv_auc, rows, oof, thetas = _cross_validate(ts, des, seed, t0 + FIT_CV_BUDGET_S)
+            warm = np.mean(thetas, axis=0)
         else:
             c = DEFAULT_C
-    th = _fit(ts.x, ts.y, ts.s, m, c)
-    w, gamma, b = th[:EMBED_DIM], float(th[EMBED_DIM]), float(th[EMBED_DIM + 1])
-    z = oof if oof is not None else ts.x @ (w + gamma * m) + b
-    platt = _platt(z, ts.y, ts.s)
+    th, nit = _fit(des.a, ts.y, ts.s, c, warm, FINAL_MAXITER, t0 + FIT_HARD_S)
+    w, gamma, b = des.unpack(th)
+    if rows is not None and oof is not None:
+        platt = _platt(oof, ts.y[rows], ts.s[rows])
+    else:
+        platt = _platt(des.a @ th, ts.y, ts.s)
     ms = (time.perf_counter() - t0) * 1000
     model = LrModel(
         w, gamma, b, c, m, platt, ts.positives, ts.negatives, ts.background, ts.thin_negatives, cv_auc, ms, ts.warnings
@@ -331,7 +419,10 @@ def fit_training_set(ts: TrainingSet, m: np.ndarray, c: float | None = None, see
     for msg in ts.warnings:
         log.warning(msg, extra={"positives": ts.positives, "negatives": ts.negatives})
     counts = {"positives": ts.positives, "negatives": ts.negatives, "background": ts.background}
-    log.info("lr fitted", extra=counts | {"dropped": ts.background_dropped, "c": c, "gamma": gamma, "ms_fit": ms})
+    log.info(
+        "lr fitted",
+        extra=counts | {"dropped": ts.background_dropped, "c": c, "gamma": gamma, "ms_fit": ms, "iterations": nit},
+    )
     return model
 
 
