@@ -300,3 +300,36 @@ async def test_verdicts_name_the_imagery_and_coarse_images_are_reported():
     assert note is not None
     assert note.startswith("1 of 3 images were Sentinel-2 satellite images at 10 m per pixel")
     assert coarse_note(out[1:]) is None
+
+
+@pytest.mark.parametrize(("source", "native", "haiku_px"), [("naip", 0.6, 1024), ("sentinel2", 10.0, 512)])
+async def test_wide_chips_get_1024_px_unless_the_source_is_coarse(source, native, haiku_px):
+    import io
+
+    from PIL import Image
+
+    class Src(FakeChipSource):
+        async def outlined_chip(self, lon, lat, geometry, size_m, px):
+            chip = await super().outlined_chip(lon, lat, geometry, size_m, px)
+            return chip | {"source": source, "native_gsd_m": native, "effective_gsd_m": max(native, size_m / px)}
+
+    meter, stored = RecordingMeter(), {}
+
+    async def store(cid, data):
+        stored[cid] = data
+
+    src = Src()
+    wide = CheckItem(place_id=uuid.uuid4(), lon=-71.0, lat=42.0, size_m=1500)
+    narrow = CheckItem(place_id=uuid.uuid4(), lon=-71.1, lat=42.0, size_m=600)
+    out = await ck.HaikuChecker(meter, src, settings(), chip_store=store).check(
+        CALL, CheckRequest(card=CARD, items=[wide, narrow])
+    )
+    sizes = sorted(Image.open(io.BytesIO(base64.b64decode(p["messages"][0]["content"][0]["source"]["data"]))).size[0]
+                   for _, p in meter.params)  # fmt: skip
+    assert sizes == sorted([haiku_px, 512])
+    assert max(Image.open(io.BytesIO(b)).size[0] for b in stored.values()) == 1024  # the app gets the fetched chip
+    v = next(v for v in out if v.place_id == wide.place_id)
+    assert v.image_gsd_m == (round(1500 / 1024, 2) if native < 5 else 10.0)
+    assert ck.chip_pixels(1000, settings()) == 512
+    assert ck.chip_pixels(1001, settings()) == 1024
+    assert ck.chip_pixels(1500, settings(AGENT_CHIP_PX_WIDE=768)) == 768
