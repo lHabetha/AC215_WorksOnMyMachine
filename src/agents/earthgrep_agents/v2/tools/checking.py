@@ -1,6 +1,7 @@
 """Running a check for a tool (find_examples, check): places -> Checker -> labels in the store and check_result
 events as Haiku answers. One place = one CheckItem; the label belongs to this search only (no label sharing)."""
 
+from collections import Counter
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -16,6 +17,24 @@ from earthgrep.agent_schemas import (
     new_id,
 )
 from earthgrep_agents.v2.api import CheckItem, CheckRequest, CheckVerdict, ToolContext
+
+COARSE_IMAGE_M = 5.0  # images this coarse (Sentinel-2 10 m) cannot show small things: say so to the agent
+SOURCE_LABELS = {"naip": "NAIP aerial photos", "sentinel2": "Sentinel-2 satellite images", "cbers4a": "CBERS-4A"}
+
+
+def coarse_note(verdicts: list[CheckVerdict]) -> str | None:
+    """A warning for the agent (and so the user) when some checked images were coarse: which source, how sharp."""
+    seen = [v for v in verdicts if v.image_gsd_m is not None]
+    coarse = [v for v in seen if (v.image_gsd_m or 0) >= COARSE_IMAGE_M]
+    if not coarse:
+        return None
+    src = Counter(v.image_source or "?" for v in coarse).most_common(1)[0][0]
+    gsd = max(v.image_gsd_m or 0 for v in coarse)
+    return (
+        f"{len(coarse)} of {len(seen)} images were {SOURCE_LABELS.get(src, src)} at {gsd:g} m per pixel: no sharper "
+        "open imagery covers those places (e.g. NAIP skips restricted federal land), so small features cannot be "
+        "seen there; tell the user if it matters"
+    )
 
 
 def chip_url(chip_id: str | None) -> str | None:
@@ -60,6 +79,8 @@ async def check_places(
                 chip_url=chip_url(v.chip_id),
                 seen=v.seen,
                 capped=v.cap_reason is not None,
+                image_source=v.image_source,
+                image_gsd_m=v.image_gsd_m,
             ),
         )
 

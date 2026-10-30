@@ -35,7 +35,7 @@ from earthgrep.chats import latest_labels
 from earthgrep.runlog import get_logger
 from earthgrep_agents.v2.api import ToolContext, ToolResult
 from earthgrep_agents.v2.schemas import CheckIn, CheckOut, Instead, RankBand
-from earthgrep_agents.v2.tools.checking import check_places
+from earthgrep_agents.v2.tools.checking import check_places, coarse_note
 from earthgrep_agents.v2.tools.common import ToolFail, example_refs, fail_result, load_search
 from earthgrep_agents.v2.tools.search import result_item
 
@@ -209,6 +209,8 @@ class CheckTool:
             warnings.append(f"{missing} places got no answer (no image or an error): they stay unchecked")
         if thin:
             warnings.append(f"only {negatives} checked negatives: a refine leans on background cells")
+        if note := coarse_note([verdicts[p.id] for p in todo if p.id in verdicts]):
+            warnings.append(note)
         expected = min(search.expected_results, search.potential_results) if search.expected_results else None
         diagnosis, instead, band = None, [], []
         if rnd is not None:

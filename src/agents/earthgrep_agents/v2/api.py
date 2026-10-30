@@ -102,6 +102,8 @@ class CheckVerdict(BaseModel):
     instead: str | None = None
     seen: Seen | None = None
     chip_id: str | None = None
+    image_source: str | None = None  # the imagery the check saw: naip, sentinel2, an orthophoto source, ...
+    image_gsd_m: float | None = None  # its effective sharpness (metres per pixel the image really shows)
     error: str | None = None
     ms: int | None = None
 

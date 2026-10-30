@@ -21,6 +21,7 @@ import math
 import random
 import re
 import time
+from collections import Counter
 from collections.abc import Awaitable, Callable
 from datetime import date
 from functools import cache
@@ -270,6 +271,7 @@ class HaikuChecker:
         call = dataclasses.replace(call, purpose=LlmPurpose.check)
         chip_sem = asyncio.Semaphore(self.s.vision_concurrency)
         llm_sem = asyncio.Semaphore(self.s.haiku_concurrency)
+        sources: Counter[str] = Counter()  # imagery per check, in the log line (which source answered where)
         stats = {"chip_ms": 0, "haiku_ms": 0, "rate_limited": 0, "capped": 0, "errors": 0}
         system = _prompt("check_system")
         extra = bias_text(req.bias, req.exclude)
@@ -287,6 +289,10 @@ class HaikuChecker:
                     )
                 stats["chip_ms"] += int((time.monotonic() - t) * 1000)
                 data: bytes = chip["image_bytes"]
+                src = str(chip.get("source") or "") or None
+                gsd = chip.get("effective_gsd_m") or chip.get("native_gsd_m") or chip.get("gsd_m")
+                img: dict[str, Any] = {"image_source": src, "image_gsd_m": round(float(gsd), 2) if gsd else None}
+                sources[src or "?"] += 1
                 if not self.chips.stores_chips and self.chip_store is not None:
                     await self.chip_store(str(chip["chip_id"]), data)
                 text = "\n\n".join(x for x in (card_text(req.card), image_line(chip, size), extra) if x)
@@ -297,14 +303,18 @@ class HaikuChecker:
                 raw, seen, reason, instead = parse_answer(_content_text(resp))
                 if raw is None:
                     v = CheckVerdict(
-                        place_id=item.place_id, label=None, chip_id=chip["chip_id"], error="no usable answer"
+                        place_id=item.place_id,
+                        label=None,
+                        chip_id=str(chip["chip_id"]),
+                        error="no usable answer",
+                        **img,
                     )
                 else:
                     label, why = cap_label(raw, seen, req.card, chip, self.s.check_coarse_px)
                     stats["capped"] += why is not None
                     v = CheckVerdict(
                         place_id=item.place_id, label=label, raw_label=raw, cap_reason=why, reason=reason,
-                        instead=instead, seen=seen, chip_id=str(chip["chip_id"]),
+                        instead=instead, seen=seen, chip_id=str(chip["chip_id"]), **img,
                     )  # fmt: skip
             except (ChipUnavailable, ToolError) as e:
                 v = CheckVerdict(place_id=item.place_id, label=None, error=str(e)[:300])
@@ -322,7 +332,8 @@ class HaikuChecker:
             "check done",
             extra={"job_id": call.job_id, "search_id": str(call.search_id), "items": len(out), "bias": req.bias.value,
                    "model": self.model, "ms": int((time.monotonic() - t0) * 1000),
-                   "chip_retries": self.fetcher.retries - retries0, "prompt_version": prompt_version(), **stats},
+                   "chip_retries": self.fetcher.retries - retries0, "prompt_version": prompt_version(),
+                   "sources": dict(sources), **stats},
         )  # fmt: skip
         return out
 
