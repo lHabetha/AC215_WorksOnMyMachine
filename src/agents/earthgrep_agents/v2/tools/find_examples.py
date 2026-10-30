@@ -75,9 +75,13 @@ class Found:
 
 
 PLACES_TIMEOUT_S = 60.0  # find_examples(places): the whole lookup, then the call answers with what it has
-PLACE_TIMEOUT_S = 25.0  # one name: up to three Nominatim queries and the OSM name search
+PLACE_TIMEOUT_S = 45.0  # one name: up to three Nominatim queries and the OSM name search
 PLACES_PARALLEL = 4  # names looked up at once (Nominatim requests still go out 1 per second)
 OSM_NAME_TIMEOUT_S = 10.0  # the OSM name search, the last resort for one name
+WIKIDATA_NAME_TIMEOUT_S = 10.0  # Wikidata entity search + coordinates (usually ~0.5 s; once 120 s on 30 Oct)
+OVERPASS_NAME_TIMEOUT_S = 25.0  # Overpass, small box, when PostGIS lacks the thing (~10-25 s from a laptop)
+NEAR_PAD_DEG = 0.15  # a wind farm can spill over its county line
+NEAR_MAX_DEG2 = 6.0  # a "near" larger than this (a state) is no quick OSM name search
 OSM_NAME_MAX_DEG2 = 50.0  # no OSM name search over larger boxes (a big state is ~ 50 square degrees)
 WIKIDATA_TIMEOUT_S = 60.0  # the query service stops at 60 s; a whole continent can need that
 OSM_MAX_COUNTRIES = 4  # a multi-country scope: OSM samples this many of its countries
@@ -152,9 +156,11 @@ class ToolsExampleSources:
     async def geocode(
         self, name: str, near: str | None, region: str | None, bbox: list[float] | None
     ) -> Candidate | None:
-        """Nominatim first, as free text, trying in turn: "name, near"; "name, <region name>"; the bare name bounded
-        to the area. Then an OSM name search in the area (Overpass or PostGIS), which also finds unaddressed things
-        such as solar farms and brings their outline. None when all miss."""
+        """In turn: Nominatim free text "name, near" (or "name, <region name>" without a near); Wikidata by name (the
+        notable places a model names: wind farms, dams, campgrounds; ~0.5 s, no Nominatim slot); an OSM name search in
+        the small area of `near` (a county, a town: Nominatim does not index power plants or other unaddressed things,
+        and OSM names differ: "Capricorn Ridge Wind" for "Capricorn Ridge Wind Farm"); the bare name in Nominatim,
+        bounded to the scope; an OSM name search in the scope when it is small. None when all miss."""
         import earthgrep_tools as t
         from earthgrep_tools import states
 
@@ -174,13 +180,17 @@ class ToolsExampleSources:
             country = region.lower()  # several countries: Nominatim's countrycodes takes the list
         elif reg is None and region and (whole := states.country_regions(region)):
             country = whole[0].country  # a whole country ("US", "Germany"): restrict, no viewbox
-        texts = [f"{name}, {near}" if near else None]
-        if reg and (not near or reg.name.lower() not in near.lower()):
-            texts.append(f"{name}, {reg.name}")
-        for text in [x for x in texts if x]:
+        text = f"{name}, {near}" if near else (f"{name}, {reg.name}" if reg else None)
+        if text:
             g = await t.geocode_feature(text, viewbox=box, country=country)
             if g:
                 return Candidate(name, g.osm_id, g.lon, g.lat, region=g.region_id)
+        if hit := await self._wikidata_name(name, box, country):
+            return hit
+        if near and (area := await self._near_box(near, country)):
+            hit = await self._osm_name(name, None, area, overpass_fallback=True)
+            if hit:
+                return hit
         g = await t.geocode_feature(name, viewbox=box, bounded=box is not None, country=country)
         if g:
             return Candidate(name, g.osm_id, g.lon, g.lat, region=g.region_id)
@@ -191,29 +201,123 @@ class ToolsExampleSources:
 
         return await sources.best_gsd_m(lon, lat)
 
-    async def _osm_name(self, name: str, region: str | None, bbox: list[float] | None) -> Candidate | None:
+    async def _wikidata_name(
+        self, name: str, box: tuple[float, float, float, float] | None, country: str | None
+    ) -> Candidate | None:
+        """The first Wikidata item whose label holds every distinctive word of the name and whose coordinates lie in
+        the scope (its bbox, else its countries). None if none does or Wikidata is slow."""
+        import earthgrep_tools as t
+        from earthgrep_tools import states
+
+        words = [w.lower() for w in _WORD.findall(name) if w.lower() not in GENERIC_WORDS]
+        codes = {c.upper() for c in country.split(",")} if country else set()
+        try:
+            async with asyncio.timeout(WIKIDATA_NAME_TIMEOUT_S):
+                items = (await t.wikidata_search(name, 5)).items
+        except Exception as e:  # slow or failing: the next step tries OSM
+            log.info("v2 wikidata name search failed", extra={"name": name, "error": repr(e)[:150]})
+            return None
+        for it in items:
+            if it.lon is None or it.lat is None or not it.qid:
+                continue
+            label = (it.label or "").lower()
+            if not words or not all(w in label for w in words):
+                continue
+            if box and not (box[0] <= it.lon <= box[2] and box[1] <= it.lat <= box[3]):
+                continue
+            if not box and codes:
+                rid = states.region_of(it.lon, it.lat)
+                if rid is None or states.get_region(rid).country not in codes:
+                    continue
+            return Candidate(it.label or name, it.qid, it.lon, it.lat)
+        return None
+
+    async def _near_box(self, near: str, country: str | None) -> list[float] | None:
+        """The bbox of the `near` hint (a county or town), padded by NEAR_PAD_DEG; None if not found or too large
+        for a quick OSM name search (a whole state)."""
+        import earthgrep_tools as t
+
+        cc = country.lower() if country and re.fullmatch(r"[A-Za-z]{2}(,[A-Za-z]{2})*", country) else None
+        g = await t.geocode(near, country=cc)
+        if g is None:
+            return None
+        w, s, e, n = g.bbox
+        box = [w - NEAR_PAD_DEG, s - NEAR_PAD_DEG, e + NEAR_PAD_DEG, n + NEAR_PAD_DEG]
+        return box if (box[2] - box[0]) * (box[3] - box[1]) <= NEAR_MAX_DEG2 else None
+
+    async def _osm_name(
+        self, name: str, region: str | None, bbox: list[float] | None, overpass_fallback: bool = False
+    ) -> Candidate | None:
         import earthgrep_tools as t
 
         if region is None and bbox is None:
             return None  # a name search over all of CONUS is too slow
         if bbox and (bbox[2] - bbox[0]) * (bbox[3] - bbox[1]) > OSM_NAME_MAX_DEG2:
             return None  # a name regex over a huge box times out in PostGIS (dev, 30 Oct: 40 s per name)
-        pattern = name_pattern(name)
-        if pattern is None:
+        places: list[Any] = []
+        patterns = name_patterns(name)
+        for pattern in patterns:  # all distinctive words, then the first two
+            try:
+                async with asyncio.timeout(OSM_NAME_TIMEOUT_S):
+                    places = (await t.osm_find([f"name~{pattern}"], region=region, bbox=bbox, limit=10)).places
+            except TimeoutError:
+                return None
+            if places:
+                break
+        if (
+            overpass_fallback
+            and bbox
+            and patterns
+            and (not places or _name_hit_rank(min(places, key=_name_hit_rank))[0])
+        ):
+            # Only roads or substations in a small box: the PostGIS import lacks some site relations (dev, 30 Oct:
+            # "Capricorn Ridge Wind", "Roscoe Wind Farm" are in OSM, not in PostGIS), so ask Overpass for this box.
+            from earthgrep_tools.osm import osm_find_overpass
+
+            try:
+                async with asyncio.timeout(OVERPASS_NAME_TIMEOUT_S):
+                    more = (await osm_find_overpass([f"name~{patterns[0]}"], bbox=bbox, limit=10)).places
+                places = more + places
+            except Exception as e:  # Overpass busy or slow: keep what PostGIS had
+                log.info("v2 overpass name search failed", extra={"name": name, "error": repr(e)[:150]})
+        if not places:
             return None
-        try:
-            async with asyncio.timeout(OSM_NAME_TIMEOUT_S):
-                res = await t.osm_find([f"name~{pattern}"], region=region, bbox=bbox, limit=5)
-        except TimeoutError:
-            return None
-        if not res.places:
-            return None
-        p = min(res.places, key=lambda p: (p.kind != "polygon", len(p.name or "")))
+        p = min(places, key=_name_hit_rank)
         return Candidate(p.name or name, p.osm_id, p.lon, p.lat, p.geometry if p.kind == "polygon" else None,
                          p.area_m2, p.region)  # fmt: skip
 
 
 _WORD = re.compile(r"[A-Za-z0-9]+")
+# Words that name the kind of place, not the place: dropped from OSM name searches ("Roscoe Wind Farm" is tagged
+# "Roscoe Wind Farm", "Capricorn Ridge Wind Farm" only "Capricorn Ridge Wind", "Horse Hollow Wind Energy Center" is
+# three plants "Horse Hollow 1".."3").
+GENERIC_WORDS = {"farm", "farms", "center", "centre", "energy", "project", "facility", "plant", "station", "complex",
+                 "llc", "inc", "ltd", "co", "the", "of", "and"}  # fmt: skip
+NOT_THE_THING = re.compile(r"\b(substation|switching|road|street|lane|avenue|drive|tank|tie|line)\b", re.I)
+
+
+def _ci(word: str) -> str:
+    return "".join(f"[{c.upper()}{c.lower()}]" if c.isalpha() else c for c in word[:1]) + word[1:]
+
+
+def name_patterns(name: str) -> list[str]:
+    """Case-insensitive OSM name regexes, most specific first: the distinctive words in order, then (for 3+) the
+    first two. "Horse Hollow Wind Energy Center" -> ["[Hh]orse.*[Hh]ollow.*[Ww]ind", "[Hh]orse.*[Hh]ollow"]."""
+    words = [w for w in _WORD.findall(name) if w.lower() not in GENERIC_WORDS] or _WORD.findall(name)
+    if not any(len(w) >= 3 for w in words):
+        return []
+    out = [".*".join(_ci(w) for w in words)]
+    if len(words) > 2:
+        out.append(".*".join(_ci(w) for w in words[:2]))
+    return out
+
+
+def _name_hit_rank(p: Any) -> tuple[bool, bool, int]:
+    """Best OSM hit first: not a road, substation or tank; an outline or a power plant; the shortest name."""
+    tags = p.tags or {}
+    bad = bool(NOT_THE_THING.search(p.name or "")) or "highway" in tags
+    feature = p.kind == "polygon" or tags.get("power") == "plant"
+    return bad, not feature, len(p.name or "")
 
 
 def name_pattern(name: str) -> str | None:

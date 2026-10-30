@@ -171,6 +171,12 @@ def test_areas_counts_regions_or_grid_cells():
     assert examples_status(2, 5) is ToolStatus.cannot
 
 
+async def _no_wikidata(text, limit=10):
+    from types import SimpleNamespace
+
+    return SimpleNamespace(items=[])
+
+
 async def test_places_geocoding_tries_context_then_bare_name_then_osm_names(monkeypatch):
     import earthgrep_tools as t
     from earthgrep_agents.v2.tools.find_examples import ToolsExampleSources, name_pattern
@@ -195,6 +201,7 @@ async def test_places_geocoding_tries_context_then_bare_name_then_osm_names(monk
             "US-RI",
         )
         geometry: ClassVar[dict] = {"type": "Polygon", "coordinates": []}
+        tags: ClassVar[dict] = {"power": "plant"}
 
     class Res:
         places: ClassVar[list] = [P()]
@@ -203,24 +210,26 @@ async def test_places_geocoding_tries_context_then_bare_name_then_osm_names(monk
         calls.append(("osm", tags[0], region))
         return Res()
 
+    async def geocode(text, country="us"):
+        return None  # "Yosemite National Park" as an area: not found here
+
     monkeypatch.setattr(t, "geocode_feature", geocode_feature)
     monkeypatch.setattr(t, "osm_find", osm_find)
+    monkeypatch.setattr(t, "geocode", geocode)
+    monkeypatch.setattr(t, "wikidata_search", _no_wikidata)
     src = ToolsExampleSources()
     hit = await src.geocode("Upper Pines Campground", "Yosemite National Park", "US-RI", None)
     assert hit is not None
     assert hit.ref == "way/1"
-    assert [c[1] for c in calls] == [
-        "Upper Pines Campground, Yosemite National Park",
-        "Upper Pines Campground, Rhode Island",
-        "Upper Pines Campground",
-    ]
+    assert [c[1] for c in calls] == ["Upper Pines Campground, Yosemite National Park", "Upper Pines Campground"]
     assert calls[-1][2:] == (True, "US")  # the bare name is bounded to the region, restricted to its country
     calls.clear()
     solar = await src.geocode("Hope Farm Solar", None, "US-RI", None)
     assert solar is not None
     assert solar.ref == "way/2"
     assert solar.geometry is not None
-    assert calls[-1] == ("osm", "name~[Hh]ope.*[Ff]arm.*[Ss]olar", "US-RI")
+    assert [c[1] for c in calls[:2]] == ["Hope Farm Solar, Rhode Island", "Hope Farm Solar"]  # no near: region name
+    assert calls[-1] == ("osm", "name~[Hh]ope.*[Ss]olar", "US-RI")  # "Farm" names the kind, not the place
     assert await src.geocode("Anything", None, None, None) is None  # no area: no CONUS-wide name search
     assert name_pattern("A B") is None
     assert name_pattern("Fish Creek 2") == "[Ff]ish.*[Cc]reek.*2"
@@ -492,3 +501,88 @@ async def test_stop_ends_the_places_lookup():
     assert time.monotonic() - t0 < 3
     assert out.added == 1
     assert any(w.startswith("stopped by the user") for w in out.warnings)
+
+
+async def test_unaddressed_places_are_found_by_osm_name_near_their_hint(monkeypatch):
+    """Dev, 30 Oct: Nominatim has none of the big Texas wind farms (power=plant site relations, other names)."""
+    import earthgrep_tools as t
+    from earthgrep_agents.v2.tools.find_examples import ToolsExampleSources, name_patterns
+
+    calls = []
+
+    async def geocode_feature(text, viewbox=None, bounded=False, country=None):
+        calls.append(("nominatim", text))
+        return None
+
+    class County:
+        bbox = (-101.2, 31.6, -100.8, 32.1)
+
+    async def geocode(text, country="us"):
+        calls.append(("near", text, country))
+        return County() if text == "Sterling County, Texas" else None
+
+    def pl(name, tags, kind="point"):
+        class P:
+            pass
+
+        p = P()
+        p.name, p.tags, p.kind, p.osm_id, p.lon, p.lat, p.geometry, p.area_m2, p.region = (
+            name, tags, kind, f"relation/{len(name)}", -101.0, 31.9, None, None, "US-TX")  # fmt: skip
+        return p
+
+    async def osm_find(tags, region=None, bbox=None, limit=50):
+        calls.append(("osm", tags[0], bbox))
+
+        from types import SimpleNamespace
+
+        found = [
+            pl("Capricorn Ridge Wind Substation", {"power": "substation"}, "polygon"),
+            pl("Capricorn Ridge Wind II", {}),
+            pl("Capricorn Ridge Wind", {"power": "plant"}),
+        ]
+        return SimpleNamespace(places=found)
+
+    monkeypatch.setattr(t, "geocode_feature", geocode_feature)
+    monkeypatch.setattr(t, "geocode", geocode)
+    monkeypatch.setattr(t, "osm_find", osm_find)
+    monkeypatch.setattr(t, "wikidata_search", _no_wikidata)
+    hit = await ToolsExampleSources().geocode("Capricorn Ridge Wind Farm", "Sterling County, Texas", None,
+                                              [-124.7, 24.5, -66.9, 49.4])  # fmt: skip
+    assert hit is not None
+    assert hit.name == "Capricorn Ridge Wind"  # the plant, not its substation or one phase
+    assert calls[0] == ("nominatim", "Capricorn Ridge Wind Farm, Sterling County, Texas")
+    osm = [c for c in calls if c[0] == "osm"]
+    assert osm[0][1] == "name~[Cc]apricorn.*[Rr]idge.*[Ww]ind"
+    assert osm[0][2] == pytest.approx([-101.35, 31.45, -100.65, 32.25])  # the county, padded: not all of CONUS
+    assert name_patterns("Horse Hollow Wind Energy Center") == ["[Hh]orse.*[Hh]ollow.*[Ww]ind", "[Hh]orse.*[Hh]ollow"]
+    assert name_patterns("Roscoe Wind Farm") == ["[Rr]oscoe.*[Ww]ind"]
+    assert name_patterns("The Farm") == ["[Tt]he.*[Ff]arm"]  # only generic words: keep them
+
+
+async def test_wikidata_name_step_checks_label_and_scope(monkeypatch):
+    import earthgrep_tools as t
+    from earthgrep_agents.v2.tools.find_examples import ToolsExampleSources
+    from earthgrep_tools.models import WikidataItem, WikidataResult
+
+    nominatim = []
+
+    async def geocode_feature(text, viewbox=None, bounded=False, country=None):
+        nominatim.append(text)
+        return None
+
+    items = [
+        WikidataItem(qid="Q1", label="Cedar Creek", lon=-90.0, lat=35.0),  # misses "wind"
+        WikidataItem(qid="Q2", label="Cedar Creek Wind Farm", lon=10.0, lat=50.0),  # outside the scope
+        WikidataItem(qid="Q5056650", label="Cedar Creek Wind Farm", lon=-104.093, lat=40.871),
+    ]
+
+    async def wikidata_search(text, limit=10):
+        return WikidataResult(items=items)
+
+    monkeypatch.setattr(t, "geocode_feature", geocode_feature)
+    monkeypatch.setattr(t, "wikidata_search", wikidata_search)
+    hit = await ToolsExampleSources().geocode("Cedar Creek Wind Farm", "Weld County, Colorado", None,
+                                              [-124.7, 24.5, -66.9, 49.4])  # fmt: skip
+    assert hit is not None
+    assert (hit.ref, hit.lon) == ("Q5056650", -104.093)
+    assert nominatim == ["Cedar Creek Wind Farm, Weld County, Colorado"]  # one Nominatim query, then Wikidata
