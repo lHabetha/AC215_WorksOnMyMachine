@@ -1,0 +1,213 @@
+"""The Haiku checker (v2/checker.py) on fakes: prompt contents, structured output, caps, failures, chip storage."""
+
+import base64
+import json
+import uuid
+
+import anthropic
+import httpx
+import pytest
+
+from earthgrep.agent_schemas import CheckBias, CheckLabel, ConceptCard, LlmPurpose, Seen
+from earthgrep_agents.settings import AgentSettings
+from earthgrep_agents.v2 import checker as ck
+from earthgrep_agents.v2.api import CallContext, CheckItem, CheckRequest
+from earthgrep_agents.v2.fakes import FakeChecker, FakeChipSource, FakeMeter
+
+CARD = ConceptCard(
+    label="Golf course",
+    features=["fairways of mown grass", "sand bunkers", "greens"],
+    look_alikes=["park", "cemetery"],
+    typical_size_m=800,
+    min_feature_m=20,
+)
+CALL = CallContext(user_id="u1", purpose=LlmPurpose.agent, job_id="j1", search_id=uuid.uuid4())
+
+
+def answer(label="sure_yes", seen="clear", reason="fairways and bunkers", instead=""):
+    text = json.dumps({"label": label, "seen": seen, "reason": reason, "instead": instead})
+    return {"content": [{"type": "text", "text": text}], "stop_reason": "end_turn"}
+
+
+class RecordingMeter(FakeMeter):
+    """FakeMeter that records the params and answers per call from a function of the request."""
+
+    def __init__(self, reply=lambda params: answer()):
+        super().__init__()
+        self.reply, self.params = reply, []
+
+    async def create(self, call, **params):
+        self.params.append((call, params))
+        await super().create(call, **params)
+        return self.reply(params)
+
+
+def items(n=3, geometry=True):
+    out = []
+    for i in range(n):
+        lon, lat = -71.1 + i * 0.01, 42.3
+        d = 0.003
+        g = {"type": "Polygon", "coordinates": [[[lon - d, lat - d], [lon + d, lat - d], [lon + d, lat + d],
+                                                 [lon - d, lat + d], [lon - d, lat - d]]]}  # fmt: skip
+        out.append(CheckItem(place_id=uuid.uuid4(), lon=lon, lat=lat, geometry=g if geometry else None))
+    return out
+
+
+def settings(**kw):
+    return AgentSettings(_env_file=None, **kw)
+
+
+async def test_checks_every_item_and_streams_verdicts():
+    meter, stored, streamed = RecordingMeter(), {}, []
+
+    async def store(cid, data):
+        stored[cid] = data
+
+    async def on_verdict(v):
+        streamed.append(v)
+
+    hc = ck.HaikuChecker(meter, FakeChipSource(), settings(), chip_store=store)
+    its = items(3)
+    out = await hc.check(CALL, CheckRequest(card=CARD, items=its), on_verdict)
+    assert [v.place_id for v in out] == [i.place_id for i in its]
+    assert len(streamed) == 3
+    assert all(v.label is CheckLabel.sure_yes and v.raw_label is CheckLabel.sure_yes for v in out)
+    assert all(v.seen is Seen.clear and v.chip_id in stored for v in out)
+    assert all(stored[v.chip_id][:3] == b"\xff\xd8\xff" for v in out)  # JPEG, outlined
+    assert all(c.purpose is LlmPurpose.check and c.search_id == CALL.search_id for c, _ in meter.params)
+
+
+async def test_haiku_sees_card_and_image_but_never_name_or_coordinates():
+    meter = RecordingMeter()
+    req = CheckRequest(card=CARD, items=items(1), bias=CheckBias.exclude, exclude=["cemetery"])
+    await ck.HaikuChecker(meter, FakeChipSource(), settings()).check(CALL, req)
+    _, params = meter.params[0]
+    assert params["model"] == "claude-haiku-5-5"
+    assert params["output_config"]["format"]["schema"] == ck.VERDICT_SCHEMA
+    assert "DRAFT" not in params["system"]
+    assert "sure_no" in params["system"]
+    image, text = params["messages"][0]["content"]
+    assert base64.b64decode(image["source"]["data"])[:3] == b"\xff\xd8\xff"
+    assert image["source"]["media_type"] == "image/jpeg"
+    t = text["text"]
+    assert "Golf course" in t
+    assert "bunkers" in t
+    assert "cemetery" in t  # look-alikes and the exclude bias
+    assert "outlined in yellow" in t
+    assert "taken 2023-07" in t
+    assert "-71.1" not in t
+    assert "42.3" not in t
+
+
+@pytest.mark.parametrize(
+    ("raw", "seen", "chip", "card_kw", "want", "why"),
+    [
+        (CheckLabel.sure_yes, Seen.clear, {"effective_gsd_m": 0.6}, {}, CheckLabel.sure_yes, None),
+        (CheckLabel.sure_yes, Seen.clear, {"effective_gsd_m": 10.0}, {}, CheckLabel.likely_yes, "too coarse"),
+        (CheckLabel.sure_no, Seen.clear, {"effective_gsd_m": 10.0}, {"min_feature_m": 15}, CheckLabel.unsure, "coarse"),
+        (CheckLabel.sure_no, Seen.limited, {"effective_gsd_m": 0.6, "coverage": 0.5}, {}, CheckLabel.likely_no,
+         "partial"),
+        (CheckLabel.likely_no, Seen.not_visible, {"effective_gsd_m": 0.6}, {}, CheckLabel.unsure, "not visible"),
+        (CheckLabel.sure_no, Seen.clear, {"effective_gsd_m": 0.6, "captured": "2022-06-01"}, {"volatile": True},
+         CheckLabel.likely_no, "too old"),
+        (CheckLabel.sure_no, Seen.clear, {"effective_gsd_m": 0.6, "captured": "2024-06-01"}, {"volatile": True},
+         CheckLabel.sure_no, None),
+        (CheckLabel.unsure, Seen.not_visible, {"effective_gsd_m": 10.0}, {}, CheckLabel.unsure, None),
+    ],
+)  # fmt: skip
+def test_cap_label(raw, seen, chip, card_kw, want, why):
+    card = CARD.model_copy(update=card_kw)
+    label, reason = ck.cap_label(raw, seen, card, chip)
+    assert label is want
+    if why is None:
+        assert reason is None
+    else:
+        assert why in (reason or "")
+
+
+async def test_capped_label_keeps_the_raw_one():
+    meter = RecordingMeter(lambda p: answer("sure_no", instead="Parking lot"))
+    out = await ck.HaikuChecker(meter, FakeChipSource(coverage=0.6), settings()).check(
+        CALL, CheckRequest(card=CARD, items=items(1))
+    )
+    v = out[0]
+    assert (v.label, v.raw_label) == (CheckLabel.likely_no, CheckLabel.sure_no)
+    assert "partial" in (v.cap_reason or "")
+    assert v.instead == "Parking lot"
+
+
+async def test_failures_leave_items_unchecked_and_the_check_finishes():
+    its = items(3)
+    replies = iter([answer(), {"content": [{"type": "text", "text": "I cannot help"}]}])
+    meter = RecordingMeter(lambda p: next(replies))
+    src = FakeChipSource(fail={(its[2].lon, its[2].lat)})
+    out = await ck.HaikuChecker(meter, src, settings(haiku_concurrency=1)).check(
+        CALL, CheckRequest(card=CARD, items=its)
+    )
+    labels = [v.label for v in out]
+    assert labels.count(CheckLabel.sure_yes) == 1
+    assert labels.count(None) == 2
+    errors = {v.error or "" for v in out if v.label is None}
+    assert "no usable answer" in errors
+    assert any("no aerial image" in e for e in errors)
+
+
+def _api_error(cls, status):
+    req = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+    return cls("x", response=httpx.Response(status, request=req), body=None)
+
+
+async def test_rate_limits_retry_and_missing_model_falls_back(monkeypatch):
+    async def no_sleep(_s):
+        return None
+
+    monkeypatch.setattr(ck.asyncio, "sleep", no_sleep)
+    errors = [_api_error(anthropic.RateLimitError, 429), _api_error(anthropic.NotFoundError, 404)]
+
+    class Flaky(RecordingMeter):
+        async def create(self, call, **params):
+            if errors:
+                self.params.append((call, params))
+                raise errors.pop(0)
+            return await super().create(call, **params)
+
+    meter = Flaky()
+    out = await ck.HaikuChecker(meter, FakeChipSource(), settings()).check(
+        CALL, CheckRequest(card=CARD, items=items(1))
+    )
+    assert out[0].label is CheckLabel.sure_yes
+    assert [p["model"] for _, p in meter.params] == ["claude-haiku-5-5", "claude-haiku-5-5", "claude-haiku-4-5"]
+
+
+def test_chip_width():
+    pt = CheckItem(place_id=uuid.uuid4(), lon=-71.0, lat=42.0)
+    assert ck.chip_width(pt, CARD) == 960  # 1.2 x typical
+    assert ck.chip_width(pt, CARD.model_copy(update={"typical_size_m": None})) == 600
+    assert ck.chip_width(pt.model_copy(update={"size_m": 5000}), CARD) == 2000
+    small = items(1)[0]  # ~490 x 660 m outline: 1.6 x 660
+    assert 1050 <= ck.chip_width(small, CARD.model_copy(update={"typical_size_m": None})) <= 1070
+
+
+def test_parse_answer_and_prompt_version():
+    assert ck.parse_answer('{"label": "likely_no", "seen": "clear", "reason": "r", "instead": "farm"}') == (
+        CheckLabel.likely_no, Seen.clear, "r", "farm",
+    )  # fmt: skip
+    assert ck.parse_answer('{"label": "sure_yes", "seen": "x", "reason": "", "instead": "farm"}') == (
+        CheckLabel.sure_yes, None, None, None,
+    )  # fmt: skip
+    assert ck.parse_answer("nope")[0] is None
+    assert ck.prompt_version().startswith("check-")
+    for bias in ("strict", "lenient", "exclude"):
+        assert ck.bias_text(CheckBias(bias), ["park"])
+    assert ck.bias_text(CheckBias.none, []) == ""
+
+
+async def test_fake_checker_stores_real_images():
+    stored = {}
+
+    async def store(cid, data):
+        stored[cid] = data
+
+    out = await FakeChecker(chip_store=store).check(CALL, CheckRequest(card=CARD, items=items(4)))
+    assert {v.chip_id for v in out if v.label is not None} <= set(stored)
+    assert all(b[:3] == b"\xff\xd8\xff" for b in stored.values())

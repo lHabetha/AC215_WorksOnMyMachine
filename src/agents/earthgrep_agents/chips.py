@@ -6,6 +6,7 @@ import math
 import random
 import re
 import time
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from earthgrep_agents.backends import ChipUnavailable, ToolError, Tools
@@ -70,13 +71,20 @@ class ChipFetcher:
     answers bursts with 403/429 "rate limit": then every fetch waits (exponential backoff with jitter) and tries
     again, up to `retries` times, but never past `deadline` (a time.monotonic() value)."""
 
-    def __init__(self, tools: Tools, retries: int = CHIP_RETRIES) -> None:
+    def __init__(self, tools: Tools | None = None, retries: int = CHIP_RETRIES) -> None:
         self.tools, self.max_retries = tools, retries
         self.cooldown_until = 0.0
         self.retries = 0  # rate-limited attempts that were retried
         self.skipped = 0  # fetches given up because the wait would pass the deadline
 
     async def fetch(self, lon: float, lat: float, size_m: int, px: int, deadline: float) -> dict:
+        tools = self.tools
+        if tools is None:
+            raise ValueError("ChipFetcher.fetch needs tools; use run() with your own fetch")
+        return await self.run(lambda: tools.imagery_chip(lon, lat, size_m, px), deadline)
+
+    async def run[T](self, fetch: Callable[[], Awaitable[T]], deadline: float) -> T:
+        """Any chip fetch (fetch() raises ToolError on a rate limit) under the shared cooldown and retries."""
         for attempt in range(self.max_retries + 1):
             wait = self.cooldown_until - time.monotonic()
             if time.monotonic() + max(wait, 0) > deadline:
@@ -85,7 +93,7 @@ class ChipFetcher:
             if wait > 0:
                 await asyncio.sleep(wait)
             try:
-                return await self.tools.imagery_chip(lon, lat, size_m, px)
+                return await fetch()
             except ToolError as e:
                 if attempt == self.max_retries or not RATE_LIMITED.search(str(e)):
                     raise
