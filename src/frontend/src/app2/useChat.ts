@@ -38,13 +38,15 @@ export function turnsOf(messages: ChatMessage[]): Turn[] {
     }));
 }
 
-/** The turn the map and the results show: the latest one that has a round (shown, or coming in), folded. */
-export function shownView(turns: Turn[]): TurnView | null {
-  for (let i = turns.length - 1; i >= 0; i--) {
-    const t = turns[i]!;
-    if (t.events.some((e) => e.type === "round")) return foldTurn(t.events as TurnEvent[]);
-  }
-  return null;
+/** The turn the map and the results show by default: the latest one that has a round (shown, or coming in). */
+export function shownTurnKey(turns: Turn[]): string | null {
+  return turns.findLast((t) => t.events.some((e) => e.type === "round"))?.key ?? null;
+}
+
+/** That turn (or the one with `key`), folded. */
+export function shownView(turns: Turn[], key: string | null = shownTurnKey(turns)): TurnView | null {
+  const t = key ? turns.find((x) => x.key === key) : undefined;
+  return t ? foldTurn(t.events as TurnEvent[]) : null;
 }
 
 export function useChat(
