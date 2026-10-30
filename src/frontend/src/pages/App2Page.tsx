@@ -8,6 +8,7 @@ import ChatsPane, { ChatsRail } from "../app2/ChatsPane";
 import MapPane from "../app2/MapPane";
 import ResultsPane from "../app2/ResultsPane";
 import Shell, { type PhoneTab } from "../app2/Shell";
+import { usePicked } from "../app2/results";
 import { chatsChanged, setApp2 } from "../app2/store";
 import { useChat } from "../app2/useChat";
 import "../app2/app2.css";
@@ -29,6 +30,7 @@ export default function App2Page() {
     setWasBusy(chat.busy);
     if (!chat.busy) queueMicrotask(chatsChanged);
   }
+  const listedCount = usePicked().places.length;
   // The app needs a session: without one, sign in and come back here.
   useEffect(() => {
     let live = true;
@@ -62,7 +64,8 @@ export default function App2Page() {
         />
       }
       map={<MapPane />}
-      results={<ResultsPane />}
+      results={<ResultsPane onPick={() => setTab("map")} />}
+      resultsCount={listedCount}
     />
   );
 }
