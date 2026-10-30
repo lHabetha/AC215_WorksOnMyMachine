@@ -4,10 +4,13 @@
 import { Component, useEffect, useRef, useState, type ReactNode } from "react";
 import { MapLibreMap, NavigationControl, setWorkerUrl, type LngLatBoundsLike, type PaddingOptions } from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
-import { IMAGERY_CREDIT, IMAGERY_TILES } from "../lib/imagery";
+import { IMAGERY_CREDIT } from "../lib/imagery";
+import { IMAGERY_FILL_TILES, registerImageryFill } from "../lib/imageryFill";
 import { usePlacesLayer } from "./placesLayer";
 
 setWorkerUrl(workerUrl);
+// Where Esri has no fine imagery, a coarser tile enlarged instead of its grey "not yet available" tile.
+registerImageryFill();
 
 const MAP_PADDING: PaddingOptions = { top: 48, bottom: 48, left: 48, right: 48 };
 const START: LngLatBoundsLike = [-125, 24.4, -66.9, 49.4];
@@ -59,7 +62,13 @@ function Canvas({ onMap }: { onMap?: (m: MapLibreMap | null) => void }) {
         version: 8,
         projection: { type: "globe" },
         sources: {
-          imagery: { type: "raster", tiles: [IMAGERY_TILES], tileSize: 256, maxzoom: 19, attribution: IMAGERY_CREDIT },
+          imagery: {
+            type: "raster",
+            tiles: [IMAGERY_FILL_TILES],
+            tileSize: 256,
+            maxzoom: 19,
+            attribution: IMAGERY_CREDIT,
+          },
         },
         layers: [{ id: "imagery", type: "raster", source: "imagery" }],
         sky: { "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 1, 4, 0.4, 7, 0] },
