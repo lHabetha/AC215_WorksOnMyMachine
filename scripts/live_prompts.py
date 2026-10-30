@@ -62,6 +62,21 @@ def uses(*names: str) -> Check:
     return lambda job, tools: [f"no {n} call" for n in names if not any(t.startswith(n) for t in tools)]
 
 
+def searches(n: int, opened: bool) -> Check:
+    """After the message the chat has n searches, and this message opened a new one (or not)."""
+
+    def check(job: dict[str, Any], tools: list[str]) -> list[str]:
+        ev = [e["data"] for e in job["events"] if e["type"] == "searches"]
+        if not ev:
+            return ["no searches event"]
+        bad = [f"{len(ev[-1]['searches'])} searches, want {n}"] if len(ev[-1]["searches"]) != n else []
+        if any(d.get("opened") for d in ev) != opened:
+            bad.append("opened a new search" if not opened else "did not open a new search")
+        return bad
+
+    return check
+
+
 def lr_under(seconds: float) -> Check:
     def check(job: dict[str, Any], tools: list[str]) -> list[str]:
         ends = [e["data"] for e in job["events"] if e["type"] == "tool_end" and e["data"]["tool"] == "search"]
@@ -78,6 +93,7 @@ class Prompt:
     text: str
     expect: Expect
     checks: tuple[Check, ...] = ()
+    click: bool = True  # send the chat's active search as options.search_id (the app's click); False: routing alone
     result: dict[str, Any] = field(default_factory=dict)
 
 
@@ -96,6 +112,13 @@ PROMPTS = [
     Prompt("cant_answer", "D", "solar farms in Kenya", Expect(kind=FinalKind.cant_answer, round_types=())),
     Prompt("other_year", "E", "solar farms in Rhode Island in 2019", Expect(kind=R), (says("2025"),)),
     Prompt("ambiguous", "F", "parks in Georgia", Expect(kind=FinalKind.question, round_types=())),
+    # routing without a click (rules 3, 4, 5): follow-ups carry no search_id
+    Prompt("route_base", "H", "golf courses in Rhode Island", Expect(kind=R), (searches(1, True),)),
+    Prompt("route_follow_up", "H", "refine it", Expect(kind=R), (feedback_first, uses("search:refine"),
+           searches(1, False)), click=False),
+    Prompt("route_new_search", "H", "now solar farms in Vermont", Expect(kind=R), (searches(2, True),), click=False),
+    Prompt("route_unclear", "H", "what about the other ones?", Expect(kind=FinalKind.question, round_types=()),
+           (searches(2, False),), click=False),
     Prompt("big_scope_lr", "G", "airports in Texas, refine with logistic regression after the check", Expect(kind=R),
            (uses("search:refine"), lr_under(45))),
 ]  # fmt: skip
@@ -158,7 +181,7 @@ def main() -> int:
             break
         chat_id = chats.setdefault(p.chat, str(uuid.uuid4()))
         code, detail = c("GET", f"/chats/{chat_id}")
-        active = detail.get("chat", {}).get("active_search_id") if code == 200 else None
+        active = detail.get("chat", {}).get("active_search_id") if code == 200 and p.click else None
         job = run_prompt(c, p, chat_id, active, a.timeout)
         tools = _tools(job) if "events" in job else []
         fails = list(job.get("failures", []))

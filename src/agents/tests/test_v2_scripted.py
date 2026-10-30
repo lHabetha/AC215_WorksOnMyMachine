@@ -189,3 +189,24 @@ def test_read_skips_tool_result_turns() -> None:
     assert user.endswith("golf in Middlesex")
     assert turns == 1
     assert state.results == [{"raw": "x", "status": "error"}]
+
+
+@pytest.mark.parametrize(
+    ("text", "name"),
+    [("refine it", "follow_refine"), ("now solar farms in Vermont", "new_in_chat"),
+     ("what about the other ones?", "unclear")],
+)  # fmt: skip
+def test_pick_routing_scripts(text: str, name: str) -> None:
+    assert pick(text)[0] == name
+
+
+def test_read_takes_the_newest_message_and_active_search_from_the_chat_state() -> None:
+    state = (
+        "<earlier_messages>\nuser: golf courses in Middlesex County\n</earlier_messages>\n"
+        "<searches>\ns1 Golf courses · round 2\ns2 Solar farms · round 1\n</searches>\nActive search: s2.\n\n"
+        "<user_message>\nrefine it\n</user_message>"
+    )
+    user, turns, st = read([{"role": "user", "content": state}])
+    assert user == "refine it"
+    assert turns == 0
+    assert st.handle == "s2"

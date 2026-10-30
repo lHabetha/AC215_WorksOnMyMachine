@@ -35,6 +35,7 @@ class Turn:
     text: str
     expect: Expect
     final_contains: tuple[str, ...] = ()  # words the final message must contain
+    searches_after: int | None = None  # searches in the chat after this message (routing: same search or a new one)
 
 
 @dataclass(frozen=True)
@@ -68,6 +69,17 @@ CASES: tuple[Case, ...] = (
         Turn("solar farms in Rhode Island in 2019", Expect(kind=FinalKind.results, round_types=("initial",))),
         Turn("golf courses in Middlesex County, Massachusetts",
              Expect(kind=FinalKind.results, round_types=("initial", "refine"), polygon=True)),
+    ), searches=2),
+    # routing without a click (no search_id from the app): rules 3, 4 and 5
+    Case("routing_without_click", (
+        Turn("golf courses in Middlesex County, Massachusetts", Expect(kind=FinalKind.results, tools=CP2),
+             searches_after=1),
+        Turn("refine it", Expect(kind=FinalKind.results, tools=("find_feedback", "find_feedback", "search", "check",
+             "show"), round_types=("refine",)), searches_after=1),
+        Turn("now solar farms in Vermont", Expect(kind=FinalKind.results, tools=("set_scope", "find_examples",
+             "search", "check", "show"), round_types=("initial",)), ("Vermont",), searches_after=2),
+        Turn("what about the other ones?", Expect(kind=FinalKind.question, tools=(), round_types=()),
+             searches_after=2),
     ), searches=2),
 )  # fmt: skip
 
@@ -136,6 +148,9 @@ async def run_case(case: Case) -> list[TurnResult]:
             fails += [f"ledger: {b}" for b in check_ledger(rows, user_id=USER, cost_usd=cost)]
         final = next((e["data"] for e in job["events"] if e["type"] == "final"), {})
         fails += [f"final text lacks {w!r}" for w in turn.final_contains if w not in final.get("text", "")]
+        n = len(await store.list_searches(chat.id))
+        if turn.searches_after is not None and n != turn.searches_after:
+            fails.append(f"{n} searches after this message, want {turn.searches_after}")
         tools = [e["data"]["tool"] for e in job["events"] if e["type"] == "tool_start"]
         out.append(TurnResult(case.name, i, turn.text, final.get("kind"), tools, cost, len(rows), fails))
     if case.searches is not None and len(await store.list_searches(chat.id)) != case.searches:
