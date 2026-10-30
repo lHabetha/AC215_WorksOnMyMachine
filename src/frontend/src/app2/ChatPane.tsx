@@ -8,7 +8,6 @@ import StatusWord from "./StatusWord";
 import { exportRound } from "./exportRound";
 import { withChatScopes } from "./results";
 import { setApp2 } from "./store";
-import { runningToolOf, type JobEvent } from "./turn";
 import { shownKeyFor, shownView, type Pick, type Turn } from "./useChat";
 
 interface Props {
@@ -52,8 +51,6 @@ export default function ChatPane({ turns, loading, missing, busy, onSend, onStop
   const pinned = useRef(true); // follow new output only while the user is at the bottom
   const last = turns.at(-1);
   const size = turns.length + (last?.events.length ?? 0);
-  // The running tool of the latest turn, for the status word's phase.
-  const runningTool = busy && last ? runningToolOf(last.events as JobEvent[]) : null;
   useEffect(() => {
     const el = scroller.current;
     if (el && pinned.current) el.scrollTop = el.scrollHeight;
@@ -105,7 +102,7 @@ export default function ChatPane({ turns, loading, missing, busy, onSend, onStop
         onStop={onStop}
         about={about ?? null}
         onClearAbout={() => onPickSearch?.(null)}
-        status={busy ? <StatusWord tool={runningTool} /> : null}
+        status={busy ? <StatusWord /> : null}
       />
     </div>
   );

@@ -1,20 +1,45 @@
-// The rotating status word while a turn runs ("Calling Dora the Explorer…"), pinned just above the composer: one
-// every ~6 s, about half from the running tool's phase. Not announced (aria-live off): the chat's own live region says
-// when a turn starts and ends.
+// The rotating status phrase while a turn runs ("Calling Dora the Explorer…"), just above the composer: a new one
+// every 4.5 s from the whole pool, typed in character by character (under 1 s), then "…". With reduced motion it
+// shows at once. Not announced (aria-live off): the chat's own live region says when a turn starts and ends.
 import { useEffect, useState } from "react";
-import { phaseOfTool, STATUS_EVERY_MS, statusWords } from "../lib/statusWords";
+import { STATUS_EVERY_MS, statusWords, typeStepMs } from "../lib/statusWords";
 
-export default function StatusWord({ tool }: { tool: string | null }) {
+const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+export default function StatusWord() {
   const [next] = useState(() => statusWords());
-  const phase = phaseOfTool(tool);
-  const [word, setWord] = useState(() => next(phase));
+  const [phrase, setPhrase] = useState(next);
+  const [typed, setTyped] = useState(0);
+  const [instant] = useState(reduced); // reduced motion: no typing
+
   useEffect(() => {
-    const t = setInterval(() => setWord(next(phase)), STATUS_EVERY_MS);
+    const t = setInterval(() => {
+      setPhrase(next());
+      setTyped(0);
+    }, STATUS_EVERY_MS);
     return () => clearInterval(t);
-  }, [next, phase]);
+  }, [next]);
+
+  // Type the phrase in; reduced motion shows it whole.
+  useEffect(() => {
+    if (instant) return;
+    const t = setInterval(
+      () =>
+        setTyped((n) => {
+          if (n + 1 >= phrase.length) clearInterval(t);
+          return Math.min(phrase.length, n + 1);
+        }),
+      typeStepMs(phrase),
+    );
+    return () => clearInterval(t);
+  }, [phrase, instant]);
+
+  const shown = instant ? phrase.length : typed;
+  const done = shown >= phrase.length;
   return (
     <p className="status-word" aria-live="off">
-      {word}
+      {phrase.slice(0, shown)}
+      {done && "…"}
     </p>
   );
 }
