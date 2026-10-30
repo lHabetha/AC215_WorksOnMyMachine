@@ -10,12 +10,20 @@ eight examples from one town do not count as spread out.
 When the source looked in the search's own scope, its count there (`exists_in_scope`) updates the expected number
 of results (capped at the potential results, which is what check compares against).
 Sources come through `ExampleSources`; EARTHGREP_FAKES=1 uses FakeExampleSources (offline golf courses).
+
+Where to look (`_where`): the given region, the scope's single region or country, a polygon's bbox, or the scope's
+regions expanded (a country code stands for all its index regions). A scope of several countries ("the Americas and
+Europe") is never one bbox: Wikidata counts all its countries in one query (P17), places are geocoded restricted to
+its countries, OSM samples a few of its countries. Wikidata gets WIKIDATA_TIMEOUT_S; any failure is status=error
+with a next step, never a crash.
 """
 
+import asyncio
 import math
+import random
 import re
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
@@ -65,7 +73,14 @@ class Found:
     note: str | None = None
 
 
+WIKIDATA_TIMEOUT_S = 60.0  # the query service stops at 60 s; a whole continent can need that
+OSM_MAX_COUNTRIES = 4  # a multi-country scope: OSM samples this many of its countries
+
+
 class ExampleSources(Protocol):
+    """`region`: an index region ("US-MA"), a whole country ("DE", "Canada"), or several countries as ISO2 codes
+    joined by "," ("AR,AT,BE")."""
+
     async def osm(self, tags: list[str], region: str | None, bbox: list[float] | None, limit: int) -> Found: ...
     async def wikidata(self, class_qid: str, region: str, limit: int) -> Found: ...
     async def geocode(
@@ -89,7 +104,10 @@ class ToolsExampleSources:
     async def wikidata(self, class_qid: str, region: str, limit: int) -> Found:
         import earthgrep_tools as t
 
-        res = await _tools(t.wikidata_count(class_qid, region))
+        if "," in region:
+            res = await _tools(t.wikidata_count_countries(class_qid, region.split(",")))
+        else:
+            res = await _tools(t.wikidata_count(class_qid, region))
         pts = [p for p in res.places if p.lon is not None and p.lat is not None]
         step = max(1, len(pts) // limit)  # spread over the list rather than the first few
         cands = [Candidate(p.label, p.qid, float(p.lon or 0), float(p.lat or 0)) for p in pts[::step][:limit]]
@@ -116,7 +134,9 @@ class ToolsExampleSources:
         elif reg:
             box = reg.bbox
         country = reg.country if reg else None
-        if reg is None and region and (whole := states.country_regions(region)):
+        if region and "," in region:
+            country = region.lower()  # several countries: Nominatim's countrycodes takes the list
+        elif reg is None and region and (whole := states.country_regions(region)):
             country = whole[0].country  # a whole country ("US", "Germany"): restrict, no viewbox
         texts = [f"{name}, {near}" if near else None]
         if reg and (not near or reg.name.lower() not in near.lower()):
@@ -196,23 +216,67 @@ def _next(status: ToolStatus, accepted: int, n_areas: int, source: ExampleSource
     return f"Too few accepted ({accepted}): try {other[source.value]}; examples may come from outside the scope."
 
 
-def _where(scope: Scope, region: str | None) -> tuple[str | None, list[float] | None, bool]:
-    """(region, bbox, in_scope) for the source query: the given region, the scope's single region, or its bbox."""
+def _bbox_country(bbox: list[float] | None) -> str:
+    """The country at a bbox's centre (a polygon or part-of-a-country scope asks Wikidata for that country)."""
+    from earthgrep_tools import states
+
+    if bbox:
+        rid = states.region_of((bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2)
+        if rid:
+            r = states.get_region(rid)
+            return states.COUNTRY_NAMES.get(r.country, r.country)
+    raise ToolFail(ToolStatus.error, "cannot tell which country to ask Wikidata", "Give `region` (a country).")
+
+
+@dataclass
+class Where:
+    region: str | None = None  # see ExampleSources: one region, a country, or "AR,AT,BE"
+    bbox: list[float] | None = None
+    countries: list[str] = field(default_factory=list)  # several countries
+    in_scope: bool = False  # the source looks at exactly the scope: its count is the scope's
+
+
+def _where(scope: Scope, region: str | None) -> Where:
+    """Where the source looks. Scope regions are the search service's compact ids (aliases.expand): "DE" there is
+    Germany, never Delaware, so a whole country is passed on by its name ("Germany"), which every source reads as the
+    country. One index region: itself; one country: its name; several countries: their ISO2 codes joined by ",";
+    part of one country: the bbox of its regions; a polygon: its bbox."""
+    from earthgrep_tools import aliases, states
+
     if region:
-        return region, None, region in scope.regions and len(scope.regions) == 1
-    if scope.kind == "regions" and len(scope.regions) == 1:
-        return scope.regions[0], None, True
-    if scope.polygon:
+        return Where(region=region, in_scope=scope.regions == [region])
+    if scope.kind == "polygon" and scope.polygon:
         flat: list[Any] = scope.polygon["coordinates"]
         while isinstance(flat[0][0], list | tuple):  # GeoJSON from shapely has tuples
             flat = [pt for part in flat for pt in part]
         xs, ys = [p[0] for p in flat], [p[1] for p in flat]
-        return None, [min(xs), min(ys), max(xs), max(ys)], False  # the bbox holds more than the polygon
-    from earthgrep_tools import states
-
-    boxes = [states.get_region(r).bbox for r in scope.regions]
+        return Where(bbox=[min(xs), min(ys), max(xs), max(ys)])  # the bbox holds more than the polygon
+    by_id = {r.id: r for r in states.regions()}
+    ids: set[str] = set()
+    unknown = []
+    for r in scope.regions:
+        try:
+            ids.update(aliases.expand([r]))
+        except KeyError:
+            unknown.append(r)
+    regs = [by_id[i] for i in sorted(ids) if i in by_id]
+    if not regs:
+        raise ToolFail(
+            ToolStatus.error,
+            f"no known regions in the scope ({', '.join(unknown) or 'none'})",
+            "Give `region` (an index region such as 'US-MA', or a country), or set the scope again.",
+        )
+    countries = sorted({r.country for r in regs})
+    whole = all({r.id for r in states.regions(country=c)} <= ids for c in countries) and not unknown
+    if len(countries) > 1:
+        return Where(region=",".join(countries), countries=countries, in_scope=whole)
+    if len(regs) == 1:
+        return Where(region=regs[0].id, in_scope=not unknown)
+    if whole:
+        return Where(region=states.COUNTRY_NAMES.get(countries[0], countries[0]), in_scope=True)
+    boxes = [r.bbox for r in regs]
     bb = [min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes)]
-    return None, bb, False
+    return Where(bbox=bb)
 
 
 class FindExamplesTool:
@@ -237,19 +301,40 @@ class FindExamplesTool:
             return await self._run(ctx, inp)
         except ToolFail as f:
             return await fail_result(ctx, FindExamplesOut, f, search_id=inp.search_id)
+        except Exception as e:  # never crash the agent's turn: say what failed and what to try instead
+            log.exception("v2 find_examples failed", extra={"run_id": ctx.run_id, "source": inp.source.value})
+            f = ToolFail(ToolStatus.error, f"find_examples failed: {type(e).__name__}: {str(e)[:150]}",
+                         "Try another source, or give `region` (one index region or country).")  # fmt: skip
+            return await fail_result(ctx, FindExamplesOut, f, search_id=inp.search_id)
 
     async def _find(self, ctx: ToolContext, inp: FindExamplesIn, scope: Scope) -> tuple[Found, bool]:
         src = self._sources(ctx)
-        region, bbox, in_scope = _where(scope, inp.region)
+        w = _where(scope, inp.region)
+        region, bbox = w.region, w.bbox
         if inp.source is ExampleSource.osm:
             if not inp.osm_tags:
                 raise ToolFail(ToolStatus.error, "osm needs osm_tags", "Give osm_tags, e.g. ['leisure=golf_course'].")
-            return await src.osm(inp.osm_tags, region, None if region else bbox, inp.limit), in_scope
+            if not w.countries:
+                return await src.osm(inp.osm_tags, region, None if region else bbox, inp.limit), w.in_scope
+            # several countries: a few of them (Overpass answers one country at a time), the limit split between them
+            picked = random.Random(f"{scope.id}{inp.osm_tags}").sample(
+                w.countries, min(OSM_MAX_COUNTRIES, len(w.countries))
+            )
+            per = math.ceil(inp.limit / len(picked))
+            parts = [await src.osm(inp.osm_tags, c, None, per) for c in picked]
+            note = f"OSM looked in {', '.join(picked)} of the scope's {len(w.countries)} countries"
+            return Found([c for f in parts for c in f.candidates][: inp.limit], None, note), False
         if inp.source is ExampleSource.wikidata:
             if not inp.wikidata_class:
                 raise ToolFail(ToolStatus.error, "wikidata needs wikidata_class", "Give the class QID, e.g. Q1048525.")
-            where = region or scope.regions[0].split("-")[0]  # several regions: their country
-            return await src.wikidata(inp.wikidata_class, where, inp.limit), in_scope and region is not None
+            where = region or _bbox_country(bbox)
+            try:
+                async with asyncio.timeout(WIKIDATA_TIMEOUT_S):
+                    found = await src.wikidata(inp.wikidata_class, where, inp.limit)
+            except TimeoutError:
+                raise ToolFail(ToolStatus.error, f"Wikidata did not answer within {WIKIDATA_TIMEOUT_S:.0f} s",
+                               "Try OSM tags or web search + places, or a narrower `region`.") from None  # fmt: skip
+            return found, w.in_scope and region is not None
         if not inp.places:
             raise ToolFail(ToolStatus.error, "places needs names", "Give places found with web search: name, near.")
         hits = []

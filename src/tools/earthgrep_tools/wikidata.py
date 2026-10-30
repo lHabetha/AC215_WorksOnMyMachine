@@ -298,6 +298,54 @@ async def wikidata_count(
     return res
 
 
+async def wikidata_count_countries(
+    class_qid: str, countries: list[str], subclasses: bool = True, ctx: ToolContext | None = None
+) -> WikidataCount:
+    """wikidata_count over several whole countries (ISO2) in one query each for the country items, the count (P17 in
+    any of them, exact) and the listed places; for scopes like "the Americas and Europe" (one per-country loop would
+    take minutes). region in the result is the codes joined by ",", country_qid None."""
+    ctx = resolve(ctx)
+    t0 = time.monotonic()
+    cls = _qid(class_qid)
+    codes = sorted({c.strip().upper() for c in countries})
+    bad = [c for c in codes if not re.fullmatch(r"[A-Z]{2}", c)]
+    if bad or not codes:
+        raise ToolError("wikidata", f"not ISO2 country codes: {bad or countries!r}")
+    cap = ctx.settings.wikidata_count_max_items
+    path = "wdt:P31/wdt:P279*" if subclasses else "wdt:P31"
+    vals = " ".join(f'"{c}"' for c in codes)
+    d = await _sparql(
+        f"SELECT ?item WHERE {{ VALUES ?code {{ {vals} }} ?item wdt:P297 ?code . "
+        "FILTER NOT EXISTS {{ ?item wdt:P576 ?e }} }}".replace("{{", "{").replace("}}", "}"),
+        ctx,
+    )
+    cqs = sorted({it.qid for it in _items(d) if it.qid}, key=lambda q: int(q[1:]))
+    if not cqs:
+        raise ToolError("wikidata", f"no Wikidata countries for {codes}")
+    where = f"VALUES ?country {{ {' '.join(f'wd:{q}' for q in cqs)} }} ?item {path} wd:{cls} ; wdt:P17 ?country ."
+    counted, rows = await asyncio.gather(
+        _sparql(f"SELECT (COUNT(DISTINCT ?item) AS ?n) WHERE {{ {where} }}", ctx),
+        _sparql(
+            f"SELECT ?item {_PLACE_COLS} WHERE {{ {where} ?item wdt:P625 ?c . {_PLACE_OPTIONALS} }} "
+            f"GROUP BY ?item LIMIT {cap + 1}",
+            ctx,
+        ),
+    )
+    listed = _places(rows)
+    res = WikidataCount(
+        class_qid=cls, region=",".join(codes), country_qid=None, count=_count(counted), exact=True, method="country",
+        places=listed[:cap], truncated=len(listed) > cap,
+    )  # fmt: skip
+    res.with_osm = sum(p.osm_id is not None for p in res.places)
+    res.ms = int((time.monotonic() - t0) * 1000)
+    log.info(
+        "wikidata count",
+        extra={"class": cls, "region": res.region, "count": res.count, "method": "countries",
+               "places": len(res.places), "ms": res.ms},
+    )  # fmt: skip
+    return res
+
+
 async def wikidata_osm(qids: list[str], ctx: ToolContext | None = None) -> list[WikidataPlace]:
     """The OpenStreetMap element (relation P402, way P10689, node P11693), coordinates and English label of each item,
     in the order given (unknown ids come back without them). The outline itself comes from OSM (osm.py/osm_pg.py)."""

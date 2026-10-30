@@ -224,3 +224,131 @@ async def test_places_geocoding_tries_context_then_bare_name_then_osm_names(monk
     assert await src.geocode("Anything", None, None, None) is None  # no area: no CONUS-wide name search
     assert name_pattern("A B") is None
     assert name_pattern("Fish Creek 2") == "[Ff]ish.*[Cc]reek.*2"
+
+
+# ---- multi-country scopes (dev, 30 Oct: "nuclear detonations in the Americas or Europe" crashed in _where) ---------
+
+
+class Recording(FakeExampleSources):
+    def __init__(self, slow: float = 0.0):
+        self.calls, self.slow = [], slow
+
+    async def osm(self, tags, region, bbox, limit):
+        self.calls.append(("osm", region, bbox, limit))
+        return await super().osm(tags, region, bbox, limit)
+
+    async def wikidata(self, class_qid, region, limit):
+        import asyncio
+
+        self.calls.append(("wikidata", region))
+        await asyncio.sleep(self.slow)
+        return await super().wikidata(class_qid, region, limit)
+
+    async def geocode(self, name, near, region, bbox):
+        self.calls.append(("geocode", region, bbox))
+        return await super().geocode(name, near, region, bbox)
+
+
+async def _europe():
+    from earthgrep.agent_schemas import ConceptCard, Resolution
+    from earthgrep_agents.v2.schemas import SetScopeIn
+    from earthgrep_agents.v2.tools.set_scope import SetScopeTool
+
+    ctx = await make_context()
+    card = ConceptCard(label="Nuclear test site", features=["craters"], look_alikes=["quarry"])
+    inp = SetScopeIn(search_id="new", title="Nuclear tests", user_words="nuclear detonations in Europe",
+                     regions=["Europe"], resolution_m=Resolution.m40, concept_card=card, visible=True,
+                     visible_reason="craters")  # fmt: skip
+    out = (await SetScopeTool().run(ctx, inp)).output
+    assert out.status is ToolStatus.ok
+    assert "AT" in out.regions  # whole countries as compact codes
+    assert "DE" in out.regions
+    return ctx
+
+
+async def test_europe_scope_wikidata_asks_all_countries_at_once():
+    ctx = await _europe()
+    src = Recording()
+    out = (await FindExamplesTool(src).run(ctx, FindExamplesIn(search_id="s1", source="wikidata",
+                                                               wikidata_class="Q210112"))).output  # fmt: skip
+    assert out.status in (ToolStatus.ready, ToolStatus.can_search, ToolStatus.cannot)
+    kind, region = src.calls[0]
+    assert kind == "wikidata"
+    assert region.split(",")[:3] == ["AT", "BE", "CH"]
+    assert "DE" in region.split(",")  # Germany, not Delaware
+    assert out.exists_in_scope == 12  # every country of the scope is whole: the count is the scope's
+
+
+async def test_europe_scope_places_and_osm_never_build_one_giant_box():
+    ctx = await _europe()
+    src = Recording()
+    tool = FindExamplesTool(src)
+    places = [WebPlace(name="Example Site", near="Nevada")]
+    web = (await tool.run(ctx, FindExamplesIn(search_id="s1", source="places", places=places))).output
+    assert web.status is not ToolStatus.error
+    assert src.calls[0][0] == "geocode"
+    assert "," in src.calls[0][1]  # restricted to the scope's countries
+    assert src.calls[0][2] is None
+    osm = (await tool.run(ctx, FindExamplesIn(search_id="s1", source="osm", osm_tags=["landuse=quarry"],
+                                              limit=12))).output  # fmt: skip
+    assert osm.status is not ToolStatus.error
+    osm_calls = [c for c in src.calls if c[0] == "osm"]
+    assert len(osm_calls) == 4  # a few countries, not one box over the continent
+    assert all(c[2] is None and "," not in c[1] and c[3] == 3 for c in osm_calls)
+    assert any("countries" in w for w in osm.warnings)
+
+
+async def test_slow_wikidata_and_unexpected_failures_become_errors(monkeypatch):
+    from earthgrep_agents.v2.tools import find_examples as fe
+
+    ctx = await _europe()
+    monkeypatch.setattr(fe, "WIKIDATA_TIMEOUT_S", 0.01)
+    out = (await FindExamplesTool(Recording(slow=1.0)).run(ctx, FindExamplesIn(
+        search_id="s1", source="wikidata", wikidata_class="Q210112"))).output  # fmt: skip
+    assert out.status is ToolStatus.error
+    assert "did not answer" in out.warnings[0]
+
+    class Broken(FakeExampleSources):
+        async def osm(self, tags, region, bbox, limit):
+            raise KeyError("boom")
+
+    out = (await FindExamplesTool(Broken()).run(ctx, FindExamplesIn(search_id="s1", source="osm",
+                                                                    osm_tags=["a=b"]))).output  # fmt: skip
+    assert out.status is ToolStatus.error
+    assert "KeyError" in out.warnings[0]
+    assert out.next
+
+
+async def test_scope_country_code_is_the_country():
+    from earthgrep_agents.v2.tools.find_examples import _where
+
+    ctx, s = await _ctx()
+    scope = await ctx.store.get_scope(s.scope_id)
+    de = _where(scope.model_copy(update={"regions": ["DE"]}), None)
+    assert (de.region, de.in_scope) == ("Germany", True)
+    us_de = _where(scope.model_copy(update={"regions": ["US-DE"]}), None)
+    assert us_de.region == "US-DE"
+    part = _where(scope.model_copy(update={"regions": ["DE-BY", "DE-BW"]}), None)
+    assert part.region is None
+    assert part.bbox is not None
+    with pytest.raises(Exception, match="no known regions"):
+        _where(scope.model_copy(update={"regions": ["XX"]}), None)
+
+
+async def test_tools_sources_use_the_multi_country_query(monkeypatch):
+    import earthgrep_tools as t
+    from earthgrep_agents.v2.tools.find_examples import ToolsExampleSources
+    from earthgrep_tools.models import WikidataCount, WikidataPlace
+
+    seen = {}
+
+    async def wcc(class_qid, countries, subclasses=True):
+        seen["countries"] = countries
+        return WikidataCount(class_qid=class_qid, region=",".join(countries), country_qid=None, count=2, exact=True,
+                             method="country", places=[WikidataPlace(qid="Q1", lon=1.0, lat=2.0)])  # fmt: skip
+
+    monkeypatch.setattr(t, "wikidata_count_countries", wcc)
+    f = await ToolsExampleSources().wikidata("Q210112", "AT,DE", 5)
+    assert seen["countries"] == ["AT", "DE"]
+    assert f.exists == 2
+    assert len(f.candidates) == 1
