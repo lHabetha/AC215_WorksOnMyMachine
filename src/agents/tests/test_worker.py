@@ -51,3 +51,12 @@ async def test_busy_worker_hands_a_fresh_job_back_once(ctx):
     ctx["job_try"] = 2  # nobody else took it: run it here
     assert (await worker.run_job(ctx, "j")).startswith("done")
     assert ctx["running"] == 1
+
+
+async def test_job_cancelled_in_the_queue_never_runs(ctx):
+    assert await store.request_cancel(ctx["redis"], "j")
+    assert await worker.run_job(ctx, "j") == "cancelled"
+    job = await store.get_job(ctx["redis"], "j")
+    assert job["status"] == "cancelled"
+    assert job["events"][-1]["data"]["phase"] == "cancelled"
+    assert (await worker.run_job(ctx, "j")).startswith("skipped")
