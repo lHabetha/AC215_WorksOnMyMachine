@@ -11,6 +11,7 @@ server {
     resolver 127.0.0.11 valid=10s;   # Docker DNS: search may start after the gate (index copy at boot)
     set $search_upstream http://search:9200;
     default_type application/json;
+    client_max_body_size 32m;   # /v1/scopes takes a polygon (GeoJSON); nginx's default 1 MB is too small for some
 
     if ($eg_token_ok = 0) {
         return 401 '{"detail": "missing or wrong X-Internal-Token"}\n';
