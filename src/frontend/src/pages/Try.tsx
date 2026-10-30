@@ -1,12 +1,16 @@
-// "/" and "/try": sign in with email and password (frontend-contract 3.1, 4.2). Signed in already: straight on to the
-// app. While Earthgrep has no accounts yet, the same screen creates the first admin, unlocked by the old shared password.
+// "/" and "/try": sign in with email and password (frontend-contract 3.1, 4.2), make an account, or ask for a reset
+// link. Signed in already: straight on to the app. While Earthgrep has no accounts yet, the same screen creates the
+// first admin, unlocked by the old shared password.
 import { useEffect, useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { ApiError, getSession, setupFirstAdmin, signIn } from "../api/client";
+import { ApiError, forgotPassword, getSession, setupFirstAdmin, signIn, signup } from "../api/client";
 import { Wordmark } from "../components/Bits";
 import { Field, primary } from "../components/Form";
 import { failure } from "../lib/failure";
 import { useCountdown } from "../lib/format";
+
+type Mode = "signin" | "signup" | "forgot";
+const SWITCH = "text-sm text-phosphor underline";
 
 export default function Try() {
   const navigate = useNavigate();
@@ -15,7 +19,10 @@ export default function Try() {
   const [checking, setChecking] = useState(true);
   const [setup, setSetup] = useState(false);
   const [email, setEmail] = useState("");
+  const [mode, setMode] = useState<Mode>("signin");
+  const [mailed, setMailed] = useState(false);
   const [password, setPassword] = useState("");
+  const [again, setAgain] = useState("");
   const [name, setName] = useState("");
   const [setupPassword, setSetupPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -40,7 +47,21 @@ export default function Try() {
     };
   }, [navigate, next]);
 
-  const ready = email.trim() && password && (!setup || (name.trim() && setupPassword));
+  const creating = !setup && mode === "signup";
+  const forgetting = !setup && mode === "forgot";
+  const mismatch = creating && again.length > 0 && again !== password;
+  const ready = forgetting
+    ? email.trim()
+    : creating
+      ? email.trim() && password.length >= 4 && again === password
+      : email.trim() && password && (!setup || (name.trim() && setupPassword));
+
+  function go(to: Mode) {
+    setMode(to);
+    setError(null);
+    setMailed(false);
+    setAgain("");
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -48,15 +69,22 @@ export default function Try() {
     setBusy(true);
     setError(null);
     try {
+      if (forgetting) {
+        await forgotPassword(email.trim());
+        setBusy(false);
+        setMailed(true);
+        return;
+      }
       if (setup)
         await setupFirstAdmin({ setup_password: setupPassword, email: email.trim(), name: name.trim(), password });
+      else if (creating) await signup({ email: email.trim(), password });
       else await signIn(email.trim(), password);
       navigate(next, { replace: true });
     } catch (err) {
       setBusy(false);
       if (err instanceof ApiError && err.code === "invalid_password") setError(err.message);
       else if (err instanceof ApiError && err.code === "conflict") {
-        setSetup(false); // someone else set up the first account meanwhile
+        setSetup(false); // someone else set up the first account meanwhile, or the email has an account
         setError(err.message);
       } else setError(failure(err, setUntil));
     }
@@ -94,14 +122,25 @@ export default function Try() {
               value={email}
               onChange={setEmail}
             />
-            <Field
-              label={setup ? "New password" : "Password"}
-              type="password"
-              autoComplete={setup ? "new-password" : "current-password"}
-              value={password}
-              onChange={setPassword}
-              hint={setup ? "At least 4 characters." : undefined}
-            />
+            {!forgetting && (
+              <Field
+                label={setup || creating ? "New password" : "Password"}
+                type="password"
+                autoComplete={setup || creating ? "new-password" : "current-password"}
+                value={password}
+                onChange={setPassword}
+                hint={setup || creating ? "At least 4 characters." : undefined}
+              />
+            )}
+            {creating && (
+              <Field label="Again" type="password" autoComplete="new-password" value={again} onChange={setAgain} />
+            )}
+            {mismatch && <p className="text-sm text-amber">The two passwords differ.</p>}
+            {mailed && (
+              <p className="text-sm text-ink-2" role="status">
+                If that email has an account, a reset link is on its way. It works for 2 hours.
+              </p>
+            )}
             {wait > 0 && (
               <p className="text-sm text-amber" role="alert">
                 Too many attempts. Wait {wait} s.
@@ -113,12 +152,26 @@ export default function Try() {
               </p>
             )}
             <button type="submit" disabled={!ready || busy || wait > 0} className={primary}>
-              {busy ? "Signing in…" : setup ? "Create account" : "Sign in"}
+              {busy ? "One moment…" : forgetting ? "Send reset link" : setup || creating ? "Create account" : "Sign in"}
             </button>
-            <p className="text-xs text-muted">
-              Earthgrep is in a closed preview. Accounts are by invitation; ask an admin for a link, also if you forgot
-              your password.
-            </p>
+            {!setup && (
+              <div className="flex justify-between">
+                {mode === "signin" ? (
+                  <>
+                    <button type="button" className={SWITCH} onClick={() => go("signup")}>
+                      Create an account
+                    </button>
+                    <button type="button" className={SWITCH} onClick={() => go("forgot")}>
+                      Forgot password?
+                    </button>
+                  </>
+                ) : (
+                  <button type="button" className={SWITCH} onClick={() => go("signin")}>
+                    Back to sign in
+                  </button>
+                )}
+              </div>
+            )}
             <p className="font-mono text-[11px] text-muted">Results are similar places, not verified facts.</p>
           </form>
         )}

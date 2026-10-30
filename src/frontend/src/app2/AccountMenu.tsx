@@ -1,11 +1,12 @@
 // The account wheel at the bottom left of the chats sidebar (and on its folded rail), and its menu: who is signed in,
-// the cost switch (when the server shows costs), admin pages, settings and billing (later), sign out.
+// the cost switch (when the server shows costs), usage, admin pages, settings and billing (later), sign out.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { signOut } from "../api/client";
 import { PANE_WORDS } from "../lib/words";
 import { IconWheel } from "./icons";
 import { setApp2, useApp2 } from "./store";
+import { UsagePanel } from "./UsagePanel";
 import "./account.css";
 
 export function AccountWheel() {
@@ -17,6 +18,8 @@ export function AccountWheel() {
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const close = useCallback(() => setAt(null), []);
+  const [usageOpen, setUsageOpen] = useState(false);
+  const closeUsage = useCallback(() => setUsageOpen(false), []);
 
   // A plain panel, not an ARIA menu: Tab moves through it; it opens with focus on its first control.
   useEffect(() => {
@@ -83,6 +86,16 @@ export function AccountWheel() {
               <input type="checkbox" checked={showCost} onChange={(e) => setApp2({ showCost: e.target.checked })} />
             </label>
           )}
+          <button
+            type="button"
+            className="account-item"
+            onClick={() => {
+              close();
+              setUsageOpen(true);
+            }}
+          >
+            Usage
+          </button>
           {user?.role === "admin" && (
             <button type="button" className="account-item" onClick={() => navigate("/app/users")}>
               Manage users
@@ -107,6 +120,7 @@ export function AccountWheel() {
           </button>
         </div>
       )}
+      {usageOpen && <UsagePanel onClose={closeUsage} />}
     </>
   );
 }
