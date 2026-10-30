@@ -46,7 +46,7 @@ from earthgrep.agent_schemas import (
 from earthgrep.chats import latest_labels
 from earthgrep.runlog import get_logger
 from earthgrep_agents.v2.api import ToolContext, ToolResult
-from earthgrep_agents.v2.schemas import ExampleBrief, FindExamplesIn, FindExamplesOut
+from earthgrep_agents.v2.schemas import ExampleBrief, FindExamplesIn, FindExamplesOut, WebPlace
 from earthgrep_agents.v2.tools.checking import check_places, coarse_note
 from earthgrep_agents.v2.tools.common import ToolFail, example_refs, fail_result, load_search
 
@@ -74,6 +74,11 @@ class Found:
     note: str | None = None
 
 
+PLACES_TIMEOUT_S = 60.0  # find_examples(places): the whole lookup, then the call answers with what it has
+PLACE_TIMEOUT_S = 25.0  # one name: up to three Nominatim queries and the OSM name search
+PLACES_PARALLEL = 4  # names looked up at once (Nominatim requests still go out 1 per second)
+OSM_NAME_TIMEOUT_S = 10.0  # the OSM name search, the last resort for one name
+OSM_NAME_MAX_DEG2 = 50.0  # no OSM name search over larger boxes (a big state is ~ 50 square degrees)
 WIKIDATA_TIMEOUT_S = 60.0  # the query service stops at 60 s; a whole continent can need that
 OSM_MAX_COUNTRIES = 4  # a multi-country scope: OSM samples this many of its countries
 
@@ -191,10 +196,16 @@ class ToolsExampleSources:
 
         if region is None and bbox is None:
             return None  # a name search over all of CONUS is too slow
+        if bbox and (bbox[2] - bbox[0]) * (bbox[3] - bbox[1]) > OSM_NAME_MAX_DEG2:
+            return None  # a name regex over a huge box times out in PostGIS (dev, 30 Oct: 40 s per name)
         pattern = name_pattern(name)
         if pattern is None:
             return None
-        res = await t.osm_find([f"name~{pattern}"], region=region, bbox=bbox, limit=5)
+        try:
+            async with asyncio.timeout(OSM_NAME_TIMEOUT_S):
+                res = await t.osm_find([f"name~{pattern}"], region=region, bbox=bbox, limit=5)
+        except TimeoutError:
+            return None
         if not res.places:
             return None
         p = min(res.places, key=lambda p: (p.kind != "polygon", len(p.name or "")))
@@ -373,19 +384,55 @@ class FindExamplesTool:
             return found, w.in_scope and region is not None
         if not inp.places:
             raise ToolFail(ToolStatus.error, "places needs names", "Give places found with web search: name, near.")
-        hits = []
-        for p in inp.places[: inp.limit]:
-            try:
-                hits.append(await src.geocode(p.name, p.near, region, bbox))
-            except Exception as e:  # one place the geocoder or OSM cannot answer must not fail the others
-                log.warning("v2 geocode failed", extra={"run_id": ctx.run_id, "place": p.name, "error": repr(e)[:200]})
-                hits.append(None)
-        missed = [p.name for p, h in zip(inp.places, hits, strict=False) if h is None]
-        for p, h in zip(inp.places, hits, strict=False):
+        return await self._geocode_all(ctx, src, inp, region, bbox), False
+
+    async def _geocode_all(
+        self, ctx: ToolContext, src: ExampleSources, inp: FindExamplesIn, region: str | None, bbox: list[float] | None
+    ) -> Found:
+        """Every named place looked up at once (PLACES_PARALLEL at a time; Nominatim's 1 request/s is enforced by the
+        shared slot in earthgrep_tools), each within PLACE_TIMEOUT_S, all within PLACES_TIMEOUT_S: what is found by
+        then is used, the rest is named in the note so the agent can call again with them. Never blocks a turn."""
+        places = inp.places[: inp.limit]
+        sem = asyncio.Semaphore(PLACES_PARALLEL)
+
+        async def one(p: WebPlace) -> Candidate | None:
+            async with sem:
+                if ctx.cancel.is_set():  # Stop pressed: start no new lookups
+                    return None
+                try:
+                    async with asyncio.timeout(PLACE_TIMEOUT_S):
+                        return await src.geocode(p.name, p.near, region, bbox)
+                except Exception as e:  # timeout or any failure of one place must not fail the others
+                    log.warning("v2 geocode failed", extra={"run_id": ctx.run_id, "place": p.name,
+                                                           "error": repr(e)[:200]})  # fmt: skip
+                    return None
+
+        tasks = [asyncio.create_task(one(p)) for p in places]
+        stop = asyncio.create_task(ctx.cancel.wait())
+        deadline = time.monotonic() + PLACES_TIMEOUT_S
+        pending: set[asyncio.Task[Any]] = set(tasks)
+        while pending and not ctx.cancel.is_set() and (left := deadline - time.monotonic()) > 0:
+            _, pending = await asyncio.wait(pending | {stop}, timeout=left, return_when=asyncio.FIRST_COMPLETED)
+            pending.discard(stop)
+        stop.cancel()
+        for task in pending:
+            task.cancel()
+        done = {t for t in tasks if t not in pending}
+        hits = [t.result() if t in done else None for t in tasks]
+        for p, h in zip(places, hits, strict=True):
             if h is not None and p.url:
                 h.ref = p.url
-        note = f"not found by the geocoder: {', '.join(missed)}" if missed else None
-        return Found([h for h in hits if h is not None], None, note), False
+        late = [p.name for p, t in zip(places, tasks, strict=True) if t in pending]
+        missed = [p.name for p, t, h in zip(places, tasks, hits, strict=True) if h is None and t in done]
+        notes = []
+        if missed:
+            notes.append(f"not found by the geocoder: {', '.join(missed)}")
+        if late:
+            why = "stopped by the user" if ctx.cancel.is_set() else f"not looked up within {PLACES_TIMEOUT_S:.0f} s"
+            notes.append(f"{why} (call again with these): {', '.join(late)}")
+        if len(inp.places) > len(places):
+            notes.append(f"only the first {len(places)} places were looked up (limit)")
+        return Found([h for h in hits if h is not None], None, "; ".join(notes) or None)
 
     async def _run(self, ctx: ToolContext, inp: FindExamplesIn) -> ToolResult:
         t0 = time.monotonic()

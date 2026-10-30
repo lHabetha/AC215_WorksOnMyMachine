@@ -402,3 +402,93 @@ async def test_small_things_ask_for_more_and_prefer_sharp_places():
     src2 = NV()
     await FindExamplesTool(src2).run(ctx, FindExamplesIn(**OSM, limit=8))
     assert src2.asked == 8
+
+
+# ---- places never block a turn (dev, 30 Oct: 15 wind farms x ~42 s each, one after another) -------------------------
+
+
+async def test_places_lookup_is_parallel_and_bounded(monkeypatch):
+    import asyncio
+    import time
+
+    from earthgrep_agents.v2.tools import find_examples as fe
+
+    class Slow(FakeExampleSources):
+        async def geocode(self, name, near, region, bbox):
+            await asyncio.sleep(30 if "stuck" in name.lower() else 0.2)
+            return await super().geocode(name, near, region, bbox)
+
+    monkeypatch.setattr(fe, "PLACES_TIMEOUT_S", 1.0)
+    monkeypatch.setattr(fe, "PLACE_TIMEOUT_S", 20.0)
+    ctx, _ = await _ctx()
+    names = [f"Wind Farm {i}" for i in range(8)] + ["Stuck Wind Farm"]
+    t0 = time.monotonic()
+    out = (await FindExamplesTool(Slow()).run(ctx, FindExamplesIn(
+        search_id="s1", source="places", places=[WebPlace(name=n) for n in names]))).output  # fmt: skip
+    took = time.monotonic() - t0
+    assert took < 3  # 8 x 0.2 s four at a time, and the stuck one is cut off at 1 s
+    assert out.added == 8
+    assert any("call again with these): Stuck Wind Farm" in w for w in out.warnings)
+
+
+async def test_one_slow_place_times_out_alone(monkeypatch):
+    import asyncio
+
+    from earthgrep_agents.v2.tools import find_examples as fe
+
+    class Slow(FakeExampleSources):
+        async def geocode(self, name, near, region, bbox):
+            if "slow" in name:
+                await asyncio.sleep(30)
+            return await super().geocode(name, near, region, bbox)
+
+    monkeypatch.setattr(fe, "PLACE_TIMEOUT_S", 0.2)
+    ctx, _ = await _ctx()
+    places = [WebPlace(name="A Farm"), WebPlace(name="slow Farm")]
+    out = (
+        await FindExamplesTool(Slow()).run(ctx, FindExamplesIn(search_id="s1", source="places", places=places))
+    ).output
+    assert out.added == 1
+    assert any("not found by the geocoder: slow Farm" in w for w in out.warnings)
+
+
+async def test_osm_name_search_is_skipped_on_huge_boxes_and_time_limited(monkeypatch):
+    import asyncio
+
+    import earthgrep_tools as t
+    from earthgrep_agents.v2.tools import find_examples as fe
+
+    calls = []
+
+    async def osm_find(tags, region=None, bbox=None, limit=50):
+        calls.append(region or bbox)
+        await asyncio.sleep(5)
+
+    monkeypatch.setattr(t, "osm_find", osm_find)
+    monkeypatch.setattr(fe, "OSM_NAME_TIMEOUT_S", 0.1)
+    src = fe.ToolsExampleSources()
+    assert await src._osm_name("Buffalo Gap Wind Farm", None, [-125.0, 24.0, -66.0, 50.0]) is None
+    assert calls == []  # CONUS-sized box: not searched at all
+    assert await src._osm_name("Buffalo Gap Wind Farm", "US-TX", None) is None  # searched, cut off
+    assert calls == ["US-TX"]
+
+
+async def test_stop_ends_the_places_lookup():
+    import asyncio
+    import time
+
+    class Slow(FakeExampleSources):
+        async def geocode(self, name, near, region, bbox):
+            await asyncio.sleep(0.1 if name == "Quick" else 20)
+            return await super().geocode(name, near, region, bbox)
+
+    ctx, _ = await _ctx()
+    asyncio.get_running_loop().call_later(0.5, ctx.cancel.set)
+    places = [WebPlace(name="Quick"), *(WebPlace(name=f"Farm {i}") for i in range(6))]
+    t0 = time.monotonic()
+    out = (
+        await FindExamplesTool(Slow()).run(ctx, FindExamplesIn(search_id="s1", source="places", places=places))
+    ).output
+    assert time.monotonic() - t0 < 3
+    assert out.added == 1
+    assert any(w.startswith("stopped by the user") for w in out.warnings)
