@@ -1,10 +1,9 @@
 // The live process panel of an agent turn (03-long-version "The app"): the model's thinking as it streams, every tool
 // call as one line with its full input and output one click away, the examples and checked chips with their scores,
-// each search round, the cost, and a status word every ~3 s. When the turn ends it folds into one line ("Worked
+// each search round and the cost (the status words sit above the composer). When the turn ends it folds into one line ("Worked
 // 1 min 12 s · 18 steps · 100 checked · $0.21") that opens again on a click.
 import { useEffect, useState } from "react";
 import { getStep, type Step } from "../api/client";
-import { phaseOfTool, STATUS_EVERY_MS, statusWords } from "../lib/statusWords";
 import {
   imageLine,
   isCoarse,
@@ -50,7 +49,6 @@ export default function ProcessPanel({ view }: { view: TurnView }) {
           {view.items.map((it) => (
             <Item key={it.key} item={it} detail={features.process_detail === "full"} />
           ))}
-          {view.running && <Status tool={view.runningTool} />}
           {view.running && cost !== null && (
             <p className="process-cost num">{PROCESS_WORDS.cost(usd(cost), usd(view.cost!.budget_usd))}</p>
           )}
@@ -164,21 +162,5 @@ function Detail({ item, full }: { item: ToolItem; full: boolean }) {
         </>
       )}
     </div>
-  );
-}
-
-/** A status word every ~3 s while the turn runs; about half from the running tool's phase. */
-function Status({ tool }: { tool: string | null }) {
-  const [next] = useState(() => statusWords());
-  const phase = phaseOfTool(tool);
-  const [word, setWord] = useState(() => next(phase));
-  useEffect(() => {
-    const t = setInterval(() => setWord(next(phase)), STATUS_EVERY_MS);
-    return () => clearInterval(t);
-  }, [next, phase]);
-  return (
-    <p className="status-word" aria-live="off">
-      {word}
-    </p>
   );
 }

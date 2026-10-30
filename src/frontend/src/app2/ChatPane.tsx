@@ -1,12 +1,14 @@
 // The chat (middle left), like ChatGPT: the user's messages, each agent turn (process panel, final message, footer),
 // and the composer, whose Send turns into Stop while the agent works.
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Wordmark } from "../components/Bits";
 import { CHAT_WORDS } from "../lib/words";
 import AgentTurn from "./AgentTurn";
+import StatusWord from "./StatusWord";
 import { exportRound } from "./exportRound";
 import { withChatScopes } from "./results";
 import { setApp2 } from "./store";
+import { foldTurn, type JobEvent } from "./turn";
 import { shownTurnKey, shownView, type Pick, type Turn } from "./useChat";
 
 interface Props {
@@ -46,6 +48,12 @@ export default function ChatPane({ turns, loading, missing, busy, onSend, onStop
   const pinned = useRef(true); // follow new output only while the user is at the bottom
   const last = turns.at(-1);
   const size = turns.length + (last?.events.length ?? 0);
+  // The running tool of the latest turn, for the status word's phase.
+  const lastEvents = last?.events;
+  const runningTool = useMemo(
+    () => (busy && lastEvents ? foldTurn(lastEvents as JobEvent[]).runningTool : null),
+    [busy, lastEvents],
+  );
   useEffect(() => {
     const el = scroller.current;
     if (el && pinned.current) el.scrollTop = el.scrollHeight;
@@ -97,6 +105,7 @@ export default function ChatPane({ turns, loading, missing, busy, onSend, onStop
         onStop={onStop}
         about={about ?? null}
         onClearAbout={() => onPickSearch?.(null)}
+        status={busy ? <StatusWord tool={runningTool} /> : null}
       />
     </div>
   );
@@ -118,6 +127,7 @@ function Composer({
   onStop,
   about,
   onClearAbout,
+  status,
 }: {
   busy: boolean;
   disabled: boolean;
@@ -125,6 +135,7 @@ function Composer({
   onStop: () => void;
   about: Pick | null;
   onClearAbout: () => void;
+  status: ReactNode; // the status word while a turn runs
 }) {
   const [text, setText] = useState("");
   const box = useRef<HTMLTextAreaElement>(null);
@@ -155,13 +166,23 @@ function Composer({
         submit();
       }}
     >
-      {about && (
-        <p className="about-chip">
-          <span>{CHAT_WORDS.about(about.handle, about.title)}</span>
-          <button type="button" aria-label={CHAT_WORDS.aboutClear} title={CHAT_WORDS.aboutClear} onClick={onClearAbout}>
-            ×
-          </button>
-        </p>
+      {(status || about) && (
+        <div className="composer-top">
+          {status}
+          {about && (
+            <p className="about-chip">
+              <span>{CHAT_WORDS.about(about.handle, about.title)}</span>
+              <button
+                type="button"
+                aria-label={CHAT_WORDS.aboutClear}
+                title={CHAT_WORDS.aboutClear}
+                onClick={onClearAbout}
+              >
+                ×
+              </button>
+            </p>
+          )}
+        </div>
       )}
       <div className="composer-box">
         <textarea
