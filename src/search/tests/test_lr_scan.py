@@ -193,3 +193,48 @@ def test_gather_matches_a_plain_read():
     mm = rng.integers(0, 255, 100_000, dtype=np.uint8)
     starts = np.sort(rng.integers(0, len(mm) - 64, 1000))
     assert (lr_scan.sample.gather(mm, starts, 64) == mm[starts[:, None] + np.arange(64)]).all()
+
+
+def test_scan_budget_is_time_aware():
+    rule = 200_000_000
+    assert lr_scan.scan_budget(rule, 10**10, 6_000_000, 30.0, 10e6) == rule  # time enough
+    assert lr_scan.scan_budget(rule, 10**10, 6_000_000, 10.0, 10e6) == 100_000_000  # the time left decides
+    assert lr_scan.scan_budget(rule, 10**10, 6_000_000, -5.0, 10e6) == 6_000_000  # never below n
+    assert lr_scan.scan_budget(1_000, 1_000, 6_000_000, -5.0, 10e6) == 1_000  # ... or the scope
+
+
+def test_late_call_scans_less_and_reports_it(box, monkeypatch):
+    b, cells = box
+    monkeypatch.setattr(lr_scan.RATE, "value", 1.0)  # a very slow box: 1 cell/s, so the time left allows ~37
+    res = lr_scan.run_lr(lr_request(request(cells)), b, scan_n=100)  # LR rule: 4 % = 180 cells; floor n = 100
+    assert res.stats.cells_scanned < b.scope_cells
+    assert res.stats.model_extra["time_capped"] is True
+    assert res.timings.model_extra["wait_ms"] >= 0
+
+
+def test_deadline_spent_while_waiting_is_busy(box):
+    b, cells = box
+    with pytest.raises(lr_scan.LrBusy):
+        lr_scan.run_lr(lr_request(request(cells)), b, t_start=lr_scan.time.perf_counter() - 35)
+
+
+def test_cancel_and_errors_free_the_slot(box):
+    b, cells = box
+    cancel = threading.Event()
+    cancel.set()
+    with pytest.raises(lr_scan.LrCancelled):
+        lr_scan.run_lr(lr_request(request(cells)), b, cancel=cancel)
+    with pytest.raises(lr.LrError):
+        lr_scan.run_lr(lr_request(request(cells, n_yes=2)), b)
+    slots = [lr_scan._SLOTS.acquire(blocking=False) for _ in range(lr_scan.LR_MAX_CONCURRENT_SCANS)]
+    assert all(slots)  # both slots free again
+    for _ in slots:
+        lr_scan._SLOTS.release()
+
+
+def test_scan_rate_learns():
+    r = lr_scan.ScanRate(default=10e6, alpha=0.5)
+    r.update(100_000_000, 20.0)  # 5 M cells/s
+    assert r.value == pytest.approx(7.5e6)
+    r.update(10, 1.0)  # too small to count
+    assert r.value == pytest.approx(7.5e6)

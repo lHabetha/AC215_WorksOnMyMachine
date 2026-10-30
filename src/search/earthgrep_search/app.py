@@ -17,6 +17,7 @@ The index loads in a background thread at start-up (and retries while /mnt/index
 answers 503 until it is loaded.
 """
 
+import asyncio
 import hmac
 import os
 import threading
@@ -26,8 +27,9 @@ from contextlib import asynccontextmanager
 from typing import Annotated, Any, Literal
 
 import numpy as np
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+from starlette.concurrency import run_in_threadpool
 
 from earthgrep import lr
 from earthgrep.agent_schemas import LR_EXAMPLE_CELLS
@@ -55,6 +57,7 @@ from earthgrep_search.sites import make_sites
 from earthgrep_search.vectors import VectorReader
 
 LAYER = "l40-2024"
+LR_DISCONNECT_POLL_S = 0.5  # how often a running /v1/lr checks that its client is still there
 EXCLUDE_M = 200.0  # sites with a cell this close to an `exclude` point are dropped ("~200 m" in the contract)
 
 log = get_logger("search")
@@ -537,9 +540,29 @@ def v1_get_scope(scope_id: str, layer: str | None = None) -> ScopeInfo:
 
 
 @app.post("/v1/lr", dependencies=[Depends(require_token)])
-def v1_lr(req: LrRequest) -> LrResponse:
+async def v1_lr(req: LrRequest, request: Request) -> LrResponse:
     """Fit the anchored LR on the labelled cells + background, scan the scope with it (P35, earthgrep_search.lr_scan).
-    422: too few yes places; 503: index loading or both LR slots busy."""
+    Done within LR_DEADLINE_S of arrival (the scan shrinks to fit); stops between phases when the client goes away,
+    and always frees its slot. 422: too few yes places; 503: index loading or both LR slots busy; 499: client gone."""
+    t_start = time.perf_counter()
+    cancel = threading.Event()
+
+    async def watch() -> None:
+        while not cancel.is_set():
+            if await request.is_disconnected():
+                cancel.set()
+                return
+            await asyncio.sleep(LR_DISCONNECT_POLL_S)
+
+    watcher = asyncio.create_task(watch())
+    try:
+        return await run_in_threadpool(_lr, req, t_start, cancel)
+    finally:
+        cancel.set()
+        watcher.cancel()
+
+
+def _lr(req: LrRequest, t_start: float, cancel: threading.Event) -> LrResponse:
     st = _state()
     if st.build is None or st.scanner is None:
         raise HTTPException(503, "index loading")
@@ -558,11 +581,14 @@ def v1_lr(req: LrRequest) -> LrResponse:
         cache=st.cells,
     )
     try:
-        return lr_scan.run_lr(req, box, s.scan_n_cells)
+        return lr_scan.run_lr(req, box, s.scan_n_cells, t_start=t_start, cancel=cancel)
     except lr.LrError as e:
         raise HTTPException(422, str(e)) from e
     except lr_scan.LrBusy as e:
         raise HTTPException(503, str(e)) from e
+    except lr_scan.LrCancelled as e:
+        log.info("lr cancelled", extra={"reason": str(e)})
+        raise HTTPException(499, str(e)) from e
 
 
 @app.post("/search")
