@@ -26,6 +26,29 @@ describe("api client", () => {
     expect(new URL(seen[1]!.url).searchParams.get("after")).toBe("7");
   });
 
+  it("calls the v2 chat, cancel and step routes", async () => {
+    const { api, seen } = client((req) =>
+      req.method === "DELETE" ? new Response(null, { status: 204 }) : json(200, {}),
+    );
+    await api.listChats("2026-10-29T18:00:00Z");
+    await api.getChat("c1");
+    await api.renameChat("c1", "Golf");
+    await api.deleteChat("c1");
+    await api.cancelJob("j1");
+    await api.getStep("s1");
+    expect(seen.map((r) => `${r.method} ${new URL(r.url).pathname}`)).toEqual([
+      "GET /api/v1/chats",
+      "GET /api/v1/chats/c1",
+      "PATCH /api/v1/chats/c1",
+      "DELETE /api/v1/chats/c1",
+      "POST /api/v1/jobs/j1/cancel",
+      "GET /api/v1/steps/s1",
+    ]);
+    expect(new URL(seen[0]!.url).searchParams.get("before")).toBe("2026-10-29T18:00:00Z");
+    expect(await seen[2]!.json()).toEqual({ title: "Golf" });
+    expect(seen[4]!.headers.get("X-Earthgrep-Client")).toBe("web/1");
+  });
+
   it("accepts an empty 204", async () => {
     const { api } = client(() => new Response(null, { status: 204 }));
     await expect(api.signIn("a@b.co", "pw")).resolves.toBeUndefined();
