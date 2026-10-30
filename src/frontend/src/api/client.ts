@@ -124,6 +124,10 @@ export function apiClient(baseUrl = BASE, fetch?: ClientOptions["fetch"]) {
     signOut: () => call(api.DELETE("/session", { params: { header: CLIENT } })),
     setupFirstAdmin: (body: Schemas["SetupCreate"]) =>
       call(api.POST("/session/setup", { body, params: { header: CLIENT } })),
+    signup: (body: Schemas["SignupCreate"]) => call(api.POST("/session/signup", { body, params: { header: CLIENT } })),
+    forgotPassword: (email: string) =>
+      call(api.POST("/session/forgot", { body: { email }, params: { header: CLIENT } })),
+    getUsage: (before?: string) => call(api.GET("/usage", { params: { query: { before } } })),
     getInvite: (token: string) => call(api.GET("/invites/{token}", { params: { path: { token } } })),
     acceptInvite: (token: string, body: Schemas["InviteAccept"]) =>
       call(api.POST("/invites/{token}/accept", { body, params: { path: { token }, header: CLIENT } })),
@@ -164,6 +168,9 @@ export const {
   signIn,
   signOut,
   setupFirstAdmin,
+  signup,
+  forgotPassword,
+  getUsage,
   getInvite,
   acceptInvite,
   createInvite,
