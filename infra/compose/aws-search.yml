@@ -13,6 +13,7 @@ services:
       EARTHGREP_LAYER: "${EARTHGREP_LAYER:?}"
       EARTHGREP_STORE: "${EARTHGREP_STORE:?}"
       EARTHGREP_BLOCK_CACHE_DISK_GB: "40"
+      EARTHGREP_SCOPES: "1"   # search agent v2 polygon masks (/v1/scopes), under /mnt/index/.scopes (docs/ms2/search.md)
       AWS_REGION: "${AWS_REGION:?}"
     volumes: ["/mnt/index:/mnt/index"]
     ports: !override ["127.0.0.1:9201:9200"]
