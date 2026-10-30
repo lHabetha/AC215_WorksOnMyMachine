@@ -219,6 +219,8 @@ class State:
                     | {"processes": scanner.processes, "seconds": round(time.time() - t0, 1)}
                     | {"layers": len(self.layers), "remote_layers": len(self.remote)},
                 )
+                if self.scopes is not None:
+                    threading.Thread(target=self.warm_scopes, name="scope-extents", daemon=True).start()
                 return
             except FileNotFoundError as e:
                 self.error = str(e)
@@ -226,6 +228,18 @@ class State:
                 self.error = repr(e)
                 log.error("index load failed", extra={"error": repr(e)})
             self.stop.wait(10)
+
+    def warm_scopes(self) -> None:
+        """Exact region extents of every local layer for scope masks (once per build, cached on disk)."""
+        for layer, (build, _) in list(self.layers.items()):
+            if layer in self.remote or self.scopes is None:
+                continue
+            t0 = time.time()
+            try:
+                self.scopes.warm(build)
+                log.info("scope extents ready", extra={"layer": layer, "seconds": round(time.time() - t0, 1)})
+            except Exception as e:  # quick extents stay in use
+                log.error("scope extents failed", extra={"layer": layer, "error": repr(e)})
 
     def load_other_layers(self) -> None:
         """Every other layer on local disk (sharing the default layer's scan processes), then the store's listing."""
