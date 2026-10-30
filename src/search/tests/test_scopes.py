@@ -1,3 +1,5 @@
+import json
+
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
@@ -182,3 +184,19 @@ def test_multipart_polygon_and_read_limit(build, tmp_path):
     info = scopes.ScopeStore(tmp_path, 10**9, 4000).create(build, multi, None)  # grids built: reads only near blocks
     assert info["cells"] == 220
     assert info["regions"] == ["US-AA", "US-BB"]
+
+
+def test_warm_builds_grids_when_an_old_bounds_file_exists(build, tmp_path):
+    """Upgrade path: a bounds file from before the grids (or an interrupted run) must not stop warm()."""
+    store = scopes.ScopeStore(tmp_path, 10**9, 10**9)
+    store._path(build).parent.mkdir(parents=True)
+    store._path(build).write_text('{"US-AA": [], "US-BB": []}')  # what the pre-grid code left behind
+    store.warm(build)
+    grid = store.grid_dir(build)
+    assert (grid / "DONE").is_file()
+    assert (grid / "US-AA.perm").is_file()
+    assert (grid / "US-BB.perm").is_file()
+    assert json.loads(store._path(build).read_text())["US-AA"]  # exact extents rewritten from the grids
+    (grid / "US-BB.perm").unlink()  # DONE written last: a finished run is not redone
+    scopes.ScopeStore(tmp_path, 10**9, 10**9).warm(build)
+    assert not (grid / "US-BB.perm").exists()
