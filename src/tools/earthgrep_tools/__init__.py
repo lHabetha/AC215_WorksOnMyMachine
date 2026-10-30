@@ -10,6 +10,7 @@ from earthgrep_tools.geocode import geocode
 from earthgrep_tools.imagery import get_chip, get_chip_png, imagery_chip
 from earthgrep_tools.models import Chip, GeocodeResult, OsmFindResult, Place, WikidataItem, WikidataResult
 from earthgrep_tools.osm import osm_find
+from earthgrep_tools.overlay import effective_gsd_m, outlined_chip
 from earthgrep_tools.settings import ToolSettings
 from earthgrep_tools.states import Region, country_regions, get_region, region_of, regions
 from earthgrep_tools.wikidata import wikidata_search, wikidata_sparql
@@ -27,12 +28,14 @@ __all__ = [
     "WikidataResult",
     "country_regions",
     "default_context",
+    "effective_gsd_m",
     "geocode",
     "get_chip",
     "get_chip_png",
     "get_region",
     "imagery_chip",
     "osm_find",
+    "outlined_chip",
     "region_of",
     "regions",
     "wikidata_search",
