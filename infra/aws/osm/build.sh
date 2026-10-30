@@ -6,7 +6,8 @@
 #
 # Phases: download the Geofabrik extracts (+ md5) -> osmium merge -> osm2pgsql flex (--slim --drop: no middle
 # tables, no flat-node file kept, so no diff updates; we rebuild instead) -> GIN + key indexes -> regions (the 590
-# region outlines of the index, regions.parquet) -> osm_reader role -> VACUUM ANALYZE -> timed checks -> clean stop.
+# region outlines of the index, regions.parquet) -> osm_reader role -> scope tables (scopes.sql) -> PAD-US (padus.sh)
+# -> VACUUM ANALYZE -> timed checks -> clean stop.
 # Env (from the user data): BUILD_ID BUCKET OPS_BUCKET REGION OSM_VOLUME_ID PG_IMAGE [EXTRACTS] [UPLOAD_PBF=1]
 set -euo pipefail
 : "${BUILD_ID:?}" "${BUCKET:?}" "${OPS_BUCKET:?}" "${REGION:?}" "${OSM_VOLUME_ID:?}" "${PG_IMAGE:?}"
@@ -197,6 +198,21 @@ do_roles() {
   [ "$(psql_admin -qAt -c "SELECT count(*) FROM pg_roles WHERE rolname = 'osm_reader'")" = 1 ]
 }
 
+do_scopes() {   # regions_parts for set_polygon (scopes.sql)
+  psql_admin -f /kit/scopes.sql
+}
+
+do_padus() {   # PAD-US (US public land) from s3://<data>/osm/padus/4.1/ (copied there once by hand, see padus.sh)
+  if ! aws s3 ls "s3://$BUCKET/osm/padus/4.1/PADUS4_1Geodatabase.zip" >/dev/null; then
+    log "PAD-US zip not in s3://$BUCKET/osm/padus/4.1/: skipping (set_polygon's padus strategy will find no table)"
+    return 0
+  fi
+  PSQL="docker run --rm -i --network host -e PGHOST=127.0.0.1 -e PGPORT=5432 -e PGUSER=osm_admin -e PGDATABASE=osm \
+-e PGPASSWORD osm-tools psql -X -q" GDAL="docker run --rm -i -v $SCRATCH:$SCRATCH osm-tools" MWM=16GB \
+    PGPASSWORD="$PG_ADMIN_PW" bash "$KIT/padus.sh" "$SCRATCH"
+  rm -rf "$SCRATCH/padus"
+}
+
 do_analyze() { tools vacuumdb --analyze --jobs 8 --dbname osm; }
 
 do_check() {
@@ -265,6 +281,8 @@ phase osm2pgsql do_osm2pgsql
 phase indexes do_indexes
 phase regions do_regions
 phase roles do_roles
+phase scopes do_scopes
+phase padus do_padus
 phase analyze do_analyze
 phase check do_check
 phase stop do_stop

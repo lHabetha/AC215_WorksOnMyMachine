@@ -106,7 +106,7 @@ log "build $BUILD_ID: $TYPE, ${SIZE} GB volume, extracts: ${EXTRACTS:-extracts.t
 
 # --- the kit the import VM downloads --------------------------------------------------------------------------------
 KIT=$(mktemp -d)
-cp "$R"/infra/aws/osm/{build.sh,extracts.txt,regions.sql} "$R"/infra/geo/{Dockerfile,earthgrep-osm.lua,indexes.sql,roles.sql} "$KIT/"
+cp "$R"/infra/aws/osm/{build.sh,extracts.txt,regions.sql,scopes.sql,padus.sql,padus.sh} "$R"/infra/geo/{Dockerfile,earthgrep-osm.lua,indexes.sql,roles.sql} "$KIT/"
 echo "$COMMIT" >"$KIT/COMMIT"
 aws s3 cp --only-show-errors "$REGIONS" "$KIT/regions.parquet" || { log "missing $REGIONS (see README)"; exit 1; }
 aws s3 cp --only-show-errors --recursive "$KIT" "$PREFIX/kit/"
