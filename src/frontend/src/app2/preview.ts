@@ -1,4 +1,4 @@
-// A result's image preview (hover or keyboard focus for ~0.6 s in the results sidebar), without the DOM: where the
+// A result's image preview (hover or keyboard focus for 0.1 s in the results sidebar), without the DOM: where the
 // card goes (just left of the row, over the map's edge, kept inside the window) and what it shows (the check's chip
 // with its imagery line, or a "not checked yet" card).
 import { chipUrl } from "../api/client";
@@ -6,7 +6,7 @@ import { imageLine, isCoarse } from "../lib/words";
 import { imageOf } from "./imageOf";
 import type { Listed } from "./turn";
 
-export const PREVIEW_DELAY_MS = 600;
+export const PREVIEW_DELAY_MS = 100;
 export const PREVIEW_ID = "result-preview";
 export const PREVIEW_W = 240;
 export const PREVIEW_H = 300; // image 224 px + caption; only used to keep the card inside the window

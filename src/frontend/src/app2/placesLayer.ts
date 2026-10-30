@@ -1,7 +1,7 @@
 // /app2's map layers (P47): only the places the results sidebar lists, coloured by tier with probably-not faded, their
-// outlines when zoomed in, and the search's scope outlined. A dot clicked picks the place (the sidebar scrolls to it);
-// a place picked in the sidebar is flown to. A new round is fitted into view.
-import { useEffect, useRef } from "react";
+// outlines when zoomed in, and the search's scope outlined. A dot or a row picked selects the place (the sidebar
+// scrolls to its row) and the map goes there at once. A new round is fitted into view.
+import { useEffect } from "react";
 import type { FeatureCollection, Geometry } from "geojson";
 import type { ExpressionSpecification, GeoJSONSource, MapLibreMap, PaddingOptions } from "maplibre-gl";
 import { shownRound } from "./exportRound";
@@ -86,13 +86,29 @@ export function positions(c: unknown): number[][] {
   return typeof c[0] === "number" ? [c as number[]] : c.flatMap(positions);
 }
 
+/** Zoom for a place without an outline. */
+export const POINT_ZOOM = 16;
+/** A picked place's camera: its outline's box (to fill a good part of the map), or its point at POINT_ZOOM. */
+export type PlaceCamera = { bounds: [number, number, number, number] } | { center: [number, number]; zoom: number };
+export function placeCamera(p: Pick<Listed, "lon" | "lat" | "geometry">): PlaceCamera {
+  const c = positions((p.geometry as { coordinates?: unknown } | null | undefined)?.coordinates);
+  if (c.length > 1) {
+    const xs = c.map((q) => q[0]!);
+    const ys = c.map((q) => q[1]!);
+    const box: [number, number, number, number] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+    if (box[2] > box[0] && box[3] > box[1]) return { bounds: box };
+  }
+  return { center: [p.lon, p.lat], zoom: POINT_ZOOM };
+}
+
+/** A pick moves the map this fast (Linus: a jump or a very short fly). */
+export const PICK_MS = 250;
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function usePlacesLayer(map: MapLibreMap | null, padding: PaddingOptions) {
   const { places } = usePicked();
   const view = useApp2((s) => s.view);
   const selected = useApp2((s) => s.selected);
-  const pickedHere = useRef<string | null>(null);
   const round = view ? shownRound(view) : null;
   const scope = round && view ? (view.scopes[round.search_id] ?? null) : null;
 
@@ -102,7 +118,6 @@ export function usePlacesLayer(map: MapLibreMap | null, padding: PaddingOptions)
     const click = (e: { point: { x: number; y: number } }) => {
       const hit = map.queryRenderedFeatures([e.point.x, e.point.y], { layers: ["places"] })[0];
       const id = hit ? String(hit.properties.id) : null;
-      pickedHere.current = id;
       if (id || getApp2().selected) setApp2({ selected: id });
     };
     const enter = () => (map.getCanvas().style.cursor = "pointer");
@@ -152,15 +167,17 @@ export function usePlacesLayer(map: MapLibreMap | null, padding: PaddingOptions)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, fitKey]);
 
-  // The picked place: highlighted; flown to when it was picked in the sidebar.
+  // The picked place (a row or a dot): highlighted, and the map goes there at once, its outline filling the view.
   useEffect(() => {
     if (!map || !selected) return;
     for (const s of ["places", "outlines"]) map.setFeatureState({ source: s, id: selected }, { selected: true });
     const p = places.find((x) => x.place_id === selected);
-    if (p && pickedHere.current !== selected) {
-      map.easeTo({ center: [p.lon, p.lat], zoom: Math.max(map.getZoom(), 13), padding, duration: reduced() ? 0 : 800 });
+    if (p) {
+      const cam = placeCamera(p);
+      const duration = reduced() ? 0 : PICK_MS;
+      if ("bounds" in cam) map.fitBounds(cam.bounds, { padding, maxZoom: 18, duration });
+      else map.easeTo({ center: cam.center, zoom: cam.zoom, padding, duration });
     }
-    pickedHere.current = null;
     return () => {
       if (map.getSource("places"))
         for (const s of ["places", "outlines"]) map.setFeatureState({ source: s, id: selected }, { selected: false });
