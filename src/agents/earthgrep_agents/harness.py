@@ -13,8 +13,6 @@ import asyncio
 import base64
 import contextlib
 import json
-import math
-import random
 import re
 import time
 from dataclasses import dataclass, field
@@ -30,7 +28,10 @@ from earthgrep.regions import us_region_ids, us_states
 from earthgrep.runlog import get_logger
 from earthgrep_agents import prompts
 from earthgrep_agents.backends import LLM, ChipUnavailable, LLMUnavailable, Search, SearchError, ToolError, Tools
+from earthgrep_agents.chips import ChipFetcher, chip_center, chip_size, image_note, image_type
+from earthgrep_agents.geometry import merge_distance
 from earthgrep_agents.pricing import cost_usd, usage_tokens
+from earthgrep_agents.seeds import Place, Site, is_seed_site
 from earthgrep_agents.settings import AgentSettings
 from earthgrep_agents.trace import Trace, prompt_version
 
@@ -39,16 +40,7 @@ STATE_NAMES = {r["id"]: r["name"] for r in us_states()} | {"US": "the contiguous
 VISION_TOKENS_PER_IMAGE = {"input": 1200, "output": 80}  # [calc] one 512 px chip + prompt + verdict; budgeting only
 MAX_ORCH_TOKENS = 16000
 OSM_TIMEOUT_S = 60  # public Overpass: a broad tag over a large state can take minutes
-CHIP_RETRIES = 4  # waits ~2, 4, 8, 16 s (+ jitter) when the imagery provider rate-limits
 CHIP_DEADLINE_RESERVE_S = 75  # no chip waits beyond timeout_s - this: the model still gets to call finish
-CHIP_MIN_M, CHIP_MAX_M = 200, 2000  # imagery_chip's limits
-# Search merges best cells closer than merge_m into one site. 120 m (3 cells at 40 m) is the search service's default;
-# for large objects a third of their typical size, so the fragments of one airport become one site.
-MERGE_MIN_M, MERGE_MAX_M = 120.0, 1000.0
-# Seeds are no longer excluded from the search (20 Oct): a result this close to a seed (or inside its outline) is
-# that seed, and since every seed was checked with imagery it is confirmed without a second check.
-SEED_MATCH_M = 200.0
-_RATE_LIMITED = re.compile(r"rate limit|\b429\b|\b403\b", re.I)
 
 
 # ---- tool inputs (validated before running; a validation error goes back to the model) ----------------------------
@@ -121,38 +113,6 @@ class FinishIn(BaseModel):
 
 
 @dataclass
-class Place:
-    id: str
-    name: str
-    lon: float
-    lat: float
-    source: str
-    geometry: dict | None = None  # GeoJSON Polygon/MultiPolygon (OSM areas)
-    area_m2: float | None = None
-    tags: dict = field(default_factory=dict)
-    verdict: dict | None = None
-    chip_id: str | None = None
-
-
-@dataclass
-class Site:
-    id: str
-    lon: float
-    lat: float
-    similarity: float
-    region: str
-    cell_count: int
-    area_m2: float
-    bbox: list[float] | None
-    search_rank: int
-    search_site_id: str | None = None
-    verdict: dict | None = None
-    chip_id: str | None = None
-    note: str | None = None
-    seed_id: str | None = None  # this result is one of the seeds (already checked), so it is confirmed without a check
-
-
-@dataclass
 class Usage:
     tokens: dict[str, dict[str, int]] = field(default_factory=dict)  # per model
     usd: float = 0.0
@@ -164,98 +124,6 @@ class Usage:
             acc[k] = acc.get(k, 0) + v
         self.usd += cost_usd(model, t)
         return t
-
-
-def image_type(data: bytes) -> str:
-    """Media type of chip bytes: earthgrep_tools sends JPEG since 29 Oct 2026, PNG before (and the fakes do)."""
-    return "image/jpeg" if data[:3] == b"\xff\xd8\xff" else "image/png"
-
-
-def chip_size(target: Place | Site, typical_m: float | None) -> int:
-    """Image width in metres when the model gives none. Result sites: 1.6 x their bbox (at least 300 m), and at least
-    1.2 x the object's typical size, so a site that is only a fragment of a large object (an airport's runway end)
-    still shows the whole object. Seeds with an outline: from their own area, as before. Points: the typical size
-    (600 m when unknown)."""
-    typical = 1.2 * typical_m if typical_m else 0.0
-    if isinstance(target, Site):
-        if target.bbox:
-            w = (target.bbox[2] - target.bbox[0]) * 111_320 * math.cos(math.radians(target.lat))
-            h = (target.bbox[3] - target.bbox[1]) * 110_540
-            own = max(w, h) * 1.6
-        else:
-            own = math.sqrt(target.area_m2) * 1.6
-        return int(min(max(own, 300, typical, CHIP_MIN_M), CHIP_MAX_M))
-    if target.area_m2:
-        return int(min(max(math.sqrt(target.area_m2) * 1.6, 300), CHIP_MAX_M))
-    return int(min(max(typical or 600, CHIP_MIN_M), CHIP_MAX_M))
-
-
-SOURCE_NAMES = {"naip": "aerial photo (NAIP)", "sentinel2": "Sentinel-2 satellite image"}
-
-
-def image_note(chip: dict[str, Any], size_m: float) -> str:
-    """One line for the vision model: how wide and how sharp the image is, so that it says "unsure" rather than "no"
-    when the object is too small to see (a 10 m Sentinel-2 chip shows fields, not cars)."""
-    what = SOURCE_NAMES.get(str(chip.get("source")), str(chip.get("source") or "image"))
-    note = f"Image: {what}, {size_m:.0f} m wide"
-    if chip.get("native_gsd_m"):
-        note += f", {float(chip['native_gsd_m']):g} m per pixel"
-    if chip.get("captured"):
-        note += f", taken {str(chip['captured'])[:7]}"
-    return note + "."
-
-
-def chip_center(target: Place | Site, size_m: float) -> tuple[float, float]:
-    """Where the image is centred: a result site's bbox centre when the image holds the whole bbox (merged sites
-    can be long, and their best cell, the site's point, may sit at one end), else the place's own point."""
-    if isinstance(target, Site) and target.bbox:
-        w, s, e, n = target.bbox
-        width = (e - w) * 111_320 * math.cos(math.radians(target.lat))
-        height = (n - s) * 110_540
-        if max(width, height) <= 0.9 * size_m:
-            return (w + e) / 2, (s + n) / 2
-    return target.lon, target.lat
-
-
-def merge_distance(typical_m: float | None) -> float:
-    """merge_m for /v1/search: a third of the object's typical size, clamped to 120-1,000 m (120 m when unknown)."""
-    if not typical_m:
-        return MERGE_MIN_M
-    return float(min(max(typical_m / 3, MERGE_MIN_M), MERGE_MAX_M))
-
-
-def _metres(lon1: float, lat1: float, lon2: float, lat2: float) -> float:
-    dx = (lon2 - lon1) * 111_320 * math.cos(math.radians((lat1 + lat2) / 2))
-    return math.hypot(dx, (lat2 - lat1) * 110_540)
-
-
-def _in_ring(lon: float, lat: float, ring: list) -> bool:
-    inside = False
-    for (x1, y1), (x2, y2) in zip(ring, ring[1:] + ring[:1], strict=True):
-        if (y1 > lat) != (y2 > lat) and lon < x1 + (lat - y1) * (x2 - x1) / (y2 - y1):
-            inside = not inside
-    return inside
-
-
-def _in_geometry(lon: float, lat: float, geom: dict | None) -> bool:
-    """Point in a GeoJSON Polygon/MultiPolygon (outer rings minus holes)."""
-    if not geom:
-        return False
-    polys = [geom.get("coordinates") or []] if geom.get("type") == "Polygon" else geom.get("coordinates") or []
-    for rings in polys:
-        if rings and _in_ring(lon, lat, rings[0]) and not any(_in_ring(lon, lat, h) for h in rings[1:]):
-            return True
-    return False
-
-
-def is_seed_site(site: Site, seed: Place) -> bool:
-    """A result site is one of the seeds when its point lies inside the seed's outline, the seed's point inside the
-    site's bbox, or the two points are within SEED_MATCH_M of each other."""
-    if _in_geometry(site.lon, site.lat, seed.geometry):
-        return True
-    if site.bbox and site.bbox[0] <= seed.lon <= site.bbox[2] and site.bbox[1] <= seed.lat <= site.bbox[3]:
-        return True
-    return _metres(site.lon, site.lat, seed.lon, seed.lat) <= SEED_MATCH_M
 
 
 def _region_label(regions: list[str]) -> str:
@@ -326,9 +194,7 @@ class Harness:
         self.served_models: set[str] = set()
         self.build_id: str | None = None
         self.vision_model = settings.vision_model
-        self._chip_cooldown_until = 0.0
-        self.chip_retries = 0
-        self.chips_skipped = 0
+        self.chips = ChipFetcher(tools)
         self.container_id: str | None = None  # server-side code execution (web tools' dynamic filtering), reused
         self._counter = 0
         self._traced_msgs = 0  # messages already written to the trace
@@ -369,6 +235,23 @@ class Harness:
     def _next(self, prefix: str) -> str:
         self._counter += 1
         return f"{prefix}{self._counter}"
+
+    # chip counters live in the shared ChipFetcher; these names stay for the query_runs row and the tests
+    @property
+    def chip_retries(self) -> int:
+        return self.chips.retries
+
+    @property
+    def chips_skipped(self) -> int:
+        return self.chips.skipped
+
+    @property
+    def _chip_cooldown_until(self) -> float:
+        return self.chips.cooldown_until
+
+    @_chip_cooldown_until.setter
+    def _chip_cooldown_until(self, value: float) -> None:
+        self.chips.cooldown_until = value
 
     # ---- budget ----------------------------------------------------------------------------------------------------
 
@@ -743,28 +626,12 @@ class Harness:
         return (self.plan or {}).get("typical_size_m")
 
     async def _chip(self, target: Place | Site, size_m: int | None) -> tuple[str, bytes, str]:
-        """One chip and a line about it for the vision model (width, source, resolution, date). The imagery provider
-        (Planetary Computer) answers bursts with 403/429 "rate limit": then every chip fetch of this job waits (shared
-        cooldown, exponential backoff with jitter) and tries again, up to CHIP_RETRIES times."""
+        """One chip and a line about it for the vision model (width, source, resolution, date). Rate-limited fetches
+        wait and retry (chips.ChipFetcher), but never into the last CHIP_DEADLINE_RESERVE_S of the job."""
         size = size_m or chip_size(target, self._typical_m())
         lon, lat = chip_center(target, size)
         deadline = self.t0 + self.s.timeout_s - CHIP_DEADLINE_RESERVE_S  # leave the model time to finish
-        for attempt in range(CHIP_RETRIES + 1):
-            wait = self._chip_cooldown_until - time.monotonic()
-            if time.monotonic() + max(wait, 0) > deadline:
-                self.chips_skipped += 1
-                raise ChipUnavailable("not checked: the imagery provider is rate-limiting us and time ran short")
-            if wait > 0:
-                await asyncio.sleep(wait)
-            try:
-                c = await self.tools.imagery_chip(lon, lat, size, self.s.chip_px)
-                break
-            except ToolError as e:
-                if attempt == CHIP_RETRIES or not _RATE_LIMITED.search(str(e)):
-                    raise
-                backoff = min(2.0 * 2**attempt, 20.0) * (1 + random.random() * 0.5)
-                self._chip_cooldown_until = max(self._chip_cooldown_until, time.monotonic() + backoff)
-                self.chip_retries += 1
+        c = await self.chips.fetch(lon, lat, size, self.s.chip_px, deadline)
         chip_id, png = str(c["chip_id"]), c["png_bytes"]
         if not getattr(self.tools, "stores_chips", False):
             await store.store_chip(self.r, chip_id, png)

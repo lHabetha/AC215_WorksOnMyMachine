@@ -77,7 +77,7 @@ def test_token_required(client):
         {"vector": [1.0] * 63},
         {"regions": ["US-XX"]},
         {"regions": ["US-NONE"]},
-        {"k_sites": 101},
+        {"k_sites": 501},  # up to 500 since v2 (P07)
         {"layer": "l10-2024"},
         {"scan_fraction": 0},
     ],
@@ -149,3 +149,20 @@ def test_other_layers_local_and_remote(monkeypatch, tmp_path, index_writer, load
         r = c.post("/v1/search", json=query(layer="l40-2019"), headers=TOKEN)
         assert r.status_code == 422
         assert "l40-2017" in r.text
+
+
+def test_v2_fields_and_endpoints_answer_501_until_built(client):
+    """Contract P07: the models are fixed, the work is agents 3 and 4's. The MS2 body is unchanged."""
+    for extra in ({"scan_rule": "base"}, {"scope_id": "sc1"}, {"return_cells": True}):
+        assert client.post("/v1/search", json=query(**extra), headers=TOKEN).status_code == 501
+    assert client.post("/v1/search", json=query(k_sites=500), headers=TOKEN).status_code == 200
+    assert client.post("/v1/search", json=query(k_sites=501), headers=TOKEN).status_code == 422
+    vec = {"points": [{"id": 1, "lon": -71, "lat": 42}], "return_cells": True}
+    assert client.post("/v1/vectors", json=vec, headers=TOKEN).status_code == 501
+    poly = {"type": "Polygon", "coordinates": [[[-71, 42], [-70.9, 42], [-70.9, 42.1], [-71, 42]]]}
+    assert client.post("/v1/scopes", json={"geometry": poly}, headers=TOKEN).status_code == 501
+    assert client.get("/v1/scopes/sc1", headers=TOKEN).status_code == 501
+    assert client.post("/v1/sample", json={"scope_id": "sc1"}, headers=TOKEN).status_code == 501
+    lr = {"anchor": [0.1] * 64, "places": [{"cell_ids": [1, 2], "y": 1, "weight": 1}], "regions": ["US-MA"]}
+    assert client.post("/v1/lr", json=lr, headers=TOKEN).status_code == 501
+    assert client.post("/v1/lr", json=lr, headers={}).status_code == 401
