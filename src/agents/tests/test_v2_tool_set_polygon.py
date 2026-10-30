@@ -273,3 +273,30 @@ async def test_database_errors_become_status_error() -> None:
     out, _ = await _run(await _ctx(), _in(theme), Broken(ToolError("set_polygon", "unknown theme 'volcanoes'")))
     assert out.status is ToolStatus.error
     assert "volcanoes" in out.warnings[0]
+
+
+async def test_a_refused_mask_says_how_to_split() -> None:
+    ctx = await _ctx()
+
+    async def too_big(req: object) -> object:
+        raise SearchError(
+            "search service answered 422: polygon touches regions with more than 5,000,000,000 cells", 422
+        )
+
+    setattr(ctx.search, "create_scope", too_big)  # noqa: B010
+    out, _ = await _run(ctx, _in(_admin("Barnstable County")))
+    assert out.status is ToolStatus.error
+    assert "Split the area" in out.next
+    assert "5,000,000,000" in out.warnings[0]
+
+
+async def test_mask_index_still_warming_up() -> None:
+    ctx = await _ctx()
+
+    async def warming(req: object) -> object:
+        raise SearchError("search service answered 422: mask grid still being built; retry in minutes", 422)
+
+    setattr(ctx.search, "create_scope", warming)  # noqa: B010
+    out, _ = await _run(ctx, _in(_admin("Barnstable County")))
+    assert out.status is ToolStatus.error
+    assert "few minutes" in out.next

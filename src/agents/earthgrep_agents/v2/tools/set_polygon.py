@@ -42,6 +42,10 @@ from earthgrep_tools.scope_osm import PartGeom
 
 log = get_logger("agents")
 MAX_WIKIDATA_RELATIONS = 300
+TOO_SPREAD = (
+    "Split the area by state or country and search the part the user cares most about (say so), or use whole "
+    "regions with set_scope."
+)
 NOT_SUPPORTED = "Tell the user areas smaller than a state are not supported yet; offer the enclosing state or country."
 NEXT_STRATEGY = {
     "admin": "try the wikidata strategy (an item's OSM relation) or a web_list of names",
@@ -269,8 +273,14 @@ class SetPolygonTool:
             p = empty[0]
             return await done(ToolStatus.unresolved, f"Nothing found for {p.query!r} ({p.strategy}): "
                               f"{NEXT_STRATEGY[p.strategy]}.")  # fmt: skip
-        f = scope_geom.finish(scope_geom.combine(geoms, inp.combine, inp.buffer_m))
         res = int(search.resolution_m)
+        f = scope_geom.finish(scope_geom.combine(geoms, inp.combine, inp.buffer_m), res)
+        if f.area_km2 <= 0 and f.dropped_parts:  # inside the index, but no part holds a whole cell
+            reason = f"{inp.label} is too small to search at {res} m: no part holds {scope_geom.MIN_PART_CELLS} cells."
+            await self._save(ctx, search, inp, f, 0, None, CantAnswerReason.too_few_cells, reason)
+            return await done(ToolStatus.not_possible, "Answer the user now with the reason; do not search.",
+                              reply_now=True, search_possible=False, reason_code=CantAnswerReason.too_few_cells,
+                              reason=reason, cells=0, area_km2=f.full_area_km2)  # fmt: skip
         if f.area_km2 <= 0:
             reason = f"{inp.label} lies outside the area I can search (43 countries in the Americas and Europe)."
             await self._save(ctx, search, inp, f, 0, None, CantAnswerReason.outside_coverage, reason)
@@ -285,6 +295,16 @@ class SetPolygonTool:
             if e.status == 501:
                 msg = "the search service has polygon masks switched off"
                 raise ToolFail(ToolStatus.not_supported, msg, NOT_SUPPORTED) from e
+            if e.status == 422 and "still being built" in str(e):  # the mask grid warms up after a boot
+                raise ToolFail(
+                    ToolStatus.error, "the search service is still building its mask index",
+                    "Retry set_polygon in a few minutes; meanwhile tell the user, or use whole regions with set_scope.",
+                ) from e  # fmt: skip
+            if e.status == 422:
+                raise ToolFail(
+                    ToolStatus.error, f"the search service refused the mask ({f.parts} parts over "
+                    f"{len(f.regions)} regions): {str(e)[:160]}", TOO_SPREAD,
+                ) from e  # fmt: skip
             raise ToolFail(ToolStatus.error, str(e)[:200], "Try again once; if it fails again, tell the user.") from e
         cells = info.cells
         if cells < MIN_SCOPE_CELLS:
@@ -296,6 +316,10 @@ class SetPolygonTool:
         expected = await self._expected(ctx, search, cells)
         scope = await self._save(ctx, search, inp, f, cells, info.scope_id, None, None, expected)
         warn = [] if f.coverage >= 0.9 else [f"only {f.coverage:.0%} of the area is in our index (water, borders)"]
+        if f.dropped_parts:
+            warn.append(
+                f"{f.dropped_parts} slivers under {scope_geom.MIN_PART_CELLS} cells left out ({f.dropped_km2} km²)"
+            )
         return await done(
             ToolStatus.ok, "Find examples next (find_examples), or search if the search already has examples.",
             search_possible=True, scope_line=scope_line(scope), area_km2=f.area_km2, cells=cells,
