@@ -33,6 +33,7 @@ from earthgrep.agent_schemas import LR_EXAMPLE_CELLS
 from earthgrep.runlog import get_logger
 from earthgrep.schemas import SearchRequest, SearchResponse
 from earthgrep.search_v2 import (
+    Cell,
     LrRequest,
     LrResponse,
     SampleRequest,
@@ -42,7 +43,8 @@ from earthgrep.search_v2 import (
     SearchV2Request,
     SearchV2Response,
 )
-from earthgrep_search import scanv2
+from earthgrep_search import sample, scanv2
+from earthgrep_search.cellcache import CellCache
 from earthgrep_search.index import Build, Plan, Scanner, load_build, plan, resolve_build_dir
 from earthgrep_search.remote import LAYER_RE, Mirror, TooMuchData, newest_builds, open_store
 from earthgrep_search.settings import SearchSettings
@@ -141,6 +143,7 @@ class VectorItem(BaseModel):
     n_cells: int
     vector: list[float] | None
     valid: bool
+    cells: list[Cell] | None = None  # v2 return_cells: best first, score = closeness to the item's mean
 
 
 class V1VectorsResponse(BaseModel):
@@ -164,6 +167,7 @@ class State:
         self.readers: dict[str, VectorReader] = {}
         self.readers_lock = threading.Lock()
         self.vectors = self.reader(settings.layer)
+        self.cells = CellCache(settings.cell_cache)  # cell vectors handed out, for LR (earthgrep_search.cellcache)
         self.stop = threading.Event()
 
     def reader(self, layer: str) -> VectorReader:
@@ -395,6 +399,7 @@ def _search_v2(
     res = scanv2.find_sites(
         build, scanner, scope, q, cells=cells, k_sites=req.k_sites, top=v2_top(s, req.k_sites), merge_m=req.merge_m,
         exclude=req.exclude, exclude_m=EXCLUDE_M, return_cells=req.return_cells, cell_vectors=req.cell_vectors,
+        cache=st.cells,
     )  # fmt: skip
     stats = res.stats | {
         "layer": build.layer,
@@ -413,8 +418,6 @@ def _search_v2(
 @app.post("/v1/vectors", dependencies=[Depends(require_token)])
 def v1_vectors(req: V1VectorsRequest) -> V1VectorsResponse:
     st = _state()
-    if req.return_cells:
-        raise HTTPException(501, "return_cells is not built yet (v2 P17)")
     if not req.points and not req.polygons:
         raise HTTPException(422, "give at least one point or polygon")
     t0 = time.perf_counter()
@@ -424,6 +427,14 @@ def v1_vectors(req: V1VectorsRequest) -> V1VectorsResponse:
     items = vectors.vectors(
         [p.model_dump() for p in req.points], [p.model_dump() for p in req.polygons], req.max_cells_per_polygon
     )
+    if req.return_cells:  # v2 (P17): each item's cells closest to its mean, kept on the box for LR
+        per_item = sample.example_cells(
+            vectors, [p.model_dump() for p in req.points], [p.model_dump() for p in req.polygons],
+            req.max_cells_per_polygon, req.cells_per_item,
+        )  # fmt: skip
+        for item, (ids, vecs, close) in zip(items, per_item, strict=True):
+            st.cells.put(layer, ids, vecs)
+            item["cells"] = sample.cell_dicts(ids, vecs, close, with_vectors=False)
     after = vectors.blocks.stats
     stats = {k: round(after[k] - before[k], 3) for k in after} | {"ms": round((time.perf_counter() - t0) * 1e3, 1)}
     log.info("vectors", extra=stats | {"points": len(req.points), "polygons": len(req.polygons)})
@@ -439,7 +450,23 @@ def _not_built(what: str) -> HTTPException:
 
 @app.post("/v1/sample", dependencies=[Depends(require_token)])
 def v1_sample(req: SampleRequest) -> SampleResponse:
-    raise _not_built("/v1/sample (P18)")
+    """P18: random cells of a scope (LR background); the same seed and scope give the same cells."""
+    st = _state()
+    if req.scope_id:
+        raise _not_built("/v1/sample with scope_id (P21)")
+    if st.build is None:
+        raise HTTPException(503, "index loading")
+    t0 = time.perf_counter()
+    build, _, mirror = _layer(st, req.layer or st.settings.layer)
+    scope = scanv2.region_scope(build, _regions(build, req.regions))
+    if mirror:
+        _fetch(st, mirror, build, sample.sample_plan(scope, req.n, req.seed))
+    ids, vecs = sample.read_sample(build, scope, req.n, req.seed, req.exclude, req.exclude_m)
+    st.cells.put(build.layer, ids, vecs)
+    cells = sample.cell_dicts(ids, vecs, None, with_vectors=req.return_vectors)
+    ms = round((time.perf_counter() - t0) * 1e3, 1)
+    log.info("sample", extra={"layer": build.layer, "n": req.n, "cells": len(cells), "ms": ms})
+    return SampleResponse(cells=[Cell(**c) for c in cells], cells_in_scope=scope.cells, ms=ms)
 
 
 @app.post("/v1/scopes", dependencies=[Depends(require_token)])
