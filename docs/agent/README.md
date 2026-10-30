@@ -5,9 +5,10 @@ The v2 agent answers one chat message with one loop over a few tools. The model 
 (scan depth, averaging examples, logistic regression, caps, gates, cost). Decisions and their reasons: D23–D33 in
 [`../decisions.md`](../decisions.md). Binding interfaces: [`CONTRACTS.md`](CONTRACTS.md).
 
-**Status (29 Oct 2026):** contracts merged (tag `v2-cp0`); the loop, the tools and the new app are being built
-(checkpoints CP1–CP4, D33). The MS2 harness stays the default: v2 runs only where `AGENT_HARNESS=v2`, and the new app
-lives at `/app2`.
+**Status (30 Oct 2026):** all four checkpoints are tagged (`v2-cp0` … `v2-cp4` = aa25fce). The agent runs on
+dev.earthgrep.com with `AGENT_HARNESS=v2` and the new app at `/app2`; the MS2 harness stays the default elsewhere.
+Measured numbers (live prompts, time and cost per message, LR timing, E2, E3): [`cp4-2026-10-30.md`](cp4-2026-10-30.md).
+The build spec it was made from (final proposal, build plan, long version, status words): [`spec/`](spec/).
 
 ## One message, step by step
 
@@ -65,10 +66,13 @@ make sync && make test                        # unit tests incl. the in-memory a
 uv run pytest src/agents -k v2                # the v2 agent pieces on fakes
 make up                                       # laptop stack (fake agent, password "dev"): map :3000, API :9000
 make e2e                                      # one MS2 query end to end on the laptop stack
+make up-v2 / make e2e-v2                      # the laptop stack on v2 (scripted model) / the CP2 message and its checks
+uv run python -m earthgrep_agents.v2.evals.policy                                 # offline policy evals (P52)
+uv run python -u scripts/live_prompts.py https://dev.earthgrep.com --ipv4        # live prompts (CP3 set)
 ```
 
-The laptop stack runs v2 with `AGENT_HARNESS=v2` and the scripted model (no keys, no network); the end-to-end test
-checks the final kind, the tiers, the ledger rows and the chat rows (P40b, being built for CP2). Settings that matter
+`make up-v2` runs v2 with the scripted model (no keys, no network); `make e2e-v2` checks the final kind, the tiers,
+the ledger rows and the chat rows, and `scripts/e2e_app2.mjs` checks `/app2` in a browser. Settings that matter
 on dev: `AGENT_HARNESS`, `AGENT_THINKING_DISPLAY`, `AGENT_PROCESS_DETAIL`, `AGENT_SHOW_COST`, `AGENT_MESSAGE_BUDGET_USD`,
 `AGENT_HAIKU_CONCURRENCY`, `AGENT_LR`, `AGENT_POLYGONS` (all in `src/agents/earthgrep_agents/settings.py`).
 
