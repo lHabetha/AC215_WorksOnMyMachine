@@ -1,0 +1,53 @@
+# Search agent v2: contracts P01–P08
+
+The binding interfaces of the v2 build (CP0). Change them only through a `contract:` PR merged by the
+orchestrator; ask in your checkpoint report. Spec: final proposal > build plan > long version.
+
+## Where each contract lives
+
+| P | Contract | Files |
+|---|---|---|
+| P01 | Enums, constants, records, app event payloads | `src/common/earthgrep/agent_schemas.py` |
+| P02 | Tool inputs/outputs (`status`, `next`, `budget`), DRAFT tool docs | `src/agents/earthgrep_agents/v2/schemas.py`, `v2/docs/*.md` |
+| P03 | Migrations 0004 chats, 0005 agent_steps, 0006 llm_calls, 0007 scopes | `src/common/earthgrep/migrations/` |
+| P04 | `ChatStore` protocol, in-memory store, shared store test suite | `src/common/earthgrep/chats.py` |
+| P05 | API 1.3.0: chats, cancel, steps, v2 events; route stubs (501) | `docs/ms2/api/openapi.yaml`, `src/api/earthgrep_api/`, `src/frontend/src/api/schema.d.ts` |
+| P06 | Frontend v2 fixtures | `src/frontend/src/mocks/` |
+| P07 | Search service v2 models, 501 routes, FakeSearch | `src/common/earthgrep/search_v2.py`, `src/search/earthgrep_search/app.py` |
+| P08 | ToolContext, ToolResult, Gate, Checker, Meter, EventSink, settings flags, fakes | `src/agents/earthgrep_agents/v2/api.py`, `v2/fakes.py`, `settings.py` |
+
+## Frozen choices (02-build-plan)
+
+- **Check labels** `CheckLabel`: `sure_yes` +1, `likely_yes` +0.5, `unsure` 0, `likely_no` −0.5, `sure_no` −1
+  (`CHECK_SCORES`). Display tier `Tier` adds `unchecked` (no score). UI words live in the frontend's `lib/words.ts`.
+- **Search type** `SearchType`: `initial` (mean of accepted examples) or `refine` (anchored LR); `historic` reserved.
+  The direction always follows the type. `Round.direction` has 64 numbers (initial) or 65 (refine: 64 effective
+  weights `w + γ·m`, then the bias `b`).
+- **Show filter** `ShowFilter`: `default` hides only `sure_no`; `all`; `sure` = sure_yes + likely_yes (unsure too
+  where images are too coarse for sure, with a note). `SHOW_TIERS` maps filter to tiers.
+- **Caps**: `DEFAULT_POTENTIAL` 100, `MAX_POTENTIAL` 500 (only the user raises it), `MAX_SHOWN` 250.
+- **Checks**: every potential result is checked; a place already checked in this search keeps its label; no check
+  result is reused across searches; a running check always finishes, even past G7.
+- **Year**: always `YEAR` = 2025; `set_scope` has no year field; layers `layer_name(40)` = `l40-2025`, `l320-2025`.
+- **Per message (G7)**: wrap up at `WRAP_UP_S` (18 min), stop at `MESSAGE_WALL_S` (20 min) or
+  `MESSAGE_BUDGET_USD` ($2). At most `MAX_REFINE_ROUNDS_PER_MESSAGE` = 3 refine rounds.
+- **Scan depth** is owned by the search service: initial `max(0.6 % of cells, n)`, refine
+  `max(base, min(4 % of cells, 400 M))`, `n` = 6,000,000 until E1 (`SCAN_*`, `LR_SCAN_*`).
+- **LR labels**: class = sign of the score, weight = its size, unsure left out; examples up to 20 cells, results best
+  ≤ 10 cells, 20,000 background cells (none within 500 m of a yes). Fewer than 5 checked negatives: still runs, warns.
+- **No label sharing**: `labels.search_id NOT NULL`; the store's only label read is `labels_for_search(search_id)`.
+- **Scope outlines**: GeoJSON in `jsonb`, no PostGIS (plain postgres:16 in laptop/CI).
+- **Chat history**: each user message is a fresh model conversation (earlier turns as text + the search index lines,
+  `search_line()`); tool history only through `find_feedback`.
+- **Search handle**: the model sees `s1`, `s2` (`search_handle(n)`); DB and API use uuids.
+  `set_scope(search_id="new")` opens a search and is the only Earthgrep tool allowed while the chat has none.
+- **Ids**: chats, messages, searches, scopes, rounds, places, labels, steps are `uuid`; `user_id`, `job_id` stay text.
+- **Events**: the job event envelope `{seq, type, at, data}` stays (polling `GET /jobs/{id}?after=`); v2 adds the
+  `EventType` values with payloads in `EVENT_DATA`. Clients ignore unknown types and fields.
+
+## Gates (`Gate`)
+
+G1 nothing but set_scope before a scope, nothing after `search_possible=false` · G2 initial needs ≥ 3 accepted
+examples · G3 refine needs ≥ 3 positives (thin negatives warn) · G4 no round identical to an earlier one (fingerprint)
+· G5 follow-ups go through find_feedback first · G6 warning only (3 example rounds or 45 s before the first search) ·
+G7 per-message time and money.
