@@ -601,7 +601,23 @@ body.eg2-dragging .eg2 .pane {
   color: var(--muted);
   font-size: 12px;
 }
+/* Above the composer: the status word while a turn runs (left), the "About s1 ×" chip (right); one row, wrapping
+   on narrow panes. */
+.eg2 .composer-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  min-height: 24px;
+  margin: 0 4px 6px;
+}
 .eg2 .status-word {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13px;
   color: var(--muted);
 }
 .eg2 .process-cost {
@@ -812,7 +828,7 @@ body.eg2-dragging .eg2 .pane {
   align-items: center;
   gap: 4px;
   max-width: 100%;
-  margin: 0 0 6px 4px;
+  margin: 0 0 0 auto;
   padding: 1px 4px 1px 10px;
   border-radius: 999px;
   font-size: 12px;
