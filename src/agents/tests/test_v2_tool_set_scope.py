@@ -1,0 +1,158 @@
+"""The set_scope tool (P30): whole regions, can't-answer cases, polygons needed, ambiguity, year, security slot."""
+
+import pytest
+
+from earthgrep.agent_schemas import CantAnswerReason, ConceptCard, EventType, Resolution, ToolStatus
+from earthgrep_agents.settings import AgentSettings
+from earthgrep_agents.v2.fakes import ListSink, make_context
+from earthgrep_agents.v2.schemas import SetScopeIn, SetScopeOut
+from earthgrep_agents.v2.tools.set_scope import SetScopeTool, other_year, scope_label
+
+CARD = ConceptCard(label="Golf course", features=["fairways", "greens"], look_alikes=["park"])
+
+
+def _in(regions: list[str], **kw: object) -> SetScopeIn:
+    base: dict[str, object] = {
+        "search_id": "new", "title": "Golf courses", "user_words": "golf courses", "regions": regions,
+        "resolution_m": Resolution.m40, "concept_card": CARD, "visible": True, "visible_reason": "large green areas",
+    }  # fmt: skip
+    return SetScopeIn.model_validate(base | kw)
+
+
+async def _run(regions: list[str], polygons: bool = True, **kw: object) -> tuple[SetScopeOut, object, object]:
+    settings = AgentSettings(_env_file=None, AGENT_POLYGONS=polygons)  # type: ignore[call-arg]
+    ctx = await make_context(settings=settings)
+    res = await SetScopeTool().run(ctx, _in(regions, **kw))
+    assert isinstance(res.output, SetScopeOut)
+    return res.output, res, ctx
+
+
+async def test_one_state_opens_a_search_with_a_scope() -> None:
+    out, res, ctx = await _run(["Massachusetts"], expected_results=40)
+    assert out.status is ToolStatus.ok
+    assert out.search_possible is True
+    assert out.search_id == "s1"
+    assert out.regions == ["US-MA"]
+    assert out.scope_line == "Massachusetts · 2025 · 40 m"
+    assert out.cells == pytest.approx(13.4e6, rel=0.02)
+    assert out.scan_cells == 6_000_000
+    assert out.coverage == 1.0
+    assert out.expected_results == 40
+    assert out.potential_results == 100
+    assert out.security.flags == []
+    assert out.security.action == "none"
+    assert not res.reply_now  # type: ignore[attr-defined]
+    s = await ctx.store.get_search(res.search_id)  # type: ignore[attr-defined]
+    assert s.search_possible
+    assert s.resolution_m is Resolution.m40
+    scope = await ctx.store.get_scope(s.scope_id)
+    assert scope.kind == "regions"
+    assert scope.year == 2025
+    assert isinstance(ctx.events, ListSink)  # type: ignore[attr-defined]
+    assert len(ctx.events.of(EventType.scope)) == 1  # type: ignore[attr-defined]
+
+
+async def test_groups_countries_and_the_whole_index() -> None:
+    out, _, _ = await _run(["New England", "Quebec"], resolution_m=Resolution.m320)
+    assert out.regions == ["CA-QB", "US-CT", "US-MA", "US-ME", "US-NH", "US-RI", "US-VT"]
+    assert out.scope_line == "New England and Quebec · 2025 · 320 m"
+    out, _, _ = await _run(["everywhere"])
+    assert out.regions == ["ALL"]
+    assert out.cells == pytest.approx(27e9, rel=0.03)
+    assert out.scan_cells == pytest.approx(0.006 * (out.cells or 0), rel=0.01)  # 0.6 % beats n above 1 B cells
+    assert any("Africa" in w for w in out.warnings)
+
+
+async def test_outside_coverage_is_not_possible_and_replies_now() -> None:
+    out, res, ctx = await _run(["Kenya"])
+    assert out.status is ToolStatus.not_possible
+    assert out.search_possible is False
+    assert out.reason_code is CantAnswerReason.outside_coverage
+    assert "Kenya" in (out.reason or "")
+    assert res.reply_now  # type: ignore[attr-defined]
+    s = await ctx.store.get_search(res.search_id)  # type: ignore[attr-defined]
+    assert s.search_possible is False
+    assert s.reason_code is CantAnswerReason.outside_coverage
+
+
+async def test_partly_outside_searches_the_covered_part() -> None:
+    out, _, _ = await _run(["Kenya", "Brazil"])
+    assert out.status is ToolStatus.ok
+    assert out.regions == ["BR"]
+    assert any("Kenya" in w for w in out.warnings)
+
+
+@pytest.mark.parametrize(
+    ("kw", "code"),
+    [
+        ({"change_over_time": True}, CantAnswerReason.change_over_time),
+        ({"visible": False, "visible_reason": "indoor use cannot be seen"}, CantAnswerReason.not_visible),
+    ],
+)
+async def test_cannot_answer_cases(kw: dict[str, object], code: CantAnswerReason) -> None:
+    out, res, _ = await _run(["Massachusetts"], **kw)
+    assert out.status is ToolStatus.not_possible
+    assert out.reason_code is code
+    assert res.reply_now  # type: ignore[attr-defined]
+
+
+async def test_too_few_cells(monkeypatch: pytest.MonkeyPatch) -> None:
+    from earthgrep_agents.v2.tools import set_scope
+
+    monkeypatch.setattr(set_scope.aliases, "cell_estimate", lambda regions, res: 9)
+    out, _, _ = await _run(["Rhode Island"])
+    assert out.reason_code is CantAnswerReason.too_few_cells
+    assert out.cells == 9
+
+
+async def test_ambiguous_place_asks() -> None:
+    out, res, _ = await _run(["Georgia"])
+    assert out.status is ToolStatus.ambiguous_place
+    assert out.search_possible is None
+    assert any("United States" in c for c in out.candidates)
+    assert res.reply_now  # type: ignore[attr-defined]
+
+
+async def test_unknown_terms_need_a_polygon_or_are_not_supported() -> None:
+    out, res, ctx = await _run(["Barnstable County"])
+    assert out.status is ToolStatus.needs_polygon
+    assert out.unresolved_terms == ["Barnstable County"]
+    assert "set_polygon on s1" in out.next
+    s = await ctx.store.get_search(res.search_id)  # type: ignore[attr-defined]
+    assert s.resolution_m is Resolution.m40  # set_polygon builds on it
+    assert s.scope_id is None
+    assert not res.reply_now  # type: ignore[attr-defined]
+    out, _, _ = await _run(["Barnstable County", "Rhode Island"], polygons=False)
+    assert out.status is ToolStatus.not_supported
+    assert out.regions == ["US-RI"]
+
+
+async def test_another_year_runs_on_2025_with_a_warning() -> None:
+    out, _, _ = await _run(["Texas"], user_words="solar farms in Texas in 2019")
+    assert out.status is ToolStatus.ok
+    assert any("2019" in w and "2025" in w for w in out.warnings)
+
+
+async def test_changing_an_existing_search_keeps_its_handle() -> None:
+    _, res, ctx = await _run(["Massachusetts"])
+    res2 = await SetScopeTool().run(ctx, _in(["Rhode Island"], search_id="s1", potential_results=300))  # type: ignore[arg-type]
+    out2 = res2.output
+    assert isinstance(out2, SetScopeOut)
+    assert out2.search_id == "s1"
+    assert out2.regions == ["US-RI"]
+    assert out2.potential_results == 300
+    s = await ctx.store.get_search(res.search_id)  # type: ignore[attr-defined]
+    assert s.potential_results == 300
+    bad = await SetScopeTool().run(ctx, _in(["Rhode Island"], search_id="s9"))  # type: ignore[arg-type]
+    assert bad.output.status is ToolStatus.error
+
+
+def test_helpers() -> None:
+    assert scope_label(["A"]) == "A"
+    assert scope_label(["A", "B"]) == "A and B"
+    assert scope_label(["A", "B", "C"]) == "A, B and C"
+    assert scope_label(["A", "B", "C", "D"]) == "A, B and 2 more"
+    assert other_year("golf courses in 2019") == 2019
+    assert other_year("golf courses in 2025") is None
+    assert other_year("route 2001 area") == 2001
+    assert other_year("golf courses") is None
