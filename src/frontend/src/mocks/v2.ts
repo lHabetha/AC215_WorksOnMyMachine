@@ -57,6 +57,15 @@ export interface MockState {
   marks?: Record<string, Record<string, MockMark>>; // search id -> place id -> the user's mark
 }
 
+/** check_result events name the imagery they saw (#178): NAIP mostly, Sentinel-2 for about one place in five. */
+function withImagery(type: string, data: Record<string, unknown>) {
+  if (type !== "check_result" || "image_source" in data) return data;
+  const h = [...String(data.place_id)].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7);
+  return h % 5 === 0
+    ? { ...data, image_source: "sentinel2", image_gsd_m: 10 }
+    : { ...data, image_source: "naip", image_gsd_m: 0.6 };
+}
+
 /** Mock seconds per recorded second: a recorded 83 s search plays in ~28 s. */
 export const SPEED = 3;
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -73,7 +82,7 @@ export function timeline(name: FixtureName) {
     const s = Date.parse(e.at);
     const i = seen.get(s) ?? 0;
     seen.set(s, i + 1);
-    return { ...e, ms: (s - t0 + (1000 * i) / bySecond.get(s)!) / SPEED };
+    return { ...e, data: withImagery(e.type, e.data), ms: (s - t0 + (1000 * i) / bySecond.get(s)!) / SPEED };
   });
 }
 
