@@ -16,6 +16,11 @@ too old for a fast-changing thing.
 | likely_no | −0.5 | Most likely something else |
 | sure_no | −1 | Clearly not, and Haiku can say what it is instead |
 
+**Examples on coarse images.** An example from OSM, Wikidata or a geocoded web place that Haiku calls `unsure` on a
+coarse image (Sentinel-2, 10 m) counts as `likely_yes` (+0.5): the source vouches for it, the image just cannot show
+it. It is accepted and seeds the search; Haiku's own label stays visible. Examples that end up unsure are always
+shown with the results, marked as examples.
+
 ## Inputs
 
 - `search_id`: the search (`s1`).
