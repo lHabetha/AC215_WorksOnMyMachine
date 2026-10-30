@@ -78,3 +78,33 @@ export function checkNote(places: Place[]) {
     .map(([s, n]) => `${n} ${s}`);
   return `Checked ${checked.length} on aerial images: ${parts.join(", ")}.`;
 }
+
+// ---- /app2 (search agent v2): every label the new app shows, so they can be renamed here without touching the enums
+// of agent_schemas.py (Tier, ShowFilter). ----
+
+/** The results sidebar's groups, most to least sure (agent_schemas Tier, TIER_ORDER). */
+export const TIER_ORDER = ["sure_yes", "likely_yes", "unsure", "unchecked", "likely_no", "sure_no"] as const;
+export type TierId = (typeof TIER_ORDER)[number];
+export const TIER_WORDS: Record<TierId, string> = {
+  sure_yes: "Sure",
+  likely_yes: "Probably",
+  unsure: "Unsure",
+  unchecked: "Not checked",
+  likely_no: "Probably not",
+  sure_no: "Sure not",
+};
+
+/** The results filter (agent_schemas ShowFilter). */
+export const FILTER_WORDS = { default: "Default", all: "All", sure: "Sure" } as const;
+
+export const PANE_WORDS = {
+  chats: "Chats",
+  chat: "Chat",
+  map: "Map",
+  results: "Results",
+  newChat: "New chat",
+  fold: (pane: string) => `Fold ${pane.toLowerCase()}`,
+  open: (pane: string) => `Open ${pane.toLowerCase()}`,
+  resize: (pane: string) => `Resize ${pane.toLowerCase()}`,
+  account: "Account",
+} as const;
