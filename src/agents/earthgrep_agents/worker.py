@@ -58,6 +58,11 @@ async def run_job(ctx: dict[str, Any], job_id: str) -> str:
         return "expired"
     if meta["status"] != "queued":
         return f"skipped ({meta['status']})"  # never run a job twice
+    if meta.get("cancel_requested"):  # Stop pressed while it waited in the queue
+        await store.set_status(redis, job_id, "cancelled")
+        await store.append_event(redis, job_id, "status", {"phase": "cancelled", "detail": None})
+        log.info("job cancelled before start", extra={"job_id": job_id})
+        return "cancelled"
     # Prefer an idle worker: every worker polls the same queue and the first to poll takes every job it sees, so
     # jobs sent together all landed on one VM. A busy worker hands a job back once (arq Retry), so an idle worker on
     # another VM gets it; if none takes it, the busy worker runs it on the next try. (Each VM also has its own
