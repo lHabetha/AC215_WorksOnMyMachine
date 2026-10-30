@@ -87,7 +87,13 @@ function Chips({ checks }: { checks: ToolItem["checks"] }) {
   return (
     <div className="chips">
       {shown.map((c) => (
-        <figure key={c.place_id} className={`chip t-${c.label}`} title={`${TIER_WORDS[c.label]}: ${c.reason ?? ""}`}>
+        <figure
+          key={c.place_id}
+          className={`chip t-${c.label}`}
+          title={`${TIER_WORDS[c.label]}: ${c.reason ?? ""}`}
+          role="img"
+          aria-label={`${TIER_WORDS[c.label]} (${c.score})`}
+        >
           {c.chip_url ? <img src={c.chip_url} alt="" loading="lazy" decoding="async" /> : <span className="no-img" />}
           <figcaption className="num">{c.score > 0 ? `+${c.score}` : c.score}</figcaption>
         </figure>

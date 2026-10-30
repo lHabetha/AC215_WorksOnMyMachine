@@ -678,3 +678,37 @@ body.eg2-dragging .eg2 .pane {
     color: var(--ink);
   }
 }
+
+/* ---------- accessibility and phones ---------- */
+.eg2 .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (max-width: 767px) {
+  /* 16 px keeps iOS from zooming into the composer */
+  .eg2 .composer .composer-box textarea {
+    font-size: 16px;
+  }
+  .eg2 .chat-head,
+  .eg2 .chat-scroll {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .eg2 .composer {
+    padding: 8px 12px 10px;
+  }
+  .eg2 .tool-ms {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .eg2 *,
+  .eg2 *::before,
+  .eg2 *::after {
+    transition-duration: 0.01ms !important;
+  }
+}

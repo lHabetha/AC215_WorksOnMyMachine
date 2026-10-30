@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Wordmark } from "../components/Bits";
 import { CHAT_WORDS } from "../lib/words";
 import AgentTurn from "./AgentTurn";
+import { exportRound } from "./exportRound";
 import { setApp2 } from "./store";
 import { shownTurnKey, shownView, type Turn } from "./useChat";
 
@@ -45,7 +46,6 @@ export default function ChatPane({ turns, loading, missing, busy, onSend, onStop
       <div
         ref={scroller}
         className="chat-scroll"
-        aria-live="polite"
         onScroll={(e) => {
           const el = e.currentTarget;
           pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
@@ -64,6 +64,7 @@ export default function ChatPane({ turns, loading, missing, busy, onSend, onStop
               <AgentTurn
                 turn={t}
                 shown={t.key === shownKey}
+                onExport={exportRound}
                 onShow={(searchId) => {
                   setPicked(t.key);
                   onPickSearch?.(searchId);
@@ -73,9 +74,21 @@ export default function ChatPane({ turns, loading, missing, busy, onSend, onStop
           ))
         )}
       </div>
+      <p className="sr-only" aria-live="polite">
+        {announce(last)}
+      </p>
       <Composer busy={busy} disabled={missing} onSend={onSend} onStop={onStop} />
     </div>
   );
+}
+
+/** What a screen reader hears about the latest turn: that it started, and how it ended (not every streamed word). */
+function announce(t: Turn | undefined) {
+  if (!t) return "";
+  if (t.error) return t.error;
+  const final = t.events.find((e) => e.type === "final")?.data as { text?: string } | undefined;
+  if (final?.text) return final.text;
+  return t.end && t.end !== "done" ? CHAT_WORDS.ended(t.end) : CHAT_WORDS.working;
 }
 
 function Composer({

@@ -2,6 +2,7 @@
 // every border drags (and takes arrow keys; a double click resets it). On phones the panes become bottom tabs: Chat,
 // Map, Results, with the chats list behind a button. One DOM for both, so the map is never rebuilt.
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useLocation } from "react-router";
 import { PANE_WORDS } from "../lib/words";
 import { fit, loadLayout, PANES, PHONE_BELOW, resize, saveLayout, toggle, type Layout, type PaneId } from "./layout";
 import { IconChats, IconFold, IconResults } from "./icons";
@@ -33,6 +34,13 @@ export default function Shell(props: ShellProps) {
   const viewport = useViewport();
   const [saved, setSaved] = useState<Layout>(() => loadLayout(window.innerWidth));
   const [ownTab, setOwnTab] = useState<PhoneTab>("chat");
+  // Phone: picking a chat (or New chat) in the chats tab goes on to that chat.
+  const { pathname } = useLocation();
+  const [seenPath, setSeenPath] = useState(pathname);
+  if (pathname !== seenPath) {
+    setSeenPath(pathname);
+    if (ownTab === "chats") setOwnTab("chat");
+  }
   const tab = props.tab ?? ownTab;
   const setTab = (t: PhoneTab) => (props.onTab ?? setOwnTab)(t);
   useEffect(() => saveLayout(saved), [saved]);

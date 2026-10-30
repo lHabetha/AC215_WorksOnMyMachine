@@ -145,7 +145,7 @@ def _where(scope: Scope, region: str | None) -> tuple[str | None, list[float] | 
         return scope.regions[0], None, True
     if scope.polygon:
         flat: list[Any] = scope.polygon["coordinates"]
-        while isinstance(flat[0][0], list):
+        while isinstance(flat[0][0], list | tuple):  # GeoJSON from shapely has tuples
             flat = [pt for part in flat for pt in part]
         xs, ys = [p[0] for p in flat], [p[1] for p in flat]
         return None, [min(xs), min(ys), max(xs), max(ys)], False  # the bbox holds more than the polygon
