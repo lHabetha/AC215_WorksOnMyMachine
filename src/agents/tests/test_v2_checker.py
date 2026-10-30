@@ -333,3 +333,11 @@ async def test_wide_chips_get_1024_px_unless_the_source_is_coarse(source, native
     assert ck.chip_pixels(1000, settings()) == 512
     assert ck.chip_pixels(1001, settings()) == 1024
     assert ck.chip_pixels(1500, settings(AGENT_CHIP_PX_WIDE=768)) == 768
+
+
+def test_esri_images_carry_no_date():
+    line = ck.image_line({"source": "esri", "effective_gsd_m": 0.59, "captured": None}, 300)
+    assert line.startswith("Image: Esri World Imagery (date unknown), 300 m wide")
+    assert "taken" not in line
+    volatile = CARD.model_copy(update={"volatile": True})
+    assert ck.cap_label(CheckLabel.sure_no, Seen.clear, volatile, {"effective_gsd_m": 0.6, "captured": None})[1] is None

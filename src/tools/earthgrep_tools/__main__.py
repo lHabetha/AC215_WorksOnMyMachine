@@ -182,7 +182,7 @@ def _tag_sample(build: Path, out: Path, per_cluster: int, sharp_gsd: float, seed
     from earthgrep_tools.sources import source_names
     from earthgrep_tools.tagsample import sample
 
-    names = source_names(ToolSettings().imagery_sources)
+    names = [n for n in source_names(ToolSettings().imagery_sources) if n != "esri"]  # never Esri in a batch
     t0 = time.time()
     table = sample(build, names, per_cluster=per_cluster, sharp_gsd_m=sharp_gsd, seed=seed)
     pq.write_table(table, out)
