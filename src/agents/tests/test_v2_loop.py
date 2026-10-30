@@ -371,3 +371,26 @@ async def test_cp2_job_end_to_end_on_the_worker_path() -> None:
     types = [e["type"] for e in await jobs.get_events(r, "j1")]
     for t in ("thinking", "tool_start", "tool_end", "round", "show", "cost", "final"):
         assert t in types
+
+
+async def test_show_only_follow_up_ends_as_results() -> None:
+    from earthgrep_agents.v2.tools.find_feedback import FindFeedbackTool
+
+    h = {"search_id": "s1"}
+    ctx, model = await _ctx([
+        ("set_scope", SCOPE), ("find_examples", h | {"source": "osm"}), ("search", h | {"type": "initial"}),
+        ("check", h), ("show", h), "Found them.",
+    ])  # fmt: skip
+    reg = registry()
+    reg.register(FindFeedbackTool())
+    assert (await run_message(ctx, Recorder(ctx), "golf courses in MA", [], reg)).kind is FinalKind.results
+    diagnosis = {"wants": "See every result", "complaint": "show_differently", "evidence": "sure_no hidden",
+                 "change": "show all"}  # fmt: skip
+    model.turns = [("find_feedback", h), ("find_feedback", h | {"diagnosis": diagnosis}),
+                   ("show", h | {"filter": "all"}), "Here are all of them."]  # fmt: skip
+    ctx.message_id, ctx.job_id, ctx.search_id, ctx.started = new_id(), "job2", None, time.monotonic()
+    later = utcnow() + timedelta(seconds=1)
+    await ctx.store.add_message(Message(id=ctx.message_id, chat_id=ctx.chat_id, role="agent", created_at=later))
+    final = await run_message(ctx, Recorder(ctx), "show me all of them", [], reg)
+    assert final.kind is FinalKind.results
+    assert len(_events(ctx, EventType.show)) == 2
