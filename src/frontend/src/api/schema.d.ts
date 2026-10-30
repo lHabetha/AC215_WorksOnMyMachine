@@ -217,6 +217,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The caller's chats, newest first (deleted ones left out). */
+        get: operations["listChats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chats/{chat_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Messages, searches and each search's latest round, results and labels. Other users' chats: 404. */
+        get: operations["getChat"];
+        put?: never;
+        post?: never;
+        delete: operations["deleteChat"];
+        options?: never;
+        head?: never;
+        patch: operations["renameChat"];
+        trace?: never;
+    };
+    "/jobs/{job_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Stop: the agent finishes its current step (a running check finishes), then ends with kind cancelled. */
+        post: operations["cancelJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/steps/{step_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The full input and output of one process step (tool_start / tool_end events carry its step_id). */
+        get: operations["getStep"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -349,10 +417,12 @@ export interface components {
             options?: {
                 regions?: string[] | null;
                 k?: number | null;
+                /** Format: uuid */
+                search_id?: string | null;
             } | null;
         };
         /** @enum {string} */
-        JobStatus: "queued" | "running" | "done" | "failed";
+        JobStatus: "queued" | "running" | "done" | "failed" | "cancelled";
         JobCreated: {
             job_id: string;
             status: components["schemas"]["JobStatus"];
@@ -377,14 +447,16 @@ export interface components {
             updated_at: string;
             last_seq: number;
             events: components["schemas"]["Event"][];
+            /** @description v2: Anthropic cost of this job so far (from the ledger) */
+            cost_usd?: number | null;
         };
-        /** @description Append-only job event. Known types: status, plan, message, results, error, tool, seeds, check. Clients must ignore unknown types. */
+        /** @description Append-only job event. Known types: status, plan, message, results, error, tool, seeds, check; v2 (1.3.0): thinking, tool_start, tool_end, searches, scope, examples, check_result, round, show, cost, final. Clients must ignore unknown types. */
         Event: {
             seq: number;
             type: string;
             /** Format: date-time */
             at: string;
-            data: components["schemas"]["StatusData"] | components["schemas"]["PlanData"] | components["schemas"]["MessageData"] | components["schemas"]["ResultsData"] | components["schemas"]["ErrorBody"] | components["schemas"]["ToolData"] | components["schemas"]["SeedsData"] | components["schemas"]["CheckData"] | {
+            data: components["schemas"]["StatusData"] | components["schemas"]["PlanData"] | components["schemas"]["MessageData"] | components["schemas"]["ResultsData"] | components["schemas"]["ErrorBody"] | components["schemas"]["ToolData"] | components["schemas"]["SeedsData"] | components["schemas"]["CheckData"] | components["schemas"]["ThinkingDelta"] | components["schemas"]["ToolStart"] | components["schemas"]["ToolEnd"] | components["schemas"]["SearchesData"] | components["schemas"]["ScopeData"] | components["schemas"]["ExamplesData"] | components["schemas"]["CheckResultData"] | components["schemas"]["RoundData"] | components["schemas"]["ShowData"] | components["schemas"]["CostData"] | components["schemas"]["FinalData"] | {
                 [key: string]: unknown;
             };
         };
@@ -508,7 +580,524 @@ export interface components {
             status: string;
             confidence?: number | null;
             reason?: string | null;
+            tier?: components["schemas"]["Tier"] | null;
+            score?: number | null;
         };
+        BestCell: {
+            cell_id: number;
+            score: number;
+            lon: number;
+            lat: number;
+        };
+        /** @enum {string} */
+        CantAnswerReason: "outside_coverage" | "too_few_cells" | "not_visible" | "change_over_time" | "sensitive" | "nothing_reliable" | "budget";
+        ChatDetail: {
+            chat: components["schemas"]["ChatSummary"];
+            messages: components["schemas"]["Message"][];
+            searches: components["schemas"]["SearchDetail"][];
+        } & {
+            [key: string]: unknown;
+        };
+        ChatList: {
+            chats: components["schemas"]["ChatSummary"][];
+            /**
+             * Format: date-time
+             * @description Pass as ?before= for the next (older) page
+             */
+            next_before?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        ChatRename: {
+            title: string;
+        };
+        ChatSummary: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            /** Format: uuid */
+            active_search_id?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** @enum {string} */
+        CheckBias: "none" | "strict" | "lenient" | "exclude";
+        /**
+         * @description Haiku's (or the user's) verdict on one place. UI words live in the frontend's lib/words.ts.
+         * @enum {string}
+         */
+        CheckLabel: "sure_yes" | "likely_yes" | "unsure" | "likely_no" | "sure_no";
+        /** @description One checked place, streamed as Haiku answers. */
+        CheckResultData: {
+            /** Format: uuid */
+            search_id: string;
+            /** Format: uuid */
+            place_id: string;
+            /** Format: uuid */
+            round_id?: string | null;
+            label: components["schemas"]["CheckLabel"];
+            score: number;
+            reason?: string | null;
+            chip_id?: string | null;
+            chip_url?: string | null;
+            seen?: components["schemas"]["Seen"] | null;
+            /** @default false */
+            capped: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /** @description What Haiku judges against; fixed across a search's rounds. */
+        ConceptCard: {
+            label: string;
+            features: string[];
+            look_alikes?: string[];
+            typical_size_m?: number | null;
+            min_feature_m?: number | null;
+            /** @default false */
+            volatile: boolean;
+        };
+        CostData: {
+            message_usd: number;
+            /** @default 2 */
+            budget_usd: number;
+            search_usd?: number | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * @description check's verdict on a round (found vs expected), with a suggested next step.
+         * @enum {string}
+         */
+        Diagnosis: "on_target" | "ranking" | "look_alike" | "wrong_examples" | "more_than_expected" | "imagery";
+        /** @enum {string} */
+        ExampleSource: "osm" | "wikidata" | "places";
+        ExamplesData: {
+            /** Format: uuid */
+            search_id: string;
+            examples: components["schemas"]["Place"][];
+            accepted: number;
+            areas: number;
+        } & {
+            [key: string]: unknown;
+        };
+        FinalData: {
+            kind: components["schemas"]["FinalKind"];
+            text: string;
+            /** Format: uuid */
+            search_id?: string | null;
+            reason_code?: components["schemas"]["CantAnswerReason"] | null;
+            scope_line?: string | null;
+            changed?: string | null;
+            /** @default false */
+            new_search: boolean;
+            cost_usd?: number | null;
+            elapsed_s?: number | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * @description How an agent turn ended (messages.kind, the `final` event).
+         * @enum {string}
+         */
+        FinalKind: "results" | "reply" | "question" | "cant_answer" | "error" | "cancelled";
+        JobCancelled: {
+            job_id: string;
+            status: components["schemas"]["JobStatus"];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * @description A check verdict. Belongs to exactly one search (no label crosses searches). The latest label of a place wins;
+         *     a user's mark beats Haiku's.
+         */
+        Label: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            search_id: string;
+            /** Format: uuid */
+            place_id: string;
+            label: components["schemas"]["CheckLabel"];
+            score: number;
+            raw_label?: components["schemas"]["CheckLabel"] | null;
+            cap_reason?: string | null;
+            source: components["schemas"]["LabelSource"];
+            reason?: string | null;
+            instead?: string | null;
+            seen?: components["schemas"]["Seen"] | null;
+            /** @default none */
+            bias: components["schemas"]["CheckBias"];
+            prompt_version?: string | null;
+            chip_id?: string | null;
+            /** Format: uuid */
+            round_id?: string | null;
+            /** Format: uuid */
+            message_id?: string | null;
+            lon: number;
+            lat: number;
+            /** @default 2025 */
+            year: number;
+            /** Format: date-time */
+            created_at: string;
+        };
+        /** @enum {string} */
+        LabelSource: "haiku" | "user";
+        /** @description What is kept of a refine round's model after it is deleted (so find_feedback can explain and repeat it). */
+        LrInfo: {
+            gamma: number;
+            c: number;
+            positives: number;
+            negatives: number;
+            background: number;
+            thin_negatives: boolean;
+            /** @default false */
+            forced: boolean;
+            cv_auc?: number | null;
+            ms_fit?: number | null;
+            ms_scan?: number | null;
+        };
+        Message: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            chat_id: string;
+            /** @enum {string} */
+            role: "user" | "agent";
+            /** @default  */
+            text: string;
+            job_id?: string | null;
+            /** Format: uuid */
+            search_id?: string | null;
+            /** @default done */
+            status: components["schemas"]["MessageStatus"];
+            kind?: components["schemas"]["FinalKind"] | null;
+            reason_code?: components["schemas"]["CantAnswerReason"] | null;
+            cost_usd?: number | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            finished_at?: string | null;
+        };
+        /** @enum {string} */
+        MessageStatus: "queued" | "running" | "done" | "failed" | "cancelled";
+        /**
+         * @description A place of a search: an example (from OSM / Wikidata / the web) or a search result. Results of later rounds that
+         *     are the same place (overlapping cells) reuse its id, so a place checked once keeps its label.
+         */
+        Place: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            search_id: string;
+            origin: components["schemas"]["PlaceOrigin"];
+            source: components["schemas"]["ExampleSource"] | "search";
+            name?: string | null;
+            ref?: string | null;
+            lon: number;
+            lat: number;
+            geometry?: {
+                [key: string]: unknown;
+            } | null;
+            area_m2?: number | null;
+            region?: string | null;
+            best_cells?: components["schemas"]["BestCell"][];
+            accepted?: boolean | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        /** @enum {string} */
+        PlaceOrigin: "example" | "result";
+        /** @enum {integer} */
+        Resolution: 40 | 320;
+        /** @description One place in one round (rank 1 = best). */
+        Result: {
+            /** Format: uuid */
+            round_id: string;
+            /** Format: uuid */
+            place_id: string;
+            rank: number;
+            score: number;
+        };
+        /** @description A round's result as the app lists it. */
+        ResultItem: {
+            /** Format: uuid */
+            place_id: string;
+            rank: number;
+            score: number;
+            tier: components["schemas"]["Tier"];
+            check_score?: number | null;
+            reason?: string | null;
+            lon: number;
+            lat: number;
+            geometry?: {
+                [key: string]: unknown;
+            } | null;
+            area_m2?: number | null;
+            region?: string | null;
+            chip_id?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        Round: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            search_id: string;
+            n: number;
+            type: components["schemas"]["SearchType"];
+            /** Format: uuid */
+            message_id?: string | null;
+            /** Format: uuid */
+            scope_id: string;
+            resolution_m: components["schemas"]["Resolution"];
+            /** @default 2025 */
+            year: number;
+            potential_results: number;
+            direction: number[];
+            fingerprint: string;
+            example_ids?: string[];
+            /** @default 0 */
+            label_count: number;
+            /** @default none */
+            check_bias: components["schemas"]["CheckBias"];
+            lr?: components["schemas"]["LrInfo"] | null;
+            cells_in_scope?: number | null;
+            cells_scanned?: number | null;
+            ms_search?: number | null;
+            diagnosis?: components["schemas"]["Diagnosis"] | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        /** @description A round's results (up to MAX_POTENTIAL), sent after the search and again with tiers after the check. */
+        RoundData: {
+            /** Format: uuid */
+            search_id: string;
+            /** Format: uuid */
+            round_id: string;
+            n: number;
+            type: components["schemas"]["SearchType"];
+            resolution_m: components["schemas"]["Resolution"];
+            /** @default 2025 */
+            year: number;
+            results: components["schemas"]["ResultItem"][];
+            tier_counts?: {
+                [key: string]: number;
+            };
+            changed?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * @description Where a search looks. kind=regions: whole index regions (no polygon). kind=polygon: a GeoJSON (Multi)Polygon
+         *     stored as a mask in the search service (`search_scope_id`).
+         */
+        Scope: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            search_id: string;
+            /** @enum {string} */
+            kind: "regions" | "polygon";
+            label: string;
+            regions?: string[];
+            polygon?: {
+                [key: string]: unknown;
+            } | null;
+            recipe?: {
+                [key: string]: unknown;
+            };
+            search_scope_id?: string | null;
+            resolution_m: components["schemas"]["Resolution"];
+            /** @default 2025 */
+            year: number;
+            cells: number;
+            scan_cells?: number | null;
+            coverage: number;
+            area_km2?: number | null;
+            expected_results?: number | null;
+            /** @default 100 */
+            potential_results: number;
+            search_possible: boolean;
+            reason_code?: components["schemas"]["CantAnswerReason"] | null;
+            reason?: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        ScopeData: {
+            /** Format: uuid */
+            search_id: string;
+            scope: components["schemas"]["Scope"];
+        } & {
+            [key: string]: unknown;
+        };
+        Search: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            chat_id: string;
+            handle: string;
+            title: string;
+            concept_card?: components["schemas"]["ConceptCard"] | null;
+            /** Format: uuid */
+            scope_id?: string | null;
+            resolution_m?: components["schemas"]["Resolution"] | null;
+            /** @default 2025 */
+            year: number;
+            /** @default 100 */
+            potential_results: number;
+            expected_results?: number | null;
+            search_possible?: boolean | null;
+            reason_code?: components["schemas"]["CantAnswerReason"] | null;
+            /** @default 0 */
+            rounds: number;
+            /** @default 0 */
+            shown: number;
+            /** @default 1 */
+            schema_version: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description One search of a chat with its current scope, its latest round and that round's results and labels. */
+        SearchDetail: {
+            search: components["schemas"]["Search"];
+            scope?: components["schemas"]["Scope"] | null;
+            latest_round?: components["schemas"]["Round"] | null;
+            results?: components["schemas"]["Result"][];
+            /** @description Examples and the latest round's places */
+            places?: components["schemas"]["Place"][];
+            /** @description This search's labels only */
+            labels?: components["schemas"]["Label"][];
+            shown?: components["schemas"]["ShowData"] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        SearchSummary: {
+            /** Format: uuid */
+            id: string;
+            handle: string;
+            title: string;
+            line: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * @description initial = mean of the accepted examples; refine = anchored LR. The direction always follows the type.
+         * @enum {string}
+         */
+        SearchType: "initial" | "refine" | "historic";
+        SearchesData: {
+            /** Format: uuid */
+            active_search_id: string | null;
+            searches: components["schemas"]["SearchSummary"][];
+            /** Format: uuid */
+            opened?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * @description How well Haiku could see the thing at this image's sharpness.
+         * @enum {string}
+         */
+        Seen: "clear" | "limited" | "not_visible";
+        ShowData: {
+            /** Format: uuid */
+            search_id: string;
+            /** Format: uuid */
+            round_id: string;
+            filter: components["schemas"]["ShowFilter"];
+            place_ids: string[];
+            total: number;
+            note?: string | null;
+            scope_line: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** @enum {string} */
+        ShowFilter: "default" | "all" | "sure";
+        /** @description One model call or tool call of an agent turn (agent_steps). What find_feedback reads. */
+        Step: {
+            /** Format: uuid */
+            id: string;
+            job_id: string;
+            user_id: string;
+            /** Format: uuid */
+            chat_id?: string | null;
+            /** Format: uuid */
+            message_id?: string | null;
+            /** Format: uuid */
+            search_id?: string | null;
+            seq: number;
+            kind: components["schemas"]["StepKind"];
+            name: string;
+            input?: {
+                [key: string]: unknown;
+            };
+            output?: {
+                [key: string]: unknown;
+            } | null;
+            /** @default  */
+            summary: string;
+            status?: components["schemas"]["ToolStatus"] | null;
+            /** Format: date-time */
+            started_at: string;
+            ms?: number | null;
+        };
+        /** @description A process-panel item's full tool input and output. */
+        StepDetail: {
+            step: components["schemas"]["Step"];
+        } & {
+            [key: string]: unknown;
+        };
+        /** @enum {string} */
+        StepKind: "model_call" | "tool_call" | "server_tool" | "gate";
+        /** @description A piece of the model's summarized thinking, streamed word by word. `block` numbers the thinking blocks. */
+        ThinkingDelta: {
+            block: number;
+            delta: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * @description What the results sidebar groups by: a CheckLabel, or `unchecked` (no label: no image, refusal, Stop).
+         * @enum {string}
+         */
+        Tier: "sure_yes" | "likely_yes" | "unsure" | "unchecked" | "likely_no" | "sure_no";
+        ToolEnd: {
+            call_id: string;
+            /** Format: uuid */
+            step_id: string;
+            tool: string;
+            status: components["schemas"]["ToolStatus"];
+            summary: string;
+            next?: string | null;
+            ms?: number | null;
+        } & {
+            [key: string]: unknown;
+        };
+        ToolStart: {
+            call_id: string;
+            /** Format: uuid */
+            step_id: string;
+            tool: string;
+            input?: {
+                [key: string]: unknown;
+            };
+            /** Format: uuid */
+            search_id?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * @description `status` of a tool result. Each tool doc (v2/docs/<tool>.md) lists the values it uses.
+         * @enum {string}
+         */
+        ToolStatus: "ok" | "refused" | "error" | "not_possible" | "needs_polygon" | "unresolved" | "ambiguous_place" | "not_supported" | "ready" | "can_search" | "cannot";
     };
     responses: {
         /** @description Error */
@@ -916,6 +1505,167 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    listChats: {
+        parameters: {
+            query?: {
+                limit?: number;
+                before?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatList"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            501: components["responses"]["Error"];
+        };
+    };
+    getChat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            501: components["responses"]["Error"];
+        };
+    };
+    deleteChat: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Earthgrep-Client": components["parameters"]["ClientHeader"];
+            };
+            path: {
+                chat_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted (hidden at once, purged after 30 days); a running job is cancelled */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            501: components["responses"]["Error"];
+        };
+    };
+    renameChat: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Earthgrep-Client": components["parameters"]["ClientHeader"];
+            };
+            path: {
+                chat_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatRename"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatSummary"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            501: components["responses"]["Error"];
+        };
+    };
+    cancelJob: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Earthgrep-Client": components["parameters"]["ClientHeader"];
+            };
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobCancelled"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            501: components["responses"]["Error"];
+        };
+    };
+    getStep: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                step_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StepDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            501: components["responses"]["Error"];
         };
     };
 }

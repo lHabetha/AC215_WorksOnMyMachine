@@ -1,0 +1,9 @@
+{"job_id": "d2d0f9402dcb6f13e387cf4f36400a3f", "conversation_id": "a58fc362-ccf0-40fb-90b8-bad85ed2c535", "client_msg_id": "d9179515-b1b6-4d5a-b179-897c512f3a57", "text": "golf courses in Georgia", "status": "done", "created_at": "2026-10-29T18:00:00Z", "updated_at": "2026-10-29T18:00:02Z", "last_seq": 7, "cost_usd": 0.01, "events": [
+{"seq":1,"type":"status","at":"2026-10-29T18:00:00Z","data":{"phase":"queued","detail":null}},
+{"seq":2,"type":"status","at":"2026-10-29T18:00:00Z","data":{"phase":"running","detail":null}},
+{"seq":3,"type":"tool_start","at":"2026-10-29T18:00:01Z","data":{"call_id":"toolu_question_01","step_id":"db994923-0279-4ab5-93c6-933a4304461c","tool":"set_scope","input":{"search_id":"new","title":"Golf courses","regions":["Georgia"],"resolution_m":40}}},
+{"seq":4,"type":"tool_end","at":"2026-10-29T18:00:01Z","data":{"call_id":"toolu_question_01","step_id":"db994923-0279-4ab5-93c6-933a4304461c","tool":"set_scope","status":"ambiguous_place","summary":"Georgia: the US state or the country?","next":"Ask the user which Georgia.","ms":200}},
+{"seq":5,"type":"cost","at":"2026-10-29T18:00:01Z","data":{"message_usd":0.01,"budget_usd":2.0}},
+{"seq":6,"type":"final","at":"2026-10-29T18:00:02Z","data":{"kind":"question","text":"Do you mean **Georgia, the US state**, or **Georgia, the country**?","new_search":false,"cost_usd":0.01}},
+{"seq":7,"type":"status","at":"2026-10-29T18:00:02Z","data":{"phase":"done","detail":null}}
+]}

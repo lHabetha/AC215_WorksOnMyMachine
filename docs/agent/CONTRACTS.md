@@ -97,3 +97,18 @@ G7 per-message time and money.
   (full), `AGENT_SHOW_COST`, `AGENT_MESSAGE_WALL_S` / `AGENT_WRAP_UP_S` / `AGENT_MESSAGE_BUDGET_USD` (1200 / 1080 / 2),
   `AGENT_WEB_SEARCH_MAX_USES` (50), `AGENT_HAIKU_CONCURRENCY` (16), `AGENT_LR`, `AGENT_LR_TIMEOUT_S`,
   `AGENT_POLYGONS` (off until the masks ship).
+
+## API 1.3.0 and frontend fixtures (P05, P06)
+
+- New endpoints (stubs answer 501 `not_implemented` until P12 / P13): `GET /chats?limit&before` → `ChatList`;
+  `GET /chats/{chat_id}` → `ChatDetail` (messages; per search: search, scope, latest round, its results, places,
+  labels of that search only, last show); `PATCH /chats/{chat_id}` `{title}` → `ChatSummary`;
+  `DELETE /chats/{chat_id}` → 204 (soft, cancels a running job); `POST /jobs/{job_id}/cancel` → 202 `JobCancelled`
+  (uses `earthgrep.jobs.request_cancel`); `GET /steps/{step_id}` → `StepDetail` (full tool input/output).
+- `JobStatus` adds `cancelled`; `Job.cost_usd`; `JobCreate.options.k` ≤ 500 and `options.search_id` (the search the user
+  clicked); `Verification.tier` / `score`; `Event.data` lists the v2 payloads. The v2 schemas in openapi.yaml are
+  generated from `earthgrep.agent_schemas` (FastAPI's spec, normalized): change the Python models first, then the
+  YAML, then `npm run gen:api`. Avoid `gt=`/`lt=` bounds in API-visible models (oasdiff reads OAS 3.0 bounds).
+- Fixtures: `src/frontend/src/mocks/fixtures/v2/{golf-ma,cant-answer,question,refined,places-500}.json`, finished jobs
+  with v2 events, made by `uv run python scripts/gen_v2_fixtures.py` (validated against agent_schemas) and checked
+  against openapi.yaml by `src/mocks/fixtures-v2.test.ts`. Wiring them into the mock backend is the frontend's (P41+).

@@ -1,0 +1,12 @@
+{"job_id": "1019b9856fe6ddde223eb9213a79ecc8", "conversation_id": "ef74e28f-fc6c-4a42-83ca-0b8b0e3e13fe", "client_msg_id": "44b5e61d-116c-4988-abf5-3bfd3c432ab7", "text": "solar farms in Kenya", "status": "done", "created_at": "2026-10-29T18:00:00Z", "updated_at": "2026-10-29T18:00:03Z", "last_seq": 10, "cost_usd": 0.01, "events": [
+{"seq":1,"type":"status","at":"2026-10-29T18:00:00Z","data":{"phase":"queued","detail":null}},
+{"seq":2,"type":"status","at":"2026-10-29T18:00:00Z","data":{"phase":"running","detail":null}},
+{"seq":3,"type":"thinking","at":"2026-10-29T18:00:00Z","data":{"block":0,"delta":"Kenya is not one "}},
+{"seq":4,"type":"thinking","at":"2026-10-29T18:00:01Z","data":{"block":0,"delta":"of the 43 countries "}},
+{"seq":5,"type":"thinking","at":"2026-10-29T18:00:01Z","data":{"block":0,"delta":"the index covers.\n"}},
+{"seq":6,"type":"tool_start","at":"2026-10-29T18:00:01Z","data":{"call_id":"toolu_cant-answer_01","step_id":"a98d8753-b4eb-4fe2-b6fc-133d3811ae74","tool":"set_scope","input":{"search_id":"new","title":"Solar farms","regions":["Kenya"],"resolution_m":40}}},
+{"seq":7,"type":"tool_end","at":"2026-10-29T18:00:01Z","data":{"call_id":"toolu_cant-answer_01","step_id":"a98d8753-b4eb-4fe2-b6fc-133d3811ae74","tool":"set_scope","status":"not_possible","summary":"Kenya is outside the searchable area","next":"Tell the user now, with what is covered.","ms":300}},
+{"seq":8,"type":"cost","at":"2026-10-29T18:00:02Z","data":{"message_usd":0.01,"budget_usd":2.0}},
+{"seq":9,"type":"final","at":"2026-10-29T18:00:02Z","data":{"kind":"cant_answer","text":"Kenya is not in my searchable range yet: I can search 43 countries, and Kenya is not one of them.","reason_code":"outside_coverage","new_search":false,"cost_usd":0.01}},
+{"seq":10,"type":"status","at":"2026-10-29T18:00:03Z","data":{"phase":"done","detail":null}}
+]}
