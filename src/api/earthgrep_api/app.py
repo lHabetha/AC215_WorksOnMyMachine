@@ -21,9 +21,11 @@ from redis.asyncio import ConnectionPool, Redis
 from redis.exceptions import RedisError
 
 from earthgrep import jobs as store
+from earthgrep.chats import ChatStore
 from earthgrep.regions import us_states
 from earthgrep.runlog import get_logger
 from earthgrep_api import accounts as acc
+from earthgrep_api import chats as ch
 from earthgrep_api import errors, ratelimit
 from earthgrep_api.errors import ApiError
 from earthgrep_api.models import (
@@ -42,6 +44,7 @@ from earthgrep_api.models import (
     JobCancelled,
     JobCreate,
     JobCreated,
+    JobStatus,
     RegionList,
     Session,
     SessionCreate,
@@ -116,9 +119,10 @@ def create_app(
     enqueue: Enqueue | None = None,
     http: httpx.AsyncClient | None = None,
     accounts: acc.AccountStore | None = None,
+    chats: ChatStore | None = None,
 ) -> FastAPI:
-    """`redis`, `enqueue`, `http` and `accounts` are injectable for tests; by default they come from the settings
-    (accounts: Postgres at DATABASE_URL; without one nobody can log in)."""
+    """`redis`, `enqueue`, `http`, `accounts` and `chats` are injectable for tests; by default they come from the
+    settings (accounts and chats: Postgres at DATABASE_URL; without one nobody can log in, chats stay in memory)."""
     settings = settings or ApiSettings()
 
     @asynccontextmanager
@@ -139,7 +143,12 @@ def create_app(
             pg = acc.PgAccounts(settings.database_url)
             await pg.open()  # the pool connects lazily after the first connection: a DB outage fails logins only
             set_accounts(pg)
+        own_chats = chats is None
+        v1.state.chats = chats or await ch.open_store(settings.database_url)
         yield
+        close = getattr(v1.state.chats, "close", None) if own_chats else None
+        if close is not None:
+            await close()
         if pg is not None:
             await pg.close()
         if own_http:
@@ -160,6 +169,7 @@ def create_app(
         a.state.settings, a.state.redis = settings, r
         a.state.sessions = SessionCodec(settings)
         a.state.accounts, a.state.users = None, None
+    v1.state.chats = chats
 
     def set_accounts(store: acc.AccountStore) -> None:
         cache = acc.UserCache(store)
@@ -168,6 +178,11 @@ def create_app(
 
     if accounts is not None:
         set_accounts(accounts)
+
+    def chats_() -> ChatStore:
+        if v1.state.chats is None:
+            raise ApiError(503, "chats_unavailable", "Chats are not available right now. Try again later.")
+        return v1.state.chats
 
     def store_() -> acc.AccountStore:
         if v1.state.accounts is None:
@@ -433,7 +448,17 @@ def create_app(
             if meta is None:
                 raise ApiError(500, "internal", "Please send the message again.")
             return JSONResponse(JobCreated.model_validate(_created(meta)).model_dump(mode="json"), 200)  # ty: ignore[invalid-return-type]
-        options = body.options.model_dump() if body.options else {}
+        options = body.options.model_dump(mode="json") if body.options else {}
+        try:
+            await ch.start_turn(
+                chats_(), uid, body.conversation_id, body.client_msg_id, job_id, body.text,
+                body.options.search_id if body.options else None,
+            )  # fmt: skip
+        except ApiError:
+            await r.delete(store.idem_key(sid, cmid))
+            await ratelimit.undo(r, f"rl:jobs:u:{uid}")
+            await ratelimit.undo(r, day_key)
+            raise
         meta = await store.create_job(
             r,
             job_id=job_id,
@@ -451,9 +476,18 @@ def create_app(
     @v1.get("/jobs/{job_id}", operation_id="getJob", responses={401: ERR, 404: ERR})
     async def get_job(job_id: str, caller: LoggedIn, after: Annotated[int, Query(ge=0)] = 0) -> Job:
         job = await store.get_job(r, job_id, after)
-        if job is None or job.get("user_id") != caller.user_id:  # the user's jobs, from any of their logins
+        if job is None:  # Redis keeps a job 24 h; after that its chat messages tell what it did
+            job = await ch.job_from_history(chats_(), job_id, caller.user_id)
+            if job is not None:
+                job["events"] = [e for e in job["events"] if e["seq"] > after]
+        elif job.get("user_id") != caller.user_id:  # the user's jobs, from any of their logins
+            job = None
+        elif job["status"] in store.TERMINAL:
+            agent = await chats_().message_for_job(job_id)
+            job["cost_usd"] = agent.cost_usd if agent else None
+        if job is None:
             raise ApiError(404, "not_found", "This job does not exist or has expired.")
-        for k in ("session_id", "user_id", "options"):
+        for k in ("session_id", "user_id", "options", "cancel_requested"):
             job.pop(k, None)
         return Job.model_validate(job)
 
@@ -484,31 +518,38 @@ def create_app(
         kind = "image/jpeg" if png[:3] == b"\xff\xd8\xff" else "image/png"
         return Response(png, media_type=kind, headers={"Cache-Control": "private, max-age=86400"})
 
-    # ---- v2 chats, cancel, steps (contract P05): stubs until P12 / P13 build them ---------------------------------
-    def not_built(what: str) -> ApiError:
-        return ApiError(501, "not_implemented", f"{what} is not available yet.")
-
+    # ---- v2 chats, cancel, steps (contract P05; built in P12 / P13) ---------------------------------------------
     v2_err: dict[int | str, dict[str, Any]] = {401: ERR, 404: ERR, 501: ERR}
+
+    async def own_chat(chat_id: uuid.UUID, caller: Caller) -> Any:
+        chat = await chats_().get_chat(chat_id, caller.user_id)
+        if chat is None:
+            raise ch.not_found()
+        return chat
 
     @v1.get("/chats", operation_id="listChats", responses=v2_err)
     async def list_chats(
-        _: LoggedIn,
+        caller: LoggedIn,
         limit: Annotated[int, Query(ge=1, le=200)] = 50,
         before: Annotated[datetime | None, Query()] = None,
     ) -> ChatList:
         """The caller's chats, newest first (deleted ones left out)."""
-        raise not_built("The chat list")
+        cs = await chats_().list_chats(caller.user_id, limit=limit, before=before)
+        return ChatList(chats=[ch.summary(c) for c in cs], next_before=cs[-1].updated_at if len(cs) == limit else None)
 
     @v1.get("/chats/{chat_id}", operation_id="getChat", responses=v2_err)
-    async def get_chat(chat_id: uuid.UUID, _: LoggedIn) -> ChatDetail:
+    async def get_chat(chat_id: uuid.UUID, caller: LoggedIn) -> ChatDetail:
         """Messages, searches and each search's latest round, results and labels. Other users' chats: 404."""
-        raise not_built("Chat history")
+        return await ch.chat_detail(chats_(), await own_chat(chat_id, caller))
 
     @v1.patch("/chats/{chat_id}", operation_id="renameChat", responses={**v2_err, 422: ERR})
     async def rename_chat(
-        chat_id: uuid.UUID, body: ChatRename, _: LoggedIn, x_earthgrep_client: ClientHeader
+        chat_id: uuid.UUID, body: ChatRename, caller: LoggedIn, x_earthgrep_client: ClientHeader
     ) -> ChatSummary:
-        raise not_built("Renaming chats")
+        chat = await chats_().rename_chat(chat_id, caller.user_id, body.title.strip() or body.title)
+        if chat is None:
+            raise ch.not_found()
+        return ch.summary(chat)
 
     @v1.delete(
         "/chats/{chat_id}",
@@ -517,18 +558,39 @@ def create_app(
         responses={204: {"description": "Deleted (hidden at once, purged after 30 days); a running job is cancelled"}}
         | v2_err,
     )
-    async def delete_chat(chat_id: uuid.UUID, _: LoggedIn, x_earthgrep_client: ClientHeader) -> Response:
-        raise not_built("Deleting chats")
+    async def delete_chat(chat_id: uuid.UUID, caller: LoggedIn, x_earthgrep_client: ClientHeader) -> Response:
+        await own_chat(chat_id, caller)
+        running = await ch.open_jobs(chats_(), chat_id)
+        if not await chats_().delete_chat(chat_id, caller.user_id):
+            raise ch.not_found()
+        for job_id in running:
+            await store.request_cancel(r, job_id)
+        log.info("chat deleted", extra={"chat_id": str(chat_id), "cancelled_jobs": running})
+        return Response(status_code=204)
 
     @v1.post("/jobs/{job_id}/cancel", operation_id="cancelJob", status_code=202, responses={**v2_err, 409: ERR})
-    async def cancel_job(job_id: str, _: LoggedIn, x_earthgrep_client: ClientHeader) -> JobCancelled:
+    async def cancel_job(job_id: str, caller: LoggedIn, x_earthgrep_client: ClientHeader) -> JobCancelled:
         """Stop: the agent finishes its current step (a running check finishes), then ends with kind cancelled."""
-        raise not_built("Stop")
+        meta = await store.get_meta(r, job_id)
+        if meta is not None and meta.get("user_id") == caller.user_id:
+            if await store.request_cancel(r, job_id):
+                log.info("cancel requested", extra={"job_id": job_id})
+                return JobCancelled(job_id=job_id, status=JobStatus.cancelled)
+            meta = await store.get_meta(r, job_id)  # it ended meanwhile: say how
+            if meta is not None:
+                return JobCancelled(job_id=job_id, status=JobStatus(meta["status"]))
+        old = await ch.job_from_history(chats_(), job_id, caller.user_id) if meta is None else None
+        if old is None:
+            raise ApiError(404, "not_found", "This job does not exist or has expired.")
+        return JobCancelled(job_id=job_id, status=JobStatus(old["status"]))
 
     @v1.get("/steps/{step_id}", operation_id="getStep", responses=v2_err)
-    async def get_step(step_id: uuid.UUID, _: LoggedIn) -> StepDetail:
+    async def get_step(step_id: uuid.UUID, caller: LoggedIn) -> StepDetail:
         """The full input and output of one process step (tool_start / tool_end events carry its step_id)."""
-        raise not_built("Step details")
+        step = await chats_().get_step(step_id)
+        if step is None or step.user_id != caller.user_id:
+            raise ApiError(404, "not_found", "This step does not exist.")
+        return StepDetail(step=step)
 
     @v1.api_route("/{path:path}", methods=["GET", "POST", "DELETE", "PUT", "PATCH"], include_in_schema=False)
     async def unknown(path: str) -> Response:

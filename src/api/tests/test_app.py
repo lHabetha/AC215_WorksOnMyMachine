@@ -367,26 +367,3 @@ def test_openapi_matches_contract_paths():
 
     contract = yaml.safe_load((Path(__file__).parents[3] / "docs/ms2/api/openapi.yaml").read_text())
     assert missing(contract, generated_spec()) == []
-
-
-# ---- v2 stubs (contract P05): logged in only, 501 until P12 / P13 ---------------------------------------------------
-
-
-def test_v2_chat_endpoints_are_stubs(env):
-    client, _, _ = env
-    cid, v1 = uuid.uuid4(), "/api/v1"
-    calls = [
-        ("GET", "/chats", None),
-        ("GET", f"/chats/{cid}", None),
-        ("PATCH", f"/chats/{cid}", {"title": "Golf"}),
-        ("DELETE", f"/chats/{cid}", None),
-        ("POST", "/jobs/abc/cancel", None),
-        ("GET", f"/steps/{uuid.uuid4()}", None),
-    ]
-    for method, path, body in calls:
-        assert_error(client.request(method, v1 + path, json=body, headers=H), 401, "unauthenticated")
-    login(client)
-    for method, path, body in calls:
-        assert_error(client.request(method, v1 + path, json=body, headers=H), 501, "not_implemented")
-    r = client.patch(f"{v1}/chats/{cid}", json={"title": ""}, headers=H)
-    assert r.status_code == 422
