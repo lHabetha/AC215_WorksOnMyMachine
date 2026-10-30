@@ -430,3 +430,20 @@ async def test_results_text_with_an_offer_stays_results() -> None:
         ("check", h), ("show", h), "I found 40 golf courses.\n\nShould I refine to drop the parks?",
     ])  # fmt: skip
     assert (await run_message(ctx, Recorder(ctx), "golf courses in MA", [], registry())).kind is FinalKind.results
+
+
+async def test_a_narrowed_scope_after_a_failed_set_scope_is_named() -> None:
+    many = SCOPE | {"regions": [f"Region {i}" for i in range(61)]}  # over the input cap: an input error
+    ctx, model = await _ctx([("set_scope", many), ("set_scope", SCOPE), "Searching Massachusetts."])
+    final = await run_message(ctx, Recorder(ctx), "golf courses in the US and Europe", [], registry())
+    out = model.params[2]["messages"][-1]["content"][0]["content"]
+    assert "differs from the user's request" in out
+    assert "Note: I searched Massachusetts · 2025 · 40 m instead of Region 0" in final.text
+
+
+async def test_scope_change_only_when_the_terms_differ() -> None:
+    ctx, _ = await _ctx([("set_scope", SCOPE | {"regions": ["Atlantis"]}), ("set_scope", SCOPE), "Ok."])
+    final = await run_message(ctx, Recorder(ctx), "golf courses in MA", [], registry())
+    assert "Note: I searched" in final.text  # Atlantis needs a polygon / is unknown: Massachusetts is a change
+    ctx, _ = await _ctx([("set_scope", SCOPE), ("set_scope", SCOPE), "Ok."])
+    assert "Note:" not in (await run_message(ctx, Recorder(ctx), "golf courses in MA", [], registry())).text
