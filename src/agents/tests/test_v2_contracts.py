@@ -96,7 +96,7 @@ async def test_fakes_implement_the_interfaces() -> None:
         seen.append(v)
 
     card = a.ConceptCard(label="Golf course", features=["greens"])
-    items = [api.CheckItem(place_id=a.new_id(), lon=-71, lat=42) for _ in range(30)]
+    items = [api.CheckItem(place_id=a.new_id(), lon=-71 + 0.01 * i, lat=42) for i in range(30)]
     verdicts = await checker.check(ctx.call(a.LlmPurpose.check), api.CheckRequest(card=card, items=items), on_verdict)
     assert seen == verdicts
     assert len({v.label for v in verdicts}) > 2
