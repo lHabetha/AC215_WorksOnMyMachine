@@ -320,6 +320,44 @@ export interface components {
              * @default false
              */
             setup_required: boolean;
+            /** @description Feature flags of this deployment (1.3.1); only when authenticated */
+            features?: components["schemas"]["SessionFeatures"] | null;
+        };
+        /** @description Feature flags of this deployment (the agent worker's env, read by the API) that change what the app shows */
+        SessionFeatures: {
+            /**
+             * @description AGENT_HARNESS: which agent answers jobs
+             * @default ms2
+             * @enum {string}
+             */
+            harness: "ms2" | "v2";
+            /**
+             * @description AGENT_SHOW_COST: cost per message in the app
+             * @default true
+             */
+            show_cost: boolean;
+            /**
+             * @description AGENT_PROCESS_DETAIL: full tool output one click away
+             * @default full
+             * @enum {string}
+             */
+            process_detail: "full" | "summary";
+            /**
+             * @description AGENT_THINKING_DISPLAY
+             * @default summarized
+             * @enum {string}
+             */
+            thinking_display: "summarized" | "omitted";
+            /**
+             * @description AGENT_POLYGONS: polygon scopes (set_polygon) on
+             * @default false
+             */
+            polygons: boolean;
+            /**
+             * @description AGENT_LR: refine rounds (LR) on
+             * @default true
+             */
+            lr: boolean;
         };
         SessionCreate: {
             email?: string | null;

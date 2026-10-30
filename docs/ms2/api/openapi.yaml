@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Earthgrep API
-  version: 1.3.0
+  version: 1.3.1
   description: >
     Contract between the Earthgrep frontend and the API (MS2). Additive changes only within v1.
     Clients must ignore unknown fields, event types and enum values.
@@ -13,6 +13,7 @@ info:
     POST /jobs/{job_id}/cancel, GET /steps/{step_id}; v2 event types (thinking, tool_start, tool_end, searches, scope,
     examples, check_result, round, show, cost, final); job status cancelled; result tiers; up to 500 results
     (options.k); options.search_id; Job.cost_usd. The new endpoints answer 501 until they are built.
+    1.3.1: Session.features (SessionFeatures: the deployment's v2 feature flags), only when authenticated.
 servers:
   - url: /api/v1
 security:
@@ -482,6 +483,25 @@ components:
           type: boolean
           default: false
           description: No accounts yet; POST /session/setup creates the first admin
+        features:
+          description: Feature flags of this deployment (1.3.1); only when authenticated
+          oneOf:
+            - $ref: "#/components/schemas/SessionFeatures"
+            - { type: "null" }
+    SessionFeatures:
+      type: object
+      description: Feature flags of this deployment (the agent worker's env, read by the API) that change what the app shows
+      properties:
+        harness: { type: string, enum: [ms2, v2], default: ms2, description: "AGENT_HARNESS: which agent answers jobs" }
+        show_cost: { type: boolean, default: true, description: "AGENT_SHOW_COST: cost per message in the app" }
+        process_detail:
+          type: string
+          enum: [full, summary]
+          default: full
+          description: "AGENT_PROCESS_DETAIL: full tool output one click away"
+        thinking_display: { type: string, enum: [summarized, omitted], default: summarized, description: AGENT_THINKING_DISPLAY }
+        polygons: { type: boolean, default: false, description: "AGENT_POLYGONS: polygon scopes (set_polygon) on" }
+        lr: { type: boolean, default: true, description: "AGENT_LR: refine rounds (LR) on" }
     SessionCreate:
       type: object
       required: [password]

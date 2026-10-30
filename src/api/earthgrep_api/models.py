@@ -82,11 +82,23 @@ class UserInfo(_Open):
     last_login_at: datetime | None = None
 
 
+class SessionFeatures(_Open):
+    """Feature flags of this deployment (the agent worker's env, read by the API): what the app shows."""
+
+    harness: Literal["ms2", "v2"] = "ms2"  # AGENT_HARNESS: which agent answers jobs
+    show_cost: bool = True  # AGENT_SHOW_COST: cost per message in the app
+    process_detail: Literal["full", "summary"] = "full"  # AGENT_PROCESS_DETAIL: full tool output one click away
+    thinking_display: Literal["summarized", "omitted"] = "summarized"  # AGENT_THINKING_DISPLAY
+    polygons: bool = False  # AGENT_POLYGONS: polygon scopes (set_polygon) on
+    lr: bool = True  # AGENT_LR: refine rounds (LR) on
+
+
 class Session(_Open):
     authenticated: bool
     expires_at: datetime | None = None
     user: UserInfo | None = None
     setup_required: bool = False  # no accounts yet: POST /session/setup makes the first admin
+    features: SessionFeatures | None = None  # 1.3.1: only when authenticated
 
 
 class SessionCreate(_Closed):
