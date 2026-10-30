@@ -213,3 +213,10 @@ def test_v2_sample(client):
     lr = {"anchor": [0.1] * 64, "places": [{"cell_ids": [1, 2], "y": 1, "weight": 1}], "scope_id": "sc1"}
     assert client.post("/v1/lr", json=lr, headers=TOKEN).status_code == 501
     assert client.post("/v1/lr", json=lr, headers={}).status_code == 401
+
+
+def test_v1_search_accepts_more_than_60_regions():
+    from earthgrep_search.app import V1SearchRequest
+
+    req = V1SearchRequest(vector=[1.0] + [0.0] * 63, regions=[f"R{i}" for i in range(600)])
+    assert len(req.regions) == 600
