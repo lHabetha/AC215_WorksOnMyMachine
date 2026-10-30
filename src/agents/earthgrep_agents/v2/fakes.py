@@ -2,7 +2,9 @@
 model (P40a) and `make up` with EARTHGREP_FAKES=1.
 
 - FakeSearch: earthgrep.search_v2.SearchV2 over random places in the bbox of the scope's US states;
-- FakeChecker: labels by a hash of the place id (about a third yes), streams verdicts;
+- FakeChecker: labels by a hash of the place id (about a third yes), streams verdicts; with `chip_store` it also
+  stores a synthetic outlined chip per place (so /api/v1/chips/{id} serves an image on the laptop stack);
+- FakeChipSource: checker.ChipSource with synthetic outlined JPEG chips (for HaikuChecker tests);
 - FakeMeter: books fixed costs per call into `calls` (LlmCall rows), no Anthropic;
 - ListSink: keeps emitted events in a list;
 - make_context(): a ToolContext wired to all of them and an InMemoryChatStore.
@@ -11,7 +13,7 @@ model (P40a) and `make up` with EARTHGREP_FAKES=1.
 import hashlib
 import math
 import uuid
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import Any
@@ -184,14 +186,52 @@ def _overlaps(a: Any, b: Any) -> bool:
     return not (a[2] < b[0] or b[2] < a[0] or a[3] < b[1] or b[3] < a[1])
 
 
+def fake_chip(lon: float, lat: float, geometry: dict[str, Any] | None, size_m: float, px: int = 256) -> dict[str, Any]:
+    """A synthetic outlined chip (green-grey noise, the place in yellow), deterministic per place and size."""
+    from earthgrep_tools.models import Chip, encode_rgb
+    from earthgrep_tools.overlay import draw_outline, effective_gsd_m
+
+    seed = _h(round(lon, 6), round(lat, 6), round(size_m, 1), px)
+    rng = np.random.default_rng(seed % 2**32)
+    base = np.array([90 + seed % 40, 110 + seed % 30, 80], dtype=np.int16)
+    rgb = np.clip(base + rng.integers(-25, 25, size=(px, px, 3)), 0, 255).astype(np.uint8)
+    chip = Chip(
+        chip_id=f"fakev2{seed % 16**10:010x}", lon=lon, lat=lat, size_m=size_m, px=px, gsd_m=size_m / px,
+        png_bytes=encode_rgb(rgb), source="fake", native_gsd_m=0.6, coverage=1.0, attribution="fake imagery",
+    )  # fmt: skip
+    meta = chip.model_dump(exclude={"png_bytes"}) | {"captured": "2023-07-01", "effective_gsd_m": effective_gsd_m(chip)}
+    return meta | {"image_bytes": draw_outline(chip.png_bytes or b"", chip, geometry)}
+
+
+class FakeChipSource:
+    """checker.ChipSource on synthetic chips; `fail` = places (lon, lat) without imagery. Keeps no chips itself."""
+
+    stores_chips = False
+
+    def __init__(self, fail: set[tuple[float, float]] | None = None, coverage: float = 1.0) -> None:
+        self.fail, self.coverage = fail or set(), coverage
+        self.requests: list[tuple[float, float, float]] = []
+
+    async def outlined_chip(
+        self, lon: float, lat: float, geometry: dict[str, Any] | None, size_m: float, px: int
+    ) -> dict[str, Any]:
+        from earthgrep_agents.backends import ChipUnavailable
+
+        self.requests.append((lon, lat, size_m))
+        if (lon, lat) in self.fail:
+            raise ChipUnavailable("no aerial image here (fake)")
+        return fake_chip(lon, lat, geometry, size_m, px) | {"coverage": self.coverage}
+
+
 FAKE_LABELS = [CheckLabel.sure_yes, CheckLabel.likely_yes, CheckLabel.unsure, CheckLabel.likely_no, CheckLabel.sure_no]
 
 
 class FakeChecker:
     """Implements Checker. The label depends only on the place id (deterministic), weights ~1/3 yes."""
 
-    def __init__(self, fail_every: int = 0) -> None:
+    def __init__(self, fail_every: int = 0, chip_store: Callable[[str, bytes], Awaitable[None]] | None = None) -> None:
         self.fail_every = fail_every
+        self.chip_store = chip_store  # e.g. earthgrep.jobs.store_chip bound to Redis: the app then shows the chips
         self.requests: list[CheckRequest] = []
 
     async def check(
@@ -205,10 +245,15 @@ class FakeChecker:
                 v = CheckVerdict(place_id=it.place_id, label=None, error="no image here (fake)")
             else:
                 lab = FAKE_LABELS[h % 5]
+                chip_id = f"fakechip{h % 10**8}"
+                if self.chip_store is not None:
+                    chip = fake_chip(it.lon, it.lat, it.geometry, it.size_m or 600.0)
+                    chip_id = str(chip["chip_id"])
+                    await self.chip_store(chip_id, chip["image_bytes"])
                 v = CheckVerdict(
                     place_id=it.place_id, label=lab, raw_label=lab, reason=f"fake verdict {lab.value}",
                     instead="a park" if lab is CheckLabel.sure_no else None, seen=Seen.clear,
-                    chip_id=f"fakechip{h % 10**8}", ms=5,
+                    chip_id=chip_id, ms=5,
                 )  # fmt: skip
             if on_verdict is not None:
                 await on_verdict(v)
