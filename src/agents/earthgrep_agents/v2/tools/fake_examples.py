@@ -73,7 +73,9 @@ class FakeExampleSources:
         ]  # fmt: skip
         return Found(out, 12, "offline fake Wikidata items")
 
-    async def geocode(self, name: str, near: str | None) -> Candidate | None:
+    async def geocode(
+        self, name: str, near: str | None, region: str | None, bbox: list[float] | None
+    ) -> Candidate | None:
         if "nowhere" in name.lower():
             return None
         w, s, e, n = MIDDLESEX_MA
