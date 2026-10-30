@@ -712,3 +712,6 @@ body.eg2-dragging .eg2 .pane {
     transition-duration: 0.01ms !important;
   }
 }
+.eg2 .pane:focus {
+  outline: none;
+}
