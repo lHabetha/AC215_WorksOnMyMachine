@@ -56,6 +56,8 @@ class AgentSettings(Settings):
     message_budget_usd: float = Field(MESSAGE_BUDGET_USD, gt=0, validation_alias="AGENT_MESSAGE_BUDGET_USD")
     web_search_max_uses: int = Field(50, ge=0, validation_alias="AGENT_WEB_SEARCH_MAX_USES")  # high: never binds
     haiku_concurrency: int = Field(16, ge=1, validation_alias="AGENT_HAIKU_CONCURRENCY")  # check calls at once
+    # check: a feature spanning fewer effective pixels than this caps the label at +-0.5 (v2.checker.cap_label, E3)
+    check_coarse_px: float = Field(5.0, gt=0, validation_alias="AGENT_CHECK_COARSE_PX")
     lr_enabled: bool = Field(True, validation_alias="AGENT_LR")  # search(type="refine"); off = "not available"
     # POST /v1/lr: the search box answers within LR_DEADLINE_S (40 s); this is the agent's HTTP timeout for it
     lr_timeout_s: float = Field(LR_CLIENT_TIMEOUT_S, gt=0, validation_alias="AGENT_LR_TIMEOUT_S")

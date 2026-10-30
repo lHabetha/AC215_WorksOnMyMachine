@@ -113,6 +113,12 @@ async def test_haiku_sees_card_and_image_but_never_name_or_coordinates():
         (CheckLabel.sure_no, Seen.clear, {"effective_gsd_m": 0.6, "captured": "2024-06-01"}, {"volatile": True},
          CheckLabel.sure_no, None),
         (CheckLabel.unsure, Seen.not_visible, {"effective_gsd_m": 10.0}, {}, CheckLabel.unsure, None),
+        # E3: a 2 km NAIP chip at 512 px (3.9 m) keeps a sure answer on a 20 m feature (5.1 px) ...
+        (CheckLabel.sure_yes, Seen.clear, {"effective_gsd_m": 3.906}, {}, CheckLabel.sure_yes, None),
+        (CheckLabel.sure_no, Seen.clear, {"effective_gsd_m": 3.906}, {}, CheckLabel.sure_no, None),
+        # ... but not on a 10 m feature (2.6 px), and 2-3 m pixels still cap a 10 m feature
+        (CheckLabel.sure_yes, Seen.clear, {"effective_gsd_m": 3.906}, {"min_feature_m": 10}, CheckLabel.likely_yes,
+         "too coarse"),
     ],
 )  # fmt: skip
 def test_cap_label(raw, seen, chip, card_kw, want, why):
@@ -224,3 +230,9 @@ def test_extent_of_shapely_tuple_geometry() -> None:
     assert as_tuples is not None
     assert 1000 < as_tuples < 1200
     assert _extent_m({"type": "MultiPolygon", "coordinates": ((ring,),)}, 42.0) == as_tuples
+
+
+def test_coarse_px_is_a_setting():
+    chip = {"effective_gsd_m": 3.906}
+    assert ck.cap_label(CheckLabel.sure_yes, Seen.clear, CARD, chip, coarse_px=8)[0] is CheckLabel.likely_yes
+    assert AgentSettings(_env_file=None).check_coarse_px == ck.COARSE_PX == 5.0
