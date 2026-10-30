@@ -16,8 +16,8 @@ from scipy.spatial import KDTree
 
 from earthgrep.aef import DIM, decode
 from earthgrep.grid import E0, Cell, pack
-from earthgrep_search.index import Build, Plan
-from earthgrep_search.scanv2 import Scope
+from earthgrep_search.index import ROW_BYTES, Build, Plan
+from earthgrep_search.scanv2 import Scope, mask_rows
 from earthgrep_search.sites import cell_albers, cell_centres, to_albers
 from earthgrep_search.vectors import MASKED, VectorReader, locate_cells, sample_polygon
 
@@ -50,6 +50,12 @@ def read_sample(
     pos, cl, j = pick(scope, n, seed)
     regions = np.asarray(scope.regions, np.int64)[pos]
     off, cnt = build.offsets[regions, cl], build.counts[regions, cl]
+    if scope.mask_dir is not None:  # j-th in-scope cell of the cluster -> its row in the cluster
+        for r in np.unique(regions).tolist():
+            sel = regions == r
+            rows = mask_rows(scope.mask_dir, build.regions[r])
+            row0 = off[sel] // ROW_BYTES
+            j[sel] = rows[np.searchsorted(rows, row0) + j[sel]].astype(np.int64) - row0
     ids = np.empty(len(j), np.uint64)
     vecs = np.empty((len(j), DIM), np.int8)
     for r in np.unique(regions).tolist():

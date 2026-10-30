@@ -125,3 +125,24 @@ def test_ri_v2_scan_rule_scans_ri_in_full_and_matches_the_exact_scan(ri):
     assert np.array_equal(res.best[1][:1000], ids)
     assert len(res.sites) == 500
     assert all(1 <= len(x["cells"]) <= 10 for x in res.sites)
+
+
+def test_ri_scope_mask_providence(ri, tmp_path):
+    """P20/P21: a box around Providence becomes a mask; the masked scan reads it in full and stays inside it."""
+    from shapely.geometry import box, mapping
+
+    from earthgrep_search import scanv2, scopes
+
+    b, sc = ri
+    g = box(-71.45, 41.78, -71.38, 41.85)
+    store = scopes.ScopeStore(tmp_path, 10**9, 10**10)
+    info = store.create(b, mapping(g), "providence")
+    assert 20_000 < info["cells"] < 40_000
+    assert info["regions"] == ["US-RI"]
+    got = store.get(b, info["scope_id"])
+    assert got is not None
+    scope = got[1]
+    q = decode(random_cells(b, 1, seed=5)[0])[0]
+    res = scanv2.find_sites(b, sc, scope, q, cells=6_000_000, k_sites=100, top=20_000, return_cells=True)
+    assert res.stats["cells_scanned"] == info["cells"]
+    assert scopes.inside(res.best[1], g, 40).all()
