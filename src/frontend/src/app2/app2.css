@@ -37,9 +37,19 @@
 
 /* ---------- panes ---------- */
 .eg2 .panes {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
+}
+/* The folded results, peeking over the map. No transform here: the image preview inside is position: fixed. */
+.eg2 .pane.results.peek {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 30;
+  border-left: 1px solid var(--line);
+  box-shadow: -12px 0 32px rgb(0 0 0 / 0.4);
 }
 .eg2 .pane {
   position: relative;
