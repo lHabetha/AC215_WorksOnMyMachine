@@ -30,7 +30,10 @@ def _bbox(region: str | None, bbox: list[float] | None) -> tuple[float, float, f
         try:
             return states.get_region(region).bbox
         except KeyError:
-            pass
+            regs = states.country_regions(region.split(",")[0])  # a country, or the first of several
+            if regs:
+                b = [r.bbox for r in regs]
+                return min(x[0] for x in b), min(x[1] for x in b), max(x[2] for x in b), max(x[3] for x in b)
     return MIDDLESEX_MA
 
 
