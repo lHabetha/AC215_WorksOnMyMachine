@@ -303,8 +303,8 @@ class ConceptCard(Record):
     label: str = Field(min_length=1, max_length=120)
     features: list[str] = Field(min_length=1, max_length=6)  # 2-4 defining features
     look_alikes: list[str] = Field(default_factory=list, max_length=8)
-    typical_size_m: float | None = Field(None, gt=0)
-    min_feature_m: float | None = Field(None, gt=0)
+    typical_size_m: float | None = Field(None, ge=0)  # ge, not gt: the API contract tool reads OAS 3.0 bounds
+    min_feature_m: float | None = Field(None, ge=0)
     volatile: bool = False  # changes fast (solar farms, construction): old images cannot give sure_no
 
 

@@ -27,6 +27,10 @@ from earthgrep_api import accounts as acc
 from earthgrep_api import errors, ratelimit
 from earthgrep_api.errors import ApiError
 from earthgrep_api.models import (
+    ChatDetail,
+    ChatList,
+    ChatRename,
+    ChatSummary,
     ConceptList,
     ErrorResponse,
     Health,
@@ -35,12 +39,14 @@ from earthgrep_api.models import (
     InviteCreated,
     InviteInfo,
     Job,
+    JobCancelled,
     JobCreate,
     JobCreated,
     RegionList,
     Session,
     SessionCreate,
     SetupCreate,
+    StepDetail,
     UserInfo,
     UserList,
     UserUpdate,
@@ -477,6 +483,52 @@ def create_app(
             raise ApiError(404, "not_found", "This image has expired.")
         kind = "image/jpeg" if png[:3] == b"\xff\xd8\xff" else "image/png"
         return Response(png, media_type=kind, headers={"Cache-Control": "private, max-age=86400"})
+
+    # ---- v2 chats, cancel, steps (contract P05): stubs until P12 / P13 build them ---------------------------------
+    def not_built(what: str) -> ApiError:
+        return ApiError(501, "not_implemented", f"{what} is not available yet.")
+
+    v2_err: dict[int | str, dict[str, Any]] = {401: ERR, 404: ERR, 501: ERR}
+
+    @v1.get("/chats", operation_id="listChats", responses=v2_err)
+    async def list_chats(
+        _: LoggedIn,
+        limit: Annotated[int, Query(ge=1, le=200)] = 50,
+        before: Annotated[datetime | None, Query()] = None,
+    ) -> ChatList:
+        """The caller's chats, newest first (deleted ones left out)."""
+        raise not_built("The chat list")
+
+    @v1.get("/chats/{chat_id}", operation_id="getChat", responses=v2_err)
+    async def get_chat(chat_id: uuid.UUID, _: LoggedIn) -> ChatDetail:
+        """Messages, searches and each search's latest round, results and labels. Other users' chats: 404."""
+        raise not_built("Chat history")
+
+    @v1.patch("/chats/{chat_id}", operation_id="renameChat", responses={**v2_err, 422: ERR})
+    async def rename_chat(
+        chat_id: uuid.UUID, body: ChatRename, _: LoggedIn, x_earthgrep_client: ClientHeader
+    ) -> ChatSummary:
+        raise not_built("Renaming chats")
+
+    @v1.delete(
+        "/chats/{chat_id}",
+        operation_id="deleteChat",
+        status_code=204,
+        responses={204: {"description": "Deleted (hidden at once, purged after 30 days); a running job is cancelled"}}
+        | v2_err,
+    )
+    async def delete_chat(chat_id: uuid.UUID, _: LoggedIn, x_earthgrep_client: ClientHeader) -> Response:
+        raise not_built("Deleting chats")
+
+    @v1.post("/jobs/{job_id}/cancel", operation_id="cancelJob", status_code=202, responses={**v2_err, 409: ERR})
+    async def cancel_job(job_id: str, _: LoggedIn, x_earthgrep_client: ClientHeader) -> JobCancelled:
+        """Stop: the agent finishes its current step (a running check finishes), then ends with kind cancelled."""
+        raise not_built("Stop")
+
+    @v1.get("/steps/{step_id}", operation_id="getStep", responses=v2_err)
+    async def get_step(step_id: uuid.UUID, _: LoggedIn) -> StepDetail:
+        """The full input and output of one process step (tool_start / tool_end events carry its step_id)."""
+        raise not_built("Step details")
 
     @v1.api_route("/{path:path}", methods=["GET", "POST", "DELETE", "PUT", "PATCH"], include_in_schema=False)
     async def unknown(path: str) -> Response:

@@ -11,6 +11,30 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, RootModel, WithJsonSchema
 
+from earthgrep.agent_schemas import (
+    MAX_POTENTIAL,
+    CheckResultData,
+    CostData,
+    ExamplesData,
+    FinalData,
+    Label,
+    Message,
+    Place,
+    Result,
+    Round,
+    RoundData,
+    Scope,
+    ScopeData,
+    Search,
+    SearchesData,
+    ShowData,
+    Step,
+    ThinkingDelta,
+    Tier,
+    ToolEnd,
+    ToolStart,
+)
+
 
 class _Open(BaseModel):
     model_config = ConfigDict(extra="allow")
@@ -135,7 +159,8 @@ class RegionList(_Open):
 
 class JobOptions(_Closed):
     regions: list[str] | None = Field(None, max_length=10)
-    k: int | None = Field(None, ge=1, le=200)
+    k: int | None = Field(None, ge=1, le=MAX_POTENTIAL)
+    search_id: UUID | None = None  # v2: the search (or result's search) the user clicked before typing
 
 
 class JobCreate(_Closed):
@@ -151,7 +176,8 @@ class JobCreate(_Closed):
                 "additionalProperties": False,
                 "properties": {
                     "regions": {"type": ["array", "null"], "maxItems": 10, "items": {"type": "string"}},
-                    "k": {"type": ["integer", "null"], "minimum": 1, "maximum": 200},
+                    "k": {"type": ["integer", "null"], "minimum": 1, "maximum": MAX_POTENTIAL},
+                    "search_id": {"type": ["string", "null"], "format": "uuid"},
                 },
             }
         ),
@@ -163,6 +189,7 @@ class JobStatus(StrEnum):
     running = "running"
     done = "done"
     failed = "failed"
+    cancelled = "cancelled"  # v2: POST /jobs/{id}/cancel
 
 
 class JobCreated(_Open):
@@ -242,6 +269,8 @@ class Verification(_Open):
     status: str = Field(description="unverified | confirmed | rejected | uncertain (more may be added)")
     confidence: float | None = Field(None, ge=0, le=1)
     reason: str | None = None
+    tier: Tier | None = None  # v2: the check tier (unchecked when no label)
+    score: float | None = Field(None, ge=-1, le=1)  # v2: the check score
 
 
 class SiteProperties(_Open):
@@ -291,7 +320,8 @@ class ResultsData(_Open):
 
 class Event(_Open):
     """Append-only job event. Known types: status, plan, message, results, error (plus tool, seeds, check from the
-    agent contract). Clients must ignore unknown types."""
+    agent contract; v2: thinking, tool_start, tool_end, searches, scope, examples, check_result, round, show, cost,
+    final). Clients must ignore unknown types."""
 
     seq: int = Field(ge=1)
     type: str
@@ -305,6 +335,17 @@ class Event(_Open):
         | ToolData
         | SeedsData
         | CheckData
+        | ThinkingDelta
+        | ToolStart
+        | ToolEnd
+        | SearchesData
+        | ScopeData
+        | ExamplesData
+        | CheckResultData
+        | RoundData
+        | ShowData
+        | CostData
+        | FinalData
         | dict[str, Any]
     )
 
@@ -319,3 +360,53 @@ class Job(_Open):
     updated_at: datetime
     last_seq: int = Field(ge=0)
     events: list[Event]
+    cost_usd: float | None = None  # v2: Anthropic cost of this job so far (from the ledger)
+
+
+# ---- v2 chats (docs/agent/CONTRACTS.md; records from earthgrep.agent_schemas) ---------------------------------------
+
+
+class ChatSummary(_Open):
+    id: UUID
+    title: str
+    active_search_id: UUID | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ChatList(_Open):
+    chats: list[ChatSummary]
+    next_before: datetime | None = Field(None, description="Pass as ?before= for the next (older) page")
+
+
+class ChatRename(_Closed):
+    title: str = Field(min_length=1, max_length=200)
+
+
+class SearchDetail(_Open):
+    """One search of a chat with its current scope, its latest round and that round's results and labels."""
+
+    search: Search
+    scope: Scope | None = None
+    latest_round: Round | None = None
+    results: list[Result] = Field(default_factory=list, max_length=MAX_POTENTIAL)
+    places: list[Place] = Field(default_factory=list, description="Examples and the latest round's places")
+    labels: list[Label] = Field(default_factory=list, description="This search's labels only")
+    shown: ShowData | None = None
+
+
+class ChatDetail(_Open):
+    chat: ChatSummary
+    messages: list[Message]
+    searches: list[SearchDetail]
+
+
+class JobCancelled(_Open):
+    job_id: str
+    status: JobStatus  # cancelled, or the terminal status it already had
+
+
+class StepDetail(_Open):
+    """A process-panel item's full tool input and output."""
+
+    step: Step
