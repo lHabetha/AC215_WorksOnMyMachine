@@ -216,3 +216,15 @@ export const MARK_WORDS = {
   button: (m: "yes" | "no", rank: number) => `Mark #${rank} ${m === "yes" ? "yes, a match" : "no, not a match"}`,
   hint: "Mark results yes or no, then ask me to refine.",
 } as const;
+
+/** The large view of a checked chip. */
+export const VIEWER_WORDS = {
+  title: "Checked image",
+  open: (label: string, score: string) => `Open the checked image: ${label} ${score}`,
+  of: (i: number, n: number) => `${i} of ${n}`,
+  prev: "Previous image",
+  next: "Next image",
+  close: "Close",
+  capped: "capped: the image is too coarse to be sure",
+  noImage: "No image was kept for this place.",
+} as const;
