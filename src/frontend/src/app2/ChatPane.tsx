@@ -1,6 +1,6 @@
 // The chat (middle left), like ChatGPT: the user's messages, each agent turn (process panel, final message, footer),
 // and the composer, whose Send turns into Stop while the agent works.
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Wordmark } from "../components/Bits";
 import { CHAT_WORDS } from "../lib/words";
 import AgentTurn from "./AgentTurn";
@@ -8,7 +8,7 @@ import StatusWord from "./StatusWord";
 import { exportRound } from "./exportRound";
 import { withChatScopes } from "./results";
 import { setApp2 } from "./store";
-import { foldTurn, type JobEvent } from "./turn";
+import { runningToolOf, type JobEvent } from "./turn";
 import { shownTurnKey, shownView, type Pick, type Turn } from "./useChat";
 
 interface Props {
@@ -49,11 +49,7 @@ export default function ChatPane({ turns, loading, missing, busy, onSend, onStop
   const last = turns.at(-1);
   const size = turns.length + (last?.events.length ?? 0);
   // The running tool of the latest turn, for the status word's phase.
-  const lastEvents = last?.events;
-  const runningTool = useMemo(
-    () => (busy && lastEvents ? foldTurn(lastEvents as JobEvent[]).runningTool : null),
-    [busy, lastEvents],
-  );
+  const runningTool = busy && last ? runningToolOf(last.events as JobEvent[]) : null;
   useEffect(() => {
     const el = scroller.current;
     if (el && pinned.current) el.scrollTop = el.scrollHeight;

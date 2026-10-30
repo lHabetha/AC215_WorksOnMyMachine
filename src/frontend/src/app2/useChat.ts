@@ -156,7 +156,7 @@ export function useChat(
       })
       .finally(() => !ctrl.signal.aborted && setLoading(false));
     return () => ctrl.abort();
-  }, [chatId, poll]);
+  }, [chatId, poll, setPicked]);
   useEffect(() => {
     const all = polls.current;
     return () => all.forEach((c) => c.abort());
