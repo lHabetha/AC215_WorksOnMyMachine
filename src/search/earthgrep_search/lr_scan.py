@@ -5,12 +5,15 @@ One call: read the training cells on the box, fit the anchored LR (earthgrep.lr)
 that holds a yes cell, merge cells into places, return the top places and the 65-number direction. The model is not
 kept. At most LR_MAX_CONCURRENT_SCANS run at once, so other searches keep going.
 
-The box work (cell lookup, background sample, scan) goes through `LrBox`, implemented over the search service's v2
-scan path (agent 3: scanv2.find_sites, cellcache.lookup_cells, /v1/sample); this module only orchestrates.
+The box work goes through `LrBox`; `BoxAdapter` implements it with the search service's own pieces: cell lookup
+(cellcache.lookup_cells: the cache, then the COGs), the background sampler of /v1/sample (sample.read_sample) and
+the v2 scan (scanv2.find_sites). Layers read from S3 fetch the clusters a sample or scan needs first.
 """
 
 import threading
 import time
+from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any, Protocol
 
 import numpy as np
@@ -20,6 +23,8 @@ from earthgrep.aef import MASKED, decode
 from earthgrep.agent_schemas import LR_MAX_CONCURRENT_SCANS, SCAN_N_CELLS
 from earthgrep.runlog import get_logger
 from earthgrep.search_v2 import LrFit, LrRequest, LrResponse, LrTimings, ScanRule, ScanStats, SiteV2, scan_cells
+from earthgrep_search import sample, scanv2
+from earthgrep_search.index import Build, Plan, Scanner
 from earthgrep_search.sites import cell_centres
 
 log = get_logger("search.lr")
@@ -35,8 +40,15 @@ class LrBusy(RuntimeError):
 class LrBox(Protocol):
     """What the LR endpoint needs from the search box, for one request's layer and scope."""
 
-    centroids: np.ndarray  # float32 [k, 64] of the layer's build
-    scope_cells: int  # cells in the request's scope (regions or mask)
+    @property
+    def centroids(self) -> np.ndarray:
+        """float32 [k, 64] of the layer's build."""
+        ...
+
+    @property
+    def scope_cells(self) -> int:
+        """Cells in the request's scope (regions or mask)."""
+        ...
 
     def lookup_cells(self, cell_ids: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """int8 [n, 64] stored vectors and found bool [n]."""
@@ -140,3 +152,60 @@ def run_lr(req: LrRequest, box: LrBox, scan_n: int = SCAN_N_CELLS) -> LrResponse
         stats=stats,
         timings=LrTimings(**{k: round(v, 1) for k, v in ms.items()}),
     )
+
+
+# ---- the box adapter over the search service's v2 pieces ----
+
+Lookup = Callable[[np.ndarray], tuple[np.ndarray, np.ndarray]]
+
+
+@dataclass
+class BoxAdapter:
+    """LrBox over one layer's build and scanner and a scope."""
+
+    build: Build
+    scanner: Scanner
+    scope: scanv2.Scope
+    lookup: Lookup  # cell ids -> (int8 vectors, found): cellcache.lookup_cells for the layer
+    top: int  # best cells kept (app.v2_top)
+    exclude_m: float = 200.0
+    fetch: Callable[[Plan], object] | None = None  # a layer read from S3: fetch a plan's clusters first
+    cache: scanv2.CellSink | None = None  # result cells go here, for the next round's lookups
+
+    @property
+    def centroids(self) -> np.ndarray:
+        return self.build.centroids
+
+    @property
+    def scope_cells(self) -> int:
+        return self.scope.cells
+
+    def lookup_cells(self, cell_ids: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        return self.lookup(cell_ids)
+
+    def sample(self, n: int, seed: int) -> tuple[np.ndarray, np.ndarray]:
+        if self.fetch is not None:
+            self.fetch(sample.sample_plan(self.scope, n, seed))
+        return sample.read_sample(self.build, self.scope, n, seed, [], 0.0)  # the yes exclusion is earthgrep.lr's
+
+    def find_sites(
+        self, q: np.ndarray, *, cells: int, score_offset: float, extra_clusters: np.ndarray, req: LrRequest
+    ) -> tuple[list[dict[str, Any]], ScanStats]:
+        t0 = time.perf_counter()
+        extra = extra_clusters.tolist()
+        if self.fetch is not None:
+            self.fetch(scanv2.plan_scope(self.build, q, self.scope, cells, extra))
+        res = scanv2.find_sites(
+            self.build, self.scanner, self.scope, q, cells=cells, k_sites=req.k_sites, top=self.top,
+            merge_m=req.merge_m, exclude=req.exclude, exclude_m=self.exclude_m, return_cells=req.return_cells,
+            extra_clusters=extra, score_offset=score_offset, cache=self.cache,
+        )  # fmt: skip
+        stats = res.stats | {
+            "layer": self.build.layer,
+            "scan_rule": ScanRule.lr,
+            "regions": [self.build.regions[r] for r in self.scope.regions],
+            "scope_id": self.scope.scope_id,
+            "ms": round((time.perf_counter() - t0) * 1e3, 1),
+            "build_id": self.build.build_id,
+        }
+        return res.sites, ScanStats.model_validate(stats)

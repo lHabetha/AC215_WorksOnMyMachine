@@ -29,6 +29,7 @@ import numpy as np
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from earthgrep import lr
 from earthgrep.agent_schemas import LR_EXAMPLE_CELLS
 from earthgrep.runlog import get_logger
 from earthgrep.schemas import SearchRequest, SearchResponse
@@ -43,8 +44,8 @@ from earthgrep.search_v2 import (
     SearchV2Request,
     SearchV2Response,
 )
-from earthgrep_search import sample, scanv2
-from earthgrep_search.cellcache import CellCache
+from earthgrep_search import lr_scan, sample, scanv2
+from earthgrep_search.cellcache import CellCache, lookup_cells
 from earthgrep_search.index import Build, Plan, Scanner, load_build, plan, resolve_build_dir
 from earthgrep_search.remote import LAYER_RE, Mirror, TooMuchData, newest_builds, open_store
 from earthgrep_search.settings import SearchSettings
@@ -481,7 +482,33 @@ def v1_get_scope(scope_id: str) -> ScopeInfo:
 
 @app.post("/v1/lr", dependencies=[Depends(require_token)])
 def v1_lr(req: LrRequest) -> LrResponse:
-    raise _not_built("/v1/lr (P35)")
+    """Fit the anchored LR on the labelled cells + background, scan the scope with it (P35, earthgrep_search.lr_scan).
+    422: too few yes places; 503: index loading or both LR slots busy."""
+    st = _state()
+    if req.scope_id:
+        raise HTTPException(501, "scope_id is not built yet (v2 P21)")
+    if st.build is None or st.scanner is None:
+        raise HTTPException(503, "index loading")
+    s = st.settings
+    layer = req.layer or s.layer
+    build, scanner, mirror = _layer(st, layer)
+    scope = scanv2.region_scope(build, _regions(build, req.regions))
+    box = lr_scan.BoxAdapter(
+        build,
+        scanner,
+        scope,
+        lookup=lambda ids: lookup_cells(st, layer, ids),
+        top=v2_top(s, req.k_sites),
+        exclude_m=EXCLUDE_M,
+        fetch=(lambda p: _fetch(st, mirror, build, p)) if mirror else None,
+        cache=st.cells,
+    )
+    try:
+        return lr_scan.run_lr(req, box, s.scan_n_cells)
+    except lr.LrError as e:
+        raise HTTPException(422, str(e)) from e
+    except lr_scan.LrBusy as e:
+        raise HTTPException(503, str(e)) from e
 
 
 @app.post("/search")

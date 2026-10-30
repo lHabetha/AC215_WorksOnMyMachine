@@ -210,6 +210,6 @@ def test_v2_sample(client):
     assert len(c["cells"]) < 50
     assert "vector" not in c["cells"][0] or c["cells"][0]["vector"] is None
     assert client.post("/v1/sample", json={"regions": ["DE"]}, headers=TOKEN).status_code == 422
-    lr = {"anchor": [0.1] * 64, "places": [{"cell_ids": [1, 2], "y": 1, "weight": 1}], "regions": ["US-MA"]}
+    lr = {"anchor": [0.1] * 64, "places": [{"cell_ids": [1, 2], "y": 1, "weight": 1}], "scope_id": "sc1"}
     assert client.post("/v1/lr", json=lr, headers=TOKEN).status_code == 501
     assert client.post("/v1/lr", json=lr, headers={}).status_code == 401
