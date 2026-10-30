@@ -1,8 +1,8 @@
 // The rotating status phrase while a turn runs ("Calling Dora the Explorer…"), just above the composer: a new one
-// every 4.5 s from the whole pool, typed in character by character (under 1 s), then "…". With reduced motion it
+// every 4.5 s from Linus's 80 phrases, typed in character by character (under 1 s), then "…" (unless the phrase ends in its own punctuation). With reduced motion it
 // shows at once. Not announced (aria-live off): the chat's own live region says when a turn starts and ends.
 import { useEffect, useState } from "react";
-import { STATUS_EVERY_MS, statusWords, typeStepMs } from "../lib/statusWords";
+import { ending, STATUS_EVERY_MS, statusWords, typeStepMs } from "../lib/statusWords";
 
 const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -39,7 +39,7 @@ export default function StatusWord() {
   return (
     <p className="status-word" aria-live="off">
       {phrase.slice(0, shown)}
-      {done && "…"}
+      {done && ending(phrase)}
     </p>
   );
 }
