@@ -838,3 +838,27 @@ body.eg2-dragging .eg2 .pane {
     background: var(--hover);
   }
 }
+
+/* ---------- which imagery a check saw; coarse images (≥ 5 m per pixel) flagged ---------- */
+.eg2 .chip.coarse {
+  outline: 1px dashed var(--amber);
+  outline-offset: -1px;
+}
+.eg2 .chip-gsd {
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: rgb(11 16 20 / 0.8);
+  color: var(--amber);
+  font-size: 9px;
+  line-height: 13px;
+}
+.eg2 .viewer-image {
+  color: var(--muted);
+  font-size: 13px;
+}
+.eg2 .viewer-image.coarse {
+  color: var(--amber);
+}

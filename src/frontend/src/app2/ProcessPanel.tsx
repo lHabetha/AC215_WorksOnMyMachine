@@ -5,8 +5,18 @@
 import { useEffect, useState } from "react";
 import { getStep, type Step } from "../api/client";
 import { phaseOfTool, STATUS_EVERY_MS, statusWords } from "../lib/statusWords";
-import { PROCESS_WORDS, processLine, TIER_WORDS, TOOL_WORDS, usd, VIEWER_WORDS } from "../lib/words";
+import {
+  imageLine,
+  isCoarse,
+  PROCESS_WORDS,
+  processLine,
+  TIER_WORDS,
+  TOOL_WORDS,
+  usd,
+  VIEWER_WORDS,
+} from "../lib/words";
 import ChipViewer from "./ChipViewer";
+import { imageOf } from "./imageOf";
 import { signed } from "./results";
 import { useCostShown, useFeatures } from "./features";
 import { elapsedS, type ProcessItem, type ToolItem, type TurnView } from "./turn";
@@ -89,20 +99,25 @@ function Chips({ checks }: { checks: ToolItem["checks"] }) {
   const shown = checks.slice(0, CHIPS_SHOWN);
   return (
     <div className="chips">
-      {shown.map((c, i) => (
-        <button
-          key={c.place_id}
-          type="button"
-          className={`chip t-${c.label}`}
-          title={`${TIER_WORDS[c.label]}: ${c.reason ?? ""}`}
-          aria-label={VIEWER_WORDS.open(TIER_WORDS[c.label], signed(c.score))}
-          onClick={() => setOpen(i)}
-        >
-          {/* The same URL as the large view: the bytes Haiku was sent. */}
-          {c.chip_url ? <img src={c.chip_url} alt="" loading="lazy" decoding="async" /> : <span className="no-img" />}
-          <span className="chip-score num">{signed(c.score)}</span>
-        </button>
-      ))}
+      {shown.map((c, i) => {
+        const img = imageOf(c);
+        const line = imageLine(img.source, img.gsd);
+        return (
+          <button
+            key={c.place_id}
+            type="button"
+            className={`chip t-${c.label}${isCoarse(img.gsd) ? " coarse" : ""}`}
+            title={[`${TIER_WORDS[c.label]}: ${c.reason ?? ""}`, line].filter(Boolean).join("\n")}
+            aria-label={VIEWER_WORDS.open(TIER_WORDS[c.label], signed(c.score), line)}
+            onClick={() => setOpen(i)}
+          >
+            {/* The same URL as the large view: the bytes Haiku was sent. */}
+            {c.chip_url ? <img src={c.chip_url} alt="" loading="lazy" decoding="async" /> : <span className="no-img" />}
+            <span className="chip-score num">{signed(c.score)}</span>
+            {isCoarse(img.gsd) && <span className="chip-gsd num">{imageLine(null, img.gsd)}</span>}
+          </button>
+        );
+      })}
       {checks.length > shown.length && (
         <button type="button" className="chips-more" onClick={() => setOpen(shown.length)}>
           {PROCESS_WORDS.more(checks.length - shown.length)}

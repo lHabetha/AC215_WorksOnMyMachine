@@ -3,7 +3,8 @@
 // sure), grouped by tier from most to least sure, then by check score and search rank, at most 250.
 import { useMemo } from "react";
 import { TIER_ORDER, type TierId } from "../lib/words";
-import { roundPlaces } from "./exportRound";
+import { roundPlaces, shownRound } from "./exportRound";
+import type { Marked } from "./marks";
 import { type Filter, useApp2 } from "./store";
 import { listed, type Listed, type TurnView } from "./turn";
 
@@ -39,14 +40,22 @@ export interface Picked {
   agentFilter: Filter | null; // what the agent's show asked for
 }
 
-/** The places for a filter; null follows the agent's show (its own pick of places). */
-export function pickPlaces(v: TurnView | null, own: Filter | null): Picked {
+/** A place the user marked sits in the tier the server returned for the mark (a mark beats Haiku's label). */
+function withMarks(places: Listed[], marks: Record<string, Marked> | undefined): Listed[] {
+  if (!marks) return places;
+  return places.map((p) => (marks[p.place_id] ? { ...p, tier: marks[p.place_id]!.tier } : p));
+}
+
+/** The places for a filter; null follows the agent's show (its own pick of places). A marked place stays listed
+ * whatever the filter, in its new tier, so the mark can be seen and undone. */
+export function pickPlaces(v: TurnView | null, own: Filter | null, marks?: Record<string, Marked>): Picked {
   const agentFilter = (v?.show?.filter as Filter | undefined) ?? null;
   const filter = own ?? agentFilter ?? "default";
   if (!v) return { places: [], total: 0, filter, agentFilter };
   // The agent's show already picked its places; another filter starts from the whole round.
-  const all = roundPlaces(v).filter((p) => keeps(filter, p));
-  const kept = v.show && filter === agentFilter ? listed(v).filter((p) => keeps(filter, p)) : all;
+  const pass = (p: Listed) => keeps(filter, p) || !!marks?.[p.place_id];
+  const all = withMarks(roundPlaces(v), marks).filter(pass);
+  const kept = v.show && filter === agentFilter ? withMarks(listed(v), marks).filter(pass) : all;
   kept.sort(
     (a, b) => tierRank(a.tier) - tierRank(b.tier) || (checkScore(b) ?? -2) - (checkScore(a) ?? -2) || a.rank - b.rank,
   );
@@ -72,7 +81,9 @@ export function signed(x: number | null) {
 export function usePicked(): Picked {
   const view = useApp2((s) => s.view);
   const filter = useApp2((s) => s.filter);
-  return useMemo(() => pickPlaces(view, filter), [view, filter]);
+  const searchId = view ? (shownRound(view)?.search_id ?? null) : null;
+  const marks = useApp2((s) => (searchId ? s.marks[searchId] : undefined));
+  return useMemo(() => pickPlaces(view, filter, marks), [view, filter, marks]);
 }
 
 /** A follow-up turn that refines a search does not set its scope again: take the scopes the chat's turns set. */

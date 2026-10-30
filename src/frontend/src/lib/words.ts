@@ -220,7 +220,9 @@ export const MARK_WORDS = {
 /** The large view of a checked chip. */
 export const VIEWER_WORDS = {
   title: "Checked image",
-  open: (label: string, score: string) => `Open the checked image: ${label} ${score}`,
+  open: (label: string, score: string, image: string | null) =>
+    `Open the checked image: ${label} ${score}${image ? `, ${image}` : ""}`,
+  coarse: "coarse: small things may not show",
   of: (i: number, n: number) => `${i} of ${n}`,
   prev: "Previous image",
   next: "Next image",
@@ -228,3 +230,38 @@ export const VIEWER_WORDS = {
   capped: "capped: the image is too coarse to be sure",
   noImage: "No image was kept for this place.",
 } as const;
+
+/** The imagery a check saw (check_result.image_source), in words. Unknown names show as they are. */
+export const IMAGE_SOURCE_WORDS: Record<string, string> = {
+  naip: "NAIP",
+  sentinel2: "Sentinel-2",
+  cbers4a: "CBERS-4A",
+  ign_fr: "IGN France",
+  pnoa_es: "PNOA Spain",
+  pdok_nl: "PDOK Netherlands",
+  swissimage_ch: "SWISSIMAGE",
+  basemap_at: "basemap.at",
+  cuzk_cz: "ČÚZK Czechia",
+  mml_fi: "MML Finland",
+  dfd_dk: "Dataforsyningen Denmark",
+  lio_on: "LIO Ontario",
+  mrnf_qc: "MRNF Québec",
+  gugik_pl: "GUGiK Poland",
+  omw_vl: "Digitaal Vlaanderen",
+  spw_wa: "SPW Wallonia",
+};
+
+/** Images this coarse (metres per pixel) cannot show small things; the checker warns the agent from the same 5 m. */
+export const COARSE_IMAGE_M = 5;
+
+const metres = (m: number) => `${m < 1 ? m.toFixed(2).replace(/0$/, "") : Number(m.toFixed(1))} m`;
+
+/** "Sentinel-2 · 10 m", "NAIP · 0.6 m"; null when the check said nothing about its image. */
+export function imageLine(source: string | null | undefined, gsdM: number | null | undefined): string | null {
+  const de = source ? /^de_([a-z]{2})$/.exec(source) : null;
+  const name = source ? (IMAGE_SOURCE_WORDS[source] ?? (de ? `Germany DOP (${de[1]!.toUpperCase()})` : source)) : null;
+  const parts = [name, gsdM ? metres(gsdM) : null].filter(Boolean);
+  return parts.length ? parts.join(" · ") : null;
+}
+
+export const isCoarse = (gsdM: number | null | undefined) => (gsdM ?? 0) >= COARSE_IMAGE_M;

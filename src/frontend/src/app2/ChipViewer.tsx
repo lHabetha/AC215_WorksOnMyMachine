@@ -4,7 +4,8 @@
 // closes it. A native <dialog>, so focus stays inside while it is open.
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import type { components } from "../api/schema";
-import { TIER_WORDS, VIEWER_WORDS } from "../lib/words";
+import { imageLine, isCoarse, TIER_WORDS, VIEWER_WORDS } from "../lib/words";
+import { imageOf } from "./imageOf";
 import { signed } from "./results";
 
 type Check = components["schemas"]["CheckResultData"];
@@ -34,6 +35,8 @@ export default function ChipViewer({
   }, [onClose]);
 
   if (!c) return null;
+  const img = imageOf(c);
+  const line = imageLine(img.source, img.gsd);
   const down = (e: PointerEvent) => (swipe.current = e.clientX);
   const up = (e: PointerEvent) => {
     if (swipe.current === null) return;
@@ -67,6 +70,12 @@ export default function ChipViewer({
               {c.capped && <span className="viewer-capped"> · {VIEWER_WORDS.capped}</span>}
             </span>
             {c.reason && <span className="viewer-reason">{c.reason}</span>}
+            {line && (
+              <span className={`viewer-image${isCoarse(img.gsd) ? " coarse" : ""}`}>
+                {line}
+                {isCoarse(img.gsd) && ` · ${VIEWER_WORDS.coarse}`}
+              </span>
+            )}
           </figcaption>
         </figure>
         <div className="viewer-bar">
