@@ -1,10 +1,11 @@
 // /app2's map, in the middle pane: satellite imagery on a globe. It follows its pane when a border is dragged or a
 // sidebar folds, and keeps the same place in the middle. The map has its own pane, so nothing covers it and fits
-// need only a small margin (MAP_PADDING). Places and the scope outline come with P47.
-import { Component, useEffect, useRef, type ReactNode } from "react";
+// need only a small margin (MAP_PADDING). The listed places and the scope outline: placesLayer.ts.
+import { Component, useEffect, useRef, useState, type ReactNode } from "react";
 import { MapLibreMap, NavigationControl, setWorkerUrl, type LngLatBoundsLike, type PaddingOptions } from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { IMAGERY_CREDIT, IMAGERY_TILES } from "../lib/imagery";
+import { usePlacesLayer } from "./placesLayer";
 
 setWorkerUrl(workerUrl);
 
@@ -14,9 +15,16 @@ const AEF = "The AlphaEarth Foundations Satellite Embedding dataset is produced 
 
 /** Without WebGL MapLibre cannot start; the chat and the results still work. */
 export default function MapPane({ onMap }: { onMap?: (m: MapLibreMap | null) => void }) {
+  const [map, setMap] = useState<MapLibreMap | null>(null);
+  usePlacesLayer(map, MAP_PADDING);
   return (
     <NoMap>
-      <Canvas onMap={onMap} />
+      <Canvas
+        onMap={(m) => {
+          setMap(m);
+          onMap?.(m);
+        }}
+      />
     </NoMap>
   );
 }
