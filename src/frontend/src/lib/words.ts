@@ -204,3 +204,15 @@ export const FINAL_WORDS = {
       budget: "Stopped at the limit",
     })[reason ?? ""] ?? "Can't answer",
 } as const;
+
+/** The large view of a checked chip. */
+export const VIEWER_WORDS = {
+  title: "Checked image",
+  open: (label: string, score: string) => `Open the checked image: ${label} ${score}`,
+  of: (i: number, n: number) => `${i} of ${n}`,
+  prev: "Previous image",
+  next: "Next image",
+  close: "Close",
+  capped: "capped: the image is too coarse to be sure",
+  noImage: "No image was kept for this place.",
+} as const;

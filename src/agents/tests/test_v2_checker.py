@@ -236,3 +236,37 @@ def test_coarse_px_is_a_setting():
     chip = {"effective_gsd_m": 3.906}
     assert ck.cap_label(CheckLabel.sure_yes, Seen.clear, CARD, chip, coarse_px=8)[0] is CheckLabel.likely_yes
     assert AgentSettings(_env_file=None).check_coarse_px == ck.COARSE_PX == 5.0
+
+
+class CachingChipSource(FakeChipSource):
+    """Like ToolsChipSource: the source caches each chip under its chip_id (what GET /api/v1/chips serves)."""
+
+    stores_chips = True
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.cache: dict[str, bytes] = {}
+
+    async def outlined_chip(self, lon, lat, geometry, size_m, px):
+        chip = await super().outlined_chip(lon, lat, geometry, size_m, px)
+        self.cache[str(chip["chip_id"])] = chip["image_bytes"]
+        return chip
+
+
+@pytest.mark.parametrize("source_stores", [False, True])
+async def test_the_app_shows_exactly_the_bytes_haiku_saw(source_stores):
+    """The chip_id of a verdict (chip_url in check_result events, the app's thumbnail and its large view) names the
+    very bytes sent to Haiku: same crop, same outline, same JPEG, not a re-render."""
+    meter, stored = RecordingMeter(), {}
+
+    async def store(cid, data):
+        stored[cid] = data
+
+    src = CachingChipSource() if source_stores else FakeChipSource()
+    out = await ck.HaikuChecker(meter, src, settings(), chip_store=store).check(
+        CALL, CheckRequest(card=CARD, items=items(3))
+    )
+    served = src.cache if source_stores else stored  # where GET /api/v1/chips/{id} reads
+    sent = [base64.b64decode(p["messages"][0]["content"][0]["source"]["data"]) for _, p in meter.params]
+    assert sorted(served[v.chip_id] for v in out) == sorted(sent)
+    assert not source_stores or not stored  # a source that serves its chips is not stored twice
