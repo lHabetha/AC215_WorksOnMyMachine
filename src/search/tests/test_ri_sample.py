@@ -146,3 +146,22 @@ def test_ri_scope_mask_providence(ri, tmp_path):
     res = scanv2.find_sites(b, sc, scope, q, cells=6_000_000, k_sites=100, top=20_000, return_cells=True)
     assert res.stats["cells_scanned"] == info["cells"]
     assert scopes.inside(res.best[1], g, 40).all()
+
+
+def test_ri_scope_grid_reads_only_near_blocks(ri, tmp_path):
+    """The block grid: a few small parks read ~2 % of RI and give exactly the cells a full read gives."""
+    from shapely.geometry import MultiPolygon, box
+
+    from earthgrep_search import scopegrid, scopes
+
+    b, _ = ri
+    scopegrid.build_grid(b, 0, tmp_path)
+    grid = scopegrid.load_grid(tmp_path, "US-RI")
+    assert grid is not None
+    parks = MultiPolygon([box(-71.45, 41.78, -71.44, 41.79), box(-71.6, 41.5, -71.58, 41.52)])
+    cand = scopegrid.candidate_rows(grid, parks, 40)
+    assert len(cand) < 0.03 * b.cells
+    got = cand[scopes.inside(scopegrid.ids_at(b, 0, cand), parks, 40)]
+    full = np.flatnonzero(scopes.inside(np.concatenate(scopes.region_ids(b, 0)), parks, 40))
+    assert len(full) > 1000
+    assert np.array_equal(got, full)
