@@ -118,7 +118,9 @@ def build_training_set(
     background: np.ndarray,
     background_lonlat: np.ndarray,
     exclude_m: float = LR_BACKGROUND_EXCLUDE_M,
+    background_weight: float | None = None,
 ) -> TrainingSet:
+    """background_weight: total weight of the background cells; None = the total weight of the yes places."""
     xs, ys, ss, gs, place_y, yes_ll = [], [], [], [], [], []
     pos = neg = 0
     for p in places:
@@ -154,7 +156,8 @@ def build_training_set(
     if len(bx):
         xs.append(bx)
         ys.append(np.zeros(len(bx)))
-        ss.append(np.full(len(bx), yes_weight / len(bx)))
+        total = yes_weight if background_weight is None else background_weight
+        ss.append(np.full(len(bx), total / len(bx)))
         gs.append(np.full(len(bx), -1))
 
     warnings = []
@@ -178,8 +181,11 @@ def build_training_set(
     )
 
 
-def _fit(x: np.ndarray, y: np.ndarray, s: np.ndarray, m: np.ndarray, c: float) -> tuple[np.ndarray, float, float]:
-    """Weighted logistic loss + ||w||^2/(2c); gamma and b are free (bar FREE_RIDGE). Returns w, gamma, b."""
+def _fit(
+    x: np.ndarray, y: np.ndarray, s: np.ndarray, m: np.ndarray, c: float, theta0: np.ndarray | None = None
+) -> np.ndarray:
+    """Weighted logistic loss + ||w||^2/(2c); gamma and b are free (bar FREE_RIDGE). Returns theta = (w, gamma, b);
+    theta0 warm-starts it (cross-validation passes the previous C's solution)."""
     a = np.column_stack([x, x @ m, np.ones(len(x))])  # (N, 66)
     sign = 2 * y - 1
     d = x.shape[1]
@@ -196,10 +202,10 @@ def _fit(x: np.ndarray, y: np.ndarray, s: np.ndarray, m: np.ndarray, c: float) -
         grad[d:] += 2 * FREE_RIDGE * theta[d:]
         return loss, grad
 
-    theta0 = np.zeros(d + 2)
-    theta0[d] = 1.0
-    res = minimize(f, theta0, jac=True, method="L-BFGS-B", options={"maxiter": 500})
-    return res.x[:d], float(res.x[d]), float(res.x[d + 1])
+    if theta0 is None:
+        theta0 = np.zeros(d + 2)
+        theta0[d] = 1.0
+    return minimize(f, theta0, jac=True, method="L-BFGS-B", options={"maxiter": 500}).x
 
 
 def _auc(scores: np.ndarray, labels: np.ndarray) -> float | None:
@@ -226,12 +232,13 @@ def _cross_validate(ts: TrainingSet, m: np.ndarray, seed: int) -> tuple[float, f
     fold = np.where(bg, rng.integers(0, CV_FOLDS, len(ts.group)), fold_of_place[np.maximum(ts.group, 0)])
     sign = 2 * ts.y - 1
     best: tuple[float, float, np.ndarray] | None = None
+    warm: list[np.ndarray | None] = [None] * CV_FOLDS
     for c in C_GRID:
         oof = np.zeros(len(ts.y))
         for k in range(CV_FOLDS):
             tr, te = fold != k, fold == k
-            w, g, b = _fit(ts.x[tr], ts.y[tr], ts.s[tr], m, c)
-            oof[te] = ts.x[te] @ (w + g * m) + b
+            th = warm[k] = _fit(ts.x[tr], ts.y[tr], ts.s[tr], m, c, warm[k])
+            oof[te] = ts.x[te] @ (th[:EMBED_DIM] + th[EMBED_DIM] * m) + th[EMBED_DIM + 1]
         loss = -float(ts.s @ log_expit(sign * oof))
         if best is None or loss < best[1] - 1e-9:  # ties keep the smaller C (closer to m)
             best = (c, loss, oof)
@@ -313,7 +320,8 @@ def fit_training_set(ts: TrainingSet, m: np.ndarray, c: float | None = None, see
             c, cv_auc, oof = _cross_validate(ts, m, seed)
         else:
             c = DEFAULT_C
-    w, gamma, b = _fit(ts.x, ts.y, ts.s, m, c)
+    th = _fit(ts.x, ts.y, ts.s, m, c)
+    w, gamma, b = th[:EMBED_DIM], float(th[EMBED_DIM]), float(th[EMBED_DIM + 1])
     z = oof if oof is not None else ts.x @ (w + gamma * m) + b
     platt = _platt(z, ts.y, ts.s)
     ms = (time.perf_counter() - t0) * 1000
