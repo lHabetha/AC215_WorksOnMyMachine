@@ -26,7 +26,10 @@ export function useResultPreview() {
       timer.current = window.setTimeout(() => {
         if (!el.isConnected) return;
         const r = el.getBoundingClientRect();
-        setShown({ p, ...previewSpot(r, { width: window.innerWidth, height: window.innerHeight }) });
+        // Beside the sidebar (pinned or peeking), level with the row.
+        const left = el.closest(".pane.results")?.getBoundingClientRect().left ?? r.left;
+        const row = { left, top: r.top, height: r.height };
+        setShown({ p, ...previewSpot(row, { width: window.innerWidth, height: window.innerHeight }) });
       }, PREVIEW_DELAY_MS);
     },
     [hide],

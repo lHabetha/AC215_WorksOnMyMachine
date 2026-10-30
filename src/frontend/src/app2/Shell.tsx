@@ -6,6 +6,7 @@ import { useLocation } from "react-router";
 import { PANE_WORDS } from "../lib/words";
 import { fit, loadLayout, PANES, PHONE_BELOW, resize, saveLayout, toggle, type Layout, type PaneId } from "./layout";
 import { IconChats, IconFold, IconResults } from "./icons";
+import { usePeek } from "./usePeek";
 
 export type PhoneTab = "chats" | "chat" | "map" | "results";
 
@@ -58,6 +59,8 @@ export default function Shell(props: ShellProps) {
   }, [phone, tab]);
   const l = fit(saved, viewport);
   const width = (id: PaneId) => (phone ? undefined : l[id]);
+  // The folded results peek as an overlay on hover; the rail keeps its place, so the map does not move.
+  const peek = usePeek(!phone && !l.resultsOpen);
   // A drag works on what is drawn, so a pane squeezed by a small window grows from where it is.
   const drag = (id: PaneId, w: number) =>
     setSaved((s) => ({ ...resize(l, id, w, viewport), chatsOpen: s.chatsOpen, resultsOpen: s.resultsOpen }));
@@ -156,18 +159,40 @@ export default function Shell(props: ShellProps) {
             </aside>
           </>
         ) : (
-          <nav className="rail rail-right" style={{ width: PANES.results.rail }} aria-label={PANE_WORDS.results}>
+          <nav
+            className="rail rail-right"
+            style={{ width: PANES.results.rail }}
+            aria-label={PANE_WORDS.results}
+            {...peek.hover}
+          >
             <button
               type="button"
               className="icon-btn"
               title={PANE_WORDS.open(PANE_WORDS.results)}
               aria-label={PANE_WORDS.open(PANE_WORDS.results)}
-              onClick={() => fold("results", true)}
+              onClick={() => {
+                peek.stop();
+                fold("results", true);
+              }}
             >
               <IconResults />
             </button>
             {!!props.resultsCount && <span className="rail-count num">{props.resultsCount}</span>}
           </nav>
+        )}
+        {peek.open && (
+          <aside
+            className="pane results peek"
+            style={{ width: l.results, right: PANES.results.rail }}
+            aria-label={PANE_WORDS.results}
+            {...peek.hover}
+            onBlur={peek.blur}
+          >
+            <header className="pane-head">
+              <h2>{PANE_WORDS.results}</h2>
+            </header>
+            <div className="pane-body">{props.results}</div>
+          </aside>
         )}
       </div>
 
