@@ -394,3 +394,39 @@ async def test_show_only_follow_up_ends_as_results() -> None:
     final = await run_message(ctx, Recorder(ctx), "show me all of them", [], reg)
     assert final.kind is FinalKind.results
     assert len(_events(ctx, EventType.show)) == 2
+
+
+GEORGIA = """"Georgia" could mean two different places. Which one do you mean?
+
+- **Georgia, the US state** (Atlanta, Savannah)
+- **Georgia, the country** in the Caucasus (Tbilisi)
+
+If you like, I can also search both."""
+
+
+def test_asks_user_finds_a_question_before_a_list_and_an_offer() -> None:
+    from earthgrep_agents.v2.loop import asks_user
+
+    assert asks_user(GEORGIA)
+    assert asks_user("Do you mean **golf courses** or driving ranges?**")
+    assert asks_user("Which county?\n\n> (Middlesex, MA or Middlesex, NJ?)")
+    assert not asks_user("I found 40 golf courses in Massachusetts · 2025 · 40 m.")
+    assert not asks_user("Why?\n\nSmall ones are hard.\n\nFirst para.\n\nI found 40 golf courses.")
+
+
+async def test_question_kinds_with_and_without_set_scope() -> None:
+    ctx, _ = await _ctx([GEORGIA])
+    assert (await run_message(ctx, Recorder(ctx), "parks in Georgia", [], registry())).kind is FinalKind.question
+    ctx, model = await _ctx([("set_scope", SCOPE | {"regions": ["Georgia"]}), "Which Georgia do you mean."])
+    final = await run_message(ctx, Recorder(ctx), "parks in Georgia", [], registry())
+    assert final.kind is FinalKind.question  # set_scope said ambiguous_place, the text need not end in "?"
+    assert model.params[1]["tool_choice"] == {"type": "none"}
+
+
+async def test_results_text_with_an_offer_stays_results() -> None:
+    h = {"search_id": "s1"}
+    ctx, _ = await _ctx([
+        ("set_scope", SCOPE), ("find_examples", h | {"source": "osm"}), ("search", h | {"type": "initial"}),
+        ("check", h), ("show", h), "I found 40 golf courses.\n\nShould I refine to drop the parks?",
+    ])  # fmt: skip
+    assert (await run_message(ctx, Recorder(ctx), "golf courses in MA", [], registry())).kind is FinalKind.results
