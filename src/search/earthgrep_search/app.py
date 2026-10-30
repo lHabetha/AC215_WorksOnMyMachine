@@ -75,7 +75,7 @@ class V1SearchRequest(SearchV2Request):
     and get the MS2 behaviour; a v2 field answers 501 until P16 / P17 / P21 implement it."""
 
     model_config = ConfigDict(extra="ignore")  # as before: unknown fields are ignored
-    regions: list[str] = Field(default_factory=lambda: ["US"], min_length=1, max_length=60)
+    regions: list[str] = Field(default_factory=lambda: ["US"], min_length=1, max_length=700)  # 590 regions + codes
 
 
 def finite_nonzero(v: list[float]) -> list[float]:

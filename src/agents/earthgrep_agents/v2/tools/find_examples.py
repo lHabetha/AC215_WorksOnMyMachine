@@ -10,16 +10,25 @@ eight examples from one town do not count as spread out.
 When the source looked in the search's own scope, its count there (`exists_in_scope`) updates the expected number
 of results (capped at the potential results, which is what check compares against).
 Sources come through `ExampleSources`; EARTHGREP_FAKES=1 uses FakeExampleSources (offline golf courses).
+
+Where to look (`_where`): the given region, the scope's single region or country, a polygon's bbox, or the scope's
+regions expanded (a country code stands for all its index regions). A scope of several countries ("the Americas and
+Europe") is never one bbox: Wikidata counts all its countries in one query (P17), places are geocoded restricted to
+its countries, OSM samples a few of its countries. Wikidata gets WIKIDATA_TIMEOUT_S; any failure is status=error
+with a next step, never a crash.
 """
 
+import asyncio
 import math
+import random
 import re
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
 from earthgrep.agent_schemas import (
+    MAX_EXAMPLES_PER_CALL,
     MIN_EXAMPLES,
     READY_AREAS,
     READY_EXAMPLES,
@@ -37,8 +46,8 @@ from earthgrep.agent_schemas import (
 from earthgrep.chats import latest_labels
 from earthgrep.runlog import get_logger
 from earthgrep_agents.v2.api import ToolContext, ToolResult
-from earthgrep_agents.v2.schemas import ExampleBrief, FindExamplesIn, FindExamplesOut
-from earthgrep_agents.v2.tools.checking import check_places
+from earthgrep_agents.v2.schemas import ExampleBrief, FindExamplesIn, FindExamplesOut, WebPlace
+from earthgrep_agents.v2.tools.checking import check_places, coarse_note
 from earthgrep_agents.v2.tools.common import ToolFail, example_refs, fail_result, load_search
 
 log = get_logger("agents")
@@ -65,12 +74,58 @@ class Found:
     note: str | None = None
 
 
+PLACES_TIMEOUT_S = 60.0  # find_examples(places): the whole lookup, then the call answers with what it has
+PLACE_TIMEOUT_S = 45.0  # one name: up to three Nominatim queries and the OSM name search
+PLACES_PARALLEL = 4  # names looked up at once (Nominatim requests still go out 1 per second)
+OSM_NAME_TIMEOUT_S = 10.0  # the OSM name search, the last resort for one name
+WIKIDATA_NAME_TIMEOUT_S = 10.0  # Wikidata entity search + coordinates (usually ~0.5 s; once 120 s on 30 Oct)
+OVERPASS_NAME_TIMEOUT_S = 25.0  # Overpass, small box, when PostGIS lacks the thing (~10-25 s from a laptop)
+NEAR_PAD_DEG = 0.15  # a wind farm can spill over its county line
+NEAR_MAX_DEG2 = 6.0  # a "near" larger than this (a state) is no quick OSM name search
+OSM_NAME_MAX_DEG2 = 50.0  # no OSM name search over larger boxes (a big state is ~ 50 square degrees)
+WIKIDATA_TIMEOUT_S = 60.0  # the query service stops at 60 s; a whole continent can need that
+OSM_MAX_COUNTRIES = 4  # a multi-country scope: OSM samples this many of its countries
+
+
 class ExampleSources(Protocol):
+    """`region`: an index region ("US-MA"), a whole country ("DE", "Canada"), or several countries as ISO2 codes
+    joined by "," ("AR,AT,BE")."""
+
     async def osm(self, tags: list[str], region: str | None, bbox: list[float] | None, limit: int) -> Found: ...
     async def wikidata(self, class_qid: str, region: str, limit: int) -> Found: ...
     async def geocode(
         self, name: str, near: str | None, region: str | None, bbox: list[float] | None
     ) -> Candidate | None: ...
+    async def best_gsd(self, lon: float, lat: float) -> float: ...  # sharpest imagery expected there, m per pixel
+
+
+SMALL_THING_M = 100.0  # a thing (smallest feature, else typical size) under this is < 10 Sentinel-2 pixels
+SHARP_M = 5.0  # imagery sharper than this counts as sharp (NAIP, orthophotos, CBERS)
+COARSE_SHARE = 0.25  # small things: at most this share of a call's candidates from places with only coarse imagery
+
+
+def is_small(card: Any) -> bool:
+    size = card.min_feature_m or card.typical_size_m
+    return bool(size and size < SMALL_THING_M)
+
+
+async def prefer_sharp(src: ExampleSources, places: list[Place], limit: int) -> tuple[list[Place], str | None]:
+    """For small things: places with sharp imagery first. A share of the call (COARSE_SHARE, at least one) stays
+    reserved for places that only have coarse imagery, so coarse-only regions are not dropped, and coarse places fill
+    up when sharp ones run out. Order is kept within each group."""
+    gsd = {p.id: await src.best_gsd(p.lon, p.lat) for p in places}
+    sharp = [p for p in places if gsd[p.id] < SHARP_M]
+    coarse = [p for p in places if gsd[p.id] >= SHARP_M]
+    reserve = min(len(coarse), max(1, int(limit * COARSE_SHARE))) if coarse else 0
+    picked = sharp[: limit - reserve]
+    picked += coarse[: limit - len(picked)]
+    if not coarse:
+        return picked, None
+    kept = sum(1 for p in picked if gsd[p.id] >= SHARP_M)
+    return picked, (
+        f"small thing: preferred places with sharp imagery; {kept} of {len(picked)} candidates only have "
+        f"{max(gsd.values()):g} m imagery ({len(coarse) - kept} such places skipped this call)"
+    )
 
 
 class ToolsExampleSources:
@@ -89,7 +144,10 @@ class ToolsExampleSources:
     async def wikidata(self, class_qid: str, region: str, limit: int) -> Found:
         import earthgrep_tools as t
 
-        res = await _tools(t.wikidata_count(class_qid, region))
+        if "," in region:
+            res = await _tools(t.wikidata_count_countries(class_qid, region.split(",")))
+        else:
+            res = await _tools(t.wikidata_count(class_qid, region))
         pts = [p for p in res.places if p.lon is not None and p.lat is not None]
         step = max(1, len(pts) // limit)  # spread over the list rather than the first few
         cands = [Candidate(p.label, p.qid, float(p.lon or 0), float(p.lat or 0)) for p in pts[::step][:limit]]
@@ -98,9 +156,11 @@ class ToolsExampleSources:
     async def geocode(
         self, name: str, near: str | None, region: str | None, bbox: list[float] | None
     ) -> Candidate | None:
-        """Nominatim first, as free text, trying in turn: "name, near"; "name, <region name>"; the bare name bounded
-        to the area. Then an OSM name search in the area (Overpass or PostGIS), which also finds unaddressed things
-        such as solar farms and brings their outline. None when all miss."""
+        """In turn: Nominatim free text "name, near" (or "name, <region name>" without a near); Wikidata by name (the
+        notable places a model names: wind farms, dams, campgrounds; ~0.5 s, no Nominatim slot); an OSM name search in
+        the small area of `near` (a county, a town: Nominatim does not index power plants or other unaddressed things,
+        and OSM names differ: "Capricorn Ridge Wind" for "Capricorn Ridge Wind Farm"); the bare name in Nominatim,
+        bounded to the scope; an OSM name search in the scope when it is small. None when all miss."""
         import earthgrep_tools as t
         from earthgrep_tools import states
 
@@ -116,37 +176,148 @@ class ToolsExampleSources:
         elif reg:
             box = reg.bbox
         country = reg.country if reg else None
-        if reg is None and region and (whole := states.country_regions(region)):
+        if region and "," in region:
+            country = region.lower()  # several countries: Nominatim's countrycodes takes the list
+        elif reg is None and region and (whole := states.country_regions(region)):
             country = whole[0].country  # a whole country ("US", "Germany"): restrict, no viewbox
-        texts = [f"{name}, {near}" if near else None]
-        if reg and (not near or reg.name.lower() not in near.lower()):
-            texts.append(f"{name}, {reg.name}")
-        for text in [x for x in texts if x]:
+        text = f"{name}, {near}" if near else (f"{name}, {reg.name}" if reg else None)
+        if text:
             g = await t.geocode_feature(text, viewbox=box, country=country)
             if g:
                 return Candidate(name, g.osm_id, g.lon, g.lat, region=g.region_id)
+        if hit := await self._wikidata_name(name, box, country):
+            return hit
+        if near and (area := await self._near_box(near, country)):
+            hit = await self._osm_name(name, None, area, overpass_fallback=True)
+            if hit:
+                return hit
         g = await t.geocode_feature(name, viewbox=box, bounded=box is not None, country=country)
         if g:
             return Candidate(name, g.osm_id, g.lon, g.lat, region=g.region_id)
         return await self._osm_name(name, region if reg else None, None if reg else bbox)
 
-    async def _osm_name(self, name: str, region: str | None, bbox: list[float] | None) -> Candidate | None:
+    async def best_gsd(self, lon: float, lat: float) -> float:
+        import earthgrep_tools.sources as sources
+
+        return await sources.best_gsd_m(lon, lat)
+
+    async def _wikidata_name(
+        self, name: str, box: tuple[float, float, float, float] | None, country: str | None
+    ) -> Candidate | None:
+        """The first Wikidata item whose label holds every distinctive word of the name and whose coordinates lie in
+        the scope (its bbox, else its countries). None if none does or Wikidata is slow."""
+        import earthgrep_tools as t
+        from earthgrep_tools import states
+
+        words = [w.lower() for w in _WORD.findall(name) if w.lower() not in GENERIC_WORDS]
+        codes = {c.upper() for c in country.split(",")} if country else set()
+        try:
+            async with asyncio.timeout(WIKIDATA_NAME_TIMEOUT_S):
+                items = (await t.wikidata_search(name, 5)).items
+        except Exception as e:  # slow or failing: the next step tries OSM
+            log.info("v2 wikidata name search failed", extra={"name": name, "error": repr(e)[:150]})
+            return None
+        for it in items:
+            if it.lon is None or it.lat is None or not it.qid:
+                continue
+            label = (it.label or "").lower()
+            if not words or not all(w in label for w in words):
+                continue
+            if box and not (box[0] <= it.lon <= box[2] and box[1] <= it.lat <= box[3]):
+                continue
+            if not box and codes:
+                rid = states.region_of(it.lon, it.lat)
+                if rid is None or states.get_region(rid).country not in codes:
+                    continue
+            return Candidate(it.label or name, it.qid, it.lon, it.lat)
+        return None
+
+    async def _near_box(self, near: str, country: str | None) -> list[float] | None:
+        """The bbox of the `near` hint (a county or town), padded by NEAR_PAD_DEG; None if not found or too large
+        for a quick OSM name search (a whole state)."""
+        import earthgrep_tools as t
+
+        cc = country.lower() if country and re.fullmatch(r"[A-Za-z]{2}(,[A-Za-z]{2})*", country) else None
+        g = await t.geocode(near, country=cc)
+        if g is None:
+            return None
+        w, s, e, n = g.bbox
+        box = [w - NEAR_PAD_DEG, s - NEAR_PAD_DEG, e + NEAR_PAD_DEG, n + NEAR_PAD_DEG]
+        return box if (box[2] - box[0]) * (box[3] - box[1]) <= NEAR_MAX_DEG2 else None
+
+    async def _osm_name(
+        self, name: str, region: str | None, bbox: list[float] | None, overpass_fallback: bool = False
+    ) -> Candidate | None:
         import earthgrep_tools as t
 
         if region is None and bbox is None:
             return None  # a name search over all of CONUS is too slow
-        pattern = name_pattern(name)
-        if pattern is None:
+        if bbox and (bbox[2] - bbox[0]) * (bbox[3] - bbox[1]) > OSM_NAME_MAX_DEG2:
+            return None  # a name regex over a huge box times out in PostGIS (dev, 30 Oct: 40 s per name)
+        places: list[Any] = []
+        patterns = name_patterns(name)
+        for pattern in patterns:  # all distinctive words, then the first two
+            try:
+                async with asyncio.timeout(OSM_NAME_TIMEOUT_S):
+                    places = (await t.osm_find([f"name~{pattern}"], region=region, bbox=bbox, limit=10)).places
+            except TimeoutError:
+                return None
+            if places:
+                break
+        if (
+            overpass_fallback
+            and bbox
+            and patterns
+            and (not places or _name_hit_rank(min(places, key=_name_hit_rank))[0])
+        ):
+            # Only roads or substations in a small box: the PostGIS import lacks some site relations (dev, 30 Oct:
+            # "Capricorn Ridge Wind", "Roscoe Wind Farm" are in OSM, not in PostGIS), so ask Overpass for this box.
+            from earthgrep_tools.osm import osm_find_overpass
+
+            try:
+                async with asyncio.timeout(OVERPASS_NAME_TIMEOUT_S):
+                    more = (await osm_find_overpass([f"name~{patterns[0]}"], bbox=bbox, limit=10)).places
+                places = more + places
+            except Exception as e:  # Overpass busy or slow: keep what PostGIS had
+                log.info("v2 overpass name search failed", extra={"name": name, "error": repr(e)[:150]})
+        if not places:
             return None
-        res = await t.osm_find([f"name~{pattern}"], region=region, bbox=bbox, limit=5)
-        if not res.places:
-            return None
-        p = min(res.places, key=lambda p: (p.kind != "polygon", len(p.name or "")))
+        p = min(places, key=_name_hit_rank)
         return Candidate(p.name or name, p.osm_id, p.lon, p.lat, p.geometry if p.kind == "polygon" else None,
                          p.area_m2, p.region)  # fmt: skip
 
 
 _WORD = re.compile(r"[A-Za-z0-9]+")
+# Words that name the kind of place, not the place: dropped from OSM name searches ("Roscoe Wind Farm" is tagged
+# "Roscoe Wind Farm", "Capricorn Ridge Wind Farm" only "Capricorn Ridge Wind", "Horse Hollow Wind Energy Center" is
+# three plants "Horse Hollow 1".."3").
+GENERIC_WORDS = {"farm", "farms", "center", "centre", "energy", "project", "facility", "plant", "station", "complex",
+                 "llc", "inc", "ltd", "co", "the", "of", "and"}  # fmt: skip
+NOT_THE_THING = re.compile(r"\b(substation|switching|road|street|lane|avenue|drive|tank|tie|line)\b", re.I)
+
+
+def _ci(word: str) -> str:
+    return "".join(f"[{c.upper()}{c.lower()}]" if c.isalpha() else c for c in word[:1]) + word[1:]
+
+
+def name_patterns(name: str) -> list[str]:
+    """Case-insensitive OSM name regexes, most specific first: the distinctive words in order, then (for 3+) the
+    first two. "Horse Hollow Wind Energy Center" -> ["[Hh]orse.*[Hh]ollow.*[Ww]ind", "[Hh]orse.*[Hh]ollow"]."""
+    words = [w for w in _WORD.findall(name) if w.lower() not in GENERIC_WORDS] or _WORD.findall(name)
+    if not any(len(w) >= 3 for w in words):
+        return []
+    out = [".*".join(_ci(w) for w in words)]
+    if len(words) > 2:
+        out.append(".*".join(_ci(w) for w in words[:2]))
+    return out
+
+
+def _name_hit_rank(p: Any) -> tuple[bool, bool, int]:
+    """Best OSM hit first: not a road, substation or tank; an outline or a power plant; the shortest name."""
+    tags = p.tags or {}
+    bad = bool(NOT_THE_THING.search(p.name or "")) or "highway" in tags
+    feature = p.kind == "polygon" or tags.get("power") == "plant"
+    return bad, not feature, len(p.name or "")
 
 
 def name_pattern(name: str) -> str | None:
@@ -196,23 +367,67 @@ def _next(status: ToolStatus, accepted: int, n_areas: int, source: ExampleSource
     return f"Too few accepted ({accepted}): try {other[source.value]}; examples may come from outside the scope."
 
 
-def _where(scope: Scope, region: str | None) -> tuple[str | None, list[float] | None, bool]:
-    """(region, bbox, in_scope) for the source query: the given region, the scope's single region, or its bbox."""
+def _bbox_country(bbox: list[float] | None) -> str:
+    """The country at a bbox's centre (a polygon or part-of-a-country scope asks Wikidata for that country)."""
+    from earthgrep_tools import states
+
+    if bbox:
+        rid = states.region_of((bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2)
+        if rid:
+            r = states.get_region(rid)
+            return states.COUNTRY_NAMES.get(r.country, r.country)
+    raise ToolFail(ToolStatus.error, "cannot tell which country to ask Wikidata", "Give `region` (a country).")
+
+
+@dataclass
+class Where:
+    region: str | None = None  # see ExampleSources: one region, a country, or "AR,AT,BE"
+    bbox: list[float] | None = None
+    countries: list[str] = field(default_factory=list)  # several countries
+    in_scope: bool = False  # the source looks at exactly the scope: its count is the scope's
+
+
+def _where(scope: Scope, region: str | None) -> Where:
+    """Where the source looks. Scope regions are the search service's compact ids (aliases.expand): "DE" there is
+    Germany, never Delaware, so a whole country is passed on by its name ("Germany"), which every source reads as the
+    country. One index region: itself; one country: its name; several countries: their ISO2 codes joined by ",";
+    part of one country: the bbox of its regions; a polygon: its bbox."""
+    from earthgrep_tools import aliases, states
+
     if region:
-        return region, None, region in scope.regions and len(scope.regions) == 1
-    if scope.kind == "regions" and len(scope.regions) == 1:
-        return scope.regions[0], None, True
-    if scope.polygon:
+        return Where(region=region, in_scope=scope.regions == [region])
+    if scope.kind == "polygon" and scope.polygon:
         flat: list[Any] = scope.polygon["coordinates"]
         while isinstance(flat[0][0], list | tuple):  # GeoJSON from shapely has tuples
             flat = [pt for part in flat for pt in part]
         xs, ys = [p[0] for p in flat], [p[1] for p in flat]
-        return None, [min(xs), min(ys), max(xs), max(ys)], False  # the bbox holds more than the polygon
-    from earthgrep_tools import states
-
-    boxes = [states.get_region(r).bbox for r in scope.regions]
+        return Where(bbox=[min(xs), min(ys), max(xs), max(ys)])  # the bbox holds more than the polygon
+    by_id = {r.id: r for r in states.regions()}
+    ids: set[str] = set()
+    unknown = []
+    for r in scope.regions:
+        try:
+            ids.update(aliases.expand([r]))
+        except KeyError:
+            unknown.append(r)
+    regs = [by_id[i] for i in sorted(ids) if i in by_id]
+    if not regs:
+        raise ToolFail(
+            ToolStatus.error,
+            f"no known regions in the scope ({', '.join(unknown) or 'none'})",
+            "Give `region` (an index region such as 'US-MA', or a country), or set the scope again.",
+        )
+    countries = sorted({r.country for r in regs})
+    whole = all({r.id for r in states.regions(country=c)} <= ids for c in countries) and not unknown
+    if len(countries) > 1:
+        return Where(region=",".join(countries), countries=countries, in_scope=whole)
+    if len(regs) == 1:
+        return Where(region=regs[0].id, in_scope=not unknown)
+    if whole:
+        return Where(region=states.COUNTRY_NAMES.get(countries[0], countries[0]), in_scope=True)
+    boxes = [r.bbox for r in regs]
     bb = [min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes)]
-    return None, bb, False
+    return Where(bbox=bb)
 
 
 class FindExamplesTool:
@@ -237,34 +452,91 @@ class FindExamplesTool:
             return await self._run(ctx, inp)
         except ToolFail as f:
             return await fail_result(ctx, FindExamplesOut, f, search_id=inp.search_id)
+        except Exception as e:  # never crash the agent's turn: say what failed and what to try instead
+            log.exception("v2 find_examples failed", extra={"run_id": ctx.run_id, "source": inp.source.value})
+            f = ToolFail(ToolStatus.error, f"find_examples failed: {type(e).__name__}: {str(e)[:150]}",
+                         "Try another source, or give `region` (one index region or country).")  # fmt: skip
+            return await fail_result(ctx, FindExamplesOut, f, search_id=inp.search_id)
 
     async def _find(self, ctx: ToolContext, inp: FindExamplesIn, scope: Scope) -> tuple[Found, bool]:
         src = self._sources(ctx)
-        region, bbox, in_scope = _where(scope, inp.region)
+        w = _where(scope, inp.region)
+        region, bbox = w.region, w.bbox
         if inp.source is ExampleSource.osm:
             if not inp.osm_tags:
                 raise ToolFail(ToolStatus.error, "osm needs osm_tags", "Give osm_tags, e.g. ['leisure=golf_course'].")
-            return await src.osm(inp.osm_tags, region, None if region else bbox, inp.limit), in_scope
+            if not w.countries:
+                return await src.osm(inp.osm_tags, region, None if region else bbox, inp.limit), w.in_scope
+            # several countries: a few of them (Overpass answers one country at a time), the limit split between them
+            picked = random.Random(f"{scope.id}{inp.osm_tags}").sample(
+                w.countries, min(OSM_MAX_COUNTRIES, len(w.countries))
+            )
+            per = math.ceil(inp.limit / len(picked))
+            parts = [await src.osm(inp.osm_tags, c, None, per) for c in picked]
+            note = f"OSM looked in {', '.join(picked)} of the scope's {len(w.countries)} countries"
+            return Found([c for f in parts for c in f.candidates][: inp.limit], None, note), False
         if inp.source is ExampleSource.wikidata:
             if not inp.wikidata_class:
                 raise ToolFail(ToolStatus.error, "wikidata needs wikidata_class", "Give the class QID, e.g. Q1048525.")
-            where = region or scope.regions[0].split("-")[0]  # several regions: their country
-            return await src.wikidata(inp.wikidata_class, where, inp.limit), in_scope and region is not None
+            where = region or _bbox_country(bbox)
+            try:
+                async with asyncio.timeout(WIKIDATA_TIMEOUT_S):
+                    found = await src.wikidata(inp.wikidata_class, where, inp.limit)
+            except TimeoutError:
+                raise ToolFail(ToolStatus.error, f"Wikidata did not answer within {WIKIDATA_TIMEOUT_S:.0f} s",
+                               "Try OSM tags or web search + places, or a narrower `region`.") from None  # fmt: skip
+            return found, w.in_scope and region is not None
         if not inp.places:
             raise ToolFail(ToolStatus.error, "places needs names", "Give places found with web search: name, near.")
-        hits = []
-        for p in inp.places[: inp.limit]:
-            try:
-                hits.append(await src.geocode(p.name, p.near, region, bbox))
-            except Exception as e:  # one place the geocoder or OSM cannot answer must not fail the others
-                log.warning("v2 geocode failed", extra={"run_id": ctx.run_id, "place": p.name, "error": repr(e)[:200]})
-                hits.append(None)
-        missed = [p.name for p, h in zip(inp.places, hits, strict=False) if h is None]
-        for p, h in zip(inp.places, hits, strict=False):
+        return await self._geocode_all(ctx, src, inp, region, bbox), False
+
+    async def _geocode_all(
+        self, ctx: ToolContext, src: ExampleSources, inp: FindExamplesIn, region: str | None, bbox: list[float] | None
+    ) -> Found:
+        """Every named place looked up at once (PLACES_PARALLEL at a time; Nominatim's 1 request/s is enforced by the
+        shared slot in earthgrep_tools), each within PLACE_TIMEOUT_S, all within PLACES_TIMEOUT_S: what is found by
+        then is used, the rest is named in the note so the agent can call again with them. Never blocks a turn."""
+        places = inp.places[: inp.limit]
+        sem = asyncio.Semaphore(PLACES_PARALLEL)
+
+        async def one(p: WebPlace) -> Candidate | None:
+            async with sem:
+                if ctx.cancel.is_set():  # Stop pressed: start no new lookups
+                    return None
+                try:
+                    async with asyncio.timeout(PLACE_TIMEOUT_S):
+                        return await src.geocode(p.name, p.near, region, bbox)
+                except Exception as e:  # timeout or any failure of one place must not fail the others
+                    log.warning("v2 geocode failed", extra={"run_id": ctx.run_id, "place": p.name,
+                                                           "error": repr(e)[:200]})  # fmt: skip
+                    return None
+
+        tasks = [asyncio.create_task(one(p)) for p in places]
+        stop = asyncio.create_task(ctx.cancel.wait())
+        deadline = time.monotonic() + PLACES_TIMEOUT_S
+        pending: set[asyncio.Task[Any]] = set(tasks)
+        while pending and not ctx.cancel.is_set() and (left := deadline - time.monotonic()) > 0:
+            _, pending = await asyncio.wait(pending | {stop}, timeout=left, return_when=asyncio.FIRST_COMPLETED)
+            pending.discard(stop)
+        stop.cancel()
+        for task in pending:
+            task.cancel()
+        done = {t for t in tasks if t not in pending}
+        hits = [t.result() if t in done else None for t in tasks]
+        for p, h in zip(places, hits, strict=True):
             if h is not None and p.url:
                 h.ref = p.url
-        note = f"not found by the geocoder: {', '.join(missed)}" if missed else None
-        return Found([h for h in hits if h is not None], None, note), False
+        late = [p.name for p, t in zip(places, tasks, strict=True) if t in pending]
+        missed = [p.name for p, t, h in zip(places, tasks, hits, strict=True) if h is None and t in done]
+        notes = []
+        if missed:
+            notes.append(f"not found by the geocoder: {', '.join(missed)}")
+        if late:
+            why = "stopped by the user" if ctx.cancel.is_set() else f"not looked up within {PLACES_TIMEOUT_S:.0f} s"
+            notes.append(f"{why} (call again with these): {', '.join(late)}")
+        if len(inp.places) > len(places):
+            notes.append(f"only the first {len(places)} places were looked up (limit)")
+        return Found([h for h in hits if h is not None], None, "; ".join(notes) or None)
 
     async def _run(self, ctx: ToolContext, inp: FindExamplesIn) -> ToolResult:
         t0 = time.monotonic()
@@ -273,11 +545,19 @@ class FindExamplesTool:
         assert scope is not None
         if search.concept_card is None:
             raise ToolFail(ToolStatus.error, "the search has no concept card", "Call set_scope with a concept_card.")
-        found, in_scope = await self._find(ctx, inp, scope)
+        small = is_small(search.concept_card) and inp.source is not ExampleSource.places
+        ask = inp.model_copy(update={"limit": min(2 * inp.limit, MAX_EXAMPLES_PER_CALL)}) if small else inp
+        found, in_scope = await self._find(ctx, ask, scope)  # small things: twice the candidates to choose from
         old = [p for p in await ctx.store.get_places(search.id) if p.origin is PlaceOrigin.example]
         new = self._new_places(search, inp.source, found.candidates, old)
+        if small and new:
+            new, why = await prefer_sharp(self._sources(ctx), new, inp.limit)
+            if why:
+                found.note = f"{found.note}; {why}" if found.note else why
         await ctx.store.add_places(new)
         verdicts = await check_places(ctx, search.id, search.concept_card, new)
+        if note := coarse_note(list(verdicts.values())):
+            found.note = f"{found.note}; {note}" if found.note else note
         for p in new:
             v = verdicts.get(p.id)
             p.accepted = bool(v and v.label in ACCEPT)

@@ -1,13 +1,14 @@
 // The chat (middle left), like ChatGPT: the user's messages, each agent turn (process panel, final message, footer),
 // and the composer, whose Send turns into Stop while the agent works.
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Wordmark } from "../components/Bits";
 import { CHAT_WORDS } from "../lib/words";
 import AgentTurn from "./AgentTurn";
+import StatusWord from "./StatusWord";
 import { exportRound } from "./exportRound";
 import { withChatScopes } from "./results";
 import { setApp2 } from "./store";
-import { shownTurnKey, shownView, type Turn } from "./useChat";
+import { shownKeyFor, shownView, type Pick, type Turn } from "./useChat";
 
 interface Props {
   turns: Turn[];
@@ -17,17 +18,33 @@ interface Props {
   onSend: (text: string) => void;
   onStop: () => void;
   onPickSearch?: (searchId: string | null) => void;
+  onRetry?: (key: string) => void;
+  about?: Pick | null; // the clicked search the next message is about
 }
 
-export default function ChatPane({ turns, loading, missing, busy, onSend, onStop, onPickSearch }: Props) {
-  // The map and the results show the latest turn with a round, or the one whose "Show" the user clicked.
+export default function ChatPane({
+  turns,
+  loading,
+  missing,
+  busy,
+  onSend,
+  onStop,
+  onPickSearch,
+  onRetry,
+  about,
+}: Props) {
+  // The map and the results show the latest turn with a round, or the one whose "Show" the user clicked. A message
+  // just sent clears them until its own turn has a round (earlier rounds stay one click away: "Show on the map").
   const [picked, setPicked] = useState<string | null>(null);
   const [count, setCount] = useState(turns.length);
+  const [cleared, setCleared] = useState<string | null>(null); // the sent turn the panes wait for
   if (count !== turns.length) {
     setCount(turns.length);
     setPicked(null); // a new message: back to the latest
+    const added = turns.at(-1);
+    setCleared(added?.sending ? added.key : null);
   }
-  const shownKey = picked ?? shownTurnKey(turns);
+  const shownKey = shownKeyFor(turns, picked, cleared);
   // A refine turn sends no scope event: the chat's earlier turns supply its scope outline.
   useEffect(() => {
     const v = shownView(turns, shownKey);
@@ -77,6 +94,7 @@ export default function ChatPane({ turns, loading, missing, busy, onSend, onStop
                 turn={t}
                 shown={t.key === shownKey}
                 onExport={exportRound}
+                onRetry={onRetry && (() => onRetry(t.key))}
                 onShow={(searchId) => {
                   setPicked(t.key);
                   onPickSearch?.(searchId);
@@ -89,7 +107,15 @@ export default function ChatPane({ turns, loading, missing, busy, onSend, onStop
       <p className="sr-only" aria-live="polite">
         {announce(last)}
       </p>
-      <Composer busy={busy} disabled={missing} onSend={onSend} onStop={onStop} />
+      <Composer
+        busy={busy}
+        disabled={missing}
+        onSend={onSend}
+        onStop={onStop}
+        about={about ?? null}
+        onClearAbout={() => onPickSearch?.(null)}
+        status={busy ? <StatusWord /> : null}
+      />
     </div>
   );
 }
@@ -108,11 +134,17 @@ function Composer({
   disabled,
   onSend,
   onStop,
+  about,
+  onClearAbout,
+  status,
 }: {
   busy: boolean;
   disabled: boolean;
   onSend: (t: string) => void;
   onStop: () => void;
+  about: Pick | null;
+  onClearAbout: () => void;
+  status: ReactNode; // the status word while a turn runs
 }) {
   const [text, setText] = useState("");
   const box = useRef<HTMLTextAreaElement>(null);
@@ -143,6 +175,24 @@ function Composer({
         submit();
       }}
     >
+      {(status || about) && (
+        <div className="composer-top">
+          {status}
+          {about && (
+            <p className="about-chip">
+              <span>{CHAT_WORDS.about(about.handle, about.title)}</span>
+              <button
+                type="button"
+                aria-label={CHAT_WORDS.aboutClear}
+                title={CHAT_WORDS.aboutClear}
+                onClick={onClearAbout}
+              >
+                ×
+              </button>
+            </p>
+          )}
+        </div>
+      )}
       <div className="composer-box">
         <textarea
           ref={box}

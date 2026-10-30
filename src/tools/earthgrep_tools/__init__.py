@@ -22,7 +22,13 @@ from earthgrep_tools.osm import osm_find
 from earthgrep_tools.overlay import effective_gsd_m, outlined_chip
 from earthgrep_tools.settings import ToolSettings
 from earthgrep_tools.states import Region, country_regions, get_region, region_of, regions
-from earthgrep_tools.wikidata import wikidata_count, wikidata_osm, wikidata_search, wikidata_sparql
+from earthgrep_tools.wikidata import (
+    wikidata_count,
+    wikidata_count_countries,
+    wikidata_osm,
+    wikidata_search,
+    wikidata_sparql,
+)
 
 __all__ = [
     "Chip",
@@ -51,6 +57,7 @@ __all__ = [
     "region_of",
     "regions",
     "wikidata_count",
+    "wikidata_count_countries",
     "wikidata_osm",
     "wikidata_search",
     "wikidata_sparql",

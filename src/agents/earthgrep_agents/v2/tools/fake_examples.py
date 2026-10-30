@@ -30,7 +30,10 @@ def _bbox(region: str | None, bbox: list[float] | None) -> tuple[float, float, f
         try:
             return states.get_region(region).bbox
         except KeyError:
-            pass
+            regs = states.country_regions(region.split(",")[0])  # a country, or the first of several
+            if regs:
+                b = [r.bbox for r in regs]
+                return min(x[0] for x in b), min(x[1] for x in b), max(x[2] for x in b), max(x[3] for x in b)
     return MIDDLESEX_MA
 
 
@@ -40,8 +43,15 @@ def _square(lon: float, lat: float, half_deg: float = 0.0035) -> dict[str, Any]:
     return {"type": "Polygon", "coordinates": [ring]}
 
 
+NNSS = (-116.6, 36.6, -115.6, 37.4)  # rough box of the Nevada National Security Site, where NAIP has no images [verify]
+
+
 class FakeExampleSources:
     """find_examples.ExampleSources without the network."""
+
+    async def best_gsd(self, lon: float, lat: float) -> float:
+        w, s, e, n = NNSS
+        return 10.0 if w <= lon <= e and s <= lat <= n else 0.6
 
     async def osm(self, tags: list[str], region: str | None, bbox: list[float] | None, limit: int) -> Found:
         w, s, e, n = _bbox(region, bbox)

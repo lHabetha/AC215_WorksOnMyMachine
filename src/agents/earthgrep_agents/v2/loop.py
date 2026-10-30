@@ -16,6 +16,7 @@ through `ctx.meter` with summarized thinking (`thinking` events). Before each Ea
 after the step in progress. The `final` event closes the turn; the caller finishes the message row and the job.
 """
 
+import re
 import time
 from typing import Any, Protocol
 
@@ -96,6 +97,8 @@ class Turn:
         self.question = False  # a tool said: ask the user (ambiguous place)
         self.candidates: list[str] = []  # what an ambiguous place could mean
         self.shown = False  # show ran in this message (also a show-only follow-up)
+        self.asked_regions: list[str] | None = None  # region terms of a set_scope call that failed in this message
+        self.scope_changes: list[str] = []  # "Searched X instead of Y" lines for the final message
         self.calls = 0
         self.thinking_blocks = 0
         self.stopped = ""  # why the loop stopped early (budget, time, cancel)
@@ -177,6 +180,9 @@ class Turn:
         try:
             inp = tool.input_model.model_validate(block.get("input") or {})
         except ValidationError as e:
+            raw = (block.get("input") or {}).get("regions") if name == "set_scope" else None
+            if isinstance(raw, list) and raw:  # a set_scope that failed on its input (e.g. too many regions)
+                self.asked_regions = self.asked_regions or [str(t) for t in raw]
             return _error(call_id, f"Invalid input for {name}: {e.errors(include_url=False)}"[:2000])
         refusal, warnings = await run_gates(ctx, name, inp)
         for w in warnings:
@@ -184,6 +190,7 @@ class Turn:
         if refusal is not None:
             await self.steps.gate(refusal, name, call_id)
             res = await refusal_result(ctx, name, inp, refusal)
+            self.watch_scope(name, inp, res)
         else:
             try:
                 res = await self.steps.run_tool(tool, inp, call_id)
@@ -196,8 +203,31 @@ class Turn:
             await self.after_tool(name, inp, res)
         return {"type": "tool_result", "tool_use_id": call_id, "content": res.output.model_dump_json()}
 
+    def watch_scope(self, name: str, inp: ToolIn, res: ToolResult) -> None:
+        """Never narrow or change the user's area silently: after a set_scope that failed, a set_scope that succeeds
+        with other region terms gets a warning for the model, and the final message names the change."""
+        if name != "set_scope":
+            return
+        terms = [str(t) for t in getattr(inp, "regions", [])]
+        out = res.output
+        if out.status in SCOPE_FAILED:
+            self.asked_regions = self.asked_regions or terms
+            return
+        asked = self.asked_regions
+        if out.status is not ToolStatus.ok or not asked or {t.lower() for t in terms} == {t.lower() for t in asked}:
+            return
+        got = getattr(out, "scope_line", None) or ", ".join(terms)
+        line = f"Note: I searched {got} instead of {', '.join(asked)}, the area you asked for."
+        self.scope_changes.append(line)
+        out.warnings.append(
+            f"This scope differs from the user's request ({', '.join(asked)}). Retry with the user's area (e.g. a "
+            "group name such as 'Europe'), or tell the user plainly in the final message what is searched instead."
+        )
+        self.asked_regions = None
+
     async def after_tool(self, name: str, inp: ToolIn, res: ToolResult) -> None:
         ctx, out = self.ctx, res.output
+        self.watch_scope(name, inp, res)
         if res.search_id is not None:
             ctx.search_id = res.search_id
             await ctx.store.set_active_search(ctx.chat_id, res.search_id)
@@ -334,6 +364,20 @@ async def run_message(
     return final
 
 
+SCOPE_FAILED = frozenset(
+    {ToolStatus.error, ToolStatus.refused, ToolStatus.unresolved, ToolStatus.not_supported, ToolStatus.needs_polygon}
+)
+_MD = re.compile(r"[*_`>#\s]+$|^[\s>*_`#-]+")
+
+
+def asks_user(text: str, paragraphs: int = 3) -> bool:
+    """The reply ends by asking the user something: a line of its last paragraphs ends in "?" (markdown stripped), e.g.
+    "Which one do you mean?" followed by a bullet list of candidates and an offer."""
+    paras = [p for p in re.split(r"\n\s*\n", text.strip()) if p.strip()]
+    lines = [_MD.sub("", ln) for p in paras[-paragraphs:] for ln in p.splitlines()]
+    return any(ln.rstrip(")").endswith("?") for ln in lines if ln)
+
+
 STOPPED_TEXT = {
     "cancel": "Stopped as you asked.",
     "budget": "I stopped here: this message reached its time or cost limit.",
@@ -357,12 +401,15 @@ async def build_final(turn: Turn, elapsed_s: float) -> FinalData:
         for line in (facts.new_search_note, facts.changed):
             if line and line not in text:
                 text = f"{text}\n\n{line}".strip()
+    for line in turn.scope_changes:  # a narrowed or changed area is always named
+        if line not in text:
+            text = f"{text}\n\n{line}".strip()
     shown = bool(rounds_now) or turn.shown or bool(facts and facts.auto_shown)
     if ctx.cancel.is_set():
         kind = FinalKind.cancelled
     elif turn.cant is not None:
         kind = FinalKind.cant_answer
-    elif turn.question or (not shown and text.rstrip().endswith("?")):
+    elif turn.question or (not shown and asks_user(text)):
         kind = FinalKind.question
     elif shown:  # a round was shown in this message (also a show-only follow-up, or code's auto-show)
         kind = FinalKind.results

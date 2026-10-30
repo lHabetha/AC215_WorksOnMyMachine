@@ -197,3 +197,32 @@ def test_count_rejects_bad_input(mock_ctx, cls, region, match):
 
     with pytest.raises(ToolError, match=match):
         asyncio.run(go())
+
+
+def test_count_over_several_countries_is_one_query(mock_ctx):
+    from earthgrep_tools import wikidata_count_countries
+
+    sent = []
+
+    def handler(request):
+        q = parse_qs(request.content.decode())["query"][0]
+        sent.append(q)
+        if "P297" in q:
+            b = [{"item": {"type": "uri", "value": f"http://www.wikidata.org/entity/Q{n}"}} for n in (40, 183)]
+            return httpx.Response(200, json={"head": {"vars": ["item"]}, "results": {"bindings": b}})
+        return _sparql_handler(7, [_row("Q5", 13.0, 47.5, 9)])(request)
+
+    async def go():
+        ctx = mock_ctx(handler)
+        try:
+            return await wikidata_count_countries("Q12323", ["de", "AT"], ctx=ctx)
+        finally:
+            await ctx.aclose()
+
+    r = asyncio.run(go())
+    assert (r.region, r.count, r.exact, r.with_osm) == ("AT,DE", 7, True, 1)
+    assert [p.qid for p in r.places] == ["Q5"]
+    assert 'VALUES ?code { "AT" "DE" }' in sent[0]
+    assert all("VALUES ?country { wd:Q40 wd:Q183 }" in q for q in sent[1:])
+    with pytest.raises(ToolError):
+        asyncio.run(wikidata_count_countries("Q1", ["Austria"], ctx=mock_ctx(handler)))

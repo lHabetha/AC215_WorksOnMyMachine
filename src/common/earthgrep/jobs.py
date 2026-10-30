@@ -218,3 +218,49 @@ async def stale_running_jobs(r: Redis, older_than_s: float, now: datetime | None
 async def fail_if_unchanged(r: Redis, job_id: str, updated_at: str) -> bool:
     """Set status failed if the job is still running and unchanged since `updated_at`; True if this call did it."""
     return bool(await r.eval(_FAIL_IF_UNCHANGED, 1, job_key(job_id), updated_at, now_iso()))  # ty: ignore[invalid-await]
+
+
+# ---- worker heartbeats (a job claimed by a worker whose heartbeat expired is orphaned: failed at once) -------------
+
+WORKER_ALIVE_TTL_S = 45  # a worker refreshes its key every 15 s; three missed beats = dead (or restarted)
+
+
+def worker_key(worker_id: str) -> str:
+    return f"worker:{worker_id}:alive"
+
+
+async def worker_heartbeat(r: Redis, worker_id: str, ttl_s: int = WORKER_ALIVE_TTL_S) -> None:
+    await r.set(worker_key(worker_id), now_iso(), ex=ttl_s)
+
+
+async def worker_gone(r: Redis, worker_id: str) -> None:
+    """A worker that shuts down cleanly drops its key, so its unfinished jobs count as orphaned at once."""
+    await r.delete(worker_key(worker_id))
+
+
+async def claim_job(r: Redis, job_id: str, worker_id: str) -> None:
+    """Record which worker runs the job (never touches updated_at)."""
+    await r.hset(job_key(job_id), "worker", worker_id)  # ty: ignore[invalid-await]
+
+
+async def job_orphaned(r: Redis, job_id: str) -> bool:
+    """True if the job is queued/running but the worker that claimed it is gone (heartbeat expired). A job without a
+    worker field (still queued, or claimed by older code) is never orphaned: the stale sweep handles those."""
+    status, worker = (_s(v) for v in await r.hmget(job_key(job_id), ["status", "worker"]))  # ty: ignore[invalid-await]
+    if status not in ("queued", "running") or not worker:
+        return False
+    return not await r.exists(worker_key(worker))
+
+
+async def orphaned_running_jobs(r: Redis) -> list[tuple[str, str]]:
+    """(job_id, updated_at) of every running job whose worker is gone."""
+    out = []
+    async for key in r.scan_iter(match="job:*", count=500):
+        k = _s(key) or ""
+        if k.count(":") != 1:
+            continue
+        job_id = k.split(":", 1)[1]
+        if await job_orphaned(r, job_id):
+            updated = _s(await r.hget(k, "updated_at")) or ""  # ty: ignore[invalid-await]
+            out.append((job_id, updated))
+    return out

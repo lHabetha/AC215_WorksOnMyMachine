@@ -112,3 +112,8 @@ G7 per-message time and money.
 - Fixtures: `src/frontend/src/mocks/fixtures/v2/{golf-ma,cant-answer,question,refined,places-500}.json`, finished jobs
   with v2 events, made by `uv run python scripts/gen_v2_fixtures.py` (validated against agent_schemas) and checked
   against openapi.yaml by `src/mocks/fixtures-v2.test.ts`. Wiring them into the mock backend is the frontend's (P41+).
+- 1.3.2, user marks: `PUT /searches/{search_id}/places/{place_id}/mark` `{mark: yes|no|clear}` → `PlaceMark` (Haiku's
+  tier and score, the user's mark, the tier that counts). yes/no write a `Label(source=user, sure_yes/sure_no)`; clear
+  removes the user's marks on that place (`ChatStore.clear_user_marks`), so Haiku's label counts again. Other users'
+  searches: 404. `SearchDetail.marks` lists the marked places after a reload. Refine (user marks count double) and
+  find_feedback read them through `labels_for_search` + `latest_labels` as before.

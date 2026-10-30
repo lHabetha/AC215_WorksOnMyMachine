@@ -124,3 +124,28 @@ def test_sources_setting(monkeypatch):
     assert sources.source_names(" naip , sentinel2 ") == ["naip", "sentinel2"]
     with pytest.raises(ToolError, match="unknown imagery sources"):
         sources.source_names("naip,bing")
+
+
+def test_best_gsd_m(monkeypatch, mock_ctx):
+    from earthgrep_tools import imagery
+
+    class Index:
+        def lookup(self, bbox):
+            return [] if bbox[0] < -115.5 else ["item"]  # no NAIP at the Nevada test site
+
+    async def index(ctx):
+        return Index()
+
+    monkeypatch.setattr(imagery, "_direct_index", index)
+
+    async def go(lon, lat, **kw):
+        ctx = mock_ctx(lambda r: None, imagery_sources="naip,ortho,sentinel2", **kw)
+        try:
+            return await sources.best_gsd_m(lon, lat, ctx)
+        finally:
+            await ctx.aclose()
+
+    assert asyncio.run(go(-71.06, 42.36, imagery_backend="direct")) == 0.6  # Boston: NAIP
+    assert asyncio.run(go(-116.0, 37.04, imagery_backend="direct")) == 10.0  # test site: Sentinel-2
+    assert asyncio.run(go(-116.0, 37.04, imagery_backend="pc_tiler")) == 0.6  # no index: NAIP assumed
+    assert asyncio.run(go(37.0, -1.3)) == 10.0  # Kenya: outside every source but Sentinel-2

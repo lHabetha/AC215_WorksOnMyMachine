@@ -89,6 +89,28 @@ def route(lon: float, lat: float, names: list[str]) -> list[Source]:
     return sorted(cands, key=lambda s: s.gsd_m)
 
 
+async def best_gsd_m(lon: float, lat: float, ctx: ToolContext | None = None) -> float:
+    """The sharpest imagery the router can expect at the point, in metres per pixel, without reading an image: NAIP
+    where its footprint index has an item (assumed anywhere in the US when the index cannot be loaded or the tiler
+    backend is used), other sources by the areas they cover, else Sentinel-2. find_examples uses it to prefer
+    examples that can be checked on sharp images (NAIP skips e.g. the Nevada National Security Site)."""
+    from earthgrep_tools.context import resolve
+
+    ctx = resolve(ctx)
+    for src in route(lon, lat, source_names(ctx.settings.imagery_sources)):
+        if src.name != "naip":
+            return src.gsd_m
+        if ctx.settings.imagery_backend != "direct":
+            return src.gsd_m
+        from earthgrep_tools.imagery import _direct_index
+
+        index = await _direct_index(ctx)
+        d = 0.001  # ~100 m around the point
+        if index is None or index.lookup((lon - d, lat - d, lon + d, lat + d)):
+            return src.gsd_m
+    return sentinel2.RES
+
+
 async def routed_chip(ctx: ToolContext, lon: float, lat: float, size_m: float, px: int) -> Chip:
     """The first chip that covers enough of the square, else the best partial chip, else a Chip whose reason lists
     why each source had nothing. A source that fails (ToolError) is skipped, except a rate limit (429, a 403 from the

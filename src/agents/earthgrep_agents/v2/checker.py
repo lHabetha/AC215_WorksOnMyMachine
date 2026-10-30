@@ -16,11 +16,13 @@ import asyncio
 import base64
 import dataclasses
 import hashlib
+import io
 import json
 import math
 import random
 import re
 import time
+from collections import Counter
 from collections.abc import Awaitable, Callable
 from datetime import date
 from functools import cache
@@ -43,7 +45,10 @@ CHIP_WAIT_S = 120.0  # a chip waits at most this long for a rate-limited provide
 HAIKU_RETRIES = 3  # 429 / overloaded: waits ~2, 4, 8 s (+ jitter)
 MAX_TOKENS = 300
 FULL_COVERAGE = 0.95  # less imagery than this in the chip: a partial image
-COARSE_PX = 8.0  # the thing's smallest feature spans fewer pixels than this: at most likely (+-0.5)
+# The thing's smallest feature spans fewer pixels than this: at most likely (+-0.5). 5, not 8, since E3 (30 Oct
+# 2026, evals.check_calibration): at 8, 2 km NAIP chips at 512 px (3.9 m pixels) capped 66 of 96 raw sure_yes that
+# were 93 % right (golf and solar 100 %); at 5 that run keeps them, and 10 m (20 m feature = 2 px) stays capped.
+COARSE_PX = 5.0  # default of AgentSettings.check_coarse_px (AGENT_CHECK_COARSE_PX)
 INVISIBLE_PX = 2.0  # ... fewer than this: it cannot be seen, so no "no" either (unsure at most on the no side)
 OLD_IMAGE_YEARS = 2  # a volatile thing on an image this many years older than YEAR: no sure_no
 
@@ -140,6 +145,32 @@ def chip_width(item: CheckItem, card: ConceptCard) -> int:
     return int(min(max(w, CHIP_MIN_M), CHIP_MAX_M))
 
 
+COARSE_SOURCE_M = 5.0  # a source this coarse gains nothing from wide-chip pixels: shrink to chip_px for Haiku
+
+
+def chip_pixels(size_m: float, s: AgentSettings) -> int:
+    """Pixels to fetch: chip_px_wide for chips wider than chip_wide_m (Linus, 30 Oct: 1024 px above ~1 km)."""
+    return s.chip_px_wide if size_m > s.chip_wide_m else s.chip_px
+
+
+def fit_for_haiku(chip: dict[str, Any], size_m: float, s: AgentSettings) -> dict[str, Any]:
+    """A wide chip from a coarse source (Sentinel-2) back at chip_px: the extra pixels hold no detail, only tokens."""
+    native = chip.get("native_gsd_m")
+    if not native or float(native) < COARSE_SOURCE_M or (chip.get("px") or 0) <= s.chip_px:
+        return chip
+    from PIL import Image
+
+    img = (
+        Image.open(io.BytesIO(chip["image_bytes"]))
+        .convert("RGB")
+        .resize((s.chip_px, s.chip_px), Image.Resampling.LANCZOS)
+    )
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=85)
+    eff = max(float(native), size_m / s.chip_px)
+    return chip | {"image_bytes": buf.getvalue(), "px": s.chip_px, "effective_gsd_m": round(eff, 3)}
+
+
 # ---- caps ----------------------------------------------------------------------------------------------------------
 
 _BY_SCORE = {v: k for k, v in CHECK_SCORES.items()}
@@ -153,10 +184,10 @@ def _year(captured: Any) -> int | None:
 
 
 def cap_label(
-    raw: CheckLabel, seen: Seen | None, card: ConceptCard, chip: dict[str, Any]
+    raw: CheckLabel, seen: Seen | None, card: ConceptCard, chip: dict[str, Any], coarse_px: float = COARSE_PX
 ) -> tuple[CheckLabel, str | None]:
     """The label code keeps, and why it differs from Haiku's (None if it does not). Sureness is capped when:
-    the thing's smallest feature spans < COARSE_PX effective pixels (+-0.5; < INVISIBLE_PX: no "no" at all), the image
+    the thing's smallest feature spans < coarse_px effective pixels (+-0.5; < INVISIBLE_PX: no "no" at all), the image
     is partial (+-0.5), Haiku could not see the thing (no "no"), or a volatile thing's image is OLD_IMAGE_YEARS or more
     older than YEAR (no sure_no)."""
     pos_max, neg_max, why = 1.0, 1.0, []
@@ -164,7 +195,7 @@ def cap_label(
     feature = card.min_feature_m or card.typical_size_m
     if feature and gsd:
         px = feature / float(gsd)
-        if px < COARSE_PX:
+        if px < coarse_px:
             pos_max, neg_max = min(pos_max, 0.5), min(neg_max, 0.5)
             why.append(f"image too coarse: a {feature:g} m feature is {px:.1f} px at {float(gsd):g} m")
         if px < INVISIBLE_PX:
@@ -267,7 +298,8 @@ class HaikuChecker:
         call = dataclasses.replace(call, purpose=LlmPurpose.check)
         chip_sem = asyncio.Semaphore(self.s.vision_concurrency)
         llm_sem = asyncio.Semaphore(self.s.haiku_concurrency)
-        stats = {"chip_ms": 0, "haiku_ms": 0, "rate_limited": 0, "capped": 0, "errors": 0}
+        sources: Counter[str] = Counter()  # imagery per check, in the log line (which source answered where)
+        stats = {"chip_ms": 0, "haiku_ms": 0, "rate_limited": 0, "capped": 0, "errors": 0, "wide_px": 0}
         system = _prompt("check_system")
         extra = bias_text(req.bias, req.exclude)
         retries0 = self.fetcher.retries
@@ -276,16 +308,24 @@ class HaikuChecker:
         async def one(item: CheckItem) -> CheckVerdict:
             t = time.monotonic()
             size = chip_width(item, req.card)
+            px = chip_pixels(size, self.s)
             try:
                 async with chip_sem:
                     chip = await self.fetcher.run(
-                        lambda: self.chips.outlined_chip(item.lon, item.lat, item.geometry, size, self.s.chip_px),
+                        lambda: self.chips.outlined_chip(item.lon, item.lat, item.geometry, size, px),
                         time.monotonic() + CHIP_WAIT_S,
                     )
                 stats["chip_ms"] += int((time.monotonic() - t) * 1000)
+                stats["wide_px"] += px > self.s.chip_px
+                stored: bytes = chip["image_bytes"]  # the app shows what was fetched (outlined)
+                chip = fit_for_haiku(chip, size, self.s)
                 data: bytes = chip["image_bytes"]
+                src = str(chip.get("source") or "") or None
+                gsd = chip.get("effective_gsd_m") or chip.get("native_gsd_m") or chip.get("gsd_m")
+                img: dict[str, Any] = {"image_source": src, "image_gsd_m": round(float(gsd), 2) if gsd else None}
+                sources[src or "?"] += 1
                 if not self.chips.stores_chips and self.chip_store is not None:
-                    await self.chip_store(str(chip["chip_id"]), data)
+                    await self.chip_store(str(chip["chip_id"]), stored)
                 text = "\n\n".join(x for x in (card_text(req.card), image_line(chip, size), extra) if x)
                 async with llm_sem:
                     th = time.monotonic()
@@ -294,14 +334,18 @@ class HaikuChecker:
                 raw, seen, reason, instead = parse_answer(_content_text(resp))
                 if raw is None:
                     v = CheckVerdict(
-                        place_id=item.place_id, label=None, chip_id=chip["chip_id"], error="no usable answer"
+                        place_id=item.place_id,
+                        label=None,
+                        chip_id=str(chip["chip_id"]),
+                        error="no usable answer",
+                        **img,
                     )
                 else:
-                    label, why = cap_label(raw, seen, req.card, chip)
+                    label, why = cap_label(raw, seen, req.card, chip, self.s.check_coarse_px)
                     stats["capped"] += why is not None
                     v = CheckVerdict(
                         place_id=item.place_id, label=label, raw_label=raw, cap_reason=why, reason=reason,
-                        instead=instead, seen=seen, chip_id=str(chip["chip_id"]),
+                        instead=instead, seen=seen, chip_id=str(chip["chip_id"]), **img,
                     )  # fmt: skip
             except (ChipUnavailable, ToolError) as e:
                 v = CheckVerdict(place_id=item.place_id, label=None, error=str(e)[:300])
@@ -319,7 +363,8 @@ class HaikuChecker:
             "check done",
             extra={"job_id": call.job_id, "search_id": str(call.search_id), "items": len(out), "bias": req.bias.value,
                    "model": self.model, "ms": int((time.monotonic() - t0) * 1000),
-                   "chip_retries": self.fetcher.retries - retries0, "prompt_version": prompt_version(), **stats},
+                   "chip_retries": self.fetcher.retries - retries0, "prompt_version": prompt_version(),
+                   "sources": dict(sources), **stats},
         )  # fmt: skip
         return out
 

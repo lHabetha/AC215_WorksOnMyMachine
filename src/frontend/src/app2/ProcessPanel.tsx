@@ -1,11 +1,22 @@
 // The live process panel of an agent turn (03-long-version "The app"): the model's thinking as it streams, every tool
 // call as one line with its full input and output one click away, the examples and checked chips with their scores,
-// each search round, the cost, and a status word every ~3 s. When the turn ends it folds into one line ("Worked
+// each search round and the cost (the status words sit above the composer). When the turn ends it folds into one line ("Worked
 // 1 min 12 s · 18 steps · 100 checked · $0.21") that opens again on a click.
 import { useEffect, useState } from "react";
 import { getStep, type Step } from "../api/client";
-import { phaseOfTool, STATUS_EVERY_MS, statusWords } from "../lib/statusWords";
-import { PROCESS_WORDS, processLine, TIER_WORDS, TOOL_WORDS, usd } from "../lib/words";
+import {
+  imageLine,
+  isCoarse,
+  PROCESS_WORDS,
+  processLine,
+  TIER_WORDS,
+  TOOL_WORDS,
+  usd,
+  VIEWER_WORDS,
+} from "../lib/words";
+import ChipViewer from "./ChipViewer";
+import { imageOf } from "./imageOf";
+import { signed } from "./results";
 import { useCostShown, useFeatures } from "./features";
 import { elapsedS, type ProcessItem, type ToolItem, type TurnView } from "./turn";
 
@@ -24,7 +35,7 @@ export default function ProcessPanel({ view }: { view: TurnView }) {
     usd: cost,
     ended: view.phase,
   });
-  if (!view.items.length && !view.running) return null;
+  if (!view.items.length) return null; // nothing yet: the turn says "Working…" instead
   return (
     <section className={`process ${shown ? "open" : "folded"}`} aria-label="Process">
       {!view.running && (
@@ -38,7 +49,6 @@ export default function ProcessPanel({ view }: { view: TurnView }) {
           {view.items.map((it) => (
             <Item key={it.key} item={it} detail={features.process_detail === "full"} />
           ))}
-          {view.running && <Status tool={view.runningTool} />}
           {view.running && cost !== null && (
             <p className="process-cost num">{PROCESS_WORDS.cost(usd(cost), usd(view.cost!.budget_usd))}</p>
           )}
@@ -83,24 +93,35 @@ function Tool({ item, detail }: { item: ToolItem; detail: boolean }) {
 
 /** The grid of checked chips, each with its label as a coloured edge and its score. */
 function Chips({ checks }: { checks: ToolItem["checks"] }) {
+  const [open, setOpen] = useState<number | null>(null); // the chip shown large
   const shown = checks.slice(0, CHIPS_SHOWN);
   return (
     <div className="chips">
-      {shown.map((c) => (
-        <figure
-          key={c.place_id}
-          className={`chip t-${c.label}`}
-          title={`${TIER_WORDS[c.label]}: ${c.reason ?? ""}`}
-          role="img"
-          aria-label={`${TIER_WORDS[c.label]} (${c.score})`}
-        >
-          {c.chip_url ? <img src={c.chip_url} alt="" loading="lazy" decoding="async" /> : <span className="no-img" />}
-          <figcaption className="num">{c.score > 0 ? `+${c.score}` : c.score}</figcaption>
-        </figure>
-      ))}
+      {shown.map((c, i) => {
+        const img = imageOf(c);
+        const line = imageLine(img.source, img.gsd);
+        return (
+          <button
+            key={c.place_id}
+            type="button"
+            className={`chip t-${c.label}${isCoarse(img.gsd) ? " coarse" : ""}`}
+            title={[`${TIER_WORDS[c.label]}: ${c.reason ?? ""}`, line].filter(Boolean).join("\n")}
+            aria-label={VIEWER_WORDS.open(TIER_WORDS[c.label], signed(c.score), line)}
+            onClick={() => setOpen(i)}
+          >
+            {/* The same URL as the large view: the bytes Haiku was sent. */}
+            {c.chip_url ? <img src={c.chip_url} alt="" loading="lazy" decoding="async" /> : <span className="no-img" />}
+            <span className="chip-score num">{signed(c.score)}</span>
+            {isCoarse(img.gsd) && <span className="chip-gsd num">{imageLine(null, img.gsd)}</span>}
+          </button>
+        );
+      })}
       {checks.length > shown.length && (
-        <span className="chips-more">{PROCESS_WORDS.more(checks.length - shown.length)}</span>
+        <button type="button" className="chips-more" onClick={() => setOpen(shown.length)}>
+          {PROCESS_WORDS.more(checks.length - shown.length)}
+        </button>
       )}
+      {open !== null && <ChipViewer checks={checks} start={open} onClose={() => setOpen(null)} />}
     </div>
   );
 }
@@ -141,21 +162,5 @@ function Detail({ item, full }: { item: ToolItem; full: boolean }) {
         </>
       )}
     </div>
-  );
-}
-
-/** A status word every ~3 s while the turn runs; about half from the running tool's phase. */
-function Status({ tool }: { tool: string | null }) {
-  const [next] = useState(() => statusWords());
-  const phase = phaseOfTool(tool);
-  const [word, setWord] = useState(() => next(phase));
-  useEffect(() => {
-    const t = setInterval(() => setWord(next(phase)), STATUS_EVERY_MS);
-    return () => clearInterval(t);
-  }, [next, phase]);
-  return (
-    <p className="status-word" aria-live="off">
-      {word}
-    </p>
   );
 }

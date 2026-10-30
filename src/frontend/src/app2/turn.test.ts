@@ -4,7 +4,7 @@ import golf from "../mocks/fixtures/v2/golf-ma.json";
 import places500 from "../mocks/fixtures/v2/places-500.json";
 import refined from "../mocks/fixtures/v2/refined.json";
 import { duration, processLine } from "../lib/words";
-import { elapsedS, foldTurn, listed, type JobEvent, type ToolItem } from "./turn";
+import { elapsedS, foldTurn, listed, runningToolOf, type JobEvent, type ToolItem } from "./turn";
 
 const ev = (job: { events: unknown[] }) => job.events as JobEvent[];
 const tools = (items: ReturnType<typeof foldTurn>["items"]) => items.filter((i): i is ToolItem => i.kind === "tool");
@@ -87,5 +87,16 @@ describe("process line", () => {
       "Stopped after 5 s · 1 step",
     );
     expect(duration(72)).toBe("1 min 12 s");
+  });
+});
+
+describe("runningToolOf", () => {
+  it("agrees with foldTurn at every point of a turn", () => {
+    const events = ev(golf);
+    for (let n = 1; n <= events.length; n++) {
+      const part = events.slice(0, n);
+      const v = foldTurn(part);
+      expect(runningToolOf(part)).toBe(v.running ? v.runningTool : null);
+    }
   });
 });

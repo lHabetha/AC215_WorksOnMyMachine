@@ -8,10 +8,12 @@ MAX_SHOWN places, picked by tier, then search score, then rank; the export alway
 this turn opened a new search; and it shows the default view of a round this turn made when the agent forgot to.
 """
 
+from collections import Counter
 from dataclasses import dataclass
 from uuid import UUID
 
 from earthgrep.agent_schemas import (
+    MAX_POTENTIAL,
     MAX_SHOWN,
     SHOW_TIERS,
     TIER_ORDER,
@@ -19,8 +21,12 @@ from earthgrep.agent_schemas import (
     Diagnosis,
     EventType,
     Label,
+    Place,
+    PlaceOrigin,
+    Result,
     ResultItem,
     Round,
+    RoundData,
     Seen,
     ShowData,
     ShowFilter,
@@ -31,7 +37,15 @@ from earthgrep.chats import latest_labels
 from earthgrep.runlog import get_logger
 from earthgrep_agents.v2.api import ToolContext, ToolResult
 from earthgrep_agents.v2.schemas import ShowIn, ShowOut
-from earthgrep_agents.v2.tools.common import ToolFail, changed_line, fail_result, load_search, scope_line
+from earthgrep_agents.v2.tools.checking import LENIENT_REASON
+from earthgrep_agents.v2.tools.common import (
+    ToolFail,
+    changed_line,
+    example_refs,
+    fail_result,
+    load_search,
+    scope_line,
+)
 from earthgrep_agents.v2.tools.search import result_item
 
 log = get_logger("agents")
@@ -64,6 +78,29 @@ def pick_shown(
     return keep[:MAX_SHOWN], "; ".join(notes) or None
 
 
+def unsure_examples(examples: list[Place], labels: dict[UUID, Label]) -> list[Place]:
+    """The examples shown with every round whatever the filter (Linus, 30 Oct): those Haiku scored unsure (0), kept as
+    unsure or raised to likely_yes by the lenient rule for trusted sources on coarse images."""
+    out = []
+    for p in examples:
+        lab = labels.get(p.id)
+        if lab and (lab.label is CheckLabel.unsure or LENIENT_REASON in (lab.cap_reason or "")):
+            out.append(p)
+    return out
+
+
+def example_items(
+    examples: list[Place], labels: dict[UUID, Label], refs: dict[UUID, str], rnd: Round, first_rank: int, room: int
+) -> list[ResultItem]:
+    """Examples as result items after the round's own (ranks continue after its last), marked example=True + ref."""
+    out = []
+    for i, p in enumerate(examples[: max(0, room)]):
+        r = Result(round_id=rnd.id, place_id=p.id, rank=min(first_rank + i, MAX_POTENTIAL), score=0.0)
+        it = result_item(r, p, labels.get(p.id))
+        out.append(ResultItem.model_validate(it.model_dump() | {"example": True, "ref": refs.get(p.id)}))
+    return out
+
+
 class ShowTool:
     name = "show"
     input_model = ShowIn
@@ -91,6 +128,22 @@ class ShowTool:
         items = [result_item(r, places[r.place_id], labels.get(r.place_id)) for r in results]
         shown, note = pick_shown(items, labels, rnd, inp.filter)
         line = scope_line(rscope)
+        in_round = {it.place_id for it in items}
+        all_ex = [p for p in await ctx.store.get_places(search.id) if p.origin is PlaceOrigin.example]
+        always = [p for p in unsure_examples(all_ex, labels) if p.id not in in_round]
+        room = min(MAX_SHOWN // 5, MAX_POTENTIAL - len(items))  # examples take at most a fifth of what is shown
+        extra = example_items(always, labels, example_refs(all_ex), rnd, len(items) + 1, room)
+        if extra:
+            shown = shown[: MAX_SHOWN - len(extra)] + extra
+            ex_note = f"{len(extra)} unsure examples shown too"
+            note = f"{note}; {ex_note}" if note else ex_note
+            await ctx.events.emit(  # the app lists only places of the round: send it again with the examples
+                EventType.round,
+                RoundData(
+                    search_id=search.id, round_id=rnd.id, n=rnd.n, type=rnd.type, resolution_m=rscope.resolution_m,
+                    results=items + extra, tier_counts=dict(Counter(it.tier for it in items)),
+                ),
+            )  # fmt: skip
         await ctx.events.emit(
             EventType.show,
             ShowData(

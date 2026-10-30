@@ -227,7 +227,8 @@ FAKE_LABELS = [CheckLabel.sure_yes, CheckLabel.likely_yes, CheckLabel.unsure, Ch
 
 
 class FakeChecker:
-    """Implements Checker. The label depends only on the place id (deterministic), weights ~1/3 yes."""
+    """Implements Checker. The label depends only on where the place is (deterministic across runs: place ids are
+    random uuids, the fake places' coordinates are seeded), weights ~1/3 yes."""
 
     def __init__(self, fail_every: int = 0, chip_store: Callable[[str, bytes], Awaitable[None]] | None = None) -> None:
         self.fail_every = fail_every
@@ -240,7 +241,7 @@ class FakeChecker:
         self.requests.append(req)
         out = []
         for it in req.items:
-            h = _h(str(it.place_id))
+            h = _h(round(it.lon, 6), round(it.lat, 6))
             if self.fail_every and h % self.fail_every == 0:
                 v = CheckVerdict(place_id=it.place_id, label=None, error="no image here (fake)")
             else:

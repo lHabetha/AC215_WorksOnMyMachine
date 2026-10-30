@@ -113,6 +113,12 @@ async def test_haiku_sees_card_and_image_but_never_name_or_coordinates():
         (CheckLabel.sure_no, Seen.clear, {"effective_gsd_m": 0.6, "captured": "2024-06-01"}, {"volatile": True},
          CheckLabel.sure_no, None),
         (CheckLabel.unsure, Seen.not_visible, {"effective_gsd_m": 10.0}, {}, CheckLabel.unsure, None),
+        # E3: a 2 km NAIP chip at 512 px (3.9 m) keeps a sure answer on a 20 m feature (5.1 px) ...
+        (CheckLabel.sure_yes, Seen.clear, {"effective_gsd_m": 3.906}, {}, CheckLabel.sure_yes, None),
+        (CheckLabel.sure_no, Seen.clear, {"effective_gsd_m": 3.906}, {}, CheckLabel.sure_no, None),
+        # ... but not on a 10 m feature (2.6 px), and 2-3 m pixels still cap a 10 m feature
+        (CheckLabel.sure_yes, Seen.clear, {"effective_gsd_m": 3.906}, {"min_feature_m": 10}, CheckLabel.likely_yes,
+         "too coarse"),
     ],
 )  # fmt: skip
 def test_cap_label(raw, seen, chip, card_kw, want, why):
@@ -224,3 +230,106 @@ def test_extent_of_shapely_tuple_geometry() -> None:
     assert as_tuples is not None
     assert 1000 < as_tuples < 1200
     assert _extent_m({"type": "MultiPolygon", "coordinates": ((ring,),)}, 42.0) == as_tuples
+
+
+def test_coarse_px_is_a_setting():
+    chip = {"effective_gsd_m": 3.906}
+    assert ck.cap_label(CheckLabel.sure_yes, Seen.clear, CARD, chip, coarse_px=8)[0] is CheckLabel.likely_yes
+    assert AgentSettings(_env_file=None).check_coarse_px == ck.COARSE_PX == 5.0
+
+
+class CachingChipSource(FakeChipSource):
+    """Like ToolsChipSource: the source caches each chip under its chip_id (what GET /api/v1/chips serves)."""
+
+    stores_chips = True
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.cache: dict[str, bytes] = {}
+
+    async def outlined_chip(self, lon, lat, geometry, size_m, px):
+        chip = await super().outlined_chip(lon, lat, geometry, size_m, px)
+        self.cache[str(chip["chip_id"])] = chip["image_bytes"]
+        return chip
+
+
+@pytest.mark.parametrize("source_stores", [False, True])
+async def test_the_app_shows_exactly_the_bytes_haiku_saw(source_stores):
+    """The chip_id of a verdict (chip_url in check_result events, the app's thumbnail and its large view) names the
+    very bytes sent to Haiku: same crop, same outline, same JPEG, not a re-render."""
+    meter, stored = RecordingMeter(), {}
+
+    async def store(cid, data):
+        stored[cid] = data
+
+    src = CachingChipSource() if source_stores else FakeChipSource()
+    out = await ck.HaikuChecker(meter, src, settings(), chip_store=store).check(
+        CALL, CheckRequest(card=CARD, items=items(3))
+    )
+    served = src.cache if source_stores else stored  # where GET /api/v1/chips/{id} reads
+    sent = [base64.b64decode(p["messages"][0]["content"][0]["source"]["data"]) for _, p in meter.params]
+    assert sorted(served[v.chip_id] for v in out) == sorted(sent)
+    assert not source_stores or not stored  # a source that serves its chips is not stored twice
+
+
+async def test_verdicts_name_the_imagery_and_coarse_images_are_reported():
+    from earthgrep_agents.v2.tools.checking import coarse_note
+
+    class S2Where(FakeChipSource):
+        """Sentinel-2 for the first item (as at the Nevada test site, where NAIP has no images), NAIP elsewhere."""
+
+        def __init__(self, s2_at):
+            super().__init__()
+            self.s2_at = s2_at
+
+        async def outlined_chip(self, lon, lat, geometry, size_m, px):
+            chip = await super().outlined_chip(lon, lat, geometry, size_m, px)
+            if (lon, lat) == self.s2_at:
+                return chip | {"source": "sentinel2", "native_gsd_m": 10.0, "effective_gsd_m": 10.0}
+            return chip | {"source": "naip"}
+
+    its = items(3)
+    out = await ck.HaikuChecker(RecordingMeter(), S2Where((its[0].lon, its[0].lat)), settings()).check(
+        CALL, CheckRequest(card=CARD, items=its)
+    )
+    assert (out[0].image_source, out[0].image_gsd_m) == ("sentinel2", 10.0)
+    assert out[1].image_source == "naip"
+    assert out[1].image_gsd_m is not None
+    assert out[1].image_gsd_m < 5
+    note = coarse_note(out)
+    assert note is not None
+    assert note.startswith("1 of 3 images were Sentinel-2 satellite images at 10 m per pixel")
+    assert coarse_note(out[1:]) is None
+
+
+@pytest.mark.parametrize(("source", "native", "haiku_px"), [("naip", 0.6, 1024), ("sentinel2", 10.0, 512)])
+async def test_wide_chips_get_1024_px_unless_the_source_is_coarse(source, native, haiku_px):
+    import io
+
+    from PIL import Image
+
+    class Src(FakeChipSource):
+        async def outlined_chip(self, lon, lat, geometry, size_m, px):
+            chip = await super().outlined_chip(lon, lat, geometry, size_m, px)
+            return chip | {"source": source, "native_gsd_m": native, "effective_gsd_m": max(native, size_m / px)}
+
+    meter, stored = RecordingMeter(), {}
+
+    async def store(cid, data):
+        stored[cid] = data
+
+    src = Src()
+    wide = CheckItem(place_id=uuid.uuid4(), lon=-71.0, lat=42.0, size_m=1500)
+    narrow = CheckItem(place_id=uuid.uuid4(), lon=-71.1, lat=42.0, size_m=600)
+    out = await ck.HaikuChecker(meter, src, settings(), chip_store=store).check(
+        CALL, CheckRequest(card=CARD, items=[wide, narrow])
+    )
+    sizes = sorted(Image.open(io.BytesIO(base64.b64decode(p["messages"][0]["content"][0]["source"]["data"]))).size[0]
+                   for _, p in meter.params)  # fmt: skip
+    assert sizes == sorted([haiku_px, 512])
+    assert max(Image.open(io.BytesIO(b)).size[0] for b in stored.values()) == 1024  # the app gets the fetched chip
+    v = next(v for v in out if v.place_id == wide.place_id)
+    assert v.image_gsd_m == (round(1500 / 1024, 2) if native < 5 else 10.0)
+    assert ck.chip_pixels(1000, settings()) == 512
+    assert ck.chip_pixels(1001, settings()) == 1024
+    assert ck.chip_pixels(1500, settings(AGENT_CHIP_PX_WIDE=768)) == 768

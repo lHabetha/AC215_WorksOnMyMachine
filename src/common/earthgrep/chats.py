@@ -76,6 +76,7 @@ class ChatStore(Protocol):
     # labels: the only read is by search
     async def add_labels(self, labels: list[Label]) -> None: ...
     async def labels_for_search(self, search_id: UUID) -> list[Label]: ...
+    async def clear_user_marks(self, search_id: UUID, place_id: UUID) -> int: ...  # the user's marks on one place
 
     # agent steps
     async def add_step(self, step: Step) -> None: ...
@@ -279,6 +280,14 @@ class InMemoryChatStore:
 
     async def labels_for_search(self, search_id: UUID) -> list[Label]:
         return [self._copy(lab) for lab in self.labels if lab.search_id == search_id]
+
+    async def clear_user_marks(self, search_id: UUID, place_id: UUID) -> int:
+        def mark(x: Label) -> bool:
+            return x.search_id == search_id and x.place_id == place_id and x.source == "user"
+
+        n = sum(map(mark, self.labels))
+        self.labels = [x for x in self.labels if not mark(x)]
+        return n
 
     # agent steps
     async def add_step(self, step: Step) -> None:

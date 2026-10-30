@@ -15,11 +15,62 @@ export interface Turn {
   end: PollEnd | null; // why polling stopped
   error: string | null; // a send that failed
   agent: ChatMessage | null; // the server's agent message: the fallback when the job's events have expired
+  lastAt: number; // ms: when it was sent or last got an event (a long silence shows "taking longer than usual")
+  retried?: boolean; // the user sent it again (Retry); this one is over
+}
+
+/** A turn still waiting for the agent: sending, or polling a job that has not ended (or sent its final). Stop, an
+ * end of polling or a final event make it idle, which re-enables the composer and stops the status words. */
+export function isRunning(t: Turn): boolean {
+  if (t.error || t.end !== null) return false;
+  return t.sending || (!!t.jobId && !t.events.some((e) => e.type === "final"));
+}
+
+/** How long a running turn may stay silent before the app offers a retry. */
+export const STALL_MS = 45_000;
+export const isStalled = (t: Turn, now: number) => isRunning(t) && now - t.lastAt > STALL_MS;
+
+/** POST /jobs/{id}/cancel, never in the way: resolves within `ms` whatever happens (404, 500, network, no answer). */
+export function cancelQuietly(cancel: (jobId: string) => Promise<unknown>, jobId: string, ms = 3000): Promise<boolean> {
+  return new Promise((resolve) => {
+    const t = setTimeout(() => resolve(false), ms);
+    cancel(jobId).then(
+      () => (clearTimeout(t), resolve(true)),
+      () => (clearTimeout(t), resolve(false)),
+    );
+  });
 }
 
 // A v2 message may run 20 min (G7); poll a little longer before giving up.
 const V2_TIMING = { ...TIMING, giveUpMs: 22 * 60_000 };
-const searchesIn = (t: Turn) => t.events.filter((e) => e.type === "searches");
+
+/** A search the user clicked (a result, on the map, "Show on the map"): the next message is about it, and only that
+ * one. Without a click the agent routes the message itself (new search, follow-up, or a question back). */
+export interface Pick {
+  id: string;
+  handle: string | null; // "s1"
+  title: string | null;
+}
+
+/** The send options for the next message: the click's search once, then nothing (the pick is used up). */
+export function takePick(pick: { current: Pick | null }): { search_id: string } | null {
+  const p = pick.current;
+  pick.current = null;
+  return p ? { search_id: p.id } : null;
+}
+
+/** The handle and title of a search, from the searches events the chat has seen. */
+export function describeSearch(turns: Turn[], id: string): Pick {
+  for (const t of [...turns].reverse())
+    for (const e of t.events)
+      if (e.type === "searches") {
+        const s = (e.data as { searches?: { id: string; handle: string; title: string }[] }).searches?.find(
+          (x) => x.id === id,
+        );
+        if (s) return { id, handle: s.handle, title: s.title };
+      }
+  return { id, handle: null, title: null };
+}
 
 /** The turns of the messages a chat already has: user and agent messages paired by job. */
 export function turnsOf(messages: ChatMessage[]): Turn[] {
@@ -35,12 +86,21 @@ export function turnsOf(messages: ChatMessage[]): Turn[] {
       end: null,
       error: null,
       agent: (m.job_id && agents.get(m.job_id)) || null,
+      lastAt: Date.now(),
     }));
 }
 
 /** The turn the map and the results show by default: the latest one that has a round (shown, or coming in). */
 export function shownTurnKey(turns: Turn[]): string | null {
   return turns.findLast((t) => t.events.some((e) => e.type === "round"))?.key ?? null;
+}
+
+/** The turn the map and results show: the clicked one; else nothing while a just-sent turn (`cleared`) has no round
+ * yet; else the latest with a round. */
+export function shownKeyFor(turns: Turn[], picked: string | null, cleared: string | null): string | null {
+  if (picked) return picked;
+  const waiting = cleared && !turns.find((t) => t.key === cleared)?.events.some((e) => e.type === "round");
+  return waiting ? null : shownTurnKey(turns);
 }
 
 /** That turn (or the one with `key`), folded. */
@@ -56,8 +116,16 @@ export function useChat(
   const [turns, setTurns] = useState<Turn[]>([]);
   const [loading, setLoading] = useState(!!chatId);
   const [missing, setMissing] = useState(false);
-  const [picked, setPicked] = useState<string | null>(null); // a search the user clicked
-  const [serverActive, setServerActive] = useState<string | null>(null);
+  const [picked, setPickedState] = useState<Pick | null>(null); // shown as a chip in the composer
+  const pickRef = useRef<Pick | null>(null); // what the next send takes
+  const setPicked = useCallback((p: Pick | null) => {
+    pickRef.current = p;
+    setPickedState(p);
+  }, []);
+  const turnsRef = useRef(turns);
+  useEffect(() => {
+    turnsRef.current = turns;
+  });
   const own = useRef<string | null>(null); // the chat this page created: no reload when the URL catches up
   const polls = useRef(new Map<string, AbortController>());
   const cb = useRef({ onCreated, onSessionLost });
@@ -83,7 +151,7 @@ export function useChat(
         (job) => {
           const fresh = job.events.filter((e) => e.seq > seen);
           seen = job.last_seq;
-          if (fresh.length) patch(key, (t) => ({ events: [...t.events, ...fresh] }));
+          if (fresh.length) patch(key, (t) => ({ events: [...t.events, ...fresh], lastAt: Date.now() }));
         },
         ctrl.signal,
         { timing: V2_TIMING },
@@ -106,7 +174,6 @@ export function useChat(
     setTurns([]);
     setMissing(false);
     setPicked(null);
-    setServerActive(null);
     setLoading(!!chatId);
     if (!chatId) return; // a new chat
     const ctrl = new AbortController();
@@ -114,7 +181,6 @@ export function useChat(
       .then((d) => {
         const ts = turnsOf(d.messages);
         setTurns(ts);
-        setServerActive(d.chat.active_search_id ?? null);
         for (const t of ts) if (t.jobId) poll(t.key, t.jobId);
       })
       .catch((e: unknown) => {
@@ -123,32 +189,40 @@ export function useChat(
       })
       .finally(() => !ctrl.signal.aborted && setLoading(false));
     return () => ctrl.abort();
-  }, [chatId, poll]);
+  }, [chatId, poll, setPicked]);
   useEffect(() => {
     const all = polls.current;
     return () => all.forEach((c) => c.abort());
   }, []);
 
-  // The active search: the one the user clicked, else the last one a turn worked on, else the chat's.
-  const lastSearches = turns.flatMap(searchesIn).at(-1)?.data as { active_search_id?: string | null } | undefined;
-  const activeSearchId = picked ?? lastSearches?.active_search_id ?? serverActive;
-  const running = turns.find((t) => t.sending || (t.jobId && t.end === null && !t.error));
+  const running = turns.find(isRunning);
+  const stopped = useRef(new Set<string>()); // turns ended locally: a late answer to their POST /jobs is ignored
 
   const send = useCallback(
     (text: string) => {
       const id = chatId ?? own.current ?? crypto.randomUUID();
       const key = crypto.randomUUID();
-      const turn: Turn = { key, text, jobId: null, events: [], sending: true, end: null, error: null, agent: null };
-      setTurns((ts) => [...ts, turn]);
-      setPicked(null);
-      sendMessage({
+      const turn: Turn = {
+        key,
         text,
-        conversation_id: id,
-        client_msg_id: key,
-        options: activeSearchId ? { search_id: activeSearchId } : null,
-      })
+        jobId: null,
+        events: [],
+        sending: true,
+        end: null,
+        error: null,
+        agent: null,
+        lastAt: Date.now(),
+      };
+      setTurns((ts) => [...ts, turn]);
+      const options = takePick(pickRef); // a click counts for this message only
+      setPickedState(null);
+      sendMessage({ text, conversation_id: id, client_msg_id: key, options })
         .then((job) => {
-          patch(key, () => ({ jobId: job.job_id, sending: false }));
+          if (stopped.current.has(key)) {
+            void cancelQuietly(cancelJob, job.job_id); // stopped before the job was made: stop it there too
+            return;
+          }
+          patch(key, () => ({ jobId: job.job_id, sending: false, lastAt: Date.now() }));
           if (!chatId) {
             own.current = id;
             cb.current.onCreated(id);
@@ -156,18 +230,49 @@ export function useChat(
           poll(key, job.job_id);
         })
         .catch((e: unknown) => {
+          if (stopped.current.has(key)) return;
           if (e instanceof SessionExpired) cb.current.onSessionLost();
           const msg = e instanceof ApiError ? e.message : "The message did not reach Earthgrep. Check the connection.";
           patch(key, () => ({ sending: false, error: msg }));
         });
     },
-    [chatId, activeSearchId, patch, poll],
+    [chatId, patch, poll],
   );
 
-  /** Stop: the agent finishes its current step, then ends with "cancelled"; polling picks that up. */
-  const stop = useCallback(() => {
-    if (running?.jobId) void cancelJob(running.jobId).catch(() => undefined);
-  }, [running]);
+  /** End a turn here at once: no more polling, the composer is free again. The server is asked to cancel the job, and
+   * whatever it answers (or if it never does) does not matter to the app. */
+  const endHere = useCallback(
+    (t: Turn, extra: Partial<Turn> = {}) => {
+      stopped.current.add(t.key);
+      polls.current.get(t.key)?.abort();
+      polls.current.delete(t.key);
+      patch(t.key, () => ({ sending: false, end: "cancelled", ...extra }));
+      if (t.jobId) void cancelQuietly(cancelJob, t.jobId);
+    },
+    [patch],
+  );
 
-  return { turns, loading, missing, busy: !!running, send, stop, activeSearchId, pickSearch: setPicked };
+  /** Stop: always back to idle at once (the agent, if it is still there, finishes its current step and stops). */
+  const stop = useCallback(() => {
+    if (running) endHere(running);
+  }, [running, endHere]);
+
+  /** Retry: give up on this turn (it stalled, lost its connection or failed) and send the same message again. */
+  const retry = useCallback(
+    (key: string) => {
+      const t = turnsRef.current.find((x) => x.key === key);
+      if (!t) return;
+      if (isRunning(t)) endHere(t, { retried: true });
+      else patch(key, () => ({ retried: true }));
+      send(t.text);
+    },
+    [endHere, patch, send],
+  );
+
+  /** A real click on a search (a result row, a place on the map, "Show on the map"); null removes it. */
+  const pickSearch = useCallback(
+    (id: string | null) => setPicked(id ? describeSearch(turnsRef.current, id) : null),
+    [setPicked],
+  );
+  return { turns, loading, missing, busy: !!running, send, stop, retry, picked, pickSearch };
 }

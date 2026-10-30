@@ -55,3 +55,13 @@ export const IconWheel = () => (
     <path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7" />
   </Icon>
 );
+
+/** A result's Yes / No mark: a thumb up, or (down) the same turned over. */
+export const IconThumb = ({ down = false }: { down?: boolean }) => (
+  <Icon size={16}>
+    <g transform={down ? "rotate(180 12 12)" : undefined}>
+      <path d="M7 10.5v9H4.5v-9H7z" />
+      <path d="M7 10.5l3.6-6.2c.9-.4 2.1.2 2.1 1.4l-.5 3.8h5.2c1.2 0 2 1.1 1.7 2.2l-1.7 6.4c-.3 1-1.1 1.4-2 1.4H7" />
+    </g>
+  </Icon>
+);
