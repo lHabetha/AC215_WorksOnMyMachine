@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ChatMessage } from "../api/client";
 import golf from "../mocks/fixtures/v2/golf-ma.json";
 import question from "../mocks/fixtures/v2/question.json";
-import { shownView, turnsOf, type Turn } from "./useChat";
+import { describeSearch, shownView, takePick, turnsOf, type Pick, type Turn } from "./useChat";
 
 const msg = (m: Partial<ChatMessage>): ChatMessage =>
   ({ chat_id: "c", text: "", status: "done", created_at: "2026-10-29T18:00:00Z", ...m }) as ChatMessage;
@@ -34,5 +34,23 @@ describe("useChat helpers", () => {
     expect(shownView([])).toBeNull();
     const v = shownView([turn("a", golf.events), turn("b", question.events)]);
     expect(v?.show?.place_ids.length).toBeGreaterThan(0);
+  });
+
+  it("sends a search id only with the one message after a click", () => {
+    const pick: { current: Pick | null } = { current: null };
+    expect(takePick(pick)).toBeNull(); // a follow-up without a click: the agent routes it
+    expect(takePick(pick)).toBeNull();
+    pick.current = { id: "8de128f5-8c3b-450b-8bd6-137ec446987c", handle: "s1", title: "Golf courses" };
+    expect(takePick(pick)).toEqual({ search_id: "8de128f5-8c3b-450b-8bd6-137ec446987c" }); // the next message
+    expect(takePick(pick)).toBeNull(); // and only that one
+  });
+
+  it("names a clicked search from the chat's searches events", () => {
+    const ts = [turn("a", golf.events)];
+    expect(describeSearch(ts, "8de128f5-8c3b-450b-8bd6-137ec446987c")).toMatchObject({
+      handle: "s1",
+      title: "Golf courses",
+    });
+    expect(describeSearch(ts, "nope")).toEqual({ id: "nope", handle: null, title: null });
   });
 });
