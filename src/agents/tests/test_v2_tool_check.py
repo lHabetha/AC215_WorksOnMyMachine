@@ -1,0 +1,140 @@
+"""check (P33) on fakes: targets, kept labels, recheck and bias, diagnosis rules, round event, examples."""
+
+from datetime import UTC, datetime
+
+import pytest
+
+from earthgrep.agent_schemas import (
+    CheckBias,
+    CheckLabel,
+    Diagnosis,
+    EventType,
+    Label,
+    LabelSource,
+    SearchType,
+    Seen,
+    Tier,
+    ToolStatus,
+    new_id,
+)
+from earthgrep.chats import latest_labels
+from earthgrep_agents.v2.fakes import make_context
+from earthgrep_agents.v2.schemas import CheckIn, SearchIn
+from earthgrep_agents.v2.tools.check import CheckTool, bands, diagnose
+from earthgrep_agents.v2.tools.search import SearchTool
+from earthgrep_agents.v2.tools.testing import seed_search
+
+
+async def _searched():
+    ctx = await make_context()
+    s = await seed_search(ctx)
+    await SearchTool().run(ctx, SearchIn(search_id="s1", type=SearchType.initial))
+    return ctx, s
+
+
+async def test_checks_every_result_and_reports():
+    ctx, s = await _searched()
+    out = (await CheckTool().run(ctx, CheckIn(search_id="s1"))).output
+    rnd = (await ctx.store.list_rounds(s.id))[-1]
+    results = await ctx.store.results_for_round(rnd.id)
+    assert out.status is ToolStatus.ok
+    assert out.round == 1
+    assert out.checked == len(results) == 100
+    assert out.kept_labels == 0
+    assert sum(out.tier_counts.values()) == 100
+    assert out.found == out.tier_counts.get(Tier.sure_yes, 0) + out.tier_counts.get(Tier.likely_yes, 0)
+    assert out.expected == 50
+    assert out.diagnosis is not None
+    assert out.bands[0].ranks == "1-10"
+    assert "refine" in out.next
+    assert (await ctx.store.list_rounds(s.id))[-1].diagnosis is out.diagnosis
+    assert len(ctx.events.of(EventType.check_result)) == 100
+    rd = ctx.events.of(EventType.round)[-1]
+    assert sum(rd.tier_counts.values()) == 100
+    labs = latest_labels(await ctx.store.labels_for_search(s.id))
+    assert all(labs[r.place_id].round_id == rnd.id for r in results)
+
+
+async def test_labels_are_kept_unless_recheck_or_new_bias():
+    ctx, _ = await _searched()
+    tool = CheckTool()
+    await tool.run(ctx, CheckIn(search_id="s1"))
+    again = (await tool.run(ctx, CheckIn(search_id="s1"))).output
+    assert (again.checked, again.kept_labels) == (0, 100)
+    strict = (await tool.run(ctx, CheckIn(search_id="s1", bias=CheckBias.strict))).output
+    assert strict.checked == 100
+    assert ctx.checker.requests[-1].bias is CheckBias.strict
+    same = (await tool.run(ctx, CheckIn(search_id="s1", bias=CheckBias.strict))).output
+    assert same.checked == 0
+    forced = (await tool.run(ctx, CheckIn(search_id="s1", recheck=True, features=["flags on greens"]))).output
+    assert forced.checked == 100
+    assert ctx.checker.requests[-1].card.features == ["flags on greens"]
+
+
+async def test_places_and_examples_targets():
+    ctx, s = await _searched()
+    tool = CheckTool()
+    out = (await tool.run(ctx, CheckIn(search_id="s1", target="places", places=["r1.3", "e2"], recheck=True))).output
+    assert out.checked == 2
+    assert out.round is None
+    bad = (await tool.run(ctx, CheckIn(search_id="s1", target="places", places=["r9.1"]))).output
+    assert bad.status is ToolStatus.error
+    ex = (await tool.run(ctx, CheckIn(search_id="s1", target="examples", recheck=True))).output
+    assert ex.checked == 9
+    labs = latest_labels(await ctx.store.labels_for_search(s.id))
+    for p in await ctx.store.get_places(s.id):
+        if p.origin.value == "example":
+            assert p.accepted == (labs[p.id].label in (CheckLabel.sure_yes, CheckLabel.likely_yes))
+    assert "initial" in ex.next
+
+
+async def test_refusals_and_errors():
+    ctx = await make_context()
+    await seed_search(ctx)
+    tool = CheckTool()
+    assert (await tool.run(ctx, CheckIn(search_id="s1"))).output.status is ToolStatus.refused  # no round yet
+    out = (await tool.run(ctx, CheckIn(search_id="s1", bias=CheckBias.exclude))).output
+    assert out.status is ToolStatus.error
+    assert out.budget is not None
+
+
+def _lab(label, instead=None, capped=False, seen=Seen.clear):
+    return Label(
+        id=new_id(), search_id=new_id(), place_id=new_id(), label=label, score=label.score,
+        cap_reason="coarse" if capped else None, source=LabelSource.haiku, instead=instead, seen=seen,
+        lon=0.0, lat=0.0, created_at=datetime.now(UTC),
+    )  # fmt: skip
+
+
+Y, L, U, N, NN = (CheckLabel.sure_yes, CheckLabel.likely_yes, CheckLabel.unsure, CheckLabel.likely_no,
+                  CheckLabel.sure_no)  # fmt: skip
+
+
+def _ranked(labels):
+    return [(i, lab) for i, lab in enumerate(labels, 1)]
+
+
+@pytest.mark.parametrize(
+    ("labels", "expected", "want"),
+    [
+        ([_lab(Y)] * 40 + [_lab(U)] * 60, 40, Diagnosis.on_target),
+        ([_lab(Y)] * 10 + [_lab(U)] * 90, 50, Diagnosis.ranking),
+        ([_lab(N)] * 18 + [_lab(Y)] * 2 + [_lab(U)] * 80, 10, Diagnosis.wrong_examples),
+        ([_lab(Y)] * 10 + [_lab(NN, "cemetery")] * 8 + [_lab(N, "park")] * 2 + [_lab(U)] * 80, 50,
+         Diagnosis.look_alike),
+        ([_lab(Y)] * 60 + [_lab(U)] * 40, 20, Diagnosis.more_than_expected),
+        ([_lab(L, capped=True)] * 50 + [_lab(U, seen=Seen.not_visible)] * 50, 30, Diagnosis.imagery),
+        ([_lab(Y)] * 8 + [None] * 2 + [_lab(U)] * 10, None, Diagnosis.on_target),
+    ],
+)  # fmt: skip
+def test_diagnose(labels, expected, want):
+    got, instead = diagnose(_ranked(labels), expected)
+    assert got is want
+    if want is Diagnosis.look_alike:
+        assert instead[0].what == "cemetery"
+        assert instead[0].count == 8
+
+
+def test_bands():
+    b = bands(_ranked([_lab(Y)] * 10 + [_lab(N)] * 10 + [None] * 5))
+    assert [(x.ranks, x.checked, x.yes_rate) for x in b] == [("1-10", 10, 1.0), ("11-20", 10, 0.0)]
