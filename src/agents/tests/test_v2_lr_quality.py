@@ -116,3 +116,21 @@ def test_main(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     argv = ["--url", "http://x", "--truth", str(t), "--regions", "US-MA", "--rounds", "1", "--out", str(out)]
     assert lr_quality.main(argv) == 0
     assert len(json.loads(out.read_text())["rows"]) == 2 + len(VARIANTS)
+
+
+def test_example_request_points_on_features() -> None:
+    from earthgrep_agents.geometry import in_geometry
+    from earthgrep_agents.v2.evals.lr_quality import _centre, example_request
+
+    ell = {"type": "Polygon", "coordinates": [[[0, 0], [10, 0], [10, 1], [1, 1], [1, 10], [0, 10], [0, 0]]]}
+    lon, lat = _centre(ell)
+    assert in_geometry(lon, lat, ell)  # the vertex mean (about 3.3, 3.3) lies outside the L
+    assert _centre({"type": "LineString", "coordinates": [[0, 0], [2, 0]]}) == (1.0, 0.0)
+    feats = [
+        {"id": "a", "geometry": ell},
+        {"id": "b", "geometry": {"type": "Point", "coordinates": [5, 5]}},
+        {"id": "c", "geometry": {"type": "LineString", "coordinates": [[0, 0], [2, 0]]}},
+    ]
+    req = example_request(feats)
+    assert [p["id"] for p in req.polygons] == ["a"]
+    assert [(p["id"], p["lon"], p["lat"]) for p in req.points] == [("b", 5.0, 5.0), ("c", 1.0, 0.0)]

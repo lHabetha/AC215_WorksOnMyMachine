@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Earthgrep API
-  version: 1.3.1
+  version: 1.3.2
   description: >
     Contract between the Earthgrep frontend and the API (MS2). Additive changes only within v1.
     Clients must ignore unknown fields, event types and enum values.
@@ -14,6 +14,7 @@ info:
     examples, check_result, round, show, cost, final); job status cancelled; result tiers; up to 500 results
     (options.k); options.search_id; Job.cost_usd. The new endpoints answer 501 until they are built.
     1.3.1: Session.features (SessionFeatures: the deployment's v2 feature flags), only when authenticated.
+    1.3.2: PUT /searches/{search_id}/places/{place_id}/mark (the user's yes/no mark on a place), SearchDetail.marks.
 servers:
   - url: /api/v1
 security:
@@ -396,6 +397,47 @@ paths:
         '501':
           $ref: '#/components/responses/Error'
         '409':
+          $ref: '#/components/responses/Error'
+  /searches/{search_id}/places/{place_id}/mark:
+    put:
+      description: >
+        The user's own mark on a place: yes (sure yes, +1) or no (sure no, -1) beats Haiku's label in this search
+        (refine counts it double); clear removes it. Other users' searches: 404.
+      operationId: markPlace
+      parameters:
+      - name: search_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: place_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/ClientHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlaceMarkIn'
+      responses:
+        '200':
+          description: The place's labels after the change
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlaceMark'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '501':
           $ref: '#/components/responses/Error'
   /steps/{step_id}:
     get:
@@ -1809,6 +1851,29 @@ components:
       - title
       - created_at
       - updated_at
+    PlaceMarkIn:
+      type: object
+      required: [mark]
+      additionalProperties: false
+      properties:
+        mark:
+          type: string
+          enum: ["yes", "no", clear]
+          description: yes = sure_yes (+1), no = sure_no (-1), clear = remove the user's mark
+    PlaceMark:
+      type: object
+      required: [search_id, place_id, haiku_tier, tier]
+      description: "One place of a search: Haiku's check, the user's mark and the tier that counts (the user's mark wins)."
+      properties:
+        search_id: { type: string, format: uuid }
+        place_id: { type: string, format: uuid }
+        mark: { type: [string, "null"], enum: ["yes", "no", null] }
+        haiku_tier:
+          $ref: '#/components/schemas/Tier'
+          description: unchecked when Haiku has not checked it
+        haiku_score: { type: [number, "null"] }
+        tier: { $ref: '#/components/schemas/Tier' }
+        score: { type: [number, "null"] }
     SearchDetail:
       properties:
         search:
@@ -1840,6 +1905,11 @@ components:
           oneOf:
           - $ref: '#/components/schemas/ShowData'
           - type: 'null'
+        marks:
+          items:
+            $ref: '#/components/schemas/PlaceMark'
+          type: array
+          description: Places the user marked yes or no (1.3.2)
       additionalProperties: true
       type: object
       required:

@@ -15,13 +15,16 @@ import {
 } from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import type { Region } from "../api/client";
-import { IMAGERY_CREDIT, IMAGERY_TILES } from "../lib/imagery";
+import { IMAGERY_CREDIT } from "../lib/imagery";
+import { IMAGERY_FILL_TILES, registerImageryFill } from "../lib/imageryFill";
 import { placeTitle } from "../lib/words";
 import { placeKey, type Place } from "../state/places";
 import type { Mark } from "../state/marks";
 
 // MapLibre finds its worker next to its own module, which breaks once a bundler moves files: name it outright.
 setWorkerUrl(workerUrl);
+// Where Esri has no fine imagery, a coarser tile enlarged instead of its grey "not yet available" tile.
+registerImageryFill();
 
 const CONUS: LngLatBoundsLike = [-125, 24.4, -66.9, 49.4];
 const WHOLE_US = 49; // searchable regions (48 states and DC): a search of all of them outlines none
@@ -106,7 +109,13 @@ function MapCanvas({ places, noun, marks, resultKey, bbox, searched, selectedId,
         version: 8,
         projection: { type: "globe" },
         sources: {
-          imagery: { type: "raster", tiles: [IMAGERY_TILES], tileSize: 256, maxzoom: 19, attribution: IMAGERY_CREDIT },
+          imagery: {
+            type: "raster",
+            tiles: [IMAGERY_FILL_TILES],
+            tileSize: 256,
+            maxzoom: 19,
+            attribution: IMAGERY_CREDIT,
+          },
         },
         layers: [{ id: "imagery", type: "raster", source: "imagery" }],
         sky: { "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 1, 4, 0.4, 7, 0] },

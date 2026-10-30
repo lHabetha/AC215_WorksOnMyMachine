@@ -3,6 +3,7 @@
 // version. The active chat is the URL (/app2/c/:chatId), not this store.
 import { useSyncExternalStore } from "react";
 import type { SessionFeatures, UserInfo } from "../api/client";
+import type { Marks } from "./marks";
 import type { TurnView } from "./turn";
 
 export type Filter = "default" | "all" | "sure";
@@ -20,6 +21,9 @@ export interface App2State {
   showCost: boolean;
   /** Bumped when the chats list should load again (a new chat was written, a title changed). */
   chatsVersion: number;
+  /** The user's Yes / No on places, by search (marks.ts). */
+  marks: Marks;
+  markError: string | null;
 }
 
 const COST_KEY = "eg.app2.showCost";
@@ -39,6 +43,8 @@ const INITIAL: App2State = {
   features: null,
   showCost: readCost(),
   chatsVersion: 0,
+  marks: {},
+  markError: null,
 };
 let state: App2State = INITIAL;
 const listeners = new Set<() => void>();

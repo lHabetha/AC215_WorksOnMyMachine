@@ -214,3 +214,16 @@ export function elapsedS(v: TurnView, now = Date.now()): number {
   const end = v.endedAt ? Date.parse(v.endedAt) : now;
   return Math.max(0, Math.round((end - Date.parse(v.startedAt)) / 1000));
 }
+
+/** The tool a turn is running now (the latest tool_start without its tool_end), without folding the whole turn. */
+export function runningToolOf(events: readonly JobEvent[]): string | null {
+  const ended = new Set<string>();
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i]!;
+    const d = (e.data ?? {}) as { call_id?: string; tool?: string };
+    if (e.type === "final") return null;
+    if (e.type === "tool_end" && d.call_id) ended.add(d.call_id);
+    if (e.type === "tool_start" && d.call_id && !ended.has(d.call_id)) return d.tool ?? null;
+  }
+  return null;
+}

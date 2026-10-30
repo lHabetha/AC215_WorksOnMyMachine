@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import golf from "../mocks/fixtures/v2/golf-ma.json";
-import { placeFeatures, positions } from "./placesLayer";
+import { placeCamera, placeFeatures, POINT_ZOOM, positions } from "./placesLayer";
 import { pickPlaces } from "./results";
 import { foldTurn, type JobEvent } from "./turn";
 
@@ -28,5 +28,28 @@ describe("map layers", () => {
       [3, 4],
       [5, 6],
     ]);
+  });
+});
+
+describe("placeCamera", () => {
+  it("fits a place's outline, and puts a point place at z16", () => {
+    const square = {
+      type: "Polygon",
+      coordinates: [
+        [
+          [-71.1, 42.3],
+          [-71.0, 42.3],
+          [-71.0, 42.4],
+          [-71.1, 42.4],
+          [-71.1, 42.3],
+        ],
+      ],
+    };
+    expect(placeCamera({ lon: -71.05, lat: 42.35, geometry: square })).toEqual({ bounds: [-71.1, 42.3, -71.0, 42.4] });
+    expect(placeCamera({ lon: -71.05, lat: 42.35, geometry: null })).toEqual({
+      center: [-71.05, 42.35],
+      zoom: POINT_ZOOM,
+    });
+    expect(POINT_ZOOM).toBe(16);
   });
 });

@@ -111,3 +111,27 @@ async def test_fill_costs_is_best_effort(monkeypatch):
 
     monkeypatch.setattr("earthgrep.db.fill_message_costs", broken)
     assert await sweeper.fill_costs("postgresql://x") == 0
+
+
+async def test_sweep_fails_jobs_of_a_gone_worker_at_once(monkeypatch):
+    r = fakeredis.FakeAsyncRedis()
+    await job(r, "orphan", "running", 1)  # fresh, but its worker is gone (restart)
+    await job(r, "live", "running", 1)
+    await job(r, "legacy", "running", 1)  # no worker field (claimed by older code): only the 10 min rule applies
+    await store.claim_job(r, "orphan", "old-container")
+    await store.claim_job(r, "live", "new-container")
+    await store.worker_heartbeat(r, "new-container")
+
+    async def nothing(*a, **k):
+        return None
+
+    monkeypatch.setattr("earthgrep.db.insert_query_run", nothing)
+    monkeypatch.setattr("earthgrep.db.fail_job_message", nothing)
+    assert await store.job_orphaned(r, "orphan")
+    assert not await store.job_orphaned(r, "live")
+    assert not await store.job_orphaned(r, "legacy")
+    assert await sweeper.sweep_stale_jobs(r, "postgresql://x") == ["orphan"]
+    assert (await store.get_meta(r, "orphan"))["status"] == "failed"
+    assert (await store.get_meta(r, "live"))["status"] == "running"
+    await store.worker_gone(r, "new-container")
+    assert await sweeper.sweep_stale_jobs(r, None) == ["live"]

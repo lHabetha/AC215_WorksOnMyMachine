@@ -8,6 +8,8 @@ COPY src/frontend/package.json src/frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY docs/ms2/api/openapi.yaml /repo/docs/ms2/api/openapi.yaml
 COPY src/frontend/ ./
+ARG GIT_SHA=dev
+ENV VITE_APP_VERSION=$GIT_SHA
 RUN npm run build
 
 FROM nginx:1.27-alpine

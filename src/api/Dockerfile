@@ -4,6 +4,9 @@
 # merged, src/frontend has no package.json: the stage leaves dist/ empty and the API serves its placeholder page.
 FROM node:22-slim AS web
 WORKDIR /web
+# The bundle knows the image's git sha, so the app can see when the server runs a newer one (VersionBanner).
+ARG GIT_SHA=dev
+ENV VITE_APP_VERSION=$GIT_SHA
 COPY src/frontend/ ./
 RUN mkdir -p dist && if [ -f package.json ]; then \
       npm ci --no-audit --no-fund && (npm run build || npx vite build); \

@@ -342,7 +342,8 @@ class SetPolygonTool:
                 ToolStatus.error, str(e)[:200], f"Fix the part {p.query!r}, or {other[0].lower()}{other[1:]}"
             ) from e
         except psycopg.errors.UndefinedTable as e:
-            what = "PAD-US is not loaded yet" if p.strategy == "padus" else "a table is missing in the OSM database"
+            padus = p.strategy == "padus" or scope_osm.PADUS_TABLE in str(e)  # a US theme recipe reads PAD-US too
+            what = "PAD-US is not loaded yet" if padus else "a table is missing in the OSM database"
             raise ToolFail(ToolStatus.error, what, other) from e
         except psycopg.errors.QueryCanceled as e:
             raise ToolFail(ToolStatus.error, f"the OSM query for {p.query!r} timed out",

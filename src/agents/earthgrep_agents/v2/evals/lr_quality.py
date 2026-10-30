@@ -77,10 +77,30 @@ class Truth:
 
 
 def _centre(g: dict[str, Any]) -> tuple[float, float]:
-    if g["type"] == "Point":
-        return float(g["coordinates"][0]), float(g["coordinates"][1])
-    ring = np.asarray(g["coordinates"][0] if g["type"] == "Polygon" else g["coordinates"][0][0], dtype=float)
-    return float(ring[:, 0].mean()), float(ring[:, 1].mean())
+    """A point on the feature itself (not the mean of ring vertices, which can fall outside an L-shaped farm, and is
+    the middle of a line for a runway)."""
+    from shapely.geometry import shape
+
+    geom = shape(g)
+    p = (
+        geom.interpolate(0.5, normalized=True)
+        if geom.geom_type in ("LineString", "MultiLineString")
+        else (geom.representative_point())
+    )
+    return float(p.x), float(p.y)
+
+
+def example_request(features: list[dict[str, Any]]) -> VectorsCellsRequest:
+    """Outlines go to /v1/vectors as polygons (the mean over cells inside them, as the agent's examples), the rest as
+    a point on the feature."""
+    polys = [f for f in features if f["geometry"]["type"] in ("Polygon", "MultiPolygon")][:50]
+    ids = {id(f) for f in polys}
+    pts = [f for f in features if id(f) not in ids]
+    return VectorsCellsRequest(
+        points=[{"id": str(f["id"]), "lon": _centre(f["geometry"])[0], "lat": _centre(f["geometry"])[1]} for f in pts],
+        polygons=[{"id": str(f["id"]), "geometry": f["geometry"]} for f in polys],
+        return_cells=False,
+    )
 
 
 def _site_place(site: SiteV2, score: float) -> TrainPlace | None:
@@ -138,11 +158,7 @@ class E2:
         )
 
     async def run(self) -> list[Row]:
-        pts = [
-            {"id": str(f["id"]), "lon": _centre(f["geometry"])[0], "lat": _centre(f["geometry"])[1]}
-            for f in self.examples
-        ]
-        vec = await self.search.vector_cells(VectorsCellsRequest(points=pts, return_cells=False))
+        vec = await self.search.vector_cells(example_request(self.examples))
         ex_vecs = [np.asarray(i["vector"]) for i in vec["items"] if i.get("valid") and i.get("vector")]
         if len(ex_vecs) < 3:
             raise RuntimeError(f"only {len(ex_vecs)} examples have vectors, need 3")
