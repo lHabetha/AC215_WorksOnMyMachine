@@ -1,0 +1,89 @@
+// /app2's map, in the middle pane: satellite imagery on a globe. It follows its pane when a border is dragged or a
+// sidebar folds, and keeps the same place in the middle. The map has its own pane, so nothing covers it and fits
+// need only a small margin (MAP_PADDING). Places and the scope outline come with P47.
+import { Component, useEffect, useRef, type ReactNode } from "react";
+import { MapLibreMap, NavigationControl, setWorkerUrl, type LngLatBoundsLike, type PaddingOptions } from "maplibre-gl";
+import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
+import { IMAGERY_CREDIT, IMAGERY_TILES } from "../lib/imagery";
+
+setWorkerUrl(workerUrl);
+
+const MAP_PADDING: PaddingOptions = { top: 48, bottom: 48, left: 48, right: 48 };
+const START: LngLatBoundsLike = [-125, 24.4, -66.9, 49.4];
+const AEF = "The AlphaEarth Foundations Satellite Embedding dataset is produced by Google and Google DeepMind.";
+
+/** Without WebGL MapLibre cannot start; the chat and the results still work. */
+export default function MapPane({ onMap }: { onMap?: (m: MapLibreMap | null) => void }) {
+  return (
+    <NoMap>
+      <Canvas onMap={onMap} />
+    </NoMap>
+  );
+}
+
+class NoMap extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    return this.state.failed ? (
+      <div className="map-failed">
+        This browser can't draw the map (WebGL is off or blocked). The chat and the results still work.
+      </div>
+    ) : (
+      this.props.children
+    );
+  }
+}
+
+function Canvas({ onMap }: { onMap?: (m: MapLibreMap | null) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const report = useRef(onMap);
+  useEffect(() => {
+    report.current = onMap;
+  });
+
+  useEffect(() => {
+    const m = new MapLibreMap({
+      container: box.current!,
+      style: {
+        version: 8,
+        projection: { type: "globe" },
+        sources: {
+          imagery: { type: "raster", tiles: [IMAGERY_TILES], tileSize: 256, maxzoom: 19, attribution: IMAGERY_CREDIT },
+        },
+        layers: [{ id: "imagery", type: "raster", source: "imagery" }],
+        sky: { "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 1, 4, 0.4, 7, 0] },
+      },
+      bounds: START,
+      fitBoundsOptions: { padding: MAP_PADDING },
+      attributionControl: { compact: true, customAttribution: AEF },
+      renderWorldCopies: false,
+      maxPitch: 0,
+    });
+    m.addControl(new NavigationControl({ showCompass: false }), "bottom-right");
+    m.dragRotate.disable();
+    m.touchZoomRotate.disableRotation();
+    // The credits stay folded behind their (i) button, as in /app: fold them once when MapLibre first opens them.
+    const FOLD_ON = ["styledata", "sourcedata", "resize"] as const;
+    const foldCredits = () => {
+      const credit = box.current?.querySelector(".maplibregl-ctrl-attrib.maplibregl-compact");
+      if (!credit) return;
+      credit.classList.remove("maplibregl-compact-show");
+      for (const ev of FOLD_ON) m.off(ev, foldCredits);
+    };
+    for (const ev of FOLD_ON) m.on(ev, foldCredits);
+    m.once("style.load", () => report.current?.(m));
+    // Dragging a border or folding a sidebar resizes the pane: keep the same centre (MapLibre keeps it on resize).
+    const resize = new ResizeObserver(() => m.resize());
+    resize.observe(box.current!);
+    return () => {
+      resize.disconnect();
+      report.current?.(null);
+      m.remove();
+    };
+  }, []);
+
+  return <div ref={box} className="map-canvas" role="region" aria-label="Map" />;
+}
