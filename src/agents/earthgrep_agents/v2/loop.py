@@ -16,6 +16,7 @@ through `ctx.meter` with summarized thinking (`thinking` events). Before each Ea
 after the step in progress. The `final` event closes the turn; the caller finishes the message row and the job.
 """
 
+import re
 import time
 from typing import Any, Protocol
 
@@ -334,6 +335,17 @@ async def run_message(
     return final
 
 
+_MD = re.compile(r"[*_`>#\s]+$|^[\s>*_`#-]+")
+
+
+def asks_user(text: str, paragraphs: int = 3) -> bool:
+    """The reply ends by asking the user something: a line of its last paragraphs ends in "?" (markdown stripped), e.g.
+    "Which one do you mean?" followed by a bullet list of candidates and an offer."""
+    paras = [p for p in re.split(r"\n\s*\n", text.strip()) if p.strip()]
+    lines = [_MD.sub("", ln) for p in paras[-paragraphs:] for ln in p.splitlines()]
+    return any(ln.rstrip(")").endswith("?") for ln in lines if ln)
+
+
 STOPPED_TEXT = {
     "cancel": "Stopped as you asked.",
     "budget": "I stopped here: this message reached its time or cost limit.",
@@ -362,7 +374,7 @@ async def build_final(turn: Turn, elapsed_s: float) -> FinalData:
         kind = FinalKind.cancelled
     elif turn.cant is not None:
         kind = FinalKind.cant_answer
-    elif turn.question or (not shown and text.rstrip().endswith("?")):
+    elif turn.question or (not shown and asks_user(text)):
         kind = FinalKind.question
     elif shown:  # a round was shown in this message (also a show-only follow-up, or code's auto-show)
         kind = FinalKind.results
