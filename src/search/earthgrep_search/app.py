@@ -17,8 +17,8 @@ The index loads in a background thread at start-up (and retries while /mnt/index
 answers 503 until it is loaded.
 """
 
+import asyncio
 import hmac
-import math
 import os
 import threading
 import time
@@ -27,18 +27,37 @@ from contextlib import asynccontextmanager
 from typing import Annotated, Any, Literal
 
 import numpy as np
-from fastapi import Depends, FastAPI, Header, HTTPException
-from pydantic import BaseModel, Field, field_validator
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from starlette.concurrency import run_in_threadpool
 
+from earthgrep import lr
+from earthgrep.agent_schemas import LR_EXAMPLE_CELLS
 from earthgrep.runlog import get_logger
 from earthgrep.schemas import SearchRequest, SearchResponse
-from earthgrep_search.index import Build, Scanner, load_build, plan, resolve_build_dir
+from earthgrep.search_v2 import (
+    Cell,
+    LrRequest,
+    LrResponse,
+    SampleRequest,
+    SampleResponse,
+    ScopeCreate,
+    ScopeInfo,
+    SearchV2Request,
+    SearchV2Response,
+    Where,
+)
+from earthgrep_search import lr_scan, sample, scanv2
+from earthgrep_search.cellcache import CellCache, lookup_cells
+from earthgrep_search.index import Build, Plan, Scanner, load_build, plan, resolve_build_dir
 from earthgrep_search.remote import LAYER_RE, Mirror, TooMuchData, newest_builds, open_store
+from earthgrep_search.scopes import ScopeStore, ScopeTooBig
 from earthgrep_search.settings import SearchSettings
 from earthgrep_search.sites import make_sites
 from earthgrep_search.vectors import VectorReader
 
 LAYER = "l40-2024"
+LR_DISCONNECT_POLL_S = 0.5  # how often a running /v1/lr checks that its client is still there
 EXCLUDE_M = 200.0  # sites with a cell this close to an `exclude` point are dropped ("~200 m" in the contract)
 
 log = get_logger("search")
@@ -47,22 +66,12 @@ log = get_logger("search")
 # ---- request / response models (docs/ms2/agent-contracts.md) ----
 
 
-class V1SearchRequest(BaseModel):
-    vector: list[float] = Field(min_length=64, max_length=64)
-    regions: list[str] = Field(default_factory=lambda: ["US"], min_length=1, max_length=60)
-    layer: str | None = Field(None, pattern=LAYER_RE.pattern)  # None = the service's default layer
-    k_sites: int = Field(100, ge=1, le=100)
-    scan_fraction: float = Field(0.004, gt=0, le=1)
-    min_cells: int = Field(655_360, ge=0)
-    exclude: list[tuple[float, float]] = Field(default_factory=list, max_length=500)
-    merge_m: float = Field(120, ge=0, le=2000)
+class V1SearchRequest(SearchV2Request):
+    """The MS2 body plus the v2 fields (earthgrep.search_v2, contract P07). MS2 callers send none of the v2 fields
+    and get the MS2 behaviour; a v2 field answers 501 until P16 / P17 / P21 implement it."""
 
-    @field_validator("vector")
-    @classmethod
-    def _finite_nonzero(cls, v: list[float]) -> list[float]:
-        if not all(math.isfinite(x) for x in v) or not any(v):
-            raise ValueError("vector must be 64 finite numbers, not all zero")
-        return v
+    model_config = ConfigDict(extra="ignore")  # as before: unknown fields are ignored
+    regions: list[str] = Field(default_factory=lambda: ["US"], min_length=1, max_length=60)
 
 
 class Site(BaseModel):
@@ -129,6 +138,8 @@ class V1VectorsRequest(BaseModel):
     polygons: list[PolygonIn] = Field(default_factory=list, max_length=50)
     max_cells_per_polygon: int = Field(25, ge=1, le=25)
     layer: str | None = Field(None, pattern=LAYER_RE.pattern)  # year + resolution; None = the default layer
+    return_cells: bool = False  # v2 (P17): each item's cells closest to its mean; 501 until implemented
+    cells_per_item: int = Field(LR_EXAMPLE_CELLS, ge=1, le=LR_EXAMPLE_CELLS)
 
 
 class VectorItem(BaseModel):
@@ -138,6 +149,7 @@ class VectorItem(BaseModel):
     n_cells: int
     vector: list[float] | None
     valid: bool
+    cells: list[Cell] | None = None  # v2 return_cells: best first, score = closeness to the item's mean
 
 
 class V1VectorsResponse(BaseModel):
@@ -161,6 +173,12 @@ class State:
         self.readers: dict[str, VectorReader] = {}
         self.readers_lock = threading.Lock()
         self.vectors = self.reader(settings.layer)
+        self.scopes = (
+            ScopeStore(settings.scopes_root, settings.scope_max_cells, settings.scope_max_read_cells)
+            if (settings.scopes)
+            else None
+        )  # polygon masks (P20), behind a flag
+        self.cells = CellCache(settings.cell_cache)  # cell vectors handed out, for LR (earthgrep_search.cellcache)
         self.stop = threading.Event()
 
     def reader(self, layer: str) -> VectorReader:
@@ -204,6 +222,8 @@ class State:
                     | {"processes": scanner.processes, "seconds": round(time.time() - t0, 1)}
                     | {"layers": len(self.layers), "remote_layers": len(self.remote)},
                 )
+                if self.scopes is not None:
+                    threading.Thread(target=self.warm_scopes, name="scope-extents", daemon=True).start()
                 return
             except FileNotFoundError as e:
                 self.error = str(e)
@@ -211,6 +231,18 @@ class State:
                 self.error = repr(e)
                 log.error("index load failed", extra={"error": repr(e)})
             self.stop.wait(10)
+
+    def warm_scopes(self) -> None:
+        """Exact region extents of every local layer for scope masks (once per build, cached on disk)."""
+        for layer, (build, _) in list(self.layers.items()):
+            if layer in self.remote or self.scopes is None:
+                continue
+            t0 = time.time()
+            try:
+                self.scopes.warm(build)
+                log.info("scope extents ready", extra={"layer": layer, "seconds": round(time.time() - t0, 1)})
+            except Exception as e:  # quick extents stay in use
+                log.error("scope extents failed", extra={"layer": layer, "error": repr(e)})
 
     def load_other_layers(self) -> None:
         """Every other layer on local disk (sharing the default layer's scan processes), then the store's listing."""
@@ -305,30 +337,20 @@ def health() -> dict:
 
 
 @app.post("/v1/search", dependencies=[Depends(require_token)])
-def v1_search(req: V1SearchRequest) -> V1SearchResponse:
+def v1_search(req: V1SearchRequest) -> V1SearchResponse | SearchV2Response:
     st = _state()
     if st.build is None or st.scanner is None:
         raise HTTPException(503, "index loading")
     layer = req.layer or st.settings.layer
     t0 = time.perf_counter()
-    try:
-        build, scanner, mirror = st.get_layer(layer)
-    except KeyError as e:
-        known = sorted(set(st.layers) | set(st.remote))
-        raise HTTPException(422, f"unknown layer {layer!r}; available: {', '.join(known)}") from e
-    try:
-        regions = build.region_index(req.regions)
-    except KeyError as e:
-        msg = f"unknown region {e.args[0]!r}; use region ids like US-MA, country codes like US, or ALL"
-        raise HTTPException(422, msg) from e
+    build, scanner, mirror = _layer(st, layer)
+    if req.v2:
+        return _search_v2(st, req, build, scanner, mirror, _scope(st, build, mirror, req), t0)
+    regions = _regions(build, req.regions)
     q = np.asarray(req.vector, np.float32)
     q /= np.linalg.norm(q)
     p = plan(build, q, regions, req.scan_fraction, req.min_cells)
-    try:
-        cap = int(st.settings.max_fetch_gb * 1e9)
-        fetched = mirror.fetch(build, p, max_bytes=cap) if mirror else {"requests": 0, "bytes": 0}
-    except TooMuchData as e:
-        raise HTTPException(422, f"{e}; name fewer regions or lower scan_fraction") from e
+    fetched = _fetch(st, mirror, build, p)
     ((scores, ids, reg),), scan_stats = scanner.run(p, q[None, :], st.settings.top_cells)
     reg_names = [build.regions[r] for r in reg.tolist()]
     sites = make_sites(
@@ -352,6 +374,87 @@ def v1_search(req: V1SearchRequest) -> V1SearchResponse:
     return V1SearchResponse(sites=[Site(**s) for s in sites], stats=stats)
 
 
+def _layer(st: State, layer: str) -> tuple[Build, Scanner, Mirror | None]:
+    try:
+        return st.get_layer(layer)
+    except KeyError as e:
+        known = sorted(set(st.layers) | set(st.remote))
+        raise HTTPException(422, f"unknown layer {layer!r}; available: {', '.join(known)}") from e
+
+
+def _regions(build: Build, names: list[str]) -> list[int]:
+    try:
+        return build.region_index(names)
+    except KeyError as e:
+        msg = f"unknown region {e.args[0]!r}; use region ids like US-MA, country codes like US, or ALL"
+        raise HTTPException(422, msg) from e
+
+
+def _fetch(st: State, mirror: Mirror | None, build: Build, p: Plan) -> dict:
+    try:
+        cap = int(st.settings.max_fetch_gb * 1e9)
+        return mirror.fetch(build, p, max_bytes=cap) if mirror else {"requests": 0, "bytes": 0}
+    except TooMuchData as e:
+        raise HTTPException(422, f"{e}; name fewer regions or lower scan_fraction") from e
+
+
+def v2_top(s: SearchSettings, k_sites: int) -> int:
+    """Best cells a v2 scan keeps: 200 per place asked for (20,000 at the default 100, as MS2), at most the cap."""
+    return min(s.v2_top_cells, max(s.top_cells, 200 * k_sites))
+
+
+def _store(st: State, mirror: Mirror | None) -> ScopeStore:
+    if st.scopes is None:
+        raise HTTPException(501, "scope masks are off on this box (EARTHGREP_SCOPES=1 turns them on)")
+    if mirror is not None:
+        raise HTTPException(422, "scope masks need a layer on local disk")
+    return st.scopes
+
+
+def _scope(st: State, build: Build, mirror: Mirror | None, req: Where) -> scanv2.Scope:
+    """The request's scope: its stored polygon mask (scope_id), else its regions."""
+    if not req.scope_id:
+        return scanv2.region_scope(build, _regions(build, req.regions))
+    got = _store(st, mirror).get(build, req.scope_id)
+    if got is None:
+        raise HTTPException(422, f"unknown scope_id {req.scope_id!r} for {build.layer}; POST /v1/scopes again")
+    return got[1]
+
+
+def _search_v2(
+    st: State,
+    req: V1SearchRequest,
+    build: Build,
+    scanner: Scanner,
+    mirror: Mirror | None,
+    scope: scanv2.Scope,
+    t0: float,
+) -> SearchV2Response:
+    """v2 body (P16/P17/P21): the scan rule over the scope, up to 500 places, best <= 10 cells per place."""
+    s = st.settings
+    cells = scanv2.budget(req.scan_rule, scope.cells, s.scan_n_cells, req.scan_fraction, req.min_cells)
+    q = np.asarray(req.vector, np.float32)
+    q /= np.linalg.norm(q)
+    fetched = _fetch(st, mirror, build, scanv2.plan_scope(build, q, scope, cells)) if mirror else {}
+    res = scanv2.find_sites(
+        build, scanner, scope, q, cells=cells, k_sites=req.k_sites, top=v2_top(s, req.k_sites), merge_m=req.merge_m,
+        exclude=req.exclude, exclude_m=EXCLUDE_M, return_cells=req.return_cells, cell_vectors=req.cell_vectors,
+        cache=st.cells,
+    )  # fmt: skip
+    stats = res.stats | {
+        "layer": build.layer,
+        "scan_rule": req.scan_rule,
+        "regions": [build.regions[r] for r in scope.regions],
+        "scope_id": scope.scope_id,
+        "ms": round((time.perf_counter() - t0) * 1e3, 1),
+        "build_id": build.build_id,
+        "s3_requests": fetched.get("requests", 0),
+        "s3_bytes": fetched.get("bytes", 0),
+    }
+    log.info("search v2", extra={k: v for k, v in stats.items() if k != "regions"} | {"sites": len(res.sites)})
+    return SearchV2Response.model_validate({"sites": res.sites, "stats": stats})
+
+
 @app.post("/v1/vectors", dependencies=[Depends(require_token)])
 def v1_vectors(req: V1VectorsRequest) -> V1VectorsResponse:
     st = _state()
@@ -364,10 +467,128 @@ def v1_vectors(req: V1VectorsRequest) -> V1VectorsResponse:
     items = vectors.vectors(
         [p.model_dump() for p in req.points], [p.model_dump() for p in req.polygons], req.max_cells_per_polygon
     )
+    if req.return_cells:  # v2 (P17): each item's cells closest to its mean, kept on the box for LR
+        per_item = sample.example_cells(
+            vectors, [p.model_dump() for p in req.points], [p.model_dump() for p in req.polygons],
+            req.max_cells_per_polygon, req.cells_per_item,
+        )  # fmt: skip
+        for item, (ids, vecs, close) in zip(items, per_item, strict=True):
+            st.cells.put(layer, ids, vecs)
+            item["cells"] = sample.cell_dicts(ids, vecs, close, with_vectors=False)
     after = vectors.blocks.stats
     stats = {k: round(after[k] - before[k], 3) for k in after} | {"ms": round((time.perf_counter() - t0) * 1e3, 1)}
     log.info("vectors", extra=stats | {"points": len(req.points), "polygons": len(req.polygons)})
     return V1VectorsResponse(items=[VectorItem(**i) for i in items], layer=layer, stats=stats)
+
+
+# ---- v2 (contract P07, earthgrep.search_v2): models fixed, endpoints answer 501 until agents 3 and 4 build them ----
+
+
+def _not_built(what: str) -> HTTPException:
+    return HTTPException(501, f"{what} is not built yet (search agent v2)")
+
+
+@app.post("/v1/sample", dependencies=[Depends(require_token)])
+def v1_sample(req: SampleRequest) -> SampleResponse:
+    """P18: random cells of a scope (LR background); the same seed and scope give the same cells."""
+    st = _state()
+    if st.build is None:
+        raise HTTPException(503, "index loading")
+    t0 = time.perf_counter()
+    build, _, mirror = _layer(st, req.layer or st.settings.layer)
+    scope = _scope(st, build, mirror, req)
+    if mirror:
+        _fetch(st, mirror, build, sample.sample_plan(scope, req.n, req.seed))
+    ids, vecs = sample.read_sample(build, scope, req.n, req.seed, req.exclude, req.exclude_m)
+    st.cells.put(build.layer, ids, vecs)
+    cells = sample.cell_dicts(ids, vecs, None, with_vectors=req.return_vectors)
+    ms = round((time.perf_counter() - t0) * 1e3, 1)
+    log.info("sample", extra={"layer": build.layer, "n": req.n, "cells": len(cells), "ms": ms})
+    return SampleResponse(cells=[Cell(**c) for c in cells], cells_in_scope=scope.cells, ms=ms)
+
+
+@app.post("/v1/scopes", dependencies=[Depends(require_token)])
+def v1_create_scope(req: ScopeCreate) -> ScopeInfo:
+    """P20: store a polygon as a mask of the layer's cells (idempotent: the same polygon gives the same scope_id)."""
+    st = _state()
+    if st.build is None:
+        raise HTTPException(503, "index loading")
+    t0 = time.perf_counter()
+    build, _, mirror = _layer(st, req.layer or st.settings.layer)
+    store = _store(st, mirror)
+    try:
+        info = store.create(build, req.geometry, req.name)
+    except ScopeTooBig as e:
+        raise HTTPException(422, str(e)) from e
+    except (ValueError, TypeError, AttributeError) as e:  # shapely / GeoJSON errors
+        raise HTTPException(422, f"invalid polygon: {e}") from e
+    ms = round((time.perf_counter() - t0) * 1e3, 1)
+    log.info("scope", extra={k: info[k] for k in ("scope_id", "layer", "cells", "area_km2")} | {"ms": ms})
+    return ScopeInfo.model_validate({k: v for k, v in info.items() if k != "geometry"})
+
+
+@app.get("/v1/scopes/{scope_id}", dependencies=[Depends(require_token)])
+def v1_get_scope(scope_id: str, layer: str | None = None) -> ScopeInfo:
+    st = _state()
+    if st.build is None:
+        raise HTTPException(503, "index loading")
+    build, _, mirror = _layer(st, layer or st.settings.layer)
+    got = _store(st, mirror).get(build, scope_id)
+    if got is None:
+        raise HTTPException(404, f"unknown scope_id {scope_id!r} for {build.layer}; POST /v1/scopes again")
+    return ScopeInfo.model_validate({k: v for k, v in got[0].items() if k != "geometry"})
+
+
+@app.post("/v1/lr", dependencies=[Depends(require_token)])
+async def v1_lr(req: LrRequest, request: Request) -> LrResponse:
+    """Fit the anchored LR on the labelled cells + background, scan the scope with it (P35, earthgrep_search.lr_scan).
+    Done within LR_DEADLINE_S of arrival (the scan shrinks to fit); stops between phases when the client goes away,
+    and always frees its slot. 422: too few yes places; 503: index loading or both LR slots busy; 499: client gone."""
+    t_start = time.perf_counter()
+    cancel = threading.Event()
+
+    async def watch() -> None:
+        while not cancel.is_set():
+            if await request.is_disconnected():
+                cancel.set()
+                return
+            await asyncio.sleep(LR_DISCONNECT_POLL_S)
+
+    watcher = asyncio.create_task(watch())
+    try:
+        return await run_in_threadpool(_lr, req, t_start, cancel)
+    finally:
+        cancel.set()
+        watcher.cancel()
+
+
+def _lr(req: LrRequest, t_start: float, cancel: threading.Event) -> LrResponse:
+    st = _state()
+    if st.build is None or st.scanner is None:
+        raise HTTPException(503, "index loading")
+    s = st.settings
+    layer = req.layer or s.layer
+    build, scanner, mirror = _layer(st, layer)
+    scope = _scope(st, build, mirror, req)
+    box = lr_scan.BoxAdapter(
+        build,
+        scanner,
+        scope,
+        lookup=lambda ids: lookup_cells(st, layer, ids),
+        top=v2_top(s, req.k_sites),
+        exclude_m=EXCLUDE_M,
+        fetch=(lambda p: _fetch(st, mirror, build, p)) if mirror else None,
+        cache=st.cells,
+    )
+    try:
+        return lr_scan.run_lr(req, box, s.scan_n_cells, t_start=t_start, cancel=cancel)
+    except lr.LrError as e:
+        raise HTTPException(422, str(e)) from e
+    except lr_scan.LrBusy as e:
+        raise HTTPException(503, str(e)) from e
+    except lr_scan.LrCancelled as e:
+        log.info("lr cancelled", extra={"reason": str(e)})
+        raise HTTPException(499, str(e)) from e
 
 
 @app.post("/search")

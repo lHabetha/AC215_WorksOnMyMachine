@@ -78,3 +78,129 @@ export function checkNote(places: Place[]) {
     .map(([s, n]) => `${n} ${s}`);
   return `Checked ${checked.length} on aerial images: ${parts.join(", ")}.`;
 }
+
+// ---- /app2 (search agent v2): every label the new app shows, so they can be renamed here without touching the enums
+// of agent_schemas.py (Tier, ShowFilter). ----
+
+/** The results sidebar's groups, most to least sure (agent_schemas Tier, TIER_ORDER). */
+export const TIER_ORDER = ["sure_yes", "likely_yes", "unsure", "unchecked", "likely_no", "sure_no"] as const;
+export type TierId = (typeof TIER_ORDER)[number];
+export const TIER_WORDS: Record<TierId, string> = {
+  sure_yes: "Sure",
+  likely_yes: "Probably",
+  unsure: "Unsure",
+  unchecked: "Not checked",
+  likely_no: "Probably not",
+  sure_no: "Sure not",
+};
+
+/** The results filter (agent_schemas ShowFilter). */
+export const FILTER_WORDS = { default: "Default", all: "All", sure: "Sure" } as const;
+
+export const PANE_WORDS = {
+  chats: "Chats",
+  chat: "Chat",
+  map: "Map",
+  results: "Results",
+  newChat: "New chat",
+  fold: (pane: string) => `Fold ${pane.toLowerCase()}`,
+  open: (pane: string) => `Open ${pane.toLowerCase()}`,
+  resize: (pane: string) => `Resize ${pane.toLowerCase()}`,
+  account: "Account",
+} as const;
+
+/** "1 min 12 s", "45 s". */
+export function duration(s: number) {
+  const m = Math.floor(s / 60);
+  return m ? `${m} min ${Math.round(s % 60)} s` : `${Math.round(s)} s`;
+}
+
+/** "$0.21"; under a cent "<$0.01". */
+export const usd = (x: number) => (x > 0 && x < 0.005 ? "<$0.01" : `$${x.toFixed(2)}`);
+
+/** The folded process panel: "Worked 1 min 12 s · 18 steps · 100 checked · $0.21" (cost only where it is shown). */
+export function processLine(p: {
+  seconds: number;
+  steps: number;
+  checked: number;
+  usd: number | null;
+  ended?: string;
+}) {
+  const verb = p.ended === "cancelled" ? "Stopped after" : p.ended === "failed" ? "Failed after" : "Worked";
+  return [
+    `${verb} ${duration(p.seconds)}`,
+    count(p.steps, "step"),
+    p.checked ? `${p.checked.toLocaleString("en-US")} checked` : null,
+    p.usd === null ? null : usd(p.usd),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+export const CHAT_WORDS = {
+  empty: "Ask for a kind of place, e.g. “golf courses in Massachusetts”.",
+  loading: "Loading the chat…",
+  missing: "This chat does not exist, or it was deleted.",
+  placeholder: "Find…",
+  message: "Message",
+  send: "Send",
+  stop: "Stop",
+  sending: "Sending…",
+  working: "Working…",
+  ended: (why: string) =>
+    ({
+      failed: "Something went wrong on our side. Try again.",
+      cancelled: "Stopped.",
+      expired: "This answer is no longer stored.",
+      timeout: "No answer after 22 minutes. Try again.",
+      network: "The connection dropped. Reload to see the answer.",
+      session: "Your session ended. Sign in again.",
+    })[why] ?? "Ended.",
+} as const;
+
+/** The process panel's name for each tool call (unknown tools show their own name). */
+export const TOOL_WORDS: Record<string, string> = {
+  set_scope: "Scope",
+  set_polygon: "Area",
+  find_examples: "Examples",
+  search: "Search",
+  check: "Check",
+  show: "Show",
+  find_feedback: "Feedback",
+  web_search: "Web search",
+  web_fetch: "Web page",
+};
+
+export const PROCESS_WORDS = {
+  thinking: "Thinking",
+  input: "Input",
+  output: "Full output",
+  loadingOutput: "Loading the full output…",
+  noOutput: "The full output is not available.",
+  running: "running",
+  next: "Next",
+  more: (n: number) => `and ${n.toLocaleString("en-US")} more`,
+  cost: (spent: string, budget: string) => `${spent} of ${budget}`,
+  examples: (accepted: number, areas: number) => `${count(accepted, "example")} accepted from ${count(areas, "area")}`,
+  round: (n: number, type: string, places: number) => `Round ${n} · ${type} · ${count(places, "place")}`,
+  open: "Show the steps",
+  close: "Hide the steps",
+} as const;
+
+/** Above and under the final message. */
+export const FINAL_WORDS = {
+  newSearch: "New search",
+  showAgain: "Show on the map",
+  question: "Question",
+  export: "Export",
+  cantAnswer: (reason: string | null) =>
+    ({
+      outside_coverage: "Outside the searchable area",
+      too_few_cells: "Area too small",
+      not_visible: "Not visible in the satellite data",
+      change_over_time: "Change over time: not yet",
+      sensitive: "Not searchable",
+      nothing_reliable: "Nothing reliable found",
+      budget: "Stopped at the limit",
+    })[reason ?? ""] ?? "Can't answer",
+} as const;

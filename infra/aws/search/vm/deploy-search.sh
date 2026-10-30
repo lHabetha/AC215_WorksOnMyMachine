@@ -48,10 +48,19 @@ AWS_REGION='$AWS_REGION'
 ENV
 mv "$TMP" "$DIR/repo/.env"   # compose reads .env from the project directory
 
-mkdir -p /mnt/index/.remote
-chown 10001 /mnt/index/.remote   # the search image runs as uid 10001 and writes the S3 mirror here
+mkdir -p /mnt/index/.remote /mnt/index/.scopes
+# the search image runs as uid 10001 and writes the S3 mirror (.remote) and polygon masks + extents (.scopes) here
+chown 10001 /mnt/index/.remote /mnt/index/.scopes
 cd "$DIR/repo"
 docker compose build -q search
 docker compose up -d --remove-orphans
+# The gate's nginx config is a bind-mounted template, rendered only when the container starts; compose does not see a
+# change in it. Recreate the gate (about 1 s without it) when the template differs from the one it started with.
+GATE_SUM=$(sha256sum infra/compose/search-gate.conf.template | cut -d' ' -f1)
+if [ "$GATE_SUM" != "$(cat "$DIR/GATE_TEMPLATE_SHA256" 2>/dev/null)" ]; then
+  docker compose up -d --force-recreate --no-deps search-gate
+  echo "$GATE_SUM" >"$DIR/GATE_TEMPLATE_SHA256"
+  log "search gate recreated (template changed)"
+fi
 echo "$SHA" >"$DIR/DEPLOYED"
 log "search at $(git log -1 --format='%h %s')"

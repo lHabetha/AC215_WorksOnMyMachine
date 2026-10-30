@@ -20,16 +20,18 @@ endpoints and throughput measured 27 Oct 2026 (Project/imagery-tests/RESULTS.md,
 """
 
 import asyncio
+import base64
 import io
 import math
 from dataclasses import dataclass
 from typing import Any, Literal
+from urllib.parse import parse_qsl
 
 import numpy as np
 
 from earthgrep_tools.cache import key_hash
 from earthgrep_tools.context import ToolContext, ToolError
-from earthgrep_tools.models import BBox, Chip
+from earthgrep_tools.models import BBox, Chip, encode_rgb
 
 R = 6378137.0
 WORLD = 2 * math.pi * R  # Web Mercator width in metres
@@ -51,6 +53,20 @@ class OrthoSource:
     max_zoom: int = 18  # tiles
     tile_px: int = 256
     max_concurrency: int = 8  # requests in flight per process (polite; none of these publishes a limit)
+    key: str = ""  # ToolSettings field holding the service's free key
+    # how the key is sent: "basic" = HTTP Basic auth user name, "header" = the value of the key_header request header
+    # (neither is ever in a URL, so never in a log line); "query" = the url's {key} is filled with it (for services that
+    # take nothing else; redacted from error messages)
+    key_auth: Literal["basic", "header", "query"] = "query"
+    key_header: str = "token"
+
+
+def _key(ctx: ToolContext, src: OrthoSource) -> str | None:
+    """The source's key ("" if it needs none), None if it needs one and none is configured."""
+    if not src.key:
+        return ""
+    secret = getattr(ctx.settings, src.key)
+    return (secret.get_secret_value() or None) if secret else None  # an empty .env line counts as no key
 
 
 def zoom_for(merc_res: float, tile_px: int, max_zoom: int) -> int:
@@ -116,12 +132,36 @@ def _is_image(r: Any) -> bool:
     return r.headers.get("content-type", "").startswith("image/")
 
 
+def _auth(ctx: ToolContext, src: OrthoSource) -> dict[str, str]:
+    """Request headers carrying the key, for key_auth="basic" or "header"."""
+    key = _key(ctx, src)
+    if not key or src.key_auth == "query":
+        return {}
+    if src.key_auth == "header":
+        return {src.key_header: key}
+    return {"Authorization": "Basic " + base64.b64encode(f"{key}:".encode()).decode()}
+
+
+def _url(ctx: ToolContext, src: OrthoSource, **kw: int) -> str:
+    key = _key(ctx, src) if src.key_auth == "query" else ""
+    return src.url.format(key=key or "", **kw)
+
+
 async def _get(ctx: ToolContext, src: OrthoSource, url: str, params: dict[str, Any] | None = None) -> bytes | None:
     """The image bytes, None on a 404 (no tile there); ToolError on anything else that is not an image."""
+    if params is not None and "?" in url:  # httpx would drop the URL's own query (e.g. a token) when given params
+        url, query = url.split("?", 1)
+        params = dict(parse_qsl(query, keep_blank_values=True)) | params
     async with ctx.semaphore(f"ortho:{src.name}", src.max_concurrency):
         try:
             r = await ctx.request(
-                f"ortho:{src.name}", "GET", url, params=params, timeout_s=ctx.settings.ortho_timeout_s
+                f"ortho:{src.name}",
+                "GET",
+                url,
+                params=params,
+                headers=_auth(ctx, src),
+                redact=(_key(ctx, src) or "") if src.key_auth == "query" else "",
+                timeout_s=ctx.settings.ortho_timeout_s,
             )
         except ToolError as e:
             if e.status == 404:
@@ -154,7 +194,7 @@ async def _wms(ctx: ToolContext, src: OrthoSource, merc: BBox, px: int) -> np.nd
         "HEIGHT": h,
         "FORMAT": src.fmt,
     }
-    content = await _get(ctx, src, src.url, params)
+    content = await _get(ctx, src, _url(ctx, src), params)
     img = decode(content) if content else None
     if img is None:
         return None
@@ -170,7 +210,7 @@ async def _arcgis(ctx: ToolContext, src: OrthoSource, merc: BBox, px: int) -> np
         "format": "jpg" if "jpeg" in src.fmt else "png",
         "f": "image",
     }
-    content = await _get(ctx, src, f"{src.url}/export", params)
+    content = await _get(ctx, src, f"{_url(ctx, src)}/export", params)
     return decode(content) if content else None
 
 
@@ -180,7 +220,7 @@ async def _tiles(ctx: ToolContext, src: OrthoSource, merc: BBox, px: int) -> np.
     while len(xy) > MAX_TILES:  # a chip much larger than the zoom suggests: step out
         z -= 1
         xy, bounds, (cols, rows) = tiles_for(merc, z, src.tile_px)
-    got = await asyncio.gather(*(_get(ctx, src, src.url.format(z=z, x=x, y=y)) for x, y in xy))
+    got = await asyncio.gather(*(_get(ctx, src, _url(ctx, src, z=z, x=x, y=y)) for x, y in xy))
     t = src.tile_px
     block = np.zeros((rows * t, cols * t, 4), np.uint8)
     x0, y0 = xy[0]
@@ -201,7 +241,6 @@ async def _tiles(ctx: ToolContext, src: OrthoSource, merc: BBox, px: int) -> np.
 
 async def chip(ctx: ToolContext, src: OrthoSource, lon: float, lat: float, size_m: float, px: int) -> Chip:
     """A chip from one orthophoto source; Chip with a reason when it has nothing here."""
-    from PIL import Image
 
     from earthgrep_tools.imagery import _store, chip_square, get_chip
 
@@ -219,25 +258,30 @@ async def chip(ctx: ToolContext, src: OrthoSource, lon: float, lat: float, size_
         "source": src.name,
         "attribution": src.attribution,
     }
+    key = _key(ctx, src)
+    if key is None:
+        return Chip(**base, reason=f"{src.name}: no API key configured ({src.key.upper()})")
     merc, _ = chip_square(lon, lat, size_m)
     read = {"wms": _wms, "tiles": _tiles, "arcgis": _arcgis}[src.kind]
     try:
         img = await read(ctx, src, merc, px)
-    except ToolError:
+    except ToolError as e:
+        if key and key in str(e):  # never log or show a key that a URL in the message carries
+            msg = str(e).removeprefix(f"{e.service}: ").replace(key, "***")
+            raise ToolError(e.service, msg, e.status) from None
         raise
     except Exception as e:  # undecodable image, reprojection errors
-        raise ToolError("imagery", f"{src.name}: {type(e).__name__}: {e}"[:400]) from e
+        msg = f"{src.name}: {type(e).__name__}: {e}"
+        raise ToolError("imagery", (msg.replace(key, "***") if key else msg)[:400]) from e
     if img is None:
         c = Chip(**base, reason=f"{src.name}: no imagery at this point")
         await _store(ctx, c)
         return c
     alpha = img[..., 3] > 0
     rgb = np.where(alpha[..., None], img[..., :3], 0).astype(np.uint8)
-    buf = io.BytesIO()
-    Image.fromarray(rgb, "RGB").save(buf, format="PNG")
     c = Chip(
         **base,
-        png_bytes=buf.getvalue(),
+        png_bytes=encode_rgb(rgb),
         native_gsd_m=src.gsd_m,
         items=[src.layer or src.url.split("?")[0]],
         coverage=round(float(alpha.mean()), 4),
@@ -258,7 +302,7 @@ DL_ZERO = "dl-de/zero-2-0"
 # Every row answered real pixels at a test point on 27 Oct 2026 (Project/imagery-tests/RESULTS.md and
 # ortho-config.json, which also has a GetMap example per row). max_zoom is the deepest level with imagery at every test
 # point; a missing level is a 404 and falls through to the next source.
-# Left out: Bremen (licence unclear), Denmark and Finland (free keys to register).
+# Left out: Bremen (licence unclear).
 ORTHO_SOURCES: tuple[OrthoSource, ...] = (
     OrthoSource(
         "ign_fr",
@@ -321,6 +365,37 @@ ORTHO_SOURCES: tuple[OrthoSource, ...] = (
         "© ČÚZK",
         CC_BY,
         max_zoom=20,
+    ),
+    OrthoSource(
+        # Needs the free MML API key (settings.mml_api_key). Tiles exist to z18, but z17 (~0.6 m) is about native.
+        "mml_fi",
+        frozenset({"FI"}),
+        0.5,
+        "tiles",
+        "https://avoin-karttakuva.maanmittauslaitos.fi/avoin/wmts/1.0.0/ortokuva/default/WGS84_Pseudo-Mercator"
+        "/{z}/{y}/{x}.jpg",
+        "Contains data from the National Land Survey of Finland (Maanmittauslaitos), orthophotos",
+        CC_BY,
+        max_zoom=17,
+        key="mml_api_key",
+        key_auth="basic",  # MML takes the key as the Basic auth user name (maanmittauslaitos.fi/en/node/13473)
+    ),
+    OrthoSource(
+        # Needs the free Dataforsyningen token (settings.dataforsyningen_token), sent as the "token" header (checked
+        # 29 Oct 2026: 200 image/jpeg in Copenhagen; TILEMATRIX=DFD_GoogleMapsCompatible:16 instead of 16 is a 400).
+        # Spring orthophotos ("Ortofoto foraar"), ~0.12 m; WMTS KVP only, tile matrix set DFD_GoogleMapsCompatible.
+        "dfd_dk",
+        frozenset({"DK"}),
+        0.12,
+        "tiles",
+        "https://api.dataforsyningen.dk/orto_foraar_webm_DAF?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0"
+        "&LAYER=orto_foraar_webm&STYLE=default&FORMAT=image/jpeg&TILEMATRIXSET=DFD_GoogleMapsCompatible"
+        "&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}",
+        "Contains data from Klimadatastyrelsen (Dataforsyningen), Ortofoto foraar",
+        "Dataforsyningen terms for free data (attribution)",
+        max_zoom=20,
+        key="dataforsyningen_token",
+        key_auth="header",
     ),
     OrthoSource(
         "lio_on",

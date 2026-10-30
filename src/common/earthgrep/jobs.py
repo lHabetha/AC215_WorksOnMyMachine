@@ -4,6 +4,7 @@ Keys (all expire 24 h after the last write):
 - `job:{id}` hash: status, session_id, user_id, conversation_id, client_msg_id, text, options (JSON), created_at,
   updated_at, last_seq;
 - `job:{id}:events` list of JSON events `{seq, type, at, data}`, seq from 1, append-only;
+  cancel_requested (set by `request_cancel`: the user pressed Stop; the worker checks it between steps);
 - `idem:{session_id}:{client_msg_id}` -> job id (idempotent create);
 - `chip:{chip_id}` -> PNG bytes of an imagery chip the agent looked at (served by GET /api/v1/chips/{chip_id}).
 
@@ -24,7 +25,7 @@ from redis.exceptions import TimeoutError as RedisTimeoutError
 QUEUE_NAME = "earthgrep:jobs"  # arq queue; the API enqueues run_job(job_id)
 JOB_TTL_S = 24 * 3600
 INFLIGHT_KEY = "claude:inflight"  # shared count of Anthropic calls in flight (all workers)
-TERMINAL = frozenset({"done", "failed"})
+TERMINAL = frozenset({"done", "failed", "cancelled"})
 
 
 def connection_options() -> dict[str, Any]:
@@ -160,6 +161,29 @@ async def store_chip(r: Redis, chip_id: str, png: bytes, ttl_s: int = JOB_TTL_S)
 
 async def get_chip(r: Redis, chip_id: str) -> bytes | None:
     return await r.get(chip_key(chip_id))
+
+
+# ---- cancel (POST /api/v1/jobs/{id}/cancel; the v2 worker polls cancel_requested between steps) ------------------
+
+# Ask once: only a job that exists and has not ended; the first request's time is kept. Never touches updated_at, so
+# a cancel request does not make a dead job look alive to the sweeper.
+_REQUEST_CANCEL = """
+if redis.call('EXISTS', KEYS[1]) == 0 then return 0 end
+local status = redis.call('HGET', KEYS[1], 'status')
+if status == 'done' or status == 'failed' or status == 'cancelled' then return 0 end
+redis.call('HSETNX', KEYS[1], 'cancel_requested', ARGV[1])
+return 1
+"""
+
+
+async def request_cancel(r: Redis, job_id: str) -> bool:
+    """Flag a queued or running job for cancelling; False if it does not exist (or expired) or has already ended."""
+    return bool(await r.eval(_REQUEST_CANCEL, 1, job_key(job_id), now_iso()))  # ty: ignore[invalid-await]
+
+
+async def cancel_requested(r: Redis, job_id: str) -> bool:
+    """True once request_cancel flagged the job (cheap: one HEXISTS, fine to call between every step)."""
+    return bool(await r.hexists(job_key(job_id), "cancel_requested"))  # ty: ignore[invalid-await]
 
 
 # ---- stale jobs (a worker that died mid-job leaves it "running" forever; earthgrep_agents.sweeper fails it) ---------

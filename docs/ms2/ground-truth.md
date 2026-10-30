@@ -326,7 +326,7 @@ Common: async, pydantic results, `ToolError` messages written for the model, ret
 | `RESULT_CAP` | 100 | sites per result set |
 | `CLAUDE_INFLIGHT_LIMIT` | **40** | Redis counter `claude:inflight` across all VMs |
 | `AGENT_WORKER_JOBS` | 4 | jobs per worker process (per App VM) |
-| `AGENT_VISION_CONCURRENCY` / `AGENT_VISION_LLM_CONCURRENCY` | **8 / 16** | chips fetched at once / Haiku calls at once per job (separate, so chips keep flowing while Haiku answers) |
+| `AGENT_VISION_CONCURRENCY` / `AGENT_VISION_LLM_CONCURRENCY` | **16 / 16** (8 / 16 until 29 Oct 2026) | chips fetched at once / Haiku calls at once per job (separate, so chips keep flowing while Haiku answers) |
 | OSM | 60 s per call | a slower answer becomes a tool error with advice |
 
 When the harness finishes by itself, it returns the last search's sites without the rejected ones and says why it stopped early. (Before #25: 30 steps, 150 images, $0.75, 300 s, inflight 20, chips 4.)

@@ -18,7 +18,6 @@ Sentinel-2. The rule also blanks white sand, salt flats and white roofs; on thos
 """
 
 import asyncio
-import io
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
@@ -30,7 +29,7 @@ import numpy as np
 from earthgrep_tools import naip
 from earthgrep_tools.cache import key_hash
 from earthgrep_tools.context import ToolContext, ToolError
-from earthgrep_tools.models import BBox, Chip
+from earthgrep_tools.models import BBox, Chip, encode_rgb
 
 RES = 2.0
 CLOUD_SPREAD = 30  # max - min over the bands of a cloud pixel (clouds are grey)
@@ -138,7 +137,6 @@ async def _read(ctx: ToolContext, items: Sequence[CbersItem], merc: BBox, px: in
 
 async def chip(ctx: ToolContext, lon: float, lat: float, size_m: float, px: int, today: date | None = None) -> Chip:
     """A CBERS-4A chip of size_m around (lon, lat), px x px; Chip with a reason when no clear scene covers it."""
-    from PIL import Image
 
     from earthgrep_tools.imagery import _store, chip_square, get_chip
 
@@ -173,12 +171,10 @@ async def chip(ctx: ToolContext, lon: float, lat: float, size_m: float, px: int,
         return c
     alpha = img[..., 3] > 0
     rgb = np.where(alpha[..., None], img[..., :3], 0).astype(np.uint8)
-    buf = io.BytesIO()
-    Image.fromarray(rgb, "RGB").save(buf, format="PNG")
     first = order[used[0]]
     c = Chip(
         **base | {"attribution": ATTRIBUTION.format(year=first.captured.year)},
-        png_bytes=buf.getvalue(),
+        png_bytes=encode_rgb(rgb),
         captured=first.captured,
         native_gsd_m=RES,
         items=[order[k].id for k in used],

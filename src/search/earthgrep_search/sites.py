@@ -89,8 +89,10 @@ def make_sites(
     exclude: list[tuple[float, float]] | None = None,
     exclude_m: float = 200.0,
     layer: str = "l40-2024",
+    best_cells: int = 0,
 ) -> list[dict]:
-    """scores/ids/regions: the query's best cells (any order). Returns at most k_sites sites, best first."""
+    """scores/ids/regions: the query's best cells (any order). Returns at most k_sites sites, best first.
+    best_cells > 0 (v2): each site also gets "_best", the input indices of its best <= best_cells cells, best first."""
     if not len(scores):
         return []
     order = np.lexsort((ids, -scores))
@@ -121,15 +123,19 @@ def make_sites(
     half_lat = level_m / 2 / 111_320.0
     half_lon = half_lat / np.cos(np.radians(lat))
     sites = []
-    for lab, b in zip(labels[ranked].tolist(), first[ranked].tolist(), strict=True):
-        m = label == lab
+    by_label = np.argsort(label[member], kind="stable")  # members grouped by site, best first within a site
+    grouped = member[by_label]
+    starts = np.searchsorted(label[grouped], labels[ranked], side="left")
+    ends = np.searchsorted(label[grouped], labels[ranked], side="right")
+    for i, b in enumerate(first[ranked].tolist()):
+        m = grouped[starts[i] : ends[i]]  # the site's cells, best first
         sites.append(
             {
                 "site_id": f"{layer}:{int(ids[b])}",
                 "lon": round(float(lon[b]), 6),
                 "lat": round(float(lat[b]), 6),
                 "similarity": round(float(scores[b]), 6),
-                "cell_count": int(m.sum()),
+                "cell_count": len(m),
                 "area_m2": float((level_m[m] ** 2).sum()),
                 "region": regions[b],
                 "bbox": [
@@ -140,4 +146,6 @@ def make_sites(
                 ],
             }
         )
+        if best_cells:
+            sites[-1]["_best"] = order[m[:best_cells]].tolist()
     return sites

@@ -98,7 +98,7 @@ Models API lists it, so the contract's choice stands.
 | `AGENT_TIMEOUT_S` | 420 | told to finish after 360 s; harness finishes at 410 s; hard cancel at 440 s; arq kills at 510 s (the frontend polls for 10 min, the sweeper fails silent jobs after 10 min) |
 | `RESULT_CAP` | 100 | sites per result set |
 | `claude:inflight` | 40 | Redis counter shared by every worker: at most 40 Anthropic calls in flight in total |
-| chips / vision | 8 chips at a time (`AGENT_VISION_CONCURRENCY`), 16 vision calls at a time (`AGENT_VISION_LLM_CONCURRENCY`) | separate limits, so chips keep flowing while Haiku answers; direct NAIP reads since 20 Oct ([`imagery.md`](imagery.md)); with the `pc_tiler` backend rate-limited chips are retried with a shared backoff (~2–16 s); no chip waits past `timeout − 75 s` |
+| chips / vision | 16 chips at a time (`AGENT_VISION_CONCURRENCY`, 8 until 29 Oct; JPEG chips since then, [`../imagery.md`](../imagery.md)), 16 vision calls at a time (`AGENT_VISION_LLM_CONCURRENCY`) | separate limits, so chips keep flowing while Haiku answers; direct NAIP reads since 20 Oct ([`imagery.md`](imagery.md)); with the `pc_tiler` backend rate-limited chips are retried with a shared backoff (~2–16 s); no chip waits past `timeout − 75 s` |
 | OSM | 60 s per call | a slower Overpass answer becomes a tool error with advice (narrower tags or a bbox) |
 
 When the harness finishes by itself, it returns the last search's sites without the rejected ones (confirmed, then

@@ -21,6 +21,11 @@ export type Session = Schemas["Session"];
 export type UserInfo = Schemas["UserInfo"];
 export type InviteInfo = Schemas["InviteInfo"];
 export type InviteCreated = Schemas["InviteCreated"];
+export type SessionFeatures = Schemas["SessionFeatures"];
+export type ChatSummary = Schemas["ChatSummary"];
+export type ChatDetail = Schemas["ChatDetail"];
+export type ChatMessage = Schemas["Message"];
+export type Step = Schemas["Step"];
 
 // The agent's own events, as docs/ms2/agent-contracts.md ("Events") defines them. openapi.yaml 1.0.0 lets their data
 // be any object; these types stand in until the contract names them (the 1.1.0 proposal adds the same four schemas).
@@ -130,6 +135,17 @@ export function apiClient(baseUrl = BASE, fetch?: ClientOptions["fetch"]) {
     createJob: (body: Schemas["JobCreate"]) => call(api.POST("/jobs", { body, params: { header: CLIENT } })),
     getJob: (jobId: string, after: number, signal?: AbortSignal) =>
       call(api.GET("/jobs/{job_id}", { params: { path: { job_id: jobId }, query: { after } }, signal })),
+    // v2 (API 1.3): chats on the server, Stop, and a process step's full input and output.
+    listChats: (before?: string) => call(api.GET("/chats", { params: { query: before ? { before } : {} } })),
+    getChat: (chatId: string, signal?: AbortSignal) =>
+      call(api.GET("/chats/{chat_id}", { params: { path: { chat_id: chatId } }, signal })),
+    renameChat: (chatId: string, title: string) =>
+      call(api.PATCH("/chats/{chat_id}", { body: { title }, params: { path: { chat_id: chatId }, header: CLIENT } })),
+    deleteChat: (chatId: string) =>
+      call(api.DELETE("/chats/{chat_id}", { params: { path: { chat_id: chatId }, header: CLIENT } })),
+    cancelJob: (jobId: string) =>
+      call(api.POST("/jobs/{job_id}/cancel", { params: { path: { job_id: jobId }, header: CLIENT } })),
+    getStep: (stepId: string) => call(api.GET("/steps/{step_id}", { params: { path: { step_id: stepId } } })),
   };
 }
 
@@ -148,6 +164,12 @@ export const {
   listRegions,
   createJob,
   getJob,
+  listChats,
+  getChat,
+  renameChat,
+  deleteChat,
+  cancelJob,
+  getStep,
 } = apiClient();
 
 /** The aerial image the agent looked at; an <img> fetches it with the session cookie. */

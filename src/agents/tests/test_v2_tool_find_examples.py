@@ -1,0 +1,226 @@
+"""find_examples (P34) on fakes: sources, inline check, labels and events, dedupe, status, expected count, refs."""
+
+from datetime import UTC, datetime
+from typing import ClassVar
+
+import pytest
+
+from earthgrep.agent_schemas import (
+    CheckLabel,
+    EventType,
+    ExampleSource,
+    Gate,
+    PlaceOrigin,
+    Scope,
+    ToolStatus,
+    new_id,
+)
+from earthgrep.chats import latest_labels
+from earthgrep_agents.settings import AgentSettings
+from earthgrep_agents.v2.fakes import make_context
+from earthgrep_agents.v2.schemas import FindExamplesIn, WebPlace
+from earthgrep_agents.v2.tools.fake_examples import FAKE_TOTAL, FakeExampleSources
+from earthgrep_agents.v2.tools.find_examples import FindExamplesTool, areas, examples_status
+from earthgrep_agents.v2.tools.testing import seed_search
+
+OSM = {"search_id": "s1", "source": "osm", "osm_tags": ["leisure=golf_course"]}
+
+
+async def _ctx(potential: int = 100):
+    ctx = await make_context()
+    s = await seed_search(ctx, examples=0, rejected=0)
+    await ctx.store.update_search(s.id, expected_results=None, potential_results=potential)
+    return ctx, s
+
+
+async def test_osm_examples_are_added_checked_and_labelled():
+    ctx, s = await _ctx()
+    res = await FindExamplesTool(FakeExampleSources()).run(ctx, FindExamplesIn(**OSM, limit=15))
+    out = res.output
+    assert out.added == 15
+    places = [p for p in await ctx.store.get_places(s.id) if p.origin is PlaceOrigin.example]
+    labels = latest_labels(await ctx.store.labels_for_search(s.id))
+    assert len(places) == 15
+    assert all(p.source is ExampleSource.osm and p.region == "US-MA" for p in places)
+    yes = {
+        p.id for p in places if labels.get(p.id) and labels[p.id].label in (CheckLabel.sure_yes, CheckLabel.likely_yes)
+    }
+    assert {p.id for p in places if p.accepted} == yes
+    assert out.accepted == out.total_accepted == len(yes)
+    assert [b.ref for b in out.examples] == [f"e{i}" for i in range(1, 16)]
+    assert out.status is examples_status(out.total_accepted, out.areas)
+    # every answered place streamed a check_result; one examples event with all examples
+    assert len(ctx.events.of(EventType.check_result)) == len(labels)
+    ex = ctx.events.of(EventType.examples)
+    assert len(ex) == 1
+    assert ex[0].accepted == out.total_accepted
+    # the in-scope count updates the expected results (capped at the potential results)
+    assert out.exists_in_scope == FAKE_TOTAL
+    assert out.expected_results == FAKE_TOTAL
+    assert (await ctx.store.get_search(s.id)).expected_results == FAKE_TOTAL
+    req = ctx.checker.requests[0]
+    assert len(req.items) == 15
+    assert any(it.geometry for it in req.items)  # outlines go to the checker
+
+
+async def test_second_call_adds_only_new_places_and_numbers_on():
+    ctx, _ = await _ctx(potential=20)
+    tool = FindExamplesTool(FakeExampleSources())
+    first = (await tool.run(ctx, FindExamplesIn(**OSM, limit=10))).output
+    again = (await tool.run(ctx, FindExamplesIn(**OSM, limit=12))).output  # same fake places + 2 new ones
+    assert first.expected_results == 20  # capped at the potential results
+    assert again.added == 2
+    assert [b.ref for b in again.examples] == ["e11", "e12"]
+    assert again.total_accepted >= first.total_accepted
+
+
+async def test_reaching_ready():
+    ctx, _ = await _ctx()
+    out = (await FindExamplesTool(FakeExampleSources()).run(ctx, FindExamplesIn(**OSM, limit=30))).output
+    assert out.total_accepted >= 8
+    assert out.areas >= 3
+    assert out.status is ToolStatus.ready
+    assert "search(" in out.next
+
+
+async def test_wikidata_and_places_sources():
+    ctx, s = await _ctx()
+    tool = FindExamplesTool(FakeExampleSources())
+    wd = (await tool.run(ctx, FindExamplesIn(search_id="s1", source="wikidata", wikidata_class="Q1048525"))).output
+    assert wd.added == 12
+    assert wd.exists_in_scope == 12
+    web = (
+        await tool.run(
+            ctx,
+            FindExamplesIn(
+                search_id="s1", source="places",
+                places=[WebPlace(name="Example Golf Club", near="Concord, MA", url="https://example.com/a"),
+                        WebPlace(name="Nowhere Links")],
+            ),
+        )
+    ).output  # fmt: skip
+    assert web.added == 1
+    assert web.exists_in_scope is None
+    assert any("Nowhere Links" in w for w in web.warnings)
+    p = next(p for p in await ctx.store.get_places(s.id) if p.source is ExampleSource.places)
+    assert p.ref == "https://example.com/a"
+    assert p.geometry is None
+
+
+@pytest.mark.parametrize(
+    ("inp", "status", "gate"),
+    [
+        ({"search_id": "s1", "source": "osm"}, ToolStatus.error, None),
+        ({"search_id": "s1", "source": "wikidata"}, ToolStatus.error, None),
+        ({"search_id": "s1", "source": "places"}, ToolStatus.error, None),
+        ({"search_id": "s9", "source": "osm", "osm_tags": ["a=b"]}, ToolStatus.error, None),
+    ],
+)
+async def test_bad_input(inp, status, gate):
+    ctx, _ = await _ctx()
+    out = (await FindExamplesTool(FakeExampleSources()).run(ctx, FindExamplesIn(**inp))).output
+    assert out.status is status
+    assert out.gate is gate
+    assert out.budget is not None
+
+
+async def test_refused_without_scope():
+    ctx = await make_context()
+    s = await ctx.store.open_search(ctx.chat_id, "Golf courses")
+    ctx.handles[s.handle] = s.id
+    out = (await FindExamplesTool(FakeExampleSources()).run(ctx, FindExamplesIn(**OSM))).output
+    assert out.status is ToolStatus.refused
+    assert out.gate is Gate.G1
+
+
+async def test_polygon_scope_uses_its_bbox_and_not_the_count():
+    ctx, s = await _ctx()
+    ring = [[-71.5, 42.3], [-71.2, 42.3], [-71.2, 42.5], [-71.5, 42.5], [-71.5, 42.3]]
+    scope = Scope(
+        id=new_id(), search_id=s.id, kind="polygon", label="Middlesex County", regions=["US-MA"],
+        polygon={"type": "Polygon", "coordinates": [ring]}, resolution_m=40, cells=500_000, coverage=1.0,
+        search_possible=True, created_at=datetime.now(UTC),
+    )  # fmt: skip
+    await ctx.store.add_scope(scope)
+    await ctx.store.update_search(s.id, scope_id=scope.id)
+    out = (await FindExamplesTool(FakeExampleSources()).run(ctx, FindExamplesIn(**OSM, limit=10))).output
+    assert out.exists_in_scope is None  # the bbox holds more than the polygon
+    places = await ctx.store.get_places(s.id)
+    assert all(-71.5 <= p.lon <= -71.2 and 42.3 <= p.lat <= 42.5 for p in places)
+
+
+async def test_fakes_setting_picks_the_fake_sources():
+    ctx = await make_context(settings=AgentSettings(_env_file=None, fakes=True))
+    await seed_search(ctx, examples=0, rejected=0)
+    out = (await FindExamplesTool().run(ctx, FindExamplesIn(**OSM, limit=5))).output
+    assert out.added == 5
+
+
+def test_areas_counts_regions_or_grid_cells():
+    from earthgrep.agent_schemas import Place
+
+    def p(lon, lat, region):
+        return Place(id=new_id(), search_id=new_id(), origin=PlaceOrigin.example, source=ExampleSource.osm,
+                     lon=lon, lat=lat, region=region, created_at=datetime.now(UTC))  # fmt: skip
+
+    one_state = [p(-71.1, 42.3, "US-MA"), p(-71.12, 42.31, "US-MA"), p(-71.6, 42.6, "US-MA")]
+    assert areas(one_state) == 2
+    assert areas([*one_state, p(-72.7, 41.7, "US-CT")]) == 2  # several regions: regions count
+    assert examples_status(8, 3) is ToolStatus.ready
+    assert examples_status(8, 2) is ToolStatus.can_search
+    assert examples_status(2, 5) is ToolStatus.cannot
+
+
+async def test_places_geocoding_tries_context_then_bare_name_then_osm_names(monkeypatch):
+    import earthgrep_tools as t
+    from earthgrep_agents.v2.tools.find_examples import ToolsExampleSources, name_pattern
+
+    calls = []
+
+    class G:
+        osm_id, lon, lat, region_id = "way/1", -71.5, 41.8, "US-RI"
+
+    async def geocode_feature(text, viewbox=None, bounded=False, country=None):
+        calls.append(("nominatim", text, bounded, country))
+        return G() if text == "Upper Pines Campground" else None
+
+    class P:
+        name, osm_id, lon, lat, kind, area_m2, region = (
+            "Hope Farm Solar, LLC",
+            "way/2",
+            -71.52,
+            41.75,
+            "polygon",
+            9e4,
+            "US-RI",
+        )
+        geometry: ClassVar[dict] = {"type": "Polygon", "coordinates": []}
+
+    class Res:
+        places: ClassVar[list] = [P()]
+
+    async def osm_find(tags, region=None, bbox=None, limit=50):
+        calls.append(("osm", tags[0], region))
+        return Res()
+
+    monkeypatch.setattr(t, "geocode_feature", geocode_feature)
+    monkeypatch.setattr(t, "osm_find", osm_find)
+    src = ToolsExampleSources()
+    hit = await src.geocode("Upper Pines Campground", "Yosemite National Park", "US-RI", None)
+    assert hit is not None
+    assert hit.ref == "way/1"
+    assert [c[1] for c in calls] == [
+        "Upper Pines Campground, Yosemite National Park",
+        "Upper Pines Campground, Rhode Island",
+        "Upper Pines Campground",
+    ]
+    assert calls[-1][2:] == (True, "US")  # the bare name is bounded to the region, restricted to its country
+    calls.clear()
+    solar = await src.geocode("Hope Farm Solar", None, "US-RI", None)
+    assert solar is not None
+    assert solar.ref == "way/2"
+    assert solar.geometry is not None
+    assert calls[-1] == ("osm", "name~[Hh]ope.*[Ff]arm.*[Ss]olar", "US-RI")
+    assert await src.geocode("Anything", None, None, None) is None  # no area: no CONUS-wide name search
+    assert name_pattern("A B") is None
+    assert name_pattern("Fish Creek 2") == "[Ff]ish.*[Cc]reek.*2"

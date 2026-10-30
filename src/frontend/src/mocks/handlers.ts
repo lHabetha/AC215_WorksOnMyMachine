@@ -5,6 +5,7 @@ import concepts from "./fixtures/concepts.json";
 import health from "./fixtures/health.json";
 import regions from "./fixtures/regions.json";
 import { outcome, type Outcome } from "./scenarios";
+import { cancel, chatDetail, jobView, listChats, seedState, startJob, stepDetail, type MockState } from "./v2";
 
 const API = "/api/v1";
 const store = {
@@ -30,6 +31,33 @@ export const expiredSession = {
   get: () => store.get("expired") === "1",
   set: (on: boolean) => store.set("expired", on ? "1" : null),
 };
+
+/** The v2 harness (API 1.3 chats and events): on for /app2, or switched on for every page. */
+export const v2Harness = {
+  get: () => store.get("harness") === "v2" || location.pathname.startsWith("/app2"),
+  set: (on: boolean) => store.set("harness", on ? "v2" : null),
+};
+/** The v2 chats and jobs, kept for this tab (sessionStorage), seeded with three finished chats. */
+function v2State(): MockState {
+  try {
+    const raw = store.get("v2");
+    if (raw) return JSON.parse(raw) as MockState;
+  } catch {
+    // broken: start again
+  }
+  const st = seedState(Date.now());
+  saveV2(st);
+  return st;
+}
+const saveV2 = (st: MockState) => store.set("v2", JSON.stringify(st));
+const FEATURES = {
+  harness: "v2",
+  show_cost: true,
+  process_detail: "full",
+  thinking_display: "summarized",
+  polygons: true,
+  lr: true,
+} as const;
 
 interface MockJob {
   job_id: string;
@@ -124,6 +152,7 @@ export const handlers = [
           expires_at: signedIn() ? iso(Date.now() + 7 * 86_400_000) : null,
           user: signedIn() ? DEV_USER : null,
           setup_required: false,
+          features: signedIn() ? { ...FEATURES, harness: v2Harness.get() ? "v2" : "ms2" } : null,
         }),
       true,
     ),
@@ -163,6 +192,20 @@ export const handlers = [
       const body = (await request.json()) as { text?: string; conversation_id?: string; client_msg_id?: string };
       if (!body.text || body.text.length > 500 || !body.conversation_id || !body.client_msg_id)
         return err(422, "validation_error", "Some of what was sent is not valid.", { details: { fields: [] } });
+      if (v2Harness.get()) {
+        const st = v2State();
+        const old = Object.values(st.jobs).find((j) => j.client_msg_id === body.client_msg_id);
+        const j = old ?? startJob(st, body as Parameters<typeof startJob>[1], Date.now());
+        saveV2(st);
+        const v = jobView(j, Date.now());
+        const created = {
+          job_id: j.job_id,
+          status: v.status,
+          conversation_id: j.chat_id,
+          client_msg_id: j.client_msg_id,
+        };
+        return HttpResponse.json({ ...created, created_at: v.created_at }, { status: old ? 200 : 202 });
+      }
       const known = byMessage.get(body.client_msg_id);
       if (known) {
         const j = jobs.get(known)!;
@@ -206,10 +249,67 @@ export const handlers = [
   http.get(
     `${API}/jobs/:jobId`,
     guard(({ params, request }) => {
+      const after0 = Number(new URL(request.url).searchParams.get("after") ?? 0);
+      const j2 = v2State().jobs[String(params.jobId)];
+      if (j2) return HttpResponse.json(jobView(j2, Date.now(), Number.isFinite(after0) ? after0 : 0));
       const j = jobs.get(String(params.jobId));
       if (!j) return err(404, "not_found", "There is no such search, or it has expired.");
       const after = Number(new URL(request.url).searchParams.get("after") ?? 0);
       return HttpResponse.json(view(j, Number.isFinite(after) ? after : 0));
+    }),
+  ),
+  http.post(
+    `${API}/jobs/:jobId/cancel`,
+    guard(({ params }) => {
+      const st = v2State();
+      const j = st.jobs[String(params.jobId)];
+      if (!j) return err(404, "not_found", "There is no such search, or it has expired.");
+      const out = cancel(j, Date.now());
+      saveV2(st);
+      return HttpResponse.json(out, { status: 202 });
+    }),
+  ),
+  http.get(
+    `${API}/chats`,
+    guard(() => HttpResponse.json(listChats(v2State()))),
+  ),
+  http.get(
+    `${API}/chats/:chatId`,
+    guard(({ params }) => {
+      const d = chatDetail(v2State(), String(params.chatId), Date.now());
+      return d ? HttpResponse.json(d) : err(404, "not_found", "There is no such chat.");
+    }),
+  ),
+  http.patch(
+    `${API}/chats/:chatId`,
+    guard(async ({ params, request }) => {
+      const st = v2State();
+      const c = st.chats[String(params.chatId)];
+      const title = ((await request.json()) as { title?: string }).title?.trim();
+      if (!c || c.deleted) return err(404, "not_found", "There is no such chat.");
+      if (!title || title.length > 200) return err(422, "validation_error", "A title needs 1 to 200 characters.");
+      c.title = title;
+      saveV2(st);
+      return HttpResponse.json(listChats(st).chats.find((x) => x.id === c.id));
+    }),
+  ),
+  http.delete(
+    `${API}/chats/:chatId`,
+    guard(({ params }) => {
+      const st = v2State();
+      const c = st.chats[String(params.chatId)];
+      if (!c || c.deleted) return err(404, "not_found", "There is no such chat.");
+      c.deleted = true; // soft delete; a running job stops
+      for (const id of c.jobs) cancel(st.jobs[id]!, Date.now());
+      saveV2(st);
+      return new HttpResponse(null, { status: 204 });
+    }),
+  ),
+  http.get(
+    `${API}/steps/:stepId`,
+    guard(({ params }) => {
+      const d = stepDetail(v2State(), String(params.stepId));
+      return d ? HttpResponse.json(d) : err(404, "not_found", "There is no such step.");
     }),
   ),
   http.get(
