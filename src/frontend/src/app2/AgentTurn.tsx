@@ -1,12 +1,15 @@
-// One agent turn: the live process panel, then the final message and its footer. It never waits silently: a turn with
-// no news for 45 s offers Retry, an error from the agent is shown in the turn, and a turn ended here (Stop, Retry, a
-// lost connection) stops looking busy at once.
+// One agent turn: the live process panel, then the final message, its footer and what the search found (FindsCard).
+// While it runs, everything that moves is here, at the turn's end: the steps as they stream, then one live line (the
+// status words and the time so far). It never waits silently: a turn with no news for 45 s offers Retry, an error from
+// the agent is shown in the turn, and a turn ended here (Stop, Retry, a lost connection) stops looking busy at once.
 import { useEffect, useMemo, useState } from "react";
-import { CHAT_WORDS } from "../lib/words";
+import { CHAT_WORDS, duration } from "../lib/words";
 import { useCostShown } from "./features";
 import FinalMessage, { type ExportFormat } from "./FinalMessage";
+import FindsCard from "./FindsCard";
 import ProcessPanel from "./ProcessPanel";
-import { foldTurn, type JobEvent, type TurnView } from "./turn";
+import StatusWord from "./StatusWord";
+import { elapsedS, foldTurn, type JobEvent, type TurnView } from "./turn";
 import { isRunning, isStalled, type Turn } from "./useChat";
 
 /** The current time, ticking every `ms` while `on`. */
@@ -28,12 +31,14 @@ export default function AgentTurn({
   onShow,
   onExport,
   onRetry,
+  onOpenFinds,
 }: {
   turn: Turn;
   shown?: boolean; // its results are on the map
   onShow?: (searchId: string | null) => void;
   onExport?: (view: TurnView, format: ExportFormat) => void;
   onRetry?: () => void; // send the same message again
+  onOpenFinds?: (view: TurnView, placeId: string | null) => void; // a found place's page, or all of them
 }) {
   const folded = useMemo(() => foldTurn(turn.events as JobEvent[]), [turn.events]);
   const running = isRunning(turn);
@@ -58,7 +63,7 @@ export default function AgentTurn({
   return (
     <div className="agent">
       <ProcessPanel view={view} />
-      {view.running && !view.items.length && !stalled && <p className="agent-status">{CHAT_WORDS.working}</p>}
+      {view.running && !stalled && <LiveLine view={view} />}
       {stalled && (
         <p className="agent-error" role="status">
           {CHAT_WORDS.stalled} <RetryButton onRetry={onRetry} retried={turn.retried} />
@@ -72,6 +77,9 @@ export default function AgentTurn({
         onExport={onExport}
         onShow={shown || !onShow ? undefined : () => onShow(view.final?.search_id ?? null)}
       />
+      {view.final && view.final.kind !== "cancelled" && onOpenFinds && (
+        <FindsCard view={view} onOpen={(placeId) => onOpenFinds(view, placeId)} />
+      )}
       {ended && !(view.error && turn.end === "failed") && (
         <p className="agent-error">
           {turn.retried ? CHAT_WORDS.retried : CHAT_WORDS.ended(turn.end!)}{" "}
@@ -79,6 +87,18 @@ export default function AgentTurn({
         </p>
       )}
     </div>
+  );
+}
+
+/** The one line that moves while the agent works: a pulse, the status words and the time so far. */
+function LiveLine({ view }: { view: TurnView }) {
+  const now = useNow(true, 1000);
+  return (
+    <p className="agent-live">
+      <span className="live-dot" aria-hidden="true" />
+      <StatusWord />
+      <span className="live-time num">{duration(elapsedS(view, now))}</span>
+    </p>
   );
 }
 

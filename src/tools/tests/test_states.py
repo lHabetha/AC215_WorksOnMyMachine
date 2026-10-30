@@ -81,3 +81,25 @@ def test_resolve_area_country():
 )
 def test_region_of(lon, lat, want):
     assert region_of(lon, lat) == want
+
+
+def test_outline_is_the_union_of_the_searched_regions():
+    from shapely import get_num_coordinates
+    from shapely.geometry import Point, shape
+
+    from earthgrep_tools.states import OUTLINE_POINTS, outline
+
+    ma = shape(outline(["US-MA"]))
+    assert ma.contains(Point(-71.06, 42.36))  # Boston
+    assert not ma.contains(Point(-71.41, 41.82))  # Providence, RI: not searched
+    midwest = ["US-IA", "US-IL", "US-IN", "US-KS", "US-MI", "US-MN", "US-MO", "US-ND", "US-NE", "US-OH", "US-SD",
+               "US-WI"]  # fmt: skip
+    mw = shape(outline(midwest))
+    assert mw.contains(Point(-87.63, 41.88))  # Chicago
+    assert mw.contains(Point(-96.80, 46.88))  # Fargo, ND
+    assert not mw.contains(Point(-79.38, 43.65))  # Toronto
+    assert not mw.contains(Point(-104.99, 39.74))  # Denver, CO
+    # One area, not twelve states side by side: no seam at the Illinois-Indiana line.
+    assert mw.contains(Point(-87.53, 40.5))
+    assert get_num_coordinates(mw) <= OUTLINE_POINTS
+    assert outline(["XX-NOPE"]) is None

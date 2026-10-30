@@ -601,6 +601,9 @@ class SearchesData(EventData):
 class ScopeData(EventData):
     search_id: UUID
     scope: Scope
+    # The area the search scans, drawn on the map: for kind=regions the union of the regions' outlines (simplified for
+    # the zoom that shows the whole scope, earthgrep_tools.states.outline); None for polygons (scope.polygon is it).
+    outline: dict[str, Any] | None = None
 
 
 class ExamplesData(EventData):

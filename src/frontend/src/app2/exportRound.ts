@@ -3,12 +3,19 @@
 // year. The final message's Export buttons call exportRound(view, format).
 import { ATTRIBUTION, download } from "../lib/export";
 import type { ExportFormat } from "./FinalMessage";
-import { listed, type Listed, type TurnView } from "./turn";
+import { listed, type Listed, type ScopeView, type TurnView } from "./turn";
 
 /** The round the turn shows: the shown one, else the latest of the active search (as listed() picks it). */
 export function shownRound(v: TurnView) {
   const id = v.show?.round_id ?? (v.searches?.active_search_id && v.latestRound[v.searches.active_search_id]);
   return (id && v.rounds[id]) || Object.values(v.rounds).at(-1) || null;
+}
+
+/** The scope the map boxes in: the shown round's search's, else (while no round has come in) the active search's. */
+export function shownScope(v: TurnView): ScopeView | null {
+  const round = shownRound(v);
+  const id = round?.search_id ?? v.searches?.active_search_id ?? null;
+  return (id ? v.scopes[id] : undefined) ?? (round ? null : (Object.values(v.scopes).at(-1) ?? null));
 }
 
 /** Every place of the shown round, tiers as the latest checks left them, in search order. */

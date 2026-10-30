@@ -986,6 +986,10 @@ export interface components {
             /** Format: uuid */
             search_id: string;
             scope: components["schemas"]["Scope"];
+            /** @description The area the search scans, for the map: for kind=regions the union of the regions' outlines (GeoJSON Polygon or MultiPolygon, simplified for the zoom that shows the whole scope); null for polygons (scope.polygon is the area) */
+            outline?: {
+                [key: string]: unknown;
+            } | null;
         } & {
             [key: string]: unknown;
         };

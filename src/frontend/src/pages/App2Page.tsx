@@ -9,6 +9,7 @@ import MapPane from "../app2/MapPane";
 import ResultsPane from "../app2/ResultsPane";
 import Shell, { type PhoneTab } from "../app2/Shell";
 import VersionBanner from "../app2/VersionBanner";
+import { shownRound } from "../app2/exportRound";
 import { useMarksLoader } from "../app2/marks";
 import { usePicked } from "../app2/results";
 import { chatsChanged, getApp2, setApp2, useApp2 } from "../app2/store";
@@ -33,6 +34,20 @@ export default function App2Page() {
     if (!chat.busy) queueMicrotask(chatsChanged);
   }
   const listedCount = usePicked().places.length;
+  // The results open by themselves when the shown search has finished with places (once per round), and on wide
+  // screens when a dot is picked on the map.
+  const doneRound = useApp2((s) =>
+    s.view?.final && s.view.final.kind !== "cancelled" ? (shownRound(s.view)?.round_id ?? null) : null,
+  );
+  const revealWide = useApp2((s) => s.revealWide);
+  const reveal = useApp2((s) => s.reveal);
+  // Asked to bring the results into view: on phones that is the Results tab.
+  const [seenReveal, setSeenReveal] = useState(reveal);
+  if (reveal !== seenReveal) {
+    setSeenReveal(reveal);
+    setTab("results");
+  }
+  const autoReveal = (doneRound && listedCount) || revealWide ? `${doneRound ?? ""}/${revealWide}` : null;
   useMarksLoader(chatId);
   // A place picked in the results or on the map is a click on its search: the next message is about that search.
   const selected = useApp2((s) => s.selected);
@@ -88,8 +103,10 @@ export default function App2Page() {
           />
         }
         map={<MapPane />}
-        results={<ResultsPane onPick={() => setTab("map")} />}
+        results={<ResultsPane onPick={() => setTab("map")} onDraft={() => setTab("chat")} />}
         resultsCount={listedCount}
+        reveal={reveal}
+        autoReveal={autoReveal}
       />
       <VersionBanner />
     </>

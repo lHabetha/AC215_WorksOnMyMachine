@@ -1,6 +1,8 @@
 // /app2's frame: chats | chat | map | results. Chats and Results fold to a thin rail with a button to open them again;
 // every border drags (and takes arrow keys; a double click resets it). On phones the panes become bottom tabs: Chat,
-// Map, Results, with the chats list behind a button. One DOM for both, so the map is never rebuilt.
+// Map, Results, with the chats list behind a button. One DOM for both, so the map is never rebuilt. The results open
+// by themselves when a search has finished with places (`autoReveal`, once per round: a fold by the user holds until
+// the next one) and when asked (`reveal`: "See all", a picture under the answer, a dot picked on the map).
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { useLocation } from "react-router";
 import { PANE_WORDS } from "../lib/words";
@@ -19,6 +21,8 @@ export interface ShellProps {
   resultsCount?: number; // shown on the folded results rail and the phone tab
   tab?: PhoneTab; // phone: the tab to show (e.g. Map after a place is picked)
   onTab?: (tab: PhoneTab) => void;
+  reveal?: number; // bumped: open the results (on phones the page shows the Results tab)
+  autoReveal?: string | null; // a new value: open the results on wide screens (phones stay where they are)
 }
 
 function useViewport() {
@@ -70,6 +74,16 @@ export default function Shell(props: ShellProps) {
       // Chats opened in a window too narrow for them and the results: the results fold to make room.
       return id === "chats" && next.chatsOpen && !fit(next, viewport).chatsOpen ? toggle(next, "results", false) : next;
     });
+  // Bring the results into view on wide screens: asked for, or a new round finished (phones: the page picks the tab).
+  // Nothing to show (a message just sent clears the map) opens nothing.
+  const reveal = { n: props.reveal ?? 0, auto: props.autoReveal ?? null };
+  const [seen, setSeen] = useState(reveal);
+  if (reveal.n !== seen.n || reveal.auto !== seen.auto) {
+    setSeen(reveal);
+    const wanted = reveal.n !== seen.n || reveal.auto !== null;
+    if (wanted && !phone && !fit(saved, viewport).resultsOpen)
+      setSaved((s) => toggle(fit(s, viewport), "results", true));
+  }
 
   return (
     <div ref={root} className={`eg2 ${phone ? "phone" : "desk"}`} data-tab={tab}>

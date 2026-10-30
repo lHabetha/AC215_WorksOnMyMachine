@@ -55,13 +55,15 @@ describe("useChat helpers", () => {
     expect(describeSearch(ts, "nope")).toEqual({ id: "nope", handle: null, title: null });
   });
 
-  it("clears the map and results when a message is sent, until its turn has a round", () => {
+  it("clears the map and results when a message is sent, until its turn has an area or a round", () => {
     const old = turn("a", golf.events);
     const fresh = { ...turn("b", []), sending: true };
     expect(shownKeyFor([old], null, null)).toBe("a");
     expect(shownKeyFor([old, fresh], null, "b")).toBeNull(); // just sent: nothing shown
     expect(shownKeyFor([old, { ...fresh, events: question.events as Turn["events"] }], null, "b")).toBeNull();
     expect(shownKeyFor([old, turn("b", golf.events)], null, "b")).toBe("b"); // its round came in
+    const scoped = golf.events.slice(0, golf.events.findIndex((e) => e.type === "scope") + 1);
+    expect(shownKeyFor([old, turn("b", scoped as Turn["events"])], null, "b")).toBe("b"); // its area, before a round
     expect(shownKeyFor([old, fresh], "a", "b")).toBe("a"); // "Show on the map" on the earlier turn
   });
 });

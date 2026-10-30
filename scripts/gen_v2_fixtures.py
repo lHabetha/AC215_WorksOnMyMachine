@@ -8,8 +8,11 @@ import json
 import random
 import uuid
 from datetime import UTC, datetime, timedelta
+from functools import cache
 from pathlib import Path
 from typing import Any
+
+from shapely.geometry import Point
 
 from earthgrep import agent_schemas as a
 
@@ -85,9 +88,21 @@ class Job:
         }
 
 
-def ma_polygon() -> dict[str, Any]:
-    w, s, e, n = MA
-    return {"type": "Polygon", "coordinates": [[[w, s], [e, s], [e, n], [w, n], [w, s]]]}
+def ma_outline() -> dict[str, Any]:
+    """Massachusetts as a regions scope's event carries it: the outline of the region the search scans."""
+    from earthgrep_tools.states import outline
+
+    ma = outline(["US-MA"])
+    assert ma is not None
+    return ma
+
+
+@cache
+def _ma_shape() -> Any:
+    from shapely.geometry import shape
+    from shapely.prepared import prep
+
+    return prep(shape(ma_outline()))
 
 
 def search_record(j: Job, sid: uuid.UUID, title: str, rounds: int, shown: int) -> a.SearchSummary:
@@ -103,6 +118,11 @@ def places(j: Job, sid: uuid.UUID, n: int, bbox: tuple[float, ...] = MA) -> list
     out = []
     for _ in range(n):
         lon, lat = round(j.rng.uniform(w, e), 5), round(j.rng.uniform(s, nn), 5)
+        # Results lie in the area searched: a point outside Massachusetts is drawn again (from its own generator, so
+        # the job's other draws stay as they were).
+        again = random.Random(f"{lon},{lat}")
+        while bbox == MA and not _ma_shape().contains(Point(lon, lat)):
+            lon, lat = round(again.uniform(w, e), 5), round(again.uniform(s, nn), 5)
         d = 0.004
         geom = {
             "type": "Polygon",
@@ -265,7 +285,6 @@ def golf(name: str = "golf-ma", potential: int = 100, refine: bool = True) -> di
         kind="regions",
         label="Massachusetts",
         regions=["US-MA"],
-        polygon=ma_polygon(),
         resolution_m=a.Resolution.m40,
         cells=13_000_000,
         scan_cells=6_000_000,
@@ -276,7 +295,7 @@ def golf(name: str = "golf-ma", potential: int = 100, refine: bool = True) -> di
         search_possible=True,
         created_at=j.t,
     )
-    j.emit("scope", a.ScopeData(search_id=sid, scope=scope))
+    j.emit("scope", a.ScopeData(search_id=sid, scope=scope, outline=ma_outline()))
     j.end()
     j.cost(0.02)
     j.tool(

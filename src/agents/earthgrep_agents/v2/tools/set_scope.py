@@ -12,6 +12,7 @@ Code decides, not the model's memory (03-long-version "When to say I can't answe
 - a security slot exists and stays empty (flags [], action none).
 """
 
+import asyncio
 import re
 from datetime import UTC, datetime
 
@@ -31,7 +32,7 @@ from earthgrep.search_v2 import ScanRule, scan_cells
 from earthgrep_agents.v2.api import ToolContext, ToolResult
 from earthgrep_agents.v2.schemas import Security, SetScopeIn, SetScopeOut
 from earthgrep_agents.v2.tools.common import ToolFail, fail_result, load_search, scope_line
-from earthgrep_tools import aliases
+from earthgrep_tools import aliases, states
 
 log = get_logger("agents")
 _YEAR = re.compile(r"\b(19[5-9]\d|20[0-4]\d)\b")
@@ -189,5 +190,7 @@ class SetScopeTool:
             search.id, scope_id=scope.id, resolution_m=inp.resolution_m, potential_results=inp.potential_results,
             expected_results=inp.expected_results, search_possible=possible, reason_code=code,
         )  # fmt: skip
-        await ctx.events.emit(EventType.scope, ScopeData(search_id=search.id, scope=scope))
+        # The map outlines exactly the regions the search scans (a union of many regions takes a moment: off the loop).
+        outline = await asyncio.to_thread(states.outline, aliases.expand(regions)) if possible and regions else None
+        await ctx.events.emit(EventType.scope, ScopeData(search_id=search.id, scope=scope, outline=outline))
         return scope

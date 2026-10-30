@@ -16,8 +16,10 @@ code when that is not also a US state ("NL", "BR"), see country_regions().
 import gzip
 import json
 import unicodedata
+from collections.abc import Iterable
 from functools import cache
 from pathlib import Path
+from typing import Any
 
 from pydantic import BaseModel
 
@@ -89,13 +91,19 @@ def country_regions(country: str) -> list[Region]:
 
 
 @cache
-def _tree() -> tuple[object, list[str]]:
-    from shapely import STRtree
+def _shapes() -> dict[str, Any]:
+    """Region id -> its outline as a shapely geometry (simplified, as packaged)."""
     from shapely.geometry import shape
 
-    fc = _load()[1]
-    geoms = [shape(f["geometry"]) for f in fc["features"]]
-    return STRtree(geoms), [f["properties"]["id"] for f in fc["features"]]
+    return {f["properties"]["id"]: shape(f["geometry"]) for f in _load()[1]["features"]}
+
+
+@cache
+def _tree() -> tuple[object, list[str]]:
+    from shapely import STRtree
+
+    shapes = _shapes()
+    return STRtree(list(shapes.values())), list(shapes)
 
 
 def region_of(lon: float, lat: float) -> str | None:
@@ -107,6 +115,48 @@ def region_of(lon: float, lat: float) -> str | None:
     assert isinstance(tree, STRtree)
     hits = tree.query(Point(lon, lat), predicate="intersects")
     return ids[int(min(hits))] if len(hits) else None
+
+
+OUTLINE_POINTS = 8000  # an outline for the map stays under this many points (~250 KB of GeoJSON)
+
+
+def outline(region_ids: Iterable[str]) -> dict[str, Any] | None:
+    """The area a whole-region search scans, for the map: the union of those regions' outlines (the shoreline-clipped
+    outlines the index's region files were cut from) as one GeoJSON (Multi)Polygon. Simplified to ~1/2,000 of its
+    width (Massachusetts ~200 m, the lower 48 ~3 km), so it is exact at the zoom that shows the whole scope; islands
+    smaller than that are left out. None for no known region. Ids are expanded region ids ("US-MA", not "US")."""
+    return _outline(tuple(sorted(set(region_ids))))
+
+
+@cache
+def _outline(ids: tuple[str, ...]) -> dict[str, Any] | None:
+    import shapely
+    from shapely.geometry import mapping
+
+    shapes = _shapes()
+    parts = [shapes[r] for r in ids if r in shapes]
+    if not parts:
+        return None
+    w, s, e, n = shapely.total_bounds(parts)
+    tol = max(0.002, max(e - w, n - s) / 2000)
+    while True:
+        polys = [p for g in parts for p in getattr(g, "geoms", [g]) if p.area >= (2 * tol) ** 2]
+        merged = shapely.union_all(shapely.simplify(polys, tol, preserve_topology=True), grid_size=tol / 4)
+        merged = shapely.MultiPolygon([p for p in getattr(merged, "geoms", [merged]) if p.area >= (2 * tol) ** 2])
+        if shapely.get_num_coordinates(merged) <= OUTLINE_POINTS:
+            break
+        tol *= 2
+    geom = merged.geoms[0] if len(merged.geoms) == 1 else merged
+    return _rounded(dict(mapping(geom)))
+
+
+def _rounded(g: Any) -> Any:
+    """GeoJSON with coordinates to 4 decimals (~10 m): shorter, and the same at any zoom the outline is drawn for."""
+    if isinstance(g, dict):
+        return {k: _rounded(v) for k, v in g.items()}
+    if isinstance(g, (list, tuple)):
+        return [_rounded(v) for v in g]
+    return round(g, 4) if isinstance(g, float) else g
 
 
 def build_regions_file(parquet: Path, out: Path = DATA_FILE, tolerance_deg: float = 0.002) -> Path:

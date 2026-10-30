@@ -32,13 +32,21 @@ export interface ToolItem {
   end: S["ToolEnd"] | null; // null while it runs
   endedAt: string | null;
   // What the tool sent to the app while it ran: the process panel shows it under the call.
-  scope: S["Scope"] | null;
+  scope: ScopeView | null;
   examples: S["ExamplesData"] | null;
   rounds: S["RoundData"][];
   checks: S["CheckResultData"][];
   show: S["ShowData"] | null;
 }
 export type ProcessItem = ThinkingItem | ToolItem;
+
+/** A search's scope as the app keeps it: the scope, plus the outline of the regions it scans (scope events since
+ * API 1.3.3; a polygon scope's own polygon is its area). */
+export type ScopeView = S["Scope"] & { outline?: Record<string, unknown> | null };
+export const scopeView = (d: S["ScopeData"]): ScopeView => ({ ...d.scope, outline: d.outline ?? null });
+/** The area the search scans, as GeoJSON: the polygon, or the regions' outline; null when there is neither. */
+export const searchArea = (s: ScopeView | null | undefined) =>
+  ((s?.polygon ?? s?.outline ?? null) as { type: string; coordinates: unknown } | null) ?? null;
 
 export interface TurnView {
   items: ProcessItem[];
@@ -49,7 +57,7 @@ export interface TurnView {
   endedAt: string | null;
   cost: S["CostData"] | null;
   searches: S["SearchesData"] | null;
-  scopes: Record<string, S["Scope"]>; // by search id
+  scopes: Record<string, ScopeView>; // by search id
   rounds: Record<string, S["RoundData"]>; // by round id, the latest version (tiers come after the check)
   latestRound: Record<string, string>; // search id -> round id
   checks: Record<string, S["CheckResultData"]>; // by place id, the latest
@@ -139,8 +147,8 @@ export function foldTurn(events: readonly JobEvent[]): TurnView {
         break;
       case "scope": {
         const s = d as S["ScopeData"];
-        v.scopes[s.search_id] = s.scope;
-        if (current()) current()!.scope = s.scope;
+        v.scopes[s.search_id] = scopeView(s);
+        if (current()) current()!.scope = v.scopes[s.search_id]!;
         break;
       }
       case "examples":

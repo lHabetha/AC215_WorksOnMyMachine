@@ -24,6 +24,14 @@ export interface App2State {
   /** The user's Yes / No on places, by search (marks.ts). */
   marks: Marks;
   markError: string | null;
+  /** Bumped to bring the results into view (the pane opens; on phones the Results tab). */
+  reveal: number;
+  /** Bumped by a place picked on the map: the results pane opens on wide screens (phones stay on the map). */
+  revealWide: number;
+  /** Text a "Dig deeper" button put in the composer; `n` tells two equal drafts apart. */
+  draft: { text: string; n: number } | null;
+  /** Bumped to fly the map to the picked place again ("Zoom to it"). */
+  zoom: number;
 }
 
 const COST_KEY = "eg.app2.showCost";
@@ -45,6 +53,10 @@ const INITIAL: App2State = {
   chatsVersion: 0,
   marks: {},
   markError: null,
+  reveal: 0,
+  revealWide: 0,
+  draft: null,
+  zoom: 0,
 };
 let state: App2State = INITIAL;
 const listeners = new Set<() => void>();
@@ -65,6 +77,16 @@ export function setApp2(patch: Partial<App2State> | ((s: App2State) => Partial<A
   }
   for (const l of listeners) l();
 }
+
+/** Bring the results into view, optionally on one place (its own page in the results pane). */
+export const revealResults = (placeId?: string) =>
+  setApp2((s) => ({ reveal: s.reveal + 1, ...(placeId ? { selected: placeId } : {}) }));
+
+/** Put a message in the composer for the user to finish and send. */
+export const draftMessage = (text: string) => setApp2((s) => ({ draft: { text, n: (s.draft?.n ?? 0) + 1 } }));
+
+/** Fly the map to the picked place again. */
+export const zoomToSelected = () => setApp2((s) => ({ zoom: s.zoom + 1 }));
 
 /** Ask the chats sidebar to load the list again. */
 export const chatsChanged = () => setApp2((s) => ({ chatsVersion: s.chatsVersion + 1 }));

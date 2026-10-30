@@ -1775,6 +1775,14 @@ components:
           format: uuid
         scope:
           $ref: '#/components/schemas/Scope'
+        outline:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          description: 'The area the search scans, for the map: for kind=regions the union of the regions'' outlines
+            (GeoJSON Polygon or MultiPolygon, simplified for the zoom that shows the whole scope); null for polygons
+            (scope.polygon is the area)'
       additionalProperties: true
       type: object
       required:

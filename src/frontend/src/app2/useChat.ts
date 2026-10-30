@@ -95,12 +95,21 @@ export function shownTurnKey(turns: Turn[]): string | null {
   return turns.findLast((t) => t.events.some((e) => e.type === "round"))?.key ?? null;
 }
 
-/** The turn the map and results show: the clicked one; else nothing while a just-sent turn (`cleared`) has no round
- * yet; else the latest with a round. */
+/** Whether a turn has something for the map: a round, or the searchable area it is about to scan. */
+const hasMap = (t: Turn | undefined) =>
+  !!t?.events.some(
+    (e) =>
+      e.type === "round" ||
+      (e.type === "scope" && (e.data as { scope?: { search_possible?: boolean } }).scope?.search_possible),
+  );
+
+/** The turn the map and results show: the clicked one; else nothing while a just-sent turn (`cleared`) has neither a
+ * round nor a searchable area yet, and that turn once it has one (its area is boxed in while it searches); else the
+ * latest with a round. */
 export function shownKeyFor(turns: Turn[], picked: string | null, cleared: string | null): string | null {
   if (picked) return picked;
-  const waiting = cleared && !turns.find((t) => t.key === cleared)?.events.some((e) => e.type === "round");
-  return waiting ? null : shownTurnKey(turns);
+  if (!cleared) return shownTurnKey(turns);
+  return hasMap(turns.find((t) => t.key === cleared)) ? cleared : null;
 }
 
 /** That turn (or the one with `key`), folded. */

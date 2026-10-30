@@ -50,6 +50,10 @@ async def test_one_state_opens_a_search_with_a_scope() -> None:
     assert scope.year == 2025
     assert isinstance(ctx.events, ListSink)  # type: ignore[attr-defined]
     assert len(ctx.events.of(EventType.scope)) == 1  # type: ignore[attr-defined]
+    # The map outlines the region searched: Massachusetts, as one GeoJSON (Multi)Polygon.
+    outline = ctx.events.of(EventType.scope)[0].outline  # type: ignore[attr-defined]
+    assert outline["type"] in ("Polygon", "MultiPolygon")
+    assert scope.polygon is None  # a regions scope still has no mask
 
 
 async def test_groups_countries_and_the_whole_index() -> None:
