@@ -205,12 +205,17 @@ class G7:
 GATES: tuple[GateCheck, ...] = (G7(), G1(), G5(), G2G3(), G4(), G6())
 
 
+def default_gates() -> list[GateCheck]:
+    """The gates the loop runs before every Earthgrep tool call, in order (the loop may also use run_gates)."""
+    return list(GATES)
+
+
 async def run_gates(ctx: ToolContext, tool: str, inp: ToolIn) -> tuple[GateVerdict | None, list[GateVerdict]]:
     """The first refusal (None = the tool may run) and every warning, in gate order. Non-Earthgrep tools pass."""
     if tool not in TOOLS:
         return None, []
     warnings: list[GateVerdict] = []
-    for g in GATES:
+    for g in default_gates():
         v = await g(ctx, tool, inp)
         if v is None:
             continue
