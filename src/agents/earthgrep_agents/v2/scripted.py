@@ -15,7 +15,10 @@ refused or failed tool result ends the script with a plain reply instead of loop
 - cp2: "golf courses in Middlesex County, Massachusetts": set_scope -> set_polygon -> find_examples(osm) ->
   search(initial) -> check -> search(refine) -> check -> show -> final with the scope line and what changed;
 - cant_answer ("solar farms in Kenya"), other_year ("... in 2019": runs 2025 and says so), question ("parks in
-  Georgia": asks back), and a plain reply for anything else.
+  Georgia": asks back), and a plain reply for anything else;
+- in a chat with searches (routing without a click): follow_refine ("refine it": find_feedback twice, refine, check,
+  show, on the active search), new_in_chat ("now solar farms in Vermont": a new search), unclear ("what about the
+  other ones?": a question back). The script reads the newest <user_message> and "Active search: sN" of the state.
 """
 
 import json
@@ -48,6 +51,7 @@ class Step:
 class State:
     user_text: str
     results: list[dict[str, Any]]  # tool results so far, parsed JSON (or {"raw": text})
+    active: str | None = None  # "Active search: s2." from the chat state
 
     def last(self, key: str, default: Any = None) -> Any:
         for r in reversed(self.results):
@@ -57,7 +61,7 @@ class State:
 
     @property
     def handle(self) -> str:
-        return self.last("search_id", "s1")
+        return self.last("search_id", self.active or "s1")
 
 
 GOLF_CARD = {
@@ -145,11 +149,46 @@ def _other_year(year: str) -> list[Step]:
     ]  # fmt: skip
 
 
+FOLLOW_REFINE = [
+    Step("A follow-up on the active search: first its record.", "find_feedback", _h()),
+    Step("The user wants better matches; I diagnose before changing anything.", "find_feedback", _h(diagnosis={
+        "wants": "Better matches in the same search.", "complaint": "wrong_things", "caused_by": "search",
+        "evidence": "The user asked to refine the latest round.", "keep": "Scope and examples.",
+        "change": "Refine with logistic regression on this search's labels."})),
+    Step("Diagnosis accepted; I refine.", "search", _h(type="refine")),
+    Step("I check the new places.", "check", _h(target="results")),
+    Step("I show the refined round.", "show", _h()),
+    Step("Final message.", text=_final_results()),
+]  # fmt: skip
+
+NEW_IN_CHAT = [
+    Step("A different thing in a different place: a new search, not a follow-up.", "set_scope",
+         _scope("Solar farms", "now solar farms in Vermont", ["Vermont"], SOLAR_CARD, 30)),
+    Step("Examples from OSM.", "find_examples", _h(source="osm", osm_tags=["plant:source=solar"])),
+    Step("Initial search.", "search", _h(type="initial")),
+    Step("Check the results.", "check", _h(target="results")),
+    Step("Show them.", "show", _h()),
+    Step("Final message; this opened a new search.", text=_final_results()),
+]  # fmt: skip
+
+UNCLEAR = [
+    Step(
+        "I cannot tell which search or what change is meant; I ask.",
+        text=lambda s: "Do you mean the golf courses or the solar farms, and what should I change?",
+    )
+]
+
 PLAIN = [Step("Nothing to search here.", text=lambda s: "Tell me what to look for and where, e.g. golf courses in MA.")]
 
 
 def pick(user_text: str) -> tuple[str, list[Step]]:
-    t = user_text.lower()
+    t = user_text.lower().strip()
+    if t.startswith("refine"):
+        return "follow_refine", FOLLOW_REFINE
+    if "vermont" in t:
+        return "new_in_chat", NEW_IN_CHAT
+    if "other ones" in t:
+        return "unclear", UNCLEAR
     if "golf" in t and "middlesex" in t:
         return "cp2", CP2
     if "kenya" in t:
@@ -193,7 +232,10 @@ def read(messages: list[dict[str, Any]]) -> tuple[str, int, State]:
             user_texts.append("\n".join(texts))
         results += [_result_json(b) for b in blocks if b.get("type") == "tool_result"]
     user = user_texts[-1] if user_texts else ""
-    return user, turns, State(user, results)
+    active = m[1] if (m := re.search(r"Active search: (s[1-9][0-9]*)\.", user)) else None
+    if m := re.search(r"<user_message>\s*(.*?)\s*</user_message>", user, re.S):  # the loop's chat state wraps it
+        user = m[1]
+    return user, turns, State(user, results, active)
 
 
 # ---- responses -----------------------------------------------------------------------------------------------------
