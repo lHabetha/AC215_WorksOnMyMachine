@@ -240,6 +240,7 @@ export const VIEWER_WORDS = {
 export const IMAGE_SOURCE_WORDS: Record<string, string> = {
   naip: "NAIP",
   sentinel2: "Sentinel-2",
+  esri: "Esri",
   cbers4a: "CBERS-4A",
   ign_fr: "IGN France",
   pnoa_es: "PNOA Spain",

@@ -13,7 +13,8 @@ countries it can cover and its typical resolution. For a point the router:
 
 Each Chip says which source, resolution, capture date and attribution it has, so the vision model can be told how
 sharp the image is and the app shows the right credit. Sources and licences: docs/imagery.md (all allow commercial
-use, keeping chips and sending them to an LLM).
+use, keeping chips and sending them to an LLM, except `esri`: non-commercial AC215 use behind AGENT_CHECK_ESRI, which
+runs after NAIP, orthophotos and CBERS and before Sentinel-2; revisit before billing).
 """
 
 import re
@@ -21,7 +22,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 from earthgrep.runlog import get_logger
-from earthgrep_tools import cbers, ogc, sentinel2
+from earthgrep_tools import cbers, esri, ogc, sentinel2
 from earthgrep_tools.cache import key_hash
 from earthgrep_tools.context import ToolContext, ToolError
 from earthgrep_tools.models import Chip
@@ -53,12 +54,15 @@ def _ortho(src: ogc.OrthoSource) -> Source:
     return Source(src.name, src.areas, src.gsd_m, fetch)
 
 
+ESRI_ORDER_M = 3.0  # its place in the order, not its resolution (that depends on the zoom it finds): before 10 m
+
 SOURCES: dict[str, Source] = {
     s.name: s
     for s in (
         Source("naip", frozenset({"US"}), 0.6, _naip),
         *(_ortho(o) for o in ogc.ORTHO_SOURCES),
         Source("cbers4a", frozenset({"BR"}), cbers.RES, cbers.chip),
+        Source("esri", None, ESRI_ORDER_M, esri.chip),
         Source("sentinel2", None, sentinel2.RES, sentinel2.chip),
     )
 }
@@ -72,6 +76,12 @@ def source_names(setting: str) -> list[str]:
     if bad or not setting.strip():
         raise ToolError("imagery", f"unknown imagery sources {bad or setting!r}; known: {', '.join(SOURCES)}")
     return names
+
+
+def active_names(ctx: ToolContext) -> list[str]:
+    """The configured sources this run may use: `esri` only with AGENT_CHECK_ESRI."""
+    names = source_names(ctx.settings.imagery_sources)
+    return [n for n in names if n != "esri" or ctx.settings.check_esri]
 
 
 def areas_of(lon: float, lat: float) -> set[str]:
@@ -97,7 +107,7 @@ async def best_gsd_m(lon: float, lat: float, ctx: ToolContext | None = None) -> 
     from earthgrep_tools.context import resolve
 
     ctx = resolve(ctx)
-    for src in route(lon, lat, source_names(ctx.settings.imagery_sources)):
+    for src in route(lon, lat, active_names(ctx)):
         if src.name != "naip":
             return src.gsd_m
         if ctx.settings.imagery_backend != "direct":
@@ -117,7 +127,7 @@ async def routed_chip(ctx: ToolContext, lon: float, lat: float, size_m: float, p
     sharpest source, "rate limit"): that is raised at once, so the caller backs off and retries the sharp source
     rather than quietly getting a 10 m image. If every source failed, the first error is raised. A chip from a later
     source than the sharpest is logged ("imagery fallback"), so a broken sharp source shows up in the logs."""
-    sources = route(lon, lat, source_names(ctx.settings.imagery_sources))
+    sources = route(lon, lat, active_names(ctx))
     best: Chip | None = None
     last: Chip | None = None
     reasons: list[str] = []

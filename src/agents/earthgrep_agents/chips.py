@@ -15,7 +15,11 @@ from earthgrep_agents.seeds import Place, Site
 CHIP_RETRIES = 4  # waits ~2, 4, 8, 16 s (+ jitter) when the imagery provider rate-limits
 CHIP_MIN_M, CHIP_MAX_M = 200, 2000  # imagery_chip's limits
 RATE_LIMITED = re.compile(r"rate limit|\b429\b|\b403\b", re.I)
-SOURCE_NAMES = {"naip": "aerial photo (NAIP)", "sentinel2": "Sentinel-2 satellite image"}
+SOURCE_NAMES = {
+    "naip": "aerial photo (NAIP)",
+    "sentinel2": "Sentinel-2 satellite image",
+    "esri": "Esri World Imagery (date unknown)",
+}
 
 
 def image_type(data: bytes) -> str:

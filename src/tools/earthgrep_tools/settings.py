@@ -98,10 +98,16 @@ class ToolSettings(BaseSettings):
     # list of source names; "ortho" stands for every national orthophoto source (ogc.py); "naip" alone gives the MS2
     # behaviour.
     imagery_sources: str = Field(
-        "naip,ortho,cbers4a,sentinel2",
+        "naip,ortho,cbers4a,esri,sentinel2",
         validation_alias=AliasChoices("EARTHGREP_IMAGERY_SOURCES", "EARTHGREP_TOOLS_IMAGERY_SOURCES"),
     )
     imagery_min_coverage: float = Field(0.9, ge=0, le=1)
+    # Esri World Imagery (esri.py), used only with this on: non-commercial AC215 use, revisit before billing
+    # (docs/imagery.md). Off, the router skips "esri" even though it is in imagery_sources.
+    check_esri: bool = Field(False, validation_alias="AGENT_CHECK_ESRI")
+    esri_tile_url: str = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile"
+    esri_timeout_s: float = Field(20, gt=0)
+    esri_max_concurrency: int = Field(8, ge=1)  # tile requests in flight per process
 
     # Sentinel-2 L2A (sentinel2.py): Element 84 Earth Search STAC, scenes of the last s2_lookback_days with at most
     # s2_max_cloud % cloud over the whole 110 km tile.

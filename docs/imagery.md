@@ -35,10 +35,16 @@ vision model ("Image: Sentinel-2 satellite image, 1200 m wide, 10 m per pixel, t
 | national orthophotos (29 services) | FR + French Guiana, ES, NL, CH, AT, CZ, PL, FI and DK (free keys), Flanders + Brussels, Wallonia, UY, Ontario, Québec; DE: 15 states (all but Bremen) | 0.08–0.5 m | CC BY 4.0, Licence Ouverte, dl-de, OGD, OGL, Dataforsyningen | `ogc.py` (WMS, WMTS/XYZ, ArcGIS export) | live |
 | more orthophotos | Bremen (licence unclear) | 0.1–0.25 m | open | `ogc.py` rows | to add |
 | `cbers4a` | Brazil | 2 m, last 12 months | CC BY 4.0 (INPE) | `cbers.py` (STAC + COG, own cloud screen) | live |
+| `esri` | everywhere, after the sources above, before Sentinel-2; only with `AGENT_CHECK_ESRI` | from the zoom found (~0.5 m where Esri has it), date unknown | see below | `esri.py` (per-chip tiles, placeholder steps a zoom down) | dev |
 
-All of these allow commercial use, keeping chips and sending them to an LLM, with attribution. Not used, on purpose:
-Google, Mapbox and Esri tiles (their terms forbid image analysis or ML use) and Planet NICFI (ended 2025,
+All of these except `esri` allow commercial use, keeping chips and sending them to an LLM, with attribution. Not used,
+on purpose: Google and Mapbox tiles (their terms forbid image analysis or ML use) and Planet NICFI (ended 2025,
 non-commercial).
+
+`esri`: non-commercial AC215 use; revisit before billing. Linus's decision on 30 Oct 2026 for places NAIP never flew,
+after advice he got from Harvard legal; Esri's Master Agreement restricts downloading Data, so it stays behind
+`AGENT_CHECK_ESRI` (on in `infra/aws/app/dev.env`, off by default): per-query chips only, never in batches, chips only
+in the 24 h chip cache.
 
 ## Sentinel-2 details
 

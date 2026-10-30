@@ -18,6 +18,8 @@ S2_ATTRIBUTION = (
     "Contains modified Copernicus Sentinel data {year} (Sentinel-2 L2A, via Element 84 Earth Search on AWS)"
 )
 
+ESRI_ATTRIBUTION = "Imagery: Esri, Vantor, Earthstar Geographics, and the GIS User Community"
+
 BBox = tuple[float, float, float, float]  # west, south, east, north (WGS84)
 
 
