@@ -1,10 +1,11 @@
 """User accounts in Postgres (migration 0003_users.sql): users and invite/reset links, plus a short in-process cache
 so the login check on every request does not hit the database.
 
-Invite only, no email sending: an admin makes a link (POST /invites), sends it themselves, and the person sets their
-password on it. A reset link is the same thing for an existing account. The first admin is created on an empty users
-table with the old shared password (POST /session/setup). The user id is on every job and query_runs row, so cost can
-be added up per user later."""
+Anyone can make an account with an email and a password (POST /session/signup, no verification). An admin can also
+make a link (POST /invites) and send it themselves; the person sets their password on it. A reset link is the same
+thing for an existing account, and POST /session/forgot mails one. The first admin is created on an empty users table
+with the old shared password (POST /session/setup). The user id is on every job and query_runs row, so cost can be
+added up per user."""
 
 import hashlib
 import secrets
@@ -18,6 +19,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 
 INVITE_TTL = timedelta(days=7)
+RESET_TTL = timedelta(hours=2)  # a mailed reset link (mail.py says the same)
 _hasher = PasswordHasher()
 _DUMMY_HASH = _hasher.hash("not a password")  # verified against when the email is unknown: same time either way
 

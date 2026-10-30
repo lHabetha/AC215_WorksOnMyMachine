@@ -584,6 +584,7 @@ source = { editable = "src/api" }
 dependencies = [
     { name = "argon2-cffi" },
     { name = "arq" },
+    { name = "boto3" },
     { name = "earthgrep-common" },
     { name = "earthgrep-tools" },
     { name = "fastapi" },
@@ -596,6 +597,7 @@ dependencies = [
 requires-dist = [
     { name = "argon2-cffi", specifier = ">=23.1" },
     { name = "arq", specifier = ">=0.26" },
+    { name = "boto3", specifier = ">=1.35" },
     { name = "earthgrep-common", editable = "src/common" },
     { name = "earthgrep-tools", editable = "src/tools" },
     { name = "fastapi", specifier = ">=0.115" },
