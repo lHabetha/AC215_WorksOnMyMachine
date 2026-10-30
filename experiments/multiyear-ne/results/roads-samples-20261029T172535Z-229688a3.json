@@ -1,0 +1,525 @@
+{
+ "run_id": "20261029T172535Z-229688a3",
+ "a": 2016,
+ "b": 2023,
+ "cells": 1858537,
+ "bands": [
+  {
+   "label": "Candidates: residential and unclassified",
+   "note": "10 of 2,446 segments",
+   "lo": 0,
+   "hi": 0,
+   "share": 0,
+   "cells": [
+    {
+     "id": 86133312719953102,
+     "state": "US-MA",
+     "cos": 0.37275224924087524,
+     "lonlat": [
+      -71.48896042596101,
+      42.39378273585168
+     ],
+     "tag": "residential 150 m, new 100% (NLCD 100%), min cos 0.37, way 733634664"
+    },
+    {
+     "id": 81629698211201770,
+     "state": "US-MA",
+     "cos": 0.5139487385749817,
+     "lonlat": [
+      -72.75885914152995,
+      42.079378740385096
+     ],
+     "tag": "residential 662 m, new 60% (NLCD 30%), min cos 0.51, way 1137752727"
+    },
+    {
+     "id": 86133290087489010,
+     "state": "US-MA",
+     "cos": 0.4810047149658203,
+     "lonlat": [
+      -71.32928918253691,
+      41.91119381665567
+     ],
+     "tag": "residential 118 m, new 60% (NLCD 40%), min cos 0.48, way 864522423"
+    },
+    {
+     "id": 86133300640357719,
+     "state": "US-MA",
+     "cos": 0.4228075444698334,
+     "lonlat": [
+      -71.4125325325368,
+      42.136059821690104
+     ],
+     "tag": "residential 932 m, new 100% (NLCD 96%), min cos 0.42, way 1092252289"
+    },
+    {
+     "id": 86133351273996551,
+     "state": "US-NH",
+     "cos": 0.6457212567329407,
+     "lonlat": [
+      -70.9903198231415,
+      43.23126459754535
+     ],
+     "tag": "residential 118 m, new 100% (NLCD 0%), min cos 0.65, way 1137903046"
+    },
+    {
+     "id": 86133374745322931,
+     "state": "US-ME",
+     "cos": 0.7292938232421875,
+     "lonlat": [
+      -70.41308664682126,
+      43.74372662598405
+     ],
+     "tag": "residential 163 m, new 57% (NLCD 57%), min cos 0.73, way 339607184"
+    },
+    {
+     "id": 86133378151096948,
+     "state": "US-ME",
+     "cos": 0.5316809415817261,
+     "lonlat": [
+      -70.82795149886368,
+      43.81095292471139
+     ],
+     "tag": "residential 54 m, new 100% (NLCD 0%), min cos 0.53, way 1062223920"
+    },
+    {
+     "id": 86133343858466454,
+     "state": "US-NH",
+     "cos": 0.3757926821708679,
+     "lonlat": [
+      -71.29200939212708,
+      43.06641796457621
+     ],
+     "tag": "residential 651 m, new 83% (NLCD 75%), min cos 0.38, way 1125395180"
+    },
+    {
+     "id": 86133413198701268,
+     "state": "US-ME",
+     "cos": 0.8225494623184204,
+     "lonlat": [
+      -70.80301486500773,
+      44.56364652668861
+     ],
+     "tag": "residential 682 m, new 58% (NLCD 0%), min cos 0.82, way 835340686"
+    },
+    {
+     "id": 86133377010247457,
+     "state": "US-ME",
+     "cos": 0.38948118686676025,
+     "lonlat": [
+      -70.23230795583783,
+      43.79443942211071
+     ],
+     "tag": "residential 333 m, new 100% (NLCD 80%), min cos 0.39, way 1301403625"
+    }
+   ]
+  },
+  {
+   "label": "Candidates: service roads",
+   "note": "8 of 8,671 segments",
+   "lo": 0,
+   "hi": 0,
+   "share": 0,
+   "cells": [
+    {
+     "id": 81629678128874441,
+     "state": "US-CT",
+     "cos": 0.52036452293396,
+     "lonlat": [
+      -72.66683247656228,
+      41.64633377566792
+     ],
+     "tag": "service 83 m, new 100% (NLCD 100%), min cos 0.52, way 777915675"
+    },
+    {
+     "id": 86133375483518496,
+     "state": "US-NH",
+     "cos": 0.8687766790390015,
+     "lonlat": [
+      -71.37631531584985,
+      43.74359981641998
+     ],
+     "tag": "service 98 m, new 50% (NLCD 25%), min cos 0.87, way 1247765771"
+    },
+    {
+     "id": 81629704133559804,
+     "state": "US-MA",
+     "cos": 0.8082565069198608,
+     "lonlat": [
+      -72.3738772258678,
+      42.198367711908915
+     ],
+     "tag": "service 169 m, new 100% (NLCD 0%), min cos 0.81, way 770568197"
+    },
+    {
+     "id": 86133297821784897,
+     "state": "US-MA",
+     "cos": 0.3755571246147156,
+     "lonlat": [
+      -71.66819594606112,
+      42.06987874822119
+     ],
+     "tag": "service 476 m, new 93% (NLCD 93%), min cos 0.38, way 1253968004"
+    },
+    {
+     "id": 81629662173742205,
+     "state": "US-CT",
+     "cos": 0.7827085256576538,
+     "lonlat": [
+      -72.59315156199305,
+      41.30220625277255
+     ],
+     "tag": "service 47 m, new 67% (NLCD 0%), min cos 0.78, way 910347675"
+    },
+    {
+     "id": 86133349646606999,
+     "state": "US-ME",
+     "cos": 0.8693287372589111,
+     "lonlat": [
+      -70.79235925701865,
+      43.19960126931211
+     ],
+     "tag": "service 42 m, new 67% (NLCD 0%), min cos 0.87, way 1191288118"
+    },
+    {
+     "id": 86133414406658606,
+     "state": "US-VT",
+     "cos": 0.7833623290061951,
+     "lonlat": [
+      -71.9183497987445,
+      44.5665070418303
+     ],
+     "tag": "service 113 m, new 60% (NLCD 0%), min cos 0.78, way 1479421013"
+    },
+    {
+     "id": 81629687004021389,
+     "state": "US-CT",
+     "cos": 0.3652799129486084,
+     "lonlat": [
+      -72.81204560199355,
+      41.83976462025907
+     ],
+     "tag": "service 46 m, new 100% (NLCD 100%), min cos 0.37, way 1268097617"
+    }
+   ]
+  },
+  {
+   "label": "Candidates: tracks",
+   "note": "6 of 3,194 segments",
+   "lo": 0,
+   "hi": 0,
+   "share": 0,
+   "cells": [
+    {
+     "id": 86133371339546575,
+     "state": "US-NH",
+     "cos": 0.5684836506843567,
+     "lonlat": [
+      -71.1591695168244,
+      43.65895397666262
+     ],
+     "tag": "track 209 m, new 71% (NLCD 43%), min cos 0.57, way 1568261800"
+    },
+    {
+     "id": 86133432794494858,
+     "state": "US-ME",
+     "cos": 0.839375913143158,
+     "lonlat": [
+      -68.12587846138821,
+      44.99512073821289
+     ],
+     "tag": "track 284 m, new 50% (NLCD 0%), min cos 0.84, way 1138293985"
+    },
+    {
+     "id": 86133496430475249,
+     "state": "US-ME",
+     "cos": 0.7020382881164551,
+     "lonlat": [
+      -68.05080384962886,
+      46.360135281293985
+     ],
+     "tag": "track 1744 m, new 68% (NLCD 8%), min cos 0.70, way 1132038908"
+    },
+    {
+     "id": 86133357733224280,
+     "state": "US-NH",
+     "cos": 0.5611401796340942,
+     "lonlat": [
+      -71.20749006545755,
+      43.36594331938554
+     ],
+     "tag": "track 267 m, new 78% (NLCD 0%), min cos 0.56, way 1418157891"
+    },
+    {
+     "id": 86133500188570743,
+     "state": "US-ME",
+     "cos": 0.41121822595596313,
+     "lonlat": [
+      -68.51283045711132,
+      46.4436746453107
+     ],
+     "tag": "track 1427 m, new 53% (NLCD 5%), min cos 0.41, way 1208270440"
+    },
+    {
+     "id": 86133526679793258,
+     "state": "US-ME",
+     "cos": 0.7692470550537109,
+     "lonlat": [
+      -69.32286241554169,
+      47.01264605887719
+     ],
+     "tag": "track 937 m, new 50% (NLCD 0%), min cos 0.77, way 1272378013"
+    }
+   ]
+  },
+  {
+   "label": "Candidates: tertiary and above",
+   "note": "8 of 32 segments",
+   "lo": 0,
+   "hi": 0,
+   "share": 0,
+   "cells": [
+    {
+     "id": 86133292302082819,
+     "state": "US-MA",
+     "cos": 0.6325602531433105,
+     "lonlat": [
+      -70.70532315258741,
+      41.969713550460966
+     ],
+     "tag": "tertiary 887 m, new 57% (NLCD 25%), min cos 0.63, way 678469506"
+    },
+    {
+     "id": 81629684084785748,
+     "state": "US-CT",
+     "cos": 0.635858952999115,
+     "lonlat": [
+      -72.84159228193327,
+      41.7776404306788
+     ],
+     "tag": "tertiary 75 m, new 100% (NLCD 33%), min cos 0.64, way 1331248261"
+    },
+    {
+     "id": 86133422275179262,
+     "state": "US-ME",
+     "cos": 0.5106143951416016,
+     "lonlat": [
+      -68.71766828160497,
+      44.772344217419636
+     ],
+     "tag": "trunk 229 m, new 100% (NLCD 100%), min cos 0.51, way 1412292657"
+    },
+    {
+     "id": 86133289265408239,
+     "state": "US-MA",
+     "cos": 0.8662941455841064,
+     "lonlat": [
+      -69.9726192811973,
+      41.91305280081221
+     ],
+     "tag": "tertiary 203 m, new 100% (NLCD 0%), min cos 0.87, way 856174014"
+    },
+    {
+     "id": 86133419053948918,
+     "state": "US-NH",
+     "cos": 0.6616766452789307,
+     "lonlat": [
+      -71.17718310367233,
+      44.68279823538314
+     ],
+     "tag": "primary 856 m, new 52% (NLCD 11%), min cos 0.66, way 1493531117"
+    },
+    {
+     "id": 86133336996584789,
+     "state": "US-NH",
+     "cos": 0.8268086314201355,
+     "lonlat": [
+      -71.44372830214493,
+      42.915963054487435
+     ],
+     "tag": "tertiary 88 m, new 50% (NLCD 50%), min cos 0.83, way 1019534429"
+    },
+    {
+     "id": 81629665478852541,
+     "state": "US-CT",
+     "cos": 0.86234050989151,
+     "lonlat": [
+      -73.17182770143972,
+      41.38383202644054
+     ],
+     "tag": "primary 269 m, new 60% (NLCD 0%), min cos 0.86, way 286438941"
+    },
+    {
+     "id": 81629734282216534,
+     "state": "US-NH",
+     "cos": 0.6699415445327759,
+     "lonlat": [
+      -72.55301604351446,
+      42.84961919465931
+     ],
+     "tag": "secondary 475 m, new 56% (NLCD 50%), min cos 0.67, way 1222247765"
+    }
+   ]
+  },
+  {
+   "label": "Candidates on TIGER roads (in OSM since 2007-2008)",
+   "note": "8 of 2,027 segments",
+   "lo": 0,
+   "hi": 0,
+   "share": 0,
+   "cells": [
+    {
+     "id": 81629757602546411,
+     "state": "US-VT",
+     "cos": 0.5404918193817139,
+     "lonlat": [
+      -72.71201466130125,
+      43.3535556039095
+     ],
+     "tag": "service 339 m, new 64% (NLCD 0%), min cos 0.54, way 19747896"
+    },
+    {
+     "id": 86133364930651506,
+     "state": "US-ME",
+     "cos": 0.42870235443115234,
+     "lonlat": [
+      -70.44032616666131,
+      43.53269429824493
+     ],
+     "tag": "service 527 m, new 93% (NLCD 93%), min cos 0.43, way 905070210"
+    },
+    {
+     "id": 86133378184649414,
+     "state": "US-NH",
+     "cos": 0.8160207867622375,
+     "lonlat": [
+      -71.80478883251482,
+      43.79186395758221
+     ],
+     "tag": "residential 111 m, new 60% (NLCD 20%), min cos 0.82, way 18849042"
+    },
+    {
+     "id": 81629791240863199,
+     "state": "US-VT",
+     "cos": 0.8567388653755188,
+     "lonlat": [
+      -73.32946374433558,
+      44.08634737246044
+     ],
+     "tag": "service 92 m, new 50% (NLCD 0%), min cos 0.86, way 19669555"
+    },
+    {
+     "id": 86133368218984473,
+     "state": "US-NH",
+     "cos": 0.645329475402832,
+     "lonlat": [
+      -71.1201297432703,
+      43.59269679426604
+     ],
+     "tag": "residential 459 m, new 58% (NLCD 0%), min cos 0.65, way 18824401"
+    },
+    {
+     "id": 86133429673926335,
+     "state": "US-NH",
+     "cos": 0.6515734791755676,
+     "lonlat": [
+      -71.34323386949876,
+      44.90744582309037
+     ],
+     "tag": "residential 528 m, new 50% (NLCD 0%), min cos 0.65, way 18847452"
+    },
+    {
+     "id": 86133514935744399,
+     "state": "US-ME",
+     "cos": 0.6677228212356567,
+     "lonlat": [
+      -68.09517789733228,
+      46.75755385361647
+     ],
+     "tag": "residential 579 m, new 69% (NLCD 0%), min cos 0.67, way 11420254"
+    },
+    {
+     "id": 86133439505375544,
+     "state": "US-ME",
+     "cos": 0.7662531733512878,
+     "lonlat": [
+      -71.0301496550073,
+      45.12444773143885
+     ],
+     "tag": "unclassified 302 m, new 60% (NLCD 0%), min cos 0.77, way 1110014905"
+    }
+   ]
+  },
+  {
+   "label": "Not candidates: random non-TIGER residential",
+   "note": "6 of 182,073 segments",
+   "lo": 0,
+   "hi": 0,
+   "share": 0,
+   "cells": [
+    {
+     "id": 86133259469072329,
+     "state": "US-MA",
+     "cos": 0.9485929608345032,
+     "lonlat": [
+      -70.10344970404316,
+      41.27200505973118
+     ],
+     "tag": "residential 56 m, new 0% (NLCD 0%), min cos 0.95, way 9168981"
+    },
+    {
+     "id": 81629721950963345,
+     "state": "US-MA",
+     "cos": 0.9292092323303223,
+     "lonlat": [
+      -72.28533812806428,
+      42.57884276970976
+     ],
+     "tag": "residential 483 m, new 0% (NLCD 0%), min cos 0.93, way 9300510"
+    },
+    {
+     "id": 86133286329392461,
+     "state": "US-RI",
+     "cos": 0.9850255250930786,
+     "lonlat": [
+      -71.40577582707084,
+      41.828922258488255
+     ],
+     "tag": "residential 152 m, new 0% (NLCD 0%), min cos 0.99, way 38012669"
+    },
+    {
+     "id": 86133317014921710,
+     "state": "US-MA",
+     "cos": 0.9753366708755493,
+     "lonlat": [
+      -70.85444818626561,
+      42.498024860825424
+     ],
+     "tag": "residential 75 m, new 0% (NLCD 0%), min cos 0.98, way 8952686"
+    },
+    {
+     "id": 86133406689146479,
+     "state": "US-ME",
+     "cos": 0.9598566293716431,
+     "lonlat": [
+      -68.27649583882594,
+      44.43586689003504
+     ],
+     "tag": "residential 172 m, new 0% (NLCD 0%), min cos 0.96, way 807792366"
+    },
+    {
+     "id": 86133319263066758,
+     "state": "US-MA",
+     "cos": 0.9053864479064941,
+     "lonlat": [
+      -71.77867015951436,
+      42.52760032463904
+     ],
+     "tag": "residential 557 m, new 0% (NLCD 0%), min cos 0.91, way 8874248"
+    }
+   ]
+  }
+ ],
+ "page_title": "New Roads Since 2017",
+ "title": "New roads since 2017: OSM road segments through changed cells",
+ "lede": "Each card is one OSM road segment in New England, shown at its most changed 40 m cell (yellow square) on NAIP 2016 (left, before) and 2023 (right; nothing later, so roads built in 2024-2025 look unbuilt). A candidate is a segment of at least 3 cells where at least 50% of its cells changed between 2017 and 2025 (cosine < 0.9) and were undeveloped in NLCD 2017. Tags: road class and length, the share of new cells by embedding and by NLCD, the lowest cosine on the segment, and the OSM way id."
+}

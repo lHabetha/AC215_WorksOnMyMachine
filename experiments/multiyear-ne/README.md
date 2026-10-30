@@ -1,0 +1,208 @@
+# multiyear-ne: years joined by cell id over New England, change evaluated on dated solar farms
+
+Steps 1–2 of the plan in [`docs/multiyear-new-england.md`](../../docs/multiyear-new-england.md) (D22). Runs on Anthony's
+research VM `eg-research-anthony` ([`infra/aws/research/`](../../infra/aws/research/README.md)): the 40 m index of the
+six New England states plus NY/NJ/PA (seeds) for all nine years on its disk, read as place-ordered arrays and joined
+across years by cell id.
+
+The AlphaEarth Foundations Satellite Embedding dataset is produced by Google and Google DeepMind (CC-BY 4.0).
+USPVDB: USGS / LBNL (public domain). OSM data © OpenStreetMap contributors (ODbL).
+
+## Modules
+
+| Module | What |
+|---|---|
+| `layers` | shard reader (`Shard.ids/vectors/sorted/gather`), regions, years, `$EG_INDEX` (default `/data/index`), `$EG_WORK` (default `/data/work/multiyear-ne`) |
+| `check` | step 1: per region, the same sorted cell ids in all nine years and as many as the manifest says; exit 1 otherwise |
+| `truth` | USPVDB / OSM footprints → 40 m cell ids (centres inside; `cells_buf` buffered by one cell); `$EG_LABELS` (default `/data/labels`) |
+| `score` | fixed held-out seeds (USPVDB NY/NJ/PA, before 2017, ≥ 1 ha) → q → `q · v` for every New England cell in every year |
+| `first` | first look at known footprints: per-year detection, AUC of `s_B − s_A` new vs stable, estimated build year |
+| `drift`, `plot_drift` | per-cell cosine between years (consecutive and vs 2025), histogram, chart and table |
+| `sample_pairs`, `gallery` | random cells per cosine band (2021 vs 2023) and a NAIP before/after page of them |
+| `forest`, `nlcd` | change truth per 40 m cell: Hansen GFC v1.13 forest loss (T4) and OSM forest seeds; Annual NLCD 1.2 land cover per year (T5 became developed, T6 farmland lost to development) |
+| `keyframe`, `plot_keyframe` | 2025 in full plus, per older year, only cells with cos to 2025 below τ, vs exact per-year search: storage, recall@K, exact-score gap, solar change check |
+| `kfserve` | keyframe as real index builds (`build --tau`: delta shards `$EG_KF/tau97/l40-<year>/`, same format and centroids as the year) and served by `earthgrep_search` plan + scan (`bench`: full vs keyframe, storage, warm latency, cell and site recall) |
+| `gonogo` | plan §6.5 go / no-go: sites grown from cells over all of New England; (b) year-B search, (c) change, (d) (b)'s top 1,000 re-ranked by change; USPVDB labels with the D11 year rule; `--samples` writes NAIP samples of T2b |
+| `roads` | new roads since 2017: OSM road segments (as mapped today) whose 40 m cells changed 2017→2025 (cos < 0.90) and were undeveloped in NLCD 2017; counts per road class, NLCD agreement, TIGER and dated-road controls, NAIP samples |
+
+## Run (on the VM, as `ubuntu`)
+
+```bash
+# once: data (eg-fetch reads ~/earthgrep-regions.txt), labels, repo (git bundle from the Mac, see below)
+cat /data/index/FETCHED
+aws s3 sync --only-show-errors s3://$EARTHGREP_DATA_BUCKET/research/anthony/labels/ /data/labels/
+cd ~/WorksOnMyMachine/experiments/multiyear-ne && uv sync && uv run pytest -q
+
+uv run python -m multiyear_ne.check                    # must print ok for all nine regions
+uv run python -m multiyear_ne.score --draw 0           # prints the run directory
+uv run python -m multiyear_ne.first /data/work/multiyear-ne/<run_id>
+aws s3 sync /data/work/multiyear-ne/ s3://$EARTHGREP_DATA_BUCKET/research/anthony/multiyear-ne/
+```
+
+Long runs go in a transient unit so they survive a closed session, e.g. `systemd-run --unit=eg-keyframe -p User=ubuntu -p WorkingDirectory=$PWD bash -lc 'uv run python -m multiyear_ne.keyframe <run> > /data/work/multiyear-ne/keyframe.log 2>&1'`. (Over SSM, which runs as root, `tmux has-session` does not see `ubuntu`'s sessions.)
+
+**Repo on the VM without a GitHub key** (from the Mac, repo root):
+
+```bash
+git bundle create /tmp/wom.bundle exp/multiyear-ne
+aws s3 cp /tmp/wom.bundle s3://earthgrep-data-094028239533-usw2/research/anthony/repo/wom.bundle --profile earthgrep
+# on the VM: first time `git clone -b exp/multiyear-ne <bundle> ~/WorksOnMyMachine`, later `git pull <bundle> exp/multiyear-ne`
+```
+
+## Results
+
+Numbers go here and in the plan, each with its `run_id`. All over New England at 40 m, 107.3 M cells per year.
+
+- **Years join by cell id** (`check`, run `20261027T200748Z-255658a0`): all nine regions have the same sorted ids in all
+  nine years.
+- **Change at known solar farms** (`first`, score run `20261027T201014Z-33f1cd1e`,
+  [`results/first-p10-…json`](results/first-p10-20261027T201014Z-33f1cd1e.json)): AUC of `s_B − s_A`, new vs
+  pre-existing sites, 0.94 (T2a 2017→2025), 0.95 (T2b 2018→2023), 1.00 (T2c Maine 2020→2025), against 0.40–0.45 for
+  `s_B` alone.
+- **Drift** (run `20261027T201205Z-9a51cab8`, [`results/drift-…md`](results/drift-20261027T201205Z-9a51cab8.md)): no
+  cell is byte-identical between years; median consecutive cosine ≈ 0.984. Consecutive years: 95–97 % of cells at
+  ≥ 0.95, 55–76 % at ≥ 0.98 (Netherlands for comparison: 65–83 % at ≥ 0.95). Against 2025: 75 % (2017) to 95 % (2024)
+  at ≥ 0.95. 2023 is unusual (only 34 % at ≥ 0.98 vs 2025).
+- **What the bands look like** (run `20261027T204338Z-34a57689`, NAIP 2021 vs 2023; the page is in
+  `s3://…/research/anthony/multiyear-ne/gallery-2021-2023-20261027T204338Z-34a57689.html`, too big for git): at 0.98
+  and 0.95 nothing changes visibly (0.95 is mostly cropland in another stage); logging shows around 0.90; clear-cuts
+  and new clearings below 0.80.
+- **Keyframe** (runs `20261028T012924Z-5a4ac515` and `20261029T025008Z-e5a81eb8`, all nine thresholds in
+  [`results/keyframe-…-all.md`](results/keyframe-20261029T025008Z-e5a81eb8-all.md), chart
+  [`.png`](results/keyframe-20261029T025008Z-e5a81eb8-all.png)): keep 2025 in full, and for each older year only
+  cells whose cos to 2025 is below τ.
+
+  | τ | stored, 9 years | solar recall@1,000 mean (worst year) | land-cover recall@1,000 median | land-cover quality loss median |
+  |---|---|---|---|---|
+  | 0.90 | 15 % | 29 % (17 %) | 17 % | 101 % |
+  | 0.95 | 24 % | 67 % (40 %) | 21 % | 77 % |
+  | 0.96 | 31 % | 80 % (58 %) | 23 % | 67 % |
+  | 0.97 | 43 % | 92 % (79 %) | 29 % | 58 % |
+  | 0.98 | 67 % | 99 % (96 %) | 46 % | 38 % |
+
+  Quality loss = drop in mean exact score of the keyframe's top 1,000 as a share of the exact top 1,000's score range
+  (0.014 in cosine, median). Only 0.98 matches exact search, and it saves a third. Below 0.95 storage hardly falls
+  (few cells sit between 0.90 and 0.95) while search quality does. The solar change check is not hurt at any τ: AUC
+  0.96–0.97 vs 0.94 exact, and pre-existing farms flagged as new drop from 18 % to 3–10 % (T2a), because unchanged
+  cells no longer add year-to-year noise.
+- **Change queries per cell** (run `20261029T034033Z-1a52582e`, [`results/change-…md`](results/change-20261029T034033Z-1a52582e.md);
+  30 held-out seeds per concept from NY/NJ/PA, q from 2025). Best method per task, precision among the top 1,000 /
+  10,000 cells and recall at |P| (base rate in brackets):
+
+  | Task | Best method | P@1k | P@10k | R@P | AUC vs stable |
+  |---|---|---|---|---|---|
+  | T4 deforested since 2020 (1.53 M cells, 1.4 %) | generic `1 − cos` | 91 % | 82 % | 40 % | 0.98 |
+  | T5 developed since 2017 (138 k cells, 0.13 %) | developed delta | 85 % | 70 % | 25 % | 0.79 |
+  | T6 farmland to development since 2022 (9.7 k cells, 0.01 %) | developed delta + farmland drop | 10 % | 2 % | 2 % | 0.50 |
+
+  - **Forest loss needs no concept:** in New England most large vector changes *are* forest loss, so generic change
+    wins (the forest gate adds 2 points at the top 1,000). This is the opposite of solar, where generic change failed.
+  - **Development needs the concept:** generic change finds 7 % at the top 10,000 (it finds logging); the developed
+    delta finds 70 %.
+  - **T6 does not work yet:** 10 % at the top 1,000 is a 1,000× lift over the base rate but not a usable answer. Likely
+    causes, to check [open]: the positives are few and scattered over a short window (2023–2024); some may be solar
+    farms on farmland, which NLCD can count as developed but the residential/commercial seeds do not resemble.
+- **Why T6 fails** (`t6`, runs `20261029T035518Z-34477d89` and `20261029T040153Z-7bdc3ebe`; NAIP page of the first
+  run's samples: [Farmland to Development](https://claude.ai/artifact/9k88GS4cnXeCg9LkUJAbXw), private):
+  - **Not solar:** 224 of 9,716 positives (2.3 %) lie on a known solar farm; leaving them out changes nothing.
+  - **The truth is thin and noisy:** 60 % of positives have no positive neighbour, and 83 % only reach NLCD class 22.
+    On NAIP, about 5 of 20 random positives show visible construction. NAIP ends in 2023, though, and 55 % of positives
+    were first developed in 2024.
+  - **The search finds development, mostly not from farmland:** among the top 1,000 cells of the change methods, 37–39 %
+    became developed after 2022 by NLCD from any cover. Of 20 sampled misses, about 15 are visibly new warehouses,
+    parking lots, housing or clearings on NAIP (NLCD lags or calls them barren/open space), mostly on former forest.
+  - **The farmland condition is the weak link:** precision at the top 1,000 by truth (strict / clustered / farmland incl.
+    grassland 71 / developed from anything):
+
+    | method | strict | cluster | open | any |
+    |---|---|---|---|---|
+    | dev delta + farm drop, year-matched q | 10 % | 10 % | 13 % | 39 % |
+    | same, soft farmland gate (p1 of seed cells) | 10 % | 10 % | 13 % | 37 % |
+    | same, relative gate (more farmland than forest or developed in 2022) | 11 % | 11 % | 14 % | 17 % |
+
+    No farmland condition tried (absolute, soft, relative) separates farmland-to-development from forest-to-development
+    well. Year-matched query vectors and the solar query did not help either.
+  - **Hard gates hurt:** requiring the seed line (p10 of the seeds' means) per cell removes most true positives
+    (AUC drops to 0.3–0.5) without improving the top lists. Rank by the delta; gate softly if at all.
+  - **Keyframe:** at 0.95 and 0.97 the top-10,000 precision and R@P are identical to the full layers for all three
+    tasks. The cells that matter changed enough to be stored. Year A is stored for 14–36 % (T4), 25–53 % (T5) and
+    9–26 % (T6) of cells. Only AUC moves (±0.03), from unstored cells tying at zero change.
+- **Keyframe served by `src/search`** (`kfserve`, τ = 0.97, run `20261029T054231Z-2445e838`,
+  [`results/kfserve-…md`](results/kfserve-20261029T054231Z-2445e838.md)): the delta shards are ordinary index builds,
+  so the service's `plan` and `Scanner` search them unchanged. A year's search = scan that year's delta, scan 2025, drop
+  2025 hits whose cell is stored for the year, merge. Same 21 queries as `keyframe` (solar + 20 land-cover centroids),
+  service defaults (scan fraction 0.004, at least 655,360 cells, top 20,000), years 2017–2024. The reference is the
+  full layer searched the same way, not exact search.
+
+  | | full | keyframe |
+  |---|---|---|
+  | storage, 9 years | 69.6 GB (7.7 GB a year) | 29.9 GB (43 %): 2025 plus deltas of 1.1 GB (2024) to 4.1 GB (2017) |
+  | warm scan, one year | 95–111 ms (median per year) | 210–229 ms: two scans, each held up by the 655,360-cell floor |
+  | solar, cell recall@1k / site recall@50 | | 0.73–0.99 / 0.82–1.00; worst 2022, 2024, 2019 as before |
+  | land cover, cell recall@1k / site recall@50 (medians) | | 0.23–0.42 / 0.28–0.42 |
+
+  This repeats the offline result with the real search code: a query for something that changed (solar) finds almost
+  the same cells and sites; a broad land-cover query does not, because unchanged cells are scored with their 2025
+  vector and small differences reorder near-tied top lists. Keyframe search costs about 2× the scan time, since the
+  delta scan is not cheaper than a full year (the cell floor dominates); for change queries over several years the 2025
+  scan is shared. The drop check uses a binary search over the year's sorted stored ids; `np.isin` re-sorted all
+  ~57 M ids on every query and made the first run ~25× slower.
+- **New roads since 2017** (`roads`, run `20261029T172535Z-229688a3`,
+  [`results/roads-…json`](results/roads-20261029T172535Z-229688a3.json); NAIP 2016 vs 2023 page of the samples:
+  [New Roads Since 2017](https://claude.ai/artifact/7hhe9gKUtJdf4GD5G4DyjD), private). A street is too narrow to see at
+  40 m, so the unit is the OSM road segment: 1.86 M segments (422,000 km) of motorway to track. A segment of at least 3
+  cells is a **candidate** when at least half its cells changed (cos(v_2017, v_2025) < 0.90) and were undeveloped in
+  NLCD 2017. 16,456 segments (5,900 km, 1.4 % of road km) are candidates.
+
+  | class | candidates (km) | also new by NLCD (½ the cells undeveloped 2017, developed 2025) | NLCD-new found | NAIP sample |
+  |---|---|---|---|---|
+  | residential | 2,937 (999) | 53 % | 90 % | ~8 of 10 new streets or construction |
+  | service | 9,338 (2,005) | 38 % | 70 % | ~7 of 8 new driveways, lots, buildings |
+  | track | 3,938 (2,746) | 2 % | 43 % | logging beside existing tracks; ~1 of 6 a new road |
+  | unclassified | 125 (121) | 19 % | 75 % | |
+  | tertiary to motorway | 32 (16) | 28 % | 63 % | 2–3 of 8: one new trunk road, one bridge; the rest vegetation next to old roads, water |
+  | all | 16,456 (5,913) | 32 % | 75 % | |
+
+  - **Works for new streets with development:** residential and service candidates are mostly subdivisions, lots and
+    commercial sites with their roads, and they find 70–90 % of the segments NLCD calls newly developed.
+  - **Tracks are logging:** most track candidates are cuts along a track that already existed. NLCD (2 %) agrees they
+    are not development. A forest-loss query, not a new-road query.
+  - **Major roads: almost nothing**, as expected for New England; most hits are changes beside an old road.
+  - **Controls:** TIGER-imported ways (in OSM since 2007–2008) are candidates at 0.6 % vs 1.0 % for other ways and make
+    up 12 % of candidates; on NAIP about 3 of 8 show new development along an older road, the rest logging or fields.
+    6 of 6 random non-candidate residential ways are unchanged. NLCD does map roads as developed (74 % of TIGER-road
+    cells were developed in 2017; motorway 99 %, residential 80 %, track 15 %), so the "undeveloped in 2017" rule
+    excludes most old paved roads.
+  - **OSM dates are no truth:** 29 ways carry a `start_date` / `opening_date` in 2017–2024 (more are planned dates);
+    the 3 new residential streets among them are candidates, the rest are rebuilt roads with no land change
+    (cos 0.93–0.99).
+- **Go / no-go of plan §6.5** (`gonogo`, run `20261029T184720Z-a99b69f1` over seed draws 0–2,
+  [`results/gonogo-…md`](results/gonogo-20261029T184720Z-a99b69f1.md); NAIP page of draw 0's top T2b sites:
+  [Solar Built 2018-2023](https://claude.ai/artifact/5yxb94Htrk1Ty7FCWQsjZR), private). Sites over all of New
+  England, ranked; labels from USPVDB footprints buffered by one cell.
+  - **(b) year-B search finds almost no USPVDB sites:** 0–3 new facilities in its top 100 and 96–100 % of its top 50
+    on no registry site, for every window, draw and line. On NAIP its top 20 are existing schools, flat roofs and
+    sports fields that score ≈ 0.9 in both years.
+  - **(c) change finds new solar:** T2b 24 (18–28) new facilities in the top 100, T2a 8–9, T2c Maine 18 (p5) or
+    13 (p10). Stable share 0 %. On NAIP all 40 of draw 0's top T2b sites are real new construction, 9 of them solar
+    farms (one not in USPVDB); the rest are warehouses, parking, apartments, subdivisions and gravel pits.
+  - **(d)** (b)'s top 1,000 re-ranked by change: 2–7 new facilities; year-B search alone does not reach the solar farms.
+  - The margin (0 to 0.1) changes nothing; p25 is no better than p5/p10.
+  - So the formal test passes trivially ((b) has nothing to halve or keep). Change queries work; the solar concept
+    vector does not separate arrays from other new built surfaces.
+- **Farmland converted to solar** (`scripts/farm_solar_change.py`, needs `/v1/change` from branch
+  `feat/change-search`; [`results/farm-solar-2018-2023.json`](results/farm-solar-2018-2023.json),
+  [`results/farm-solar-2020-2025.json`](results/farm-solar-2020-2025.json); NAIP page of the top 40:
+  [Farmland to Solar](https://claude.ai/artifact/M35Y3GE6YYfb759N4oBovQ), private). Gained solar (draw 0 query, p10
+  lines) plus the condition "farmland score in year A ≥ a percentile of 30 NLCD-checked farmland seeds' cells":
+
+  | top 100, 2018→2023 | new USPVDB farms on farmland in 2018 (NLCD) | new on forest | on no USPVDB site |
+  |---|---|---|---|
+  | no condition | 4 | 13 | 80 |
+  | was farmland, p1 | 8 | 12 | 76 |
+  | was farmland, p10 | **13** | 6 | 71 |
+  | was farmland, p25 | 12 | 5 | 79 |
+
+  On NAIP, 22 of the p10 top 40 are solar farms (at least 4 not in USPVDB), against 9 of 40 without the condition;
+  the rest are new houses, warehouses, parking and gravel pits on former fields. 2020→2025 is weak before any
+  condition (5 new farms in the top 100; 2–3 on farmland with it): every window ending in 2025 has been weak [open].

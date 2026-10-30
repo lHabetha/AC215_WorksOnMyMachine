@@ -262,6 +262,20 @@ Plain HTML + JS with MapLibre GL from a CDN, served by nginx. nginx passes `/api
 - **Per-user cost (for later):** jobs carry `user_id` (Redis job hash) and `query_runs.user_id` records it, so spend can be summed per user. Jobs belong to the user, not the browser session; the per-hour job limit is per user.
 - **Not now:** Google sign-in (needs an OAuth app), email delivery (SES), spend limits and billing.
 
+## D22. Multiyear search and change queries start on New England, not Germany [decision, 27 Oct 2026 (Anthony); team to confirm. D19/D20 are reserved for the AWS/Pulumi docs]
+
+- **What:** the first region for searching years other than the current one, and for change queries ("became X between year A and year B"), is New England (US-ME, US-NH, US-VT, US-MA, US-RI, US-CT). This replaces the idea of adding Germany for the most recent five years first. Plan, steps and evaluation: [`multiyear-new-england.md`](multiyear-new-england.md).
+- **Why:**
+  - **Imagery:** the agent checks every seed and result on a NAIP aerial photo, and NAIP covers only the US. NAIP campaigns 2016, 2018, 2021 and 2023 cover every New England state (Maine from 2018; none after 2023) **[fact, checked 27 Oct]**, so a change result can be shown and checked as a before/after pair. Germany has no equivalent source at this resolution.
+  - **OSM:** all US OSM is already in PostGIS (MS2 decision 19); Germany would need an import and new tag checks.
+  - **Dated truth:** USPVDB lists 879 New England solar facilities with polygons and operating years (2010–2025), about 520 of them from 2018–2025 **[fact]**. Change can be measured, not just shown.
+  - **Scope:** change queries are core MS1 scope; Europe is stretch, "only if US is serving by early November" (CONTEXT §8).
+  - **Data:** the world build (#37) already holds 40 m and 320 m layers for 2017–2025, and #44 lets a request pick the layer; New England is 107.3 M cells, 7.7 GB per year at 40 m (70 GB for nine years), and every year's build has its six shards **[fact, manifests checked 27 Oct]**, so all nine years fit on the search box.
+- **Method:** concept first, then years (CONTEXT §5.7, signal 1): score every cell with the seed vector in every year, joining years by cell id (the same cells and ids in every build, checked on US-RI), and call a cell new when its year-A score falls below the seeds' own year-A scores while its year-B score is above. Developed and evaluated on Anthony's research VM (`infra/aws/research/`); the service gets the variant the evaluation picks. The generic change score of atlas P7 (0 of 733 new EIA plants) is used only as a baseline.
+- **Go/no-go (3 Nov, task T2b):** change queries ship if the method at least halves the share of pre-existing sites in the top 50 compared with a plain year-B search, while keeping ≥ 70 % of the new sites that search finds. Otherwise only per-year search ships, with a before/after view.
+- **Rejected:** Germany first (no image check, no OSM loaded, no dated truth at hand); all of CONUS first (each 40 m year other than the current one is ≈ 385 GB and read from S3 on demand, too slow to iterate on).
+- **Germany later:** its 16 Länder are in every world build (223 M cells, 16 GB per year at 40 m) **[fact]**, so search-only queries through `/v1/search` need no new data; the agent there needs OSM and an imagery source first.
+
 ## Search agent v2 (D23–D33) [decisions, 29 Oct 2026 (Linus); D22 is reserved for the multiyear plan in PR #78]
 
 The search agent is rebuilt as one loop over a few tools, with chats, searches and labels kept in Postgres. The full
