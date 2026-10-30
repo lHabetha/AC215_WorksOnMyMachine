@@ -142,6 +142,10 @@ def test_theme_sql():
 
 def test_padus_and_relation_sql():
     q = padus_sql({"designation": ["NP"], "manager": []}, states=["Utah"]).as_string(None)
+    assert "'{UT}'" in q  # PAD-US state_nm holds postal codes
+    assert padus_sql({}, name="Zion", states=["US-UT", "nv"]).as_string(None).endswith("ANY('{UT,NV}')")
+    with pytest.raises(ToolError, match="not a US state"):
+        padus_sql({}, name="x", states=["Bavaria"])
     assert '"des_tp" = ANY(' in q
     assert "NP" in q
     assert '"state_nm"' in q

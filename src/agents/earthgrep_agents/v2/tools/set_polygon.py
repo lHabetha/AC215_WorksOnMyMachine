@@ -58,7 +58,9 @@ class ScopeDb(Protocol):
     async def admin(self, query: str, country: str | None, regions: list[str] | None) -> PartGeom: ...
     async def relation(self, osm_id: int) -> PartGeom: ...
     async def theme(self, theme: str, country: str | None) -> PartGeom: ...
-    async def padus(self, codes: dict[str, list[str]], name: str | None) -> PartGeom: ...
+    async def padus(
+        self, codes: dict[str, list[str]], name: str | None, states: list[str] | None = None
+    ) -> PartGeom: ...
 
 
 class PgScopeDb:
@@ -74,8 +76,8 @@ class PgScopeDb:
     async def theme(self, theme: str, country: str | None) -> PartGeom:
         return await scope_osm.fetch_theme(self.conn, theme, country)
 
-    async def padus(self, codes: dict[str, list[str]], name: str | None) -> PartGeom:
-        return await scope_osm.fetch_padus(self.conn, codes, name)
+    async def padus(self, codes: dict[str, list[str]], name: str | None, states: list[str] | None = None) -> PartGeom:
+        return await scope_osm.fetch_padus(self.conn, codes, name, states)
 
 
 @asynccontextmanager
@@ -144,7 +146,7 @@ class FakeScopeDb:
     async def theme(self, theme: str, country: str | None) -> PartGeom:
         return PartGeom(0, note="themes need the OSM database (offline fake)")
 
-    async def padus(self, codes: dict[str, list[str]], name: str | None) -> PartGeom:
+    async def padus(self, codes: dict[str, list[str]], name: str | None, states: list[str] | None = None) -> PartGeom:
         from shapely.geometry import box
 
         hits = [FAKE_PADUS[c] for c in codes.get("designation", []) if c in FAKE_PADUS]
@@ -184,7 +186,11 @@ async def fetch_part(db: ScopeDb, p: PolygonPart) -> PartGeom:
         return await db.theme(p.theme or p.query, country)
     if p.strategy == "padus":
         codes = scope_osm.recipe(p.theme, "US").padus or {} if p.theme else {}
-        return await db.padus(codes, None if codes else p.query)
+        name, states = p.query, None
+        if "," in p.query:  # "national parks, Utah" / "Zion, Utah": the part after the comma is a state
+            name, rest = (x.strip() for x in p.query.rsplit(",", 1))
+            states = scope_osm.state_codes([rest])
+        return await db.padus(codes, None if codes else name, states)
     if p.strategy == "wikidata":
         if not country:
             raise ToolFail(ToolStatus.error, "wikidata needs a country", "Give the part's ISO country code.")
@@ -236,7 +242,7 @@ class SetPolygonTool:
         factory = self.db or (fake_osm_db if ctx.settings.fakes else osm_db)
         async with factory() as db:
             for p in inp.parts:
-                g = await fetch_part(db, p)
+                g = await self._fetch(db, p)
                 area = scope_geom.geodesic_area_km2(scope_geom.area_only(g.geometry)) if g.geometry is not None else 0
                 found.append(PartFound(query=p.query, found=g.found, area_km2=round(area, 1), note=g.note))
                 cands += g.candidates
@@ -295,6 +301,30 @@ class SetPolygonTool:
             search_possible=True, scope_line=scope_line(scope), area_km2=f.area_km2, cells=cells,
             scan_cells=scope.scan_cells, coverage=f.coverage, expected_results=expected, warnings=warn,
         )  # fmt: skip
+
+    async def _fetch(self, db: ScopeDb, p: PolygonPart) -> PartGeom:
+        """fetch_part, with database and lookup errors turned into status=error and the strategy to try instead."""
+        import psycopg
+
+        from earthgrep_tools.context import ToolError
+
+        other = f"Try another strategy: {NEXT_STRATEGY[p.strategy]}."
+        try:
+            return await fetch_part(db, p)
+        except ToolFail:
+            raise
+        except ToolError as e:
+            raise ToolFail(
+                ToolStatus.error, str(e)[:200], f"Fix the part {p.query!r}, or {other[0].lower()}{other[1:]}"
+            ) from e
+        except psycopg.errors.UndefinedTable as e:
+            what = "PAD-US is not loaded yet" if p.strategy == "padus" else "a table is missing in the OSM database"
+            raise ToolFail(ToolStatus.error, what, other) from e
+        except psycopg.errors.QueryCanceled as e:
+            raise ToolFail(ToolStatus.error, f"the OSM query for {p.query!r} timed out",
+                           f"Narrow the part (a country or state) or {other[0].lower()}{other[1:]}") from e  # fmt: skip
+        except psycopg.Error as e:
+            raise ToolFail(ToolStatus.error, f"OSM database error: {str(e).strip()[:150]}", other) from e
 
     async def _expected(self, ctx: ToolContext, search: Search, cells: int) -> int | None:
         """The search's expected count scaled to the polygon's share of the previous whole-region scope."""
