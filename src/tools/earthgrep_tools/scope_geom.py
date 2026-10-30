@@ -22,6 +22,7 @@ Combine = Literal["union", "intersect", "minus"]
 CELL_M2 = {40: 1600.0, 320: 102_400.0}
 LOCAL_BUFFER_KM = 1000.0  # parts wider than this are buffered region by region
 MAX_VERTICES = 20_000  # stored masks are simplified to at most this many vertices
+MIN_PART_CELLS = 4  # parts and holes smaller than this many cells are dropped from a mask
 SIMPLIFY_DEG = (0.0002, 0.0005, 0.001, 0.002, 0.005, 0.01)  # ~20 m .. ~1 km, tried in order
 
 
@@ -34,6 +35,9 @@ class Finished:
     regions: list[str]  # index regions it touches
     vertices: int
     simplified_deg: float  # tolerance used to stay under MAX_VERTICES (0 = none)
+    parts: int = 1  # polygons in the mask
+    dropped_parts: int = 0  # slivers smaller than MIN_PART_CELLS cells, left out
+    dropped_km2: float = 0.0
 
     def cells(self, resolution_m: int) -> int:
         return round(self.area_km2 * 1e6 / CELL_M2[int(resolution_m)])
@@ -163,13 +167,39 @@ def _vertices(geom: Any) -> int:
     return int(shapely.get_num_coordinates(geom))
 
 
-def finish(geom: Any) -> Finished:
-    """Clip to the index, simplify for storage, measure: what set_polygon reports and stores."""
+def lean(geom: Any, resolution_m: int) -> tuple[Any, int, float]:
+    """A lean mask for the search service: each part simplified to half a cell, parts and holes smaller than
+    MIN_PART_CELLS cells dropped (they hold no whole cell). Returns the geometry, dropped parts and their km²."""
+    import shapely
+    from shapely.geometry import Polygon
+
+    min_km2 = MIN_PART_CELLS * CELL_M2[int(resolution_m)] / 1e6
+    tol = int(resolution_m) / 2 / 111_320  # half a cell, in degrees (at most half a cell off anywhere)
+    keep, dropped, lost = [], 0, 0.0
+    for part in shapely.get_parts(area_only(geom)):
+        if part.is_empty:
+            continue
+        km2 = geodesic_area_km2(part)
+        if km2 < min_km2:
+            dropped, lost = dropped + 1, lost + km2
+            continue
+        holes = [h for h in part.interiors if geodesic_area_km2(Polygon(h)) >= min_km2]
+        part = Polygon(part.exterior, holes).simplify(tol, preserve_topology=True)
+        keep.append(shapely.make_valid(part))
+    return area_only(shapely.union_all(keep)) if keep else Polygon(), dropped, round(lost, 4)
+
+
+def finish(geom: Any, resolution_m: int | None = None) -> Finished:
+    """Clip to the index, make it lean (with a resolution), simplify for storage, measure: what set_polygon reports
+    and stores."""
     import shapely
 
     geom = shapely.make_valid(area_only(geom))
     full = geodesic_area_km2(geom)
     clipped, regions = clip_to_index(geom)
+    dropped, lost = 0, 0.0
+    if resolution_m is not None:
+        clipped, dropped, lost = lean(clipped, resolution_m)
     tol = 0.0
     for t in SIMPLIFY_DEG:
         if _vertices(clipped) <= MAX_VERTICES:
@@ -178,4 +208,7 @@ def finish(geom: Any) -> Finished:
         clipped = area_only(shapely.make_valid(clipped.simplify(t, preserve_topology=True)))
     area = geodesic_area_km2(clipped)
     cov = min(1.0, area / full) if full > 0 else 0.0
-    return Finished(clipped, round(area, 3), round(full, 3), round(cov, 4), regions, _vertices(clipped), tol)
+    n = len(shapely.get_parts(clipped))
+    return Finished(
+        clipped, round(area, 3), round(full, 3), round(cov, 4), regions, _vertices(clipped), tol, n, dropped, lost
+    )

@@ -224,3 +224,23 @@ def test_fetch_theme_osm_and_padus():
     none = asyncio.run(fetch_theme(FakeConn({'"osm_polygons"': [(0, None)]}), "islands", "NL"))
     assert none.found == 0
     assert none.geometry is None
+
+
+def test_lean_drops_slivers_and_pinholes():
+    from shapely.geometry import MultiPolygon, Polygon
+
+    from earthgrep_tools.scope_geom import lean
+
+    big = box(-71.9, 42.2, -71.5, 42.5)
+    pinhole = box(-71.70, 42.30, -71.7001, 42.3001)  # ~100 m²: no whole cell
+    holed = Polygon(big.exterior, [pinhole.exterior])
+    sliver = box(-71.3, 42.3, -71.2999, 42.3002)  # ~180 m²
+    geom, dropped, km2 = lean(MultiPolygon([holed, sliver]), 40)
+    assert dropped == 1
+    assert 0 < km2 < 0.001
+    assert geom.geom_type == "Polygon"
+    assert len(geom.interiors) == 0
+    f = finish(MultiPolygon([holed, sliver, box(-71.4, 42.2, -71.3, 42.3)]), 40)
+    assert f.parts == 2
+    assert f.dropped_parts == 1
+    assert finish(big).dropped_parts == 0  # without a resolution nothing is dropped
