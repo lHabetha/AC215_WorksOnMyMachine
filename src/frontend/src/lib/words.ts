@@ -146,6 +146,9 @@ export const CHAT_WORDS = {
   send: "Send",
   stop: "Stop",
   sending: "Sending…",
+  about: (handle: string | null, title: string | null) =>
+    `About ${[handle, title].filter(Boolean).join(" · ") || "these results"}`,
+  aboutClear: "Not about this search",
   working: "Working…",
   ended: (why: string) =>
     ({

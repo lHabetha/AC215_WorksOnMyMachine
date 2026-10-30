@@ -5,7 +5,7 @@ import { useEffect, useRef } from "react";
 import { FILTER_WORDS, MARK_WORDS, TIER_WORDS, type TierId } from "../lib/words";
 import { shownRound } from "./exportRound";
 import { IconThumb } from "./icons";
-import { markPlace, type Mark } from "./marks";
+import { markPlace, type Mark, type Marked } from "./marks";
 import { byTier, checkScore, MAX_SHOWN, signed, TIER_COLOR, usePicked } from "./results";
 import { setApp2, useApp2, type Filter } from "./store";
 import type { Listed } from "./turn";
@@ -86,10 +86,12 @@ function Row(props: {
   p: Listed;
   picked: boolean;
   onPick?: (id: string) => void;
-  mark: Mark | null;
+  mark: Marked | null;
   onMark?: (mark: Mark | null) => void;
 }) {
-  const { p, picked, onPick, mark, onMark } = props;
+  const { p, picked, onPick, onMark } = props;
+  const mark = props.mark?.mark ?? null;
+  const tier = props.mark?.tier;
   const score = checkScore(p);
   const reason = p.check?.reason ?? p.reason;
   return (
@@ -113,7 +115,13 @@ function Row(props: {
               {signed(score)}
             </span>
           )}
-          {mark && <span className="result-you">{MARK_WORDS.you(mark)}</span>}
+          {mark && (
+            <span className="result-you">
+              <span className="sr-only">, </span>
+              {MARK_WORDS.you(mark)}
+              {tier && tier !== p.tier && ` → ${TIER_WORDS[tier as TierId]}`}
+            </span>
+          )}
           <span className="result-score num" title="Search score">
             <span className="sr-only">, search score </span>
             {p.score.toFixed(2)}

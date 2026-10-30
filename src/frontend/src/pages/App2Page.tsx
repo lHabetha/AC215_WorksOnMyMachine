@@ -10,7 +10,7 @@ import ResultsPane from "../app2/ResultsPane";
 import Shell, { type PhoneTab } from "../app2/Shell";
 import { useMarksLoader } from "../app2/marks";
 import { usePicked } from "../app2/results";
-import { chatsChanged, setApp2 } from "../app2/store";
+import { chatsChanged, getApp2, setApp2, useApp2 } from "../app2/store";
 import { useChat } from "../app2/useChat";
 import "../app2/app2.css";
 
@@ -33,6 +33,15 @@ export default function App2Page() {
   }
   const listedCount = usePicked().places.length;
   useMarksLoader(chatId);
+  // A place picked in the results or on the map is a click on its search: the next message is about that search.
+  const selected = useApp2((s) => s.selected);
+  const { pickSearch } = chat;
+  useEffect(() => {
+    const v = getApp2().view;
+    const round = v && (v.show?.round_id ?? v.latestRound[v.searches?.active_search_id ?? ""]);
+    const searchId = round ? v.rounds[round]?.search_id : undefined;
+    if (selected && searchId) pickSearch(searchId);
+  }, [selected, pickSearch]);
   // Escape lets go of the picked place (not while typing).
   useEffect(() => {
     const esc = (e: KeyboardEvent) => {
@@ -72,6 +81,7 @@ export default function App2Page() {
           onSend={chat.send}
           onStop={chat.stop}
           onPickSearch={chat.pickSearch}
+          about={chat.picked}
         />
       }
       map={<MapPane />}

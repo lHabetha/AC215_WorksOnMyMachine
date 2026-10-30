@@ -1,25 +1,31 @@
 // The user's own Yes / No on a result. A search's labels are Haiku's scores plus these marks (a mark beats Haiku's
-// label; LR counts it double). Marked here at once (optimistic), saved with PUT /searches/{id}/places/{id}/mark, and
-// read back from GET /chats/{id} (the searches' labels with source "user"), so they survive a reload.
+// label; LR counts it double). Marked here at once (optimistic), saved with PUT /searches/{id}/places/{id}/mark
+// (API 1.3.2, which answers with the place's tier after the mark), and read back from GET /chats/{id}
+// (SearchDetail.marks), so they survive a reload.
 import { useEffect } from "react";
-import { getChat, type ChatDetail } from "../api/client";
+import { getChat, markPlace as putMark, type ChatDetail, type PlaceMark } from "../api/client";
 import { getApp2, setApp2, useApp2 } from "./store";
+import type { Tier } from "./turn";
 
 export type Mark = "yes" | "no";
+/** A marked place: the mark and the tier it now has (a mark beats Haiku's label). */
+export interface Marked {
+  mark: Mark;
+  tier: Tier;
+}
 /** search id -> place id -> mark */
-export type Marks = Record<string, Record<string, Mark>>;
+export type Marks = Record<string, Record<string, Marked>>;
 
-/** The user's marks in a chat's detail: the latest user label of each place, sure_yes = yes, sure_no = no. */
+const marked = (m: PlaceMark): Marked | null => (m.mark ? { mark: m.mark, tier: m.tier } : null);
+
+/** The user's marks in a chat's detail (SearchDetail.marks). */
 export function marksOf(detail: Pick<ChatDetail, "searches">): Marks {
   const out: Marks = {};
   for (const s of detail.searches) {
-    const labels = (s.labels ?? []).filter((l) => l.source === "user");
-    labels.sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
-    const m: Record<string, Mark> = {};
-    for (const l of labels) {
-      if (l.label === "sure_yes" || l.label === "likely_yes") m[l.place_id] = "yes";
-      else if (l.label === "sure_no" || l.label === "likely_no") m[l.place_id] = "no";
-      else delete m[l.place_id]; // a cleared mark
+    const m: Record<string, Marked> = {};
+    for (const pm of s.marks ?? []) {
+      const x = marked(pm);
+      if (x) m[pm.place_id] = x;
     }
     out[s.search.id] = m;
   }
@@ -27,31 +33,22 @@ export function marksOf(detail: Pick<ChatDetail, "searches">): Marks {
 }
 
 /** The marks with one place's mark set (or cleared with null). */
-export function withMark(marks: Marks, searchId: string, placeId: string, mark: Mark | null): Marks {
+export function withMark(marks: Marks, searchId: string, placeId: string, mark: Marked | null): Marks {
   const m = { ...marks[searchId] };
   if (mark) m[placeId] = mark;
   else delete m[placeId];
   return { ...marks, [searchId]: m };
 }
 
-/** PUT the mark; "clear" takes it away. */
-export async function putMark(searchId: string, placeId: string, mark: Mark | null): Promise<void> {
-  const url = `/api/v1/searches/${encodeURIComponent(searchId)}/places/${encodeURIComponent(placeId)}/mark`;
-  const r = await fetch(url, {
-    method: "PUT",
-    credentials: "same-origin",
-    headers: { "Content-Type": "application/json", "X-Earthgrep-Client": "web/1" },
-    body: JSON.stringify({ mark: mark ?? "clear" }),
-  });
-  if (!r.ok) throw new Error(`The server answered ${r.status}.`);
-}
-
-/** Marks a place at once and saves it; a failed save puts the old mark back and says so. */
+/** Marks a place at once (its tier guessed until the server answers) and saves it; a failed save puts the old mark
+ * back and says so. */
 export async function markPlace(searchId: string, placeId: string, mark: Mark | null) {
   const before = getApp2().marks[searchId]?.[placeId] ?? null;
-  setApp2((s) => ({ marks: withMark(s.marks, searchId, placeId, mark), markError: null }));
+  const guess: Marked | null = mark && { mark, tier: mark === "yes" ? "sure_yes" : "sure_no" };
+  setApp2((s) => ({ marks: withMark(s.marks, searchId, placeId, guess), markError: null }));
   try {
-    await putMark(searchId, placeId, mark);
+    const saved = await putMark(searchId, placeId, mark ?? "clear");
+    setApp2((s) => ({ marks: withMark(s.marks, searchId, placeId, marked(saved)) }));
   } catch {
     setApp2((s) => ({
       marks: withMark(s.marks, searchId, placeId, before),
