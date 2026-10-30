@@ -13,11 +13,12 @@ from earthgrep_search.index import Scanner, load_build, plan
 TOKEN = {"X-Internal-Token": "test-token"}
 
 
-def client_for(monkeypatch, index_dir, tmp_path):
+def client_for(monkeypatch, index_dir, tmp_path, change="1"):
     monkeypatch.setenv("EARTHGREP_INDEX_DIR", str(index_dir))
     monkeypatch.setenv("EARTHGREP_CACHE_DIR", str(tmp_path / "cache"))
     monkeypatch.setenv("EARTHGREP_WORKERS", "1")
     monkeypatch.setenv("SEARCH_INTERNAL_TOKEN", "test-token")
+    monkeypatch.setenv("EARTHGREP_CHANGE", change)
     return TestClient(app)
 
 
@@ -243,3 +244,13 @@ def test_v1_change_rejects(monkeypatch, tmp_path, two_layers, loaded, kw, text):
         assert r.status_code == 422
         assert text in r.text
         assert c.post("/v1/change", json=change_query()).status_code == 401
+
+
+def test_v1_change_off_by_default(monkeypatch, tmp_path, two_layers, loaded):
+    root, _, _ = two_layers
+    monkeypatch.delenv("EARTHGREP_CHANGE", raising=False)
+    with client_for(monkeypatch, root, tmp_path, change="0") as c:
+        loaded(c)
+        r = c.post("/v1/change", json=change_query(), headers=TOKEN)
+        assert r.status_code == 501
+        assert "EARTHGREP_CHANGE=1" in r.text

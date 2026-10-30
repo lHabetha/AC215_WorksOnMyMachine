@@ -61,6 +61,9 @@ region, `US-NONE`, `k_sites` > 100, a non-polygon geometry, too many items), 503
 
 ## How `/v1/change` works (added 29 Oct 2026)
 
+Off by default: the search box answers 501 until `EARTHGREP_CHANGE=1` is set (30 Oct 2026, so it lands without
+changing app or dev).
+
 Change queries ("solar farms built between 2018 and 2023", "forest lost since 2020") over two layers of the same
 resolution, with the method chosen in the multiyear evaluation (`docs/multiyear-new-england.md` §4, §6.5;
 `experiments/multiyear-ne/`). Code: `earthgrep_search/change.py`.

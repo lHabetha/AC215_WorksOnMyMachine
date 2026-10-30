@@ -473,6 +473,8 @@ def v1_search(req: V1SearchRequest) -> V1SearchResponse | SearchV2Response:
 @app.post("/v1/change", dependencies=[Depends(require_token)])
 def v1_change(req: V1ChangeRequest) -> V1ChangeResponse:
     st = _state()
+    if not st.settings.change:
+        raise HTTPException(501, "change queries are off on this box (EARTHGREP_CHANGE=1 turns them on)")
     if st.build is None or st.scanner is None:
         raise HTTPException(503, "index loading")
     if req.layer_from == req.layer_to:

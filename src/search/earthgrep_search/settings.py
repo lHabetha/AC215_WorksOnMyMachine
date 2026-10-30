@@ -41,7 +41,8 @@ class SearchSettings(BaseSettings):
     scope_max_cells: int = Field(1_000_000_000, ge=1)  # cells inside one polygon (4 bytes each on disk)
     scope_max_read_cells: int = Field(5_000_000_000, ge=1)  # cells of the touched regions read to make a mask
 
-    # /v1/change
+    # /v1/change (multiyear change queries, docs/multiyear-new-england.md step 3; nothing calls it yet)
+    change: bool = False  # EARTHGREP_CHANGE=1 turns /v1/change on (needs both layers on local disk)
     # anchor-year cells above the line kept per query: New England solar 2018 -> 2023 had 4.5 M in the scanned 10 %
     change_max_cells: int = Field(6_000_000, ge=1000)
     change_top_cells: int = Field(50_000, ge=100)  # cells with the largest change merged into sites
