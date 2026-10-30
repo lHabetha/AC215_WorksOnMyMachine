@@ -310,7 +310,7 @@ The numbers below live in `earthgrep.agent_schemas` (constants) and `AgentSettin
 
 ## D26. Scan depth is set by the search service, never by the user or the agent [decision, 29 Oct 2026]
 
-- Initial search: `max(0.6 % of the scope's cells, n)`; refine: `max(base, min(4 % of the scope's cells, 400 M))`.
+- Initial search: `max(0.6 % of the scope's cells, n)`; refine: `max(base, min(4 % of the scope's cells, 200 M))` (cap 400 M until 29 Oct: E1 measured ~10 M cells/s on the search box, so 400 M took 41 s; one LR call has 40 s, `LR_DEADLINE_S`).
   `n` is what a 0.5 s query scans: 6,000,000 cells until experiment E1 measures it on the search box. Small scopes are
   scanned in full. Code: `earthgrep.search_v2.scan_cells`.
 - Why: 0.6 % only beats `n` above about 1 B cells (US, Canada, Brazil, Argentina, Mexico, multi-country scopes); a

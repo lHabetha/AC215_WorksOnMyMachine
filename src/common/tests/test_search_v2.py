@@ -9,7 +9,7 @@ def test_scan_rule() -> None:
     assert sv.scan_cells(sv.ScanRule.base, 13_000_000) == 6_000_000  # Massachusetts: n
     assert sv.scan_cells(sv.ScanRule.base, 4_900_000_000) == 29_400_000  # contiguous US: 0.6 %
     assert sv.scan_cells(sv.ScanRule.lr, 430_000_000) == 17_200_000  # Texas: 4 %
-    assert sv.scan_cells(sv.ScanRule.lr, 27_000_000_000) == 400_000_000  # all countries: cap
+    assert sv.scan_cells(sv.ScanRule.lr, 27_000_000_000) == 200_000_000  # all countries: cap
     assert sv.scan_cells(sv.ScanRule.lr, 13_000_000) == 6_000_000
 
 

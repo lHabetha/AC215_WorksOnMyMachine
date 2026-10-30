@@ -4,7 +4,7 @@ The MS2 path (index.plan + Scanner.run + sites.make_sites, the scan_fraction / m
 requests come here. Differences:
 
 - Budget: earthgrep.search_v2.scan_cells(rule, cells in scope, n): base = max(0.6 % of the scope, n), lr = max(base,
-  min(4 %, 400 M)); n is the service's setting (EARTHGREP_SCAN_N_CELLS, set by E1), never the caller's.
+  min(4 %, 200 M)); n is the service's setting (EARTHGREP_SCAN_N_CELLS, set by E1), never the caller's.
 - Scope: whole index regions, or a polygon mask = per touched region a sorted list of the region's row numbers inside
   the polygon (`<mask_dir>/<REGION>.rows`, uint32; row = position of the cell in the region's .bin, cluster by
   cluster). Clusters are ranked by centroid score and taken until the scope's cells in them reach the budget; masked

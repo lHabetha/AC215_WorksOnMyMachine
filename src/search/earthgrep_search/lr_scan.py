@@ -1,7 +1,7 @@
 """POST /v1/lr on the search box (P35; 01-final-proposal "LR: the first version"; models in earthgrep.search_v2).
 
 One call: read the training cells on the box, fit the anchored LR (earthgrep.lr), scan the scope with the LR rule
-(max(base, min(4 % of the scope's cells, 400 M))) reading clusters best-first by centroid score plus every cluster
+(max(base, min(4 % of the scope's cells, 200 M))) reading clusters best-first by centroid score plus every cluster
 that holds a yes cell, merge cells into places, return the top places and the 65-number direction. The model is not
 kept. At most LR_MAX_CONCURRENT_SCANS run at once, so other searches keep going.
 
