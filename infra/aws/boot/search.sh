@@ -44,7 +44,8 @@ fi
 blkid "$dev" >/dev/null || mkfs.xfs -q -f -L egindex "$dev"
 mkdir -p /mnt/index
 mount -o noatime "$dev" /mnt/index
-mkdir -p /mnt/index/.remote && chown 10001 /mnt/index/.remote   # S3 mirror, written by the search image (uid 10001)
+# S3 mirror and polygon masks, written by the search image (uid 10001)
+mkdir -p /mnt/index/.remote /mnt/index/.scopes && chown 10001 /mnt/index/.remote /mnt/index/.scopes
 MOUNT
 chmod 755 /opt/earthgrep/mount-nvme.sh
 
