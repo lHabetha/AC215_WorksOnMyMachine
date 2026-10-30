@@ -5,12 +5,18 @@ A tool raises ToolFail anywhere in its run and turns it into its output with `fa
 refusal, still ends with status, next and budget.
 """
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from uuid import UUID
 
-from earthgrep.agent_schemas import Gate, Place, PlaceOrigin, Round, Scope, Search, SearchType, ToolStatus
+from earthgrep.agent_schemas import Gate, Place, PlaceOrigin, Round, Scope, Search, SearchType, ToolStatus, layer_name
+from earthgrep.runlog import get_logger
+from earthgrep.search_v2 import ScopeCreate
+from earthgrep_agents.backends import SearchError
 from earthgrep_agents.v2.api import ToolContext, ToolResult
 from earthgrep_agents.v2.schemas import ToolOut
+
+log = get_logger("agents")
 
 
 class ToolFail(Exception):
@@ -100,3 +106,33 @@ def changed_line(prev: Round | None, cur: Round, added_sources: set[str] | None 
     if cur.potential_results != prev.potential_results:
         parts.append(f"{cur.potential_results} potential results instead of {prev.potential_results}")
     return f"Changed since round {prev.n}: " + ("; ".join(parts) if parts else "nothing")
+
+
+async def ensure_search_scope(ctx: ToolContext, scope: Scope, force: bool = False) -> str | None:
+    """The search service's mask id for a polygon scope; the stored GeoJSON is posted again when the service lost
+    the id (a new build or a wiped instance store: GET answers 404) or when `force` (a scan answered 422). Same
+    polygon + layer + build = the same id, so nothing needs saving. None for whole-region scopes."""
+    if scope.kind != "polygon" or not scope.polygon:
+        return None
+    if not force and scope.search_scope_id and await ctx.search.get_scope(scope.search_scope_id) is not None:
+        return scope.search_scope_id
+    info = await ctx.search.create_scope(
+        ScopeCreate(geometry=scope.polygon, layer=layer_name(scope.resolution_m), name=scope.label)
+    )
+    log.info(
+        "v2 scope re-posted",
+        extra={"run_id": ctx.run_id, "scope": str(scope.id), "old": scope.search_scope_id, "scope_id": info.scope_id},
+    )  # fmt: skip
+    return info.scope_id
+
+
+async def scan_in_scope[T](ctx: ToolContext, scope: Scope, scan: Callable[[str | None], Awaitable[T]]) -> T:
+    """Runs a scan with the scope's live mask id; on a 422 for a polygon scope (the mask is gone) posts the polygon
+    again once and retries."""
+    sid = await ensure_search_scope(ctx, scope)
+    try:
+        return await scan(sid)
+    except SearchError as e:
+        if e.status != 422 or scope.kind != "polygon":
+            raise
+        return await scan(await ensure_search_scope(ctx, scope, force=True))

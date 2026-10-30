@@ -44,11 +44,18 @@ from earthgrep.agent_schemas import (
 )
 from earthgrep.chats import ChatStore, latest_labels
 from earthgrep.runlog import get_logger
-from earthgrep.search_v2 import ScanRule, ScanStats, SearchV2Request, SiteV2, VectorsCellsRequest
+from earthgrep.search_v2 import ScanRule, ScanStats, SearchV2Request, SearchV2Response, SiteV2, VectorsCellsRequest
 from earthgrep_agents.backends import SearchError
 from earthgrep_agents.v2.api import ToolContext, ToolResult
 from earthgrep_agents.v2.schemas import SearchIn, SearchOut, TopResult
-from earthgrep_agents.v2.tools.common import ToolFail, changed_line, fail_result, load_search, result_ref
+from earthgrep_agents.v2.tools.common import (
+    ToolFail,
+    changed_line,
+    fail_result,
+    load_search,
+    result_ref,
+    scan_in_scope,
+)
 
 log = get_logger("agents")
 
@@ -100,11 +107,15 @@ async def initial_scan(
     ctx: ToolContext, search: Search, scope: Scope, examples: list[Place], labels: list[Label]
 ) -> RoundScan:
     m = await example_mean(ctx, scope, examples)
-    req = SearchV2Request(
-        regions=scope.regions or ["US"], scope_id=scope.search_scope_id, layer=layer_name(scope.resolution_m),
-        vector=m, k_sites=search.potential_results, scan_rule=ScanRule.base, return_cells=True,
-    )  # fmt: skip
-    resp = await ctx.search.search(req)
+
+    async def scan(scope_id: str | None) -> SearchV2Response:
+        req = SearchV2Request(
+            regions=scope.regions or ["US"], scope_id=scope_id, layer=layer_name(scope.resolution_m),
+            vector=m, k_sites=search.potential_results, scan_rule=ScanRule.base, return_cells=True,
+        )  # fmt: skip
+        return await ctx.search.search(req)
+
+    resp = await scan_in_scope(ctx, scope, scan)
     return RoundScan(direction=m, sites=resp.sites, stats=resp.stats)
 
 

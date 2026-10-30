@@ -36,6 +36,7 @@ from earthgrep_agents.backends import SearchError
 from earthgrep_agents.v2.api import ToolContext, ToolResult
 from earthgrep_agents.v2.schemas import PartFound, PolygonPart, SetPolygonIn, SetPolygonOut
 from earthgrep_agents.v2.tools.common import ToolFail, fail_result, load_search, scope_line
+from earthgrep_agents.v2.tools.common import ensure_search_scope as ensure_search_scope  # re-exported
 from earthgrep_tools import aliases, scope_geom, scope_osm
 from earthgrep_tools.scope_osm import PartGeom
 
@@ -205,20 +206,6 @@ async def fetch_part(db: ScopeDb, p: PolygonPart) -> PartGeom:
         f"; not found: {', '.join(n for n, _ in missing[:10])}" if missing else ""
     )
     return part
-
-
-async def ensure_search_scope(ctx: ToolContext, scope: Scope) -> str | None:
-    """The search service's scope id for a polygon scope, re-posted from the stored GeoJSON when the service lost it
-    (new build, wiped instance store). None for region scopes."""
-    if scope.kind != "polygon" or not scope.polygon:
-        return None
-    if scope.search_scope_id and await ctx.search.get_scope(scope.search_scope_id) is not None:
-        return scope.search_scope_id
-    info = await ctx.search.create_scope(
-        ScopeCreate(geometry=scope.polygon, layer=layer_name(scope.resolution_m), name=scope.label)
-    )
-    log.info("v2 scope re-posted", extra={"run_id": ctx.run_id, "scope": str(scope.id), "scope_id": info.scope_id})
-    return info.scope_id
 
 
 class SetPolygonTool:
