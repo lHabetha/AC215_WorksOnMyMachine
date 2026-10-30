@@ -188,9 +188,10 @@ export function usePlacesLayer(map: MapLibreMap | null, padding: PaddingOptions)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, areaKey]);
 
-  // A new round: fit its places (or its area while none are listed yet) into view.
+  // A new round, or "Show all places": fit its places (or its area while none are listed yet) into view.
   const roundId = round?.round_id ?? null;
   const fitKey = places.length ? roundId : area && scope?.id;
+  const fitAll = useApp2((s) => s.fitAll);
   useEffect(() => {
     if (!map || !fitKey) return;
     const coords: number[][] = places.length ? places.map((p) => [p.lon, p.lat]) : positions(area?.coordinates);
@@ -202,9 +203,9 @@ export function usePlacesLayer(map: MapLibreMap | null, padding: PaddingOptions)
       maxZoom: 11,
       duration: reduced() ? 0 : 900,
     });
-    // Only when another round or scope is shown, not on every poll.
+    // Only when another round or scope is shown (or the user asks), not on every poll.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [map, fitKey]);
+  }, [map, fitKey, fitAll]);
 
   // The picked place (a row or a dot): highlighted, and the map goes there at once, its outline filling the view.
   useEffect(() => {

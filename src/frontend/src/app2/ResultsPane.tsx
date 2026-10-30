@@ -5,8 +5,8 @@
 // map flies to it; Back returns to the list where it was.
 import { useEffect, useRef, useState } from "react";
 import { regionName, useRegions } from "../lib/catalog";
-import { FILTER_WORDS, MARK_WORDS, TIER_WORDS, type TierId } from "../lib/words";
-import { shownRound, shownScope } from "./exportRound";
+import { FILTER_WORDS, FINDS_WORDS, MARK_WORDS, TIER_WORDS, type TierId } from "../lib/words";
+import { exportRound, shownRound, shownScope } from "./exportRound";
 import { Thumb, TierBar } from "./FindsCard";
 import { IconThumb } from "./icons";
 import { markPlace, type Mark, type Marked } from "./marks";
@@ -98,6 +98,16 @@ function List({
         </header>
       )}
       {!!places.length && <TierBar places={places} onTier={toTier} />}
+      {view && round && !!places.length && (
+        <p className="results-export" title={FINDS_WORDS.exportHint}>
+          {FINDS_WORDS.exportAs}
+          {(["csv", "json"] as const).map((f) => (
+            <button key={f} type="button" onClick={() => exportRound(view, f)}>
+              {f.toUpperCase()}
+            </button>
+          ))}
+        </p>
+      )}
       <div className="results-filter" role="group" aria-label="Show">
         {FILTERS.map((f) => (
           <button key={f} type="button" aria-pressed={filter === f} onClick={() => setApp2({ filter: f })}>
@@ -207,7 +217,7 @@ function Row(props: {
               data-mark={m}
               aria-pressed={mark === m}
               aria-label={MARK_WORDS.button(m, p.rank)}
-              title={MARK_WORDS[m]}
+              title={MARK_WORDS.title(m)}
               onClick={() => onMark(mark === m ? null : m)}
             >
               <IconThumb down={m === "no"} />

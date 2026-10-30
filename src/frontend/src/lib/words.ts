@@ -217,9 +217,10 @@ export const FINAL_WORDS = {
 export const MARK_WORDS = {
   yes: "Yes",
   no: "No",
-  you: (m: "yes" | "no") => `you: ${m === "yes" ? "yes" : "no"}`,
+  you: (m: "yes" | "no") => `you: ${m === "yes" ? "a match" : "not a match"}`,
   button: (m: "yes" | "no", rank: number) => `Mark #${rank} ${m === "yes" ? "yes, a match" : "no, not a match"}`,
-  hint: "Mark results yes or no, then ask me to refine.",
+  title: (m: "yes" | "no") => (m === "yes" ? "It is a match" : "Not a match"),
+  hint: "Thumbs up: it is a match. Thumbs down: it isn't. Ask me to refine and I learn from your marks.",
 } as const;
 
 /** The large view of a checked chip. */
@@ -313,6 +314,10 @@ export const FINDS_WORDS = {
   copy: "Copy",
   copied: "Copied",
   onMap: "Show on the map",
+  showAll: (n: number) => `Show all ${count(n, "place")}`,
+  showArea: "Show the whole area",
+  exportAs: "Export",
+  exportHint: "Every place of this round, with scores, reasons and coordinates",
   googleMaps: "Google Maps",
   osm: "OpenStreetMap",
   yourMark: "Is it a match?",

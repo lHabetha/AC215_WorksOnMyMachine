@@ -7,10 +7,13 @@ import { MapLibreMap, NavigationControl, setWorkerUrl, type LngLatBoundsLike, ty
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { IMAGERY_CREDIT } from "../lib/imagery";
 import { IMAGERY_FILL_TILES, registerImageryFill } from "../lib/imageryFill";
-import { AREA_WORDS } from "../lib/words";
+import { AREA_WORDS, FINDS_WORDS } from "../lib/words";
 import { shownScope } from "./exportRound";
+import { IconFit } from "./icons";
 import { usePlacesLayer } from "./placesLayer";
-import { useApp2 } from "./store";
+import { usePicked } from "./results";
+import { showAllPlaces, useApp2 } from "./store";
+import { searchArea } from "./turn";
 
 setWorkerUrl(workerUrl);
 // Where Esri has no fine imagery, a coarser tile enlarged instead of its grey "not yet available" tile.
@@ -33,7 +36,21 @@ export default function MapPane({ onMap }: { onMap?: (m: MapLibreMap | null) => 
         }}
       />
       <AreaTag />
+      <ShowAll />
     </NoMap>
+  );
+}
+
+/** Back out to every place found (after zooming into one), or to the area before any are listed. */
+function ShowAll() {
+  const n = usePicked().places.length;
+  const hasArea = useApp2((s) => !!(s.view && searchArea(shownScope(s.view))));
+  if (!n && !hasArea) return null;
+  return (
+    <button type="button" className="show-all" onClick={showAllPlaces}>
+      <IconFit />
+      {n ? FINDS_WORDS.showAll(n) : FINDS_WORDS.showArea}
+    </button>
   );
 }
 

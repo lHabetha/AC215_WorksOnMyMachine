@@ -30,8 +30,10 @@ export interface App2State {
   revealWide: number;
   /** Text a "Dig deeper" button put in the composer; `n` tells two equal drafts apart. */
   draft: { text: string; n: number } | null;
-  /** Bumped to fly the map to the picked place again ("Zoom to it"). */
+  /** Bumped to fly the map to the picked place again ("Show on the map"). */
   zoom: number;
+  /** Bumped to fit every listed place into the map again ("Show all places"). */
+  fitAll: number;
 }
 
 const COST_KEY = "eg.app2.showCost";
@@ -57,6 +59,7 @@ const INITIAL: App2State = {
   revealWide: 0,
   draft: null,
   zoom: 0,
+  fitAll: 0,
 };
 let state: App2State = INITIAL;
 const listeners = new Set<() => void>();
@@ -84,6 +87,9 @@ export const revealResults = (placeId?: string) =>
 
 /** Put a message in the composer for the user to finish and send. */
 export const draftMessage = (text: string) => setApp2((s) => ({ draft: { text, n: (s.draft?.n ?? 0) + 1 } }));
+
+/** Fit every listed place (or the area, before any) into the map again. */
+export const showAllPlaces = () => setApp2((s) => ({ fitAll: s.fitAll + 1 }));
 
 /** Fly the map to the picked place again. */
 export const zoomToSelected = () => setApp2((s) => ({ zoom: s.zoom + 1 }));
