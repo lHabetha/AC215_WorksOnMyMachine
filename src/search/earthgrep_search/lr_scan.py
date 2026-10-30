@@ -5,9 +5,9 @@ One call: read the training cells on the box, fit the anchored LR (earthgrep.lr)
 that holds a yes cell, merge cells into places, return the top places and the 65-number direction. The model is not
 kept. At most LR_MAX_CONCURRENT_SCANS run at once, so other searches keep going.
 
-The box work (cell lookup, background sample, scan) goes through `LrBox`; `BoxAdapter` implements it over the v2
-scan path (scanv2.find_sites). Interim until agent 3's next PRs: cells are looked up in the source COGs (cellcache
-will put its cache in front) and the background is drawn from the scope's index rows (/v1/sample, P18).
+The box work goes through `LrBox`; `BoxAdapter` implements it with the search service's own pieces: cell lookup
+(cellcache.lookup_cells: the cache, then the COGs), the background sampler of /v1/sample (sample.read_sample) and
+the v2 scan (scanv2.find_sites). Layers read from S3 fetch the clusters a sample or scan needs first.
 """
 
 import threading
@@ -19,14 +19,13 @@ from typing import Any, Protocol
 import numpy as np
 
 from earthgrep import lr
-from earthgrep.aef import DIM, MASKED, decode
+from earthgrep.aef import MASKED, decode
 from earthgrep.agent_schemas import LR_MAX_CONCURRENT_SCANS, SCAN_N_CELLS
 from earthgrep.runlog import get_logger
 from earthgrep.search_v2 import LrFit, LrRequest, LrResponse, LrTimings, ScanRule, ScanStats, SiteV2, scan_cells
-from earthgrep_search import scanv2
-from earthgrep_search.index import Build, Scanner
+from earthgrep_search import sample, scanv2
+from earthgrep_search.index import Build, Plan, Scanner
 from earthgrep_search.sites import cell_centres
-from earthgrep_search.vectors import VectorReader
 
 log = get_logger("search.lr")
 
@@ -155,56 +154,23 @@ def run_lr(req: LrRequest, box: LrBox, scan_n: int = SCAN_N_CELLS) -> LrResponse
     )
 
 
-# ---- the box adapter over the v2 scan path (scanv2) ----
+# ---- the box adapter over the search service's v2 pieces ----
 
 Lookup = Callable[[np.ndarray], tuple[np.ndarray, np.ndarray]]
 
 
-def cog_lookup(reader: VectorReader) -> Lookup:
-    """Cell vectors from the source COGs at each cell's centre (cellcache's fallback; its cache comes first)."""
-
-    def lookup(cell_ids: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        lon, lat, _ = cell_centres(np.asarray(cell_ids, np.uint64))
-        raw = reader.read_cells(lon, lat)
-        return raw, raw[:, 0] != MASKED
-
-    return lookup
-
-
-def index_sample(build: Build, scope: scanv2.Scope, n: int, seed: int) -> tuple[np.ndarray, np.ndarray]:
-    """n cells drawn uniformly from the scope's index rows, the same for the same seed and scope (interim, until
-    agent 3's /v1/sample (P18) gives the shared sampler). Returns (cell ids uint64, int8 vectors)."""
-    flat = scope.counts.ravel()
-    total = int(flat.sum())
-    if not total or not n:
-        return np.empty(0, np.uint64), np.empty((0, DIM), np.int8)
-    pick = np.sort(np.random.default_rng(seed).choice(total, min(n, total), replace=False))
-    cum = np.cumsum(flat)
-    slot = np.searchsorted(cum, pick, side="right")  # (scope region, cluster) of each pick
-    j = pick - (cum[slot] - flat[slot])
-    ri, c = np.divmod(slot, build.k)
-    r = np.asarray(scope.regions)[ri]
-    off, cnt = build.offsets[r, c], build.counts[r, c]
-    vec = scanv2.read_vectors(build, r, off + j * DIM)
-    ids = np.empty(len(pick), np.uint64)
-    for reg in np.unique(r).tolist():
-        sel = np.flatnonzero(r == reg)
-        mm = np.memmap(build.path / f"{build.regions[reg]}.bin", dtype=np.uint8, mode="r")
-        at = (off[sel] + cnt[sel] * DIM + j[sel] * 8)[:, None] + np.arange(8)
-        ids[sel] = mm[at].view("<u8").ravel()
-    return ids, vec
-
-
 @dataclass
 class BoxAdapter:
-    """LrBox over one layer's build and scanner and a region scope: scans through scanv2.find_sites."""
+    """LrBox over one layer's build and scanner and a scope."""
 
     build: Build
     scanner: Scanner
     scope: scanv2.Scope
-    lookup: Lookup
+    lookup: Lookup  # cell ids -> (int8 vectors, found): cellcache.lookup_cells for the layer
     top: int  # best cells kept (app.v2_top)
     exclude_m: float = 200.0
+    fetch: Callable[[Plan], object] | None = None  # a layer read from S3: fetch a plan's clusters first
+    cache: scanv2.CellSink | None = None  # result cells go here, for the next round's lookups
 
     @property
     def centroids(self) -> np.ndarray:
@@ -218,16 +184,21 @@ class BoxAdapter:
         return self.lookup(cell_ids)
 
     def sample(self, n: int, seed: int) -> tuple[np.ndarray, np.ndarray]:
-        return index_sample(self.build, self.scope, n, seed)
+        if self.fetch is not None:
+            self.fetch(sample.sample_plan(self.scope, n, seed))
+        return sample.read_sample(self.build, self.scope, n, seed, [], 0.0)  # the yes exclusion is earthgrep.lr's
 
     def find_sites(
         self, q: np.ndarray, *, cells: int, score_offset: float, extra_clusters: np.ndarray, req: LrRequest
     ) -> tuple[list[dict[str, Any]], ScanStats]:
         t0 = time.perf_counter()
+        extra = extra_clusters.tolist()
+        if self.fetch is not None:
+            self.fetch(scanv2.plan_scope(self.build, q, self.scope, cells, extra))
         res = scanv2.find_sites(
             self.build, self.scanner, self.scope, q, cells=cells, k_sites=req.k_sites, top=self.top,
             merge_m=req.merge_m, exclude=req.exclude, exclude_m=self.exclude_m, return_cells=req.return_cells,
-            extra_clusters=extra_clusters.tolist(), score_offset=score_offset,
+            extra_clusters=extra, score_offset=score_offset, cache=self.cache,
         )  # fmt: skip
         stats = res.stats | {
             "layer": self.build.layer,

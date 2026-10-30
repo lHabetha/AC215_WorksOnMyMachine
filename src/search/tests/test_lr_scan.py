@@ -1,7 +1,7 @@
 """/v1/lr (earthgrep_search.lr_scan) on the synthetic index and, for timing, the Rhode Island sample.
 
-The real BoxAdapter (scanv2.find_sites, index_sample) runs; only the cell lookup reads the index files instead of
-the source COGs, so the tests stay offline.
+The real BoxAdapter (scanv2.find_sites, sample.read_sample) runs; the cell lookup reads the index files (or, for
+the route, the box's cell cache is filled first) instead of the source COGs, so the tests stay offline.
 """
 
 import threading
@@ -138,16 +138,18 @@ def test_lr_busy(box, monkeypatch):
 def test_lr_route(monkeypatch, synthetic_index, tmp_path, loaded):
     b = load_build(resolve_build_dir(synthetic_index, "l40-2024"), "l40-2024")
     cells = IndexCells(b, b.region_index(["US"]))
-    monkeypatch.setattr(lr_scan, "cog_lookup", lambda reader: cells)
     body = lr_request(request(cells, n_yes=5, n_no=5)).model_dump(mode="json")
     for k, v in {"INDEX_DIR": synthetic_index, "CACHE_DIR": tmp_path / "cache", "WORKERS": "1"}.items():
         monkeypatch.setenv(f"EARTHGREP_{k}", str(v))
     monkeypatch.setenv("SEARCH_INTERNAL_TOKEN", "test-token")
     with TestClient(app) as c:
         loaded(c)
+        ids = np.array([i for p in body["places"] for i in p["cell_ids"]], np.uint64)
+        c.app.state.search.cells.put("l40-2024", ids, cells(ids)[0])  # as earlier searches would have
         r = c.post("/v1/lr", json=body, headers=TOKEN)
         assert r.status_code == 200, r.text
         assert len(r.json()["direction"]) == 65
+        assert r.json()["fit"]["positives"] == 5
         too_few = body | {"places": body["places"][:2]}
         assert c.post("/v1/lr", json=too_few, headers=TOKEN).status_code == 422
         assert c.post("/v1/lr", json=body | {"scope_id": "sc1"}, headers=TOKEN).status_code == 501
