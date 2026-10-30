@@ -77,10 +77,22 @@ class Labels:
         return out
 
     def solar_status(self, cells: np.ndarray, a: int, b: int) -> list[tuple[str, int | None]]:
-        lab, fac = self.solar.label(cells, a, b)
+        lab, _ = self.solar.label(cells, a, b)
+        t = self.solar
         out = []
-        for lb, f in zip(lab.tolist(), fac.tolist(), strict=True):
-            year = int(self.solar.year[f]) if f >= 0 else None
+        for lb, cell in zip(lab.tolist(), cells.tolist(), strict=True):
+            lo, hi = (
+                np.searchsorted(t.cells, np.uint64(cell), "left"),
+                np.searchsorted(t.cells, np.uint64(cell), "right"),
+            )
+            years = sorted(int(t.year[f]) for f in t.fac[lo:hi])  # every footprint under the cell; label picks one
+            year = None
+            if lb == NEW:
+                year = next((y for y in years if a < y < b), None)
+            elif lb == STABLE:
+                year = next((y for y in years if y < a), None)
+            elif years:
+                year = years[0]
             out.append(({NEW: "new", STABLE: "older", OTHER: "none"}.get(lb, "dont_care"), year))
         return out
 
