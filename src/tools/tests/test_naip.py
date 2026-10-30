@@ -296,7 +296,8 @@ def test_read_rgba_one_item(corner_index, tmp_path):
 def test_read_rgba_without_overviews_falls_back_to_full_resolution(tmp_path):
     from pyproj import Transformer
 
-    p = tmp_path / "plain.tif"
+    p = tmp_path / "pytest-401" / "plain.tif"  # "401" in the path is not an auth error (was flaky in pytest-401/)
+    p.parent.mkdir()
     make_cog(p, X0, Y0, (50, 60, 70), overviews=False)
     item = naip.NaipItem("plain", str(p), wgs_bbox(X0, Y0 - 1200, X0 + 1200, Y0), date(2023, 1, 1), EPSG, RES)
     lon, lat = Transformer.from_crs(EPSG, 4326, always_xy=True).transform(X0 + 600, Y0 - 600)

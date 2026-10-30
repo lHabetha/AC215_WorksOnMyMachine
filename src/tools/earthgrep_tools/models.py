@@ -101,6 +101,44 @@ class WikidataResult(BaseModel):
     attribution: str = WIKIDATA_ATTRIBUTION
 
 
+class WikidataPlace(BaseModel):
+    """A Wikidata item with its location and its OpenStreetMap element (P402 relation, P10689 way, P11693 node)."""
+
+    qid: str
+    label: str | None = None
+    lon: float | None = None
+    lat: float | None = None
+    osm_relation: int | None = None
+    osm_way: int | None = None
+    osm_node: int | None = None
+
+    @property
+    def osm_id(self) -> str | None:
+        """ "relation/123" (as Place.osm_id), preferring the relation, then the way, then the node."""
+        for kind, v in (("relation", self.osm_relation), ("way", self.osm_way), ("node", self.osm_node)):
+            if v is not None:
+                return f"{kind}/{v}"
+        return None
+
+
+class WikidataCount(BaseModel):
+    """How many items of a class Wikidata knows in a region, and the ones it could place there."""
+
+    class_qid: str
+    region: str  # index region id ("US-MA") or ISO2 country ("NL")
+    country_qid: str | None
+    count: int  # in the region; an estimate when exact is False
+    exact: bool
+    method: Literal["country", "bbox"]  # P17 = the country, or the region's bbox + its outline
+    in_bbox: int | None = None  # method bbox: items with coordinates in the region's bbox
+    with_osm: int = 0  # of `places`, how many have an OSM element
+    places: list[WikidataPlace] = Field(default_factory=list)  # in the region, at most wikidata_count_max_items
+    truncated: bool = False  # more places existed than were listed
+    notes: list[str] = Field(default_factory=list)
+    ms: int = 0
+    attribution: str = WIKIDATA_ATTRIBUTION
+
+
 JPEG_QUALITY = 85  # chips are photos: ~58 KB and ~1 ms of CPU at 512 px, vs ~420 KB and ~90 ms as PNG
 
 

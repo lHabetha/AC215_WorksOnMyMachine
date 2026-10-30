@@ -67,6 +67,7 @@ class ToolSettings(BaseSettings):
     wikidata_sparql_url: str = "https://query.wikidata.org/sparql"
     wikidata_timeout_s: float = Field(65, gt=0)  # the query service stops queries at 60 s
     wikidata_max_rows: int = Field(500, ge=1)
+    wikidata_count_max_items: int = Field(5000, ge=1)  # wikidata_count lists at most this many places per query
 
     # Microsoft Planetary Computer data API (anonymous). The NAIP mosaic is one registered search
     # (imagery.py); naip_since restricts it to recent campaigns.
