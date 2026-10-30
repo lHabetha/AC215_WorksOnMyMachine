@@ -332,3 +332,84 @@ body.eg2-dragging .eg2 .pane {
   font-size: 11px;
   color: var(--ink-2);
 }
+
+/* ---------- chat turns ---------- */
+.eg2 .turn {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 22px;
+}
+.eg2 .user-msg {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: 8px 12px;
+  border-radius: 14px 14px 4px 14px;
+  background: var(--raised);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.eg2 .agent {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.eg2 .agent-status {
+  color: var(--muted);
+}
+.eg2 .agent-error {
+  color: var(--amber);
+}
+.eg2 .final {
+  overflow-wrap: anywhere;
+}
+.eg2 .final strong {
+  font-weight: 500;
+  color: var(--ink);
+}
+.eg2 .composer-box {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 6px 6px 6px 12px;
+  border-radius: 14px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  transition: border-color 150ms var(--ease-out);
+}
+.eg2 .composer-box:focus-within {
+  border-color: rgb(227 236 231 / 0.22);
+}
+.eg2 .composer .composer-box textarea {
+  flex: 1;
+  padding: 6px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  outline: none;
+  max-height: 200px;
+}
+.eg2 .send {
+  flex: none;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 10px;
+  background: var(--ink);
+  color: var(--ground);
+  font-weight: 500;
+  transition:
+    opacity 150ms var(--ease-out),
+    transform 120ms var(--ease-out);
+}
+.eg2 .send:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.eg2 .send:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.eg2 .send.stop {
+  background: transparent;
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px rgb(227 236 231 / 0.3);
+}
