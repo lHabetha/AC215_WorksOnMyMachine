@@ -190,6 +190,7 @@ export const PROCESS_WORDS = {
 /** Above and under the final message. */
 export const FINAL_WORDS = {
   newSearch: "New search",
+  showAgain: "Show on the map",
   question: "Question",
   export: "Export",
   cantAnswer: (reason: string | null) =>

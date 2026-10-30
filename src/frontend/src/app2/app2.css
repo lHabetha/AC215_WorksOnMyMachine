@@ -667,3 +667,14 @@ body.eg2-dragging .eg2 .pane {
 .eg2 .final-foot .cost {
   margin-left: auto;
 }
+.eg2 .show-again {
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--line);
+}
+@media (hover: hover) {
+  .eg2 .show-again:hover {
+    color: var(--ink);
+  }
+}

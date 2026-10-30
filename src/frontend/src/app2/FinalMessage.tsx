@@ -13,11 +13,13 @@ export default function FinalMessage({
   fallback,
   showCost,
   onExport,
+  onShow,
 }: {
   view: TurnView;
   fallback: string | null; // the server's text when the job's events have expired
   showCost: boolean;
   onExport?: (view: TurnView, format: ExportFormat) => void;
+  onShow?: () => void; // an earlier turn: put its results on the map again
 }) {
   const f = view.final;
   const text = f?.text ?? fallback;
@@ -38,9 +40,14 @@ export default function FinalMessage({
       )}
       <FinalText text={text} />
       {f?.changed && <p className="final-changed">{f.changed}</p>}
-      {(f?.scope_line || (hasRound && onExport) || cost !== null) && (
+      {(f?.scope_line || hasRound || cost !== null) && (
         <footer className="final-foot">
           {f?.scope_line && <span className="scope-line">{f.scope_line}</span>}
+          {hasRound && onShow && (
+            <button type="button" className="show-again" onClick={onShow}>
+              {FINAL_WORDS.showAgain}
+            </button>
+          )}
           {hasRound && onExport && kind !== "cancelled" && (
             <span className="exports">
               {FINAL_WORDS.export}

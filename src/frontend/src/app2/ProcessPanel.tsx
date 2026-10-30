@@ -6,16 +6,17 @@ import { useEffect, useState } from "react";
 import { getStep, type Step } from "../api/client";
 import { phaseOfTool, STATUS_EVERY_MS, statusWords } from "../lib/statusWords";
 import { PROCESS_WORDS, processLine, TIER_WORDS, TOOL_WORDS, usd } from "../lib/words";
-import { useFeatures } from "./features";
+import { useCostShown, useFeatures } from "./features";
 import { elapsedS, type ProcessItem, type ToolItem, type TurnView } from "./turn";
 
 const CHIPS_SHOWN = 28; // checked chips drawn per tool call; the rest are counted
 
 export default function ProcessPanel({ view }: { view: TurnView }) {
   const features = useFeatures();
+  const showCost = useCostShown();
   const [open, setOpen] = useState<boolean | null>(null); // null: follow the turn (open while it runs)
   const shown = open ?? view.running;
-  const cost = features.show_cost && view.cost ? view.cost.message_usd : null;
+  const cost = showCost && view.cost ? view.cost.message_usd : null;
   const line = processLine({
     seconds: elapsedS(view),
     steps: view.steps,

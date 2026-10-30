@@ -1,7 +1,7 @@
-// This deployment's feature flags (GET /session `features`, API 1.3.1): whether the cost and the full tool output are
-// shown. Read once per page; until it answers (or on an older API) the defaults apply.
-import { useEffect, useState } from "react";
-import { getSession, type SessionFeatures } from "../api/client";
+// This deployment's feature flags (GET /session `features`, kept in the shared store by App2Page): whether the full
+// tool output is one click away, and whether cost lines are drawn (the server allows it and the user's switch is on).
+import type { SessionFeatures } from "../api/client";
+import { costShown, useApp2 } from "./store";
 
 export const DEFAULT_FEATURES: SessionFeatures = {
   harness: "v2",
@@ -12,20 +12,5 @@ export const DEFAULT_FEATURES: SessionFeatures = {
   lr: true,
 };
 
-let once: Promise<SessionFeatures> | null = null;
-
-export function useFeatures(): SessionFeatures {
-  const [f, setF] = useState(DEFAULT_FEATURES);
-  useEffect(() => {
-    let live = true;
-    once ??= getSession().then(
-      (s) => ({ ...DEFAULT_FEATURES, ...(s.features ?? {}) }),
-      () => DEFAULT_FEATURES,
-    );
-    void once.then((x) => live && setF(x));
-    return () => {
-      live = false;
-    };
-  }, []);
-  return f;
-}
+export const useFeatures = (): SessionFeatures => useApp2((s) => s.features) ?? DEFAULT_FEATURES;
+export const useCostShown = (): boolean => useApp2(costShown);

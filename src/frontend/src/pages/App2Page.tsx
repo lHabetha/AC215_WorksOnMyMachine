@@ -8,7 +8,7 @@ import ChatsPane, { ChatsRail } from "../app2/ChatsPane";
 import MapPane from "../app2/MapPane";
 import ResultsPane from "../app2/ResultsPane";
 import Shell, { type PhoneTab } from "../app2/Shell";
-import { setApp2 } from "../app2/store";
+import { chatsChanged, setApp2 } from "../app2/store";
 import { useChat } from "../app2/useChat";
 import "../app2/app2.css";
 
@@ -17,9 +17,18 @@ export default function App2Page() {
   const { chatId = null } = useParams();
   const [tab, setTab] = useState<PhoneTab>("chat");
   const chat = useChat(chatId, {
-    onCreated: (id) => navigate(`/app2/c/${id}`, { replace: true }),
+    onCreated: (id) => {
+      navigate(`/app2/c/${id}`, { replace: true });
+      chatsChanged(); // the new chat goes into the list
+    },
     onSessionLost: () => navigate("/try", { state: { next: location.pathname } }),
   });
+  // A turn ended: the chat moves up the list (and may have a new title).
+  const [wasBusy, setWasBusy] = useState(chat.busy);
+  if (wasBusy !== chat.busy) {
+    setWasBusy(chat.busy);
+    if (!chat.busy) queueMicrotask(chatsChanged);
+  }
   // The app needs a session: without one, sign in and come back here.
   useEffect(() => {
     let live = true;
@@ -49,6 +58,7 @@ export default function App2Page() {
           busy={chat.busy}
           onSend={chat.send}
           onStop={chat.stop}
+          onPickSearch={chat.pickSearch}
         />
       }
       map={<MapPane />}

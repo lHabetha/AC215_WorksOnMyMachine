@@ -4,7 +4,8 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Wordmark } from "../components/Bits";
 import { CHAT_WORDS } from "../lib/words";
 import AgentTurn from "./AgentTurn";
-import type { Turn } from "./useChat";
+import { setApp2 } from "./store";
+import { shownTurnKey, shownView, type Turn } from "./useChat";
 
 interface Props {
   turns: Turn[];
@@ -13,9 +14,20 @@ interface Props {
   busy: boolean;
   onSend: (text: string) => void;
   onStop: () => void;
+  onPickSearch?: (searchId: string | null) => void;
 }
 
-export default function ChatPane({ turns, loading, missing, busy, onSend, onStop }: Props) {
+export default function ChatPane({ turns, loading, missing, busy, onSend, onStop, onPickSearch }: Props) {
+  // The map and the results show the latest turn with a round, or the one whose "Show" the user clicked.
+  const [picked, setPicked] = useState<string | null>(null);
+  const [count, setCount] = useState(turns.length);
+  if (count !== turns.length) {
+    setCount(turns.length);
+    setPicked(null); // a new message: back to the latest
+  }
+  const shownKey = picked ?? shownTurnKey(turns);
+  useEffect(() => setApp2({ view: shownView(turns, shownKey) }), [turns, shownKey]);
+
   const scroller = useRef<HTMLDivElement>(null);
   const pinned = useRef(true); // follow new output only while the user is at the bottom
   const last = turns.at(-1);
@@ -49,7 +61,14 @@ export default function ChatPane({ turns, loading, missing, busy, onSend, onStop
           turns.map((t) => (
             <div key={t.key} className="turn">
               <p className="user-msg">{t.text}</p>
-              <AgentTurn turn={t} />
+              <AgentTurn
+                turn={t}
+                shown={t.key === shownKey}
+                onShow={(searchId) => {
+                  setPicked(t.key);
+                  onPickSearch?.(searchId);
+                }}
+              />
             </div>
           ))
         )}
