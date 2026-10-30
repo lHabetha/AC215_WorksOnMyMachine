@@ -35,7 +35,7 @@ export function initialLayout(viewport: number): Layout {
     chat: PANES.chat.def,
     results: PANES.results.def,
     chatsOpen: viewport >= CHATS_OPEN_FROM,
-    resultsOpen: true,
+    resultsOpen: false, // the map gets the room; the rail opens the results
   };
 }
 
@@ -76,7 +76,7 @@ export function toggle(l: Layout, id: "chats" | "results", open?: boolean): Layo
   return id === "chats" ? { ...l, chatsOpen: open ?? !l.chatsOpen } : { ...l, resultsOpen: open ?? !l.resultsOpen };
 }
 
-const KEY = "eg.app2.layout.v1";
+const KEY = "eg.app2.layout.v2"; // v2: results start folded, also for browsers that saved the old default
 
 /** The saved layout, checked; a missing or broken one gives the default for this window. */
 export function loadLayout(viewport: number, storage: Pick<Storage, "getItem"> | null = safeStorage()): Layout {
