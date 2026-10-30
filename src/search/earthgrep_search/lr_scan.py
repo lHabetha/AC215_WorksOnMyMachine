@@ -22,7 +22,7 @@ import numpy as np
 
 from earthgrep import lr
 from earthgrep.aef import MASKED, decode
-from earthgrep.agent_schemas import LR_MAX_CONCURRENT_SCANS, SCAN_N_CELLS
+from earthgrep.agent_schemas import LR_DEADLINE_S, LR_MAX_CONCURRENT_SCANS, SCAN_N_CELLS
 from earthgrep.runlog import get_logger
 from earthgrep.search_v2 import LrFit, LrRequest, LrResponse, LrTimings, ScanRule, ScanStats, SiteV2, scan_cells
 from earthgrep_search import sample, scanv2
@@ -31,7 +31,10 @@ from earthgrep_search.sites import cell_centres
 
 log = get_logger("search.lr")
 
-LR_QUEUE_WAIT_S = 30.0  # a third LR call waits this long for a slot, then gets LrBusy (HTTP 503)
+LR_QUEUE_WAIT_S = 30.0  # a third LR call waits at most this long for a slot, then gets LrBusy (HTTP 503) ...
+LR_MIN_WORK_S = 10.0  # ... and never so long that less than this is left of its LR_DEADLINE_S for the work
+LR_SCAN_TAIL_S = 3.0  # kept back from the deadline after the scan: merging cells into places, the response
+LR_DEFAULT_RATE = 8e6  # cells/s the time-aware budget assumes until a scan has been measured (E1: ~10 M alone)
 _SLOTS = threading.BoundedSemaphore(LR_MAX_CONCURRENT_SCANS)
 
 
@@ -46,6 +49,33 @@ def _timed_sample(box: LrBox, n: int, seed: int) -> tuple[np.ndarray, np.ndarray
 
 class LrBusy(RuntimeError):
     """Every LR slot stayed taken for LR_QUEUE_WAIT_S."""
+
+
+class LrCancelled(RuntimeError):
+    """The caller went away (or the deadline passed) before the scan; the slot is free again."""
+
+
+class ScanRate:
+    """Cells per second of recent LR scans on this box (exponential average); sizes the time-aware budget."""
+
+    def __init__(self, default: float = LR_DEFAULT_RATE, alpha: float = 0.3) -> None:
+        self.value, self.alpha, self.lock = default, alpha, threading.Lock()
+
+    def update(self, cells: int, seconds: float) -> None:
+        if cells < 1_000_000 or seconds <= 0:  # small scans are dominated by overhead
+            return
+        with self.lock:
+            self.value += self.alpha * (cells / seconds - self.value)
+
+
+RATE = ScanRate()
+
+
+def scan_budget(rule_cells: int, scope_cells: int, scan_n: int, seconds_left: float, rate: float) -> int:
+    """LR cells to scan: the LR rule, but no more than the measured rate can scan in the time left, and never less
+    than n (what a 0.5 s query scans) or the scope."""
+    by_time = int(max(seconds_left, 0.0) * rate)
+    return max(min(rule_cells, by_time), min(scan_n, scope_cells))
 
 
 class LrBox(Protocol):
@@ -100,11 +130,26 @@ def _train_places(req: LrRequest, box: LrBox) -> tuple[list[lr.TrainPlace], np.n
     return out, np.concatenate(yes) if yes else np.empty((0, 64), np.float32)
 
 
-def run_lr(req: LrRequest, box: LrBox, scan_n: int = SCAN_N_CELLS) -> LrResponse:
-    """Fit and scan in one LR slot. Raises LrBusy, or lr.LrError when the training set has too few yes places."""
-    t_wait = time.perf_counter()
-    if not _SLOTS.acquire(timeout=LR_QUEUE_WAIT_S):
+def run_lr(
+    req: LrRequest,
+    box: LrBox,
+    scan_n: int = SCAN_N_CELLS,
+    t_start: float | None = None,
+    cancel: threading.Event | None = None,
+) -> LrResponse:
+    """Fit and scan in one LR slot, within LR_DEADLINE_S of t_start (perf_counter; default now): the scan is sized to
+    the time left. `cancel` (the client went away) stops the work between phases. Raises LrBusy, LrCancelled, or
+    lr.LrError when the training set has too few yes places. The slot is always released."""
+    t_wait = time.perf_counter() if t_start is None else t_start
+    deadline = t_wait + LR_DEADLINE_S
+    wait = min(LR_QUEUE_WAIT_S, deadline - LR_MIN_WORK_S - time.perf_counter())
+    if wait <= 0 or not _SLOTS.acquire(timeout=wait):
         raise LrBusy(f"{LR_MAX_CONCURRENT_SCANS} LR scans are running; try again shortly")
+
+    def check(phase: str) -> None:
+        if cancel is not None and cancel.is_set():
+            raise LrCancelled(f"LR call cancelled after {phase}")
+
     try:
         t0 = time.perf_counter()
         bg = req.background
@@ -116,6 +161,7 @@ def run_lr(req: LrRequest, box: LrBox, scan_n: int = SCAN_N_CELLS) -> LrResponse
             bg_ids, bg_raw, sample_s = bg_future.result()
         else:
             bg_ids, bg_raw, sample_s = np.empty(0, np.uint64), np.empty((0, 64), np.int8), 0.0
+        check("reading the cells")
         ok = bg_raw[:, 0] != MASKED
         bg_lon, bg_lat, _ = cell_centres(bg_ids[ok])
         t_read = time.perf_counter()
@@ -130,12 +176,16 @@ def run_lr(req: LrRequest, box: LrBox, scan_n: int = SCAN_N_CELLS) -> LrResponse
         c = reg.c if reg.c is not None else (None if reg.cv else lr.DEFAULT_C)
         model = lr.fit_training_set(ts, np.asarray(req.anchor), c=c, seed=bg.seed)
         t_fit = time.perf_counter()
+        check("the fit")
         extra = np.unique(np.argmax(yes_vec @ box.centroids.T, axis=1)) if len(yes_vec) else np.empty(0, np.int64)
-        cells = scan_cells(ScanRule.lr, box.scope_cells, scan_n)
+        rule_cells = scan_cells(ScanRule.lr, box.scope_cells, scan_n)
+        rate = RATE.value
+        cells = scan_budget(rule_cells, box.scope_cells, scan_n, deadline - LR_SCAN_TAIL_S - t_fit, rate)
         sites, stats = box.find_sites(
             model.weights.astype(np.float32), cells=cells, score_offset=model.b, extra_clusters=extra, req=req
         )
         t_scan = time.perf_counter()
+        RATE.update(stats.cells_scanned, t_scan - t_fit)
     finally:
         _SLOTS.release()
     ms = {
@@ -145,6 +195,7 @@ def run_lr(req: LrRequest, box: LrBox, scan_n: int = SCAN_N_CELLS) -> LrResponse
         "total_ms": (t_scan - t_wait) * 1e3,
         "lookup_ms": (t_lookup - t0) * 1e3,  # training cells (cell cache, then COGs)
         "sample_ms": sample_s * 1e3,  # background (in parallel with the lookup)
+        "wait_ms": (t0 - t_wait) * 1e3,  # for a slot (with t_start: since the request arrived)
     }
     fit = LrFit(
         gamma=model.gamma,
@@ -162,13 +213,14 @@ def run_lr(req: LrRequest, box: LrBox, scan_n: int = SCAN_N_CELLS) -> LrResponse
         extra={k: round(v, 1) for k, v in ms.items()}
         | {"positives": fit.positives, "negatives": fit.negatives, "background": fit.background, "c": fit.c}
         | {"scope_cells": box.scope_cells, "cells_scanned": stats.cells_scanned, "extra_clusters": len(extra)}
-        | {"sites": len(sites), "thin_negatives": model.thin_negatives},
+        | {"sites": len(sites), "thin_negatives": model.thin_negatives}
+        | {"rule_cells": rule_cells, "time_capped": cells < rule_cells, "rate": round(rate)},
     )
     return LrResponse(
         sites=[SiteV2(**s) for s in sites],
         direction=model.direction,
         fit=fit,
-        stats=stats,
+        stats=stats.model_copy(update={"rule_cells": rule_cells, "time_capped": cells < rule_cells}),
         timings=LrTimings(**{k: round(v, 1) for k, v in ms.items()}),
     )
 
