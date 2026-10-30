@@ -34,7 +34,7 @@ from earthgrep.agent_schemas import (
     new_id,
     search_handle,
 )
-from earthgrep.chats import StoreError, utcnow
+from earthgrep.chats import StoreError, Usage, UsageRow, utcnow
 
 log = logging.getLogger(__name__)
 
@@ -230,6 +230,30 @@ class PostgresChatStore:
             "messages", "job_id = $1 AND role = 'agent' ORDER BY created_at LIMIT 1", job_id
         )
         return hit[0] if hit else None
+
+    async def usage(self, user_id: str, limit: int = 100, before: datetime | None = None) -> Usage:
+        """From the ledger, which outlives chats: one row per job, its text while the chat is not deleted."""
+        totals = await self.pool.fetchrow(
+            "SELECT coalesce(sum(usd), 0) AS total, "
+            "coalesce(sum(usd) FILTER (WHERE created_at > now() - interval '7 days'), 0) AS week "
+            "FROM llm_calls WHERE user_id = $1",
+            user_id,
+        )
+        rows = await self.pool.fetch(
+            "SELECT q.at, q.usd, t.text FROM ("
+            "  SELECT min(job_id) AS job_id, min(created_at) AS at, sum(usd) AS usd FROM llm_calls WHERE user_id = $1 "
+            "  GROUP BY coalesce(job_id, anthropic_id) HAVING $3::timestamptz IS NULL OR min(created_at) < $3 "
+            "  ORDER BY at DESC LIMIT $2"
+            ") q LEFT JOIN LATERAL ("
+            "  SELECT m.text FROM messages m JOIN chats c ON c.id = m.chat_id "
+            "  WHERE m.job_id = q.job_id AND m.role = 'user' AND c.deleted_at IS NULL LIMIT 1"
+            ") t ON true ORDER BY q.at DESC",
+            user_id,
+            limit,
+            before,
+        )
+        page = [UsageRow(at=r["at"], usd=float(r["usd"]), text=r["text"]) for r in rows]
+        return Usage(float(totals["total"]), float(totals["week"]), page)
 
     # ---- searches and scopes -----------------------------------------------------------------------------------------
 

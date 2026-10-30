@@ -1,6 +1,6 @@
 """The ChatStore suite: every implementation in conftest.STORE_FACTORIES must pass it (memory now, Postgres in P11)."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -152,3 +152,41 @@ async def test_steps(store: Any) -> None:
     assert (await store.get_step(st.id)).output == {"status": "ok"}
     assert [x.id for x in await store.steps_for_search(s.id)] == [st.id]
     assert [x.id for x in await store.steps_for_message(msg)] == [st.id]
+
+
+async def test_usage_totals_rows_and_deleted_chats(store: Any) -> None:
+    async def turn(user: str, chat: Any, text: str, usd: float, days_ago: int) -> None:
+        job = a.new_id().hex
+        at = now() - timedelta(days=days_ago)
+        await store.add_message(
+            a.Message(id=a.new_id(), chat_id=chat.id, role="user", text=text, job_id=job, created_at=at)
+        )
+        msg = a.Message(id=a.new_id(), chat_id=chat.id, role="agent", job_id=job, cost_usd=usd, created_at=at)
+        await store.add_message(msg)
+        if not hasattr(store, "pool"):
+            return
+        for part in (usd / 2, usd / 2):  # the ledger has one row per Anthropic response
+            await store.pool.execute(
+                "INSERT INTO llm_calls (anthropic_id, job_id, user_id, purpose, model, price_version, usd, created_at) "
+                "VALUES ($1, $2, $3, 'agent', 'm', 'p', $4, $5)",
+                a.new_id().hex, job, user, part, at,
+            )  # fmt: skip
+
+    user = a.new_id().hex
+    kept, gone = await store.create_chat(user, title="k"), await store.create_chat(user, title="g")
+    await turn(user, kept, "old golf", 0.5, 30)
+    await turn(user, gone, "secret", 0.25, 3)
+    await turn(user, kept, "new golf", 0.1, 1)
+    other = await store.create_chat("someone else", title="o")
+    await turn("someone else", other, "theirs", 9.0, 1)
+    await store.delete_chat(gone.id, user)
+
+    u = await store.usage(user)
+    assert u.total_usd == pytest.approx(0.85)
+    assert u.last_7_days_usd == pytest.approx(0.35)
+    assert [r.text for r in u.rows] == ["new golf", None, "old golf"]
+    assert u.rows[0].usd == pytest.approx(0.1)
+    page = await store.usage(user, limit=1, before=u.rows[0].at)
+    assert [r.text for r in page.rows] == [None]
+    assert page.total_usd == pytest.approx(0.85)
+    assert (await store.usage("nobody")).rows == []

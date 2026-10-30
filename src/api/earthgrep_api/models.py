@@ -400,6 +400,19 @@ class ChatList(_Open):
     next_before: datetime | None = Field(None, description="Pass as ?before= for the next (older) page")
 
 
+class UsageQuery(_Open):
+    query: str | None = Field(description="What was asked, one line; null once its chat is deleted")
+    created_at: datetime
+    cost_usd: float
+
+
+class UsagePage(_Open):
+    total_usd: float
+    last_7_days_usd: float
+    queries: list[UsageQuery] = Field(description="Newest first")
+    next_before: datetime | None = Field(None, description="Pass as ?before= for the next (older) page")
+
+
 class ChatRename(_Closed):
     title: str = Field(min_length=1, max_length=200)
 

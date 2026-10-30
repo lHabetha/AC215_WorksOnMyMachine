@@ -254,3 +254,21 @@ def test_job_history_after_redis_forgot_it(env):
     assert g["events"][1]["data"]["text"] == "Found 40."
     assert client.get(f"{V1}/jobs/{job_id}?after=1").json()["events"][0]["type"] == "final"
     assert client.post(f"{V1}/jobs/{job_id}/cancel", headers=H).json()["status"] == "done"
+
+
+def test_usage_needs_login_and_gives_one_line_per_query(env):
+    client, _, _ = env
+    assert client.get(f"{V1}/usage").status_code == 401
+    login(client)
+    assert client.get(f"{V1}/usage").json() == {
+        "total_usd": 0.0, "last_7_days_usd": 0.0, "queries": [], "next_before": None,
+    }  # fmt: skip
+    chat_id = uuid.uuid4()
+    job = job_in(client, chat_id, text="golf\n  courses   in MA").json()
+    agent = call(client, chats(client).message_for_job, job["job_id"])
+    call(client, chats(client).update_message, agent.id, cost_usd=0.12)
+    u = client.get(f"{V1}/usage").json()
+    assert (u["total_usd"], u["last_7_days_usd"]) == (0.12, 0.12)
+    assert u["queries"][0]["query"] == "golf courses in MA"
+    assert u["queries"][0]["cost_usd"] == 0.12
+    assert client.get(f"{V1}/usage?limit=1").json()["next_before"] == u["queries"][0]["created_at"]
