@@ -158,3 +158,30 @@ def test_enough_negatives_no_warning() -> None:
     assert ts.warnings == []
     with pytest.raises(lr.LrError):  # G3: at least 3 yes places
         lr.build_training_set(ex[:2] + no, *w.background(100))
+
+
+def test_fit_is_time_bounded_on_separable_labels(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Live box: one fit took 153 s at C=100. Perfectly separable labels, a tiny budget: it still returns a model."""
+    w = World(11)
+    ex = [lr.example_place(w.cells(20, 3.0, 0)) for _ in range(12)]
+    no = [lr.checked_place(w.cells(10, -3.0, 0), -1.0) for _ in range(12)]
+    monkeypatch.setattr(lr, "FIT_CV_BUDGET_S", 0.0)
+    monkeypatch.setattr(lr, "CV_FIT_GRACE_S", 0.0)
+    monkeypatch.setattr(lr, "FIT_HARD_S", 0.05)
+    model = lr.fit_lr(ex + no, initial_direction(ex), *w.background(5000))
+    assert model.ms_fit < 1500
+    assert model.c == lr.C_GRID[0]  # no time for a second C
+    assert np.isfinite(model.direction).all()
+    assert auc(model.score, w.cells(200, 3.0, 0), w.cells(200, -3.0, 0)) > 0.99
+
+
+def test_centred_design_gives_the_same_model() -> None:
+    w = World(12)
+    ex = w.examples()
+    ts = lr.build_training_set(ex, *w.background(2000))
+    m = initial_direction(ex)
+    des = lr._Design(ts.x, ts.s, m)
+    th, _ = lr._fit(des.a, ts.y, ts.s, 10.0)
+    wv, gamma, b = des.unpack(th)
+    z_design, z_plain = des.a @ th, ts.x @ (wv + gamma * m) + b
+    assert z_plain == pytest.approx(z_design, abs=1e-5)  # float32 cells
