@@ -94,6 +94,7 @@ class Turn:
         self.text = ""  # the model's latest text
         self.cant: tuple[CantAnswerReason | None, str | None] | None = None  # from set_scope / set_polygon
         self.question = False  # a tool said: ask the user (ambiguous place)
+        self.candidates: list[str] = []  # what an ambiguous place could mean
         self.calls = 0
         self.thinking_blocks = 0
         self.stopped = ""  # why the loop stopped early (budget, time, cancel)
@@ -205,6 +206,7 @@ class Turn:
             self.cant = (getattr(out, "reason_code", None), getattr(out, "reason", None))
         if out.status is ToolStatus.ambiguous_place:
             self.question = True
+            self.candidates = list(getattr(out, "candidates", []) or [])
         if res.reply_now:
             self.reply_now = True
 
@@ -367,6 +369,8 @@ async def build_final(turn: Turn, elapsed_s: float) -> FinalData:
     reason = turn.cant[0] if turn.cant else (CantAnswerReason.budget if kind is FinalKind.cant_answer else None)
     if turn.cant and not turn.text and turn.cant[1]:
         text = turn.cant[1]
+    if turn.question and not turn.text and turn.candidates:
+        text = "Which one do you mean: " + " or ".join(turn.candidates[:5]) + "?"
     if facts is not None and facts.new_search:
         await turn.searches_event(opened=facts.search_id)
     await turn.cost_event()

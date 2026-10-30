@@ -7,6 +7,7 @@ its text, kind, reason, search, cost (the Meter's total for the message) and fin
 done, cancelled (Stop pressed) or failed (the loop raised; an `error` event says so).
 """
 
+import os
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -100,7 +101,8 @@ async def run_v2_job(
 
 async def startup_v2(ctx: dict[str, Any], s: AgentSettings) -> None:
     """Chat store (Postgres at DATABASE_URL, else in memory), search, checker, meter and the loop for v2 jobs.
-    EARTHGREP_FAKES=1: FakeSearch, FakeChecker, FakeMeter (set_polygon picks its fake OSM by itself)."""
+    EARTHGREP_FAKES=1: FakeSearch, FakeChecker and the scripted model behind the real Meter (set_polygon picks its
+    fake OSM by itself). Otherwise the Meter on AnthropicLLM (both keys) and the Haiku checker."""
     if s.database_url:
         from earthgrep.chats_pg import PostgresChatStore
 
@@ -110,15 +112,27 @@ async def startup_v2(ctx: dict[str, Any], s: AgentSettings) -> None:
 
         log.warning("no DATABASE_URL: v2 chats in memory (the API must share this process to see them)")
         ctx["chats"] = InMemoryChatStore()
-    if s.fakes:
-        from earthgrep_agents.v2.fakes import FakeChecker, FakeMeter, FakeSearch
+    from earthgrep_agents.v2.meter import AnthropicMeter, Ledger
 
-        ctx["v2_search"], ctx["v2_checker"], ctx["v2_meter"] = FakeSearch(), FakeChecker(), FakeMeter()
+    ledger = ctx.get("ledger") or Ledger(s.database_url)
+    budget = getattr(s, "message_budget_usd", None)
+    if s.fakes:  # scripted model behind the real Meter: llm_calls rows reach Postgres offline too
+        from earthgrep_agents.v2.fakes import FakeChecker, FakeSearch
+        from earthgrep_agents.v2.scripted import ScriptedAnthropic
+
+        ctx["v2_search"], ctx["v2_checker"] = FakeSearch(), FakeChecker()
+        ctx["v2_meter"] = AnthropicMeter(ScriptedAnthropic().messages, ledger, ctx["redis"], budget)
     else:
+        from earthgrep_agents.backends import AnthropicLLM
+        from earthgrep_agents.v2.checker import HaikuChecker, ToolsChipSource
         from earthgrep_agents.v2.search_client import HttpSearchV2
 
         ctx["v2_search"] = HttpSearchV2(s.search_url, s.search_internal_token)
-        ctx["v2_checker"] = ctx["v2_meter"] = None  # the Haiku checker (P32) and Meter (P14) are not built yet
+        ctx["v2_meter"] = ctx["v2_checker"] = None
+        if os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_API_KEY_FALLBACK"):
+            llm = AnthropicLLM(ctx["redis"], s.inflight_limit, fallbacks=False)
+            ctx["v2_meter"] = meter = AnthropicMeter(llm, ledger, ctx["redis"], budget)
+            ctx["v2_checker"] = HaikuChecker(meter, ToolsChipSource(), s)
     ctx["v2_loop"] = run_message
     ready = {k: ctx[f"v2_{k}"] is not None for k in ("checker", "meter")}
     log.info("agent worker ready", extra={"harness": "v2", "fakes": s.fakes, "jobs": s.worker_jobs, **ready})

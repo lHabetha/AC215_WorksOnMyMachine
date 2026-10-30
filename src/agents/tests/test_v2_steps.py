@@ -23,6 +23,7 @@ from earthgrep_agents.settings import AgentSettings
 from earthgrep_agents.v2 import job as v2job
 from earthgrep_agents.v2.api import GateVerdict, ToolResult
 from earthgrep_agents.v2.fakes import FakeChecker, FakeMeter, FakeSearch, make_context
+from earthgrep_agents.v2.meter import AnthropicMeter
 from earthgrep_agents.v2.schemas import ToolIn, ToolOut
 from earthgrep_agents.v2.steps import StepRecorder
 
@@ -199,7 +200,7 @@ async def test_worker_wiring_with_fakes_and_without_loop():
     s = SimpleNamespace(database_url=None, fakes=True, worker_jobs=4, search_url="http://x", search_internal_token=None)
     ctx = {"redis": r}
     await v2job.startup_v2(ctx, s)
-    assert (type(ctx["v2_search"]), type(ctx["v2_meter"])) == (FakeSearch, FakeMeter)
+    assert (type(ctx["v2_search"]), type(ctx["v2_meter"])) == (FakeSearch, AnthropicMeter)
     await turn(r, ctx["chats"])
     ctx["v2_loop"] = None  # the loop is not merged: fail cleanly, chat message included
     assert await v2job.run_job_v2(ctx, "j1", await jobs.get_meta(r, "j1"), s) == "failed: llm_unavailable"

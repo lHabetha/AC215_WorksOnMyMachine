@@ -101,8 +101,10 @@ class Recorder:
     async def _add(self, kind: StepKind, name: str, inp: dict[str, Any]) -> Step:
         self.seq += 1
         c = self.ctx
-        step = Step(id=new_id(), job_id=c.job_id, user_id=c.user_id, chat_id=c.chat_id, message_id=c.message_id,
-                    search_id=c.search_id, seq=self.seq, kind=kind, name=name, input=inp, started_at=utcnow())  # fmt: skip
+        step = Step(
+            id=new_id(), job_id=c.job_id, user_id=c.user_id, chat_id=c.chat_id, message_id=c.message_id,
+            search_id=c.search_id, seq=self.seq, kind=kind, name=name, input=inp, started_at=utcnow(),
+        )  # fmt: skip
         await c.store.add_step(step)
         return step
 
@@ -312,12 +314,11 @@ async def test_cp2_script_with_polygon_runs_to_results() -> None:
 
     scripted = ScriptedAnthropic()
     ctx, _ = await _ctx([], fakes=True, AGENT_POLYGONS=True)
-    ctx.meter = StreamMeter(scripted.messages)  # ty: ignore[invalid-argument-type]
+    ctx.meter = StreamMeter(scripted.messages)
     reg = registry()
     reg.register(SetPolygonTool())
     text = "golf courses in Middlesex County, Massachusetts"
     final = await run_message(ctx, Recorder(ctx), text, [], reg)
-    print(final.text)
     assert [c["tool"] for c in scripted.calls][:8] == [
         "set_scope", "set_polygon", "find_examples", "search", "check", "search", "check", "show",
     ]  # fmt: skip
@@ -325,3 +326,48 @@ async def test_cp2_script_with_polygon_runs_to_results() -> None:
     assert final.scope_line is not None
     assert "2025 · 40 m" in final.scope_line
     assert final.changed
+
+
+async def test_cp2_job_end_to_end_on_the_worker_path() -> None:
+    """The worker's v2 path on fakes: job -> StepRecorder -> loop -> scripted model behind the real Meter."""
+    import functools
+
+    import fakeredis
+
+    from earthgrep import jobs
+    from earthgrep.agent_schemas import MessageStatus
+    from earthgrep.chats import InMemoryChatStore
+    from earthgrep_agents.v2 import job as v2job
+    from earthgrep_agents.v2.meter import Ledger
+    from earthgrep_agents.v2.registry import default_registry
+
+    r, store = fakeredis.FakeAsyncRedis(), InMemoryChatStore()
+    s = AgentSettings(_env_file=None, fakes=True, AGENT_POLYGONS=True, AGENT_HARNESS="v2")
+    ctx: dict[str, Any] = {"redis": r, "ledger": Ledger(None)}
+    await v2job.startup_v2(ctx, s)
+    ctx["chats"] = store
+    text = "golf courses in Middlesex County, Massachusetts"
+    await jobs.create_job(r, job_id="j1", session_id="s", conversation_id="c", client_msg_id="m", text=text,
+                          user_id="u1")  # fmt: skip
+    chat = await store.create_chat("u1")
+    now = utcnow()
+    await store.add_message(Message(id=new_id(), chat_id=chat.id, role="user", text=text, job_id="j1",
+                                    created_at=now - timedelta(seconds=1)))  # fmt: skip
+    await store.add_message(Message(id=new_id(), chat_id=chat.id, role="agent", job_id="j1",
+                                    status=MessageStatus.queued, created_at=now))  # fmt: skip
+    reg = default_registry()
+    if reg.get("check") is None:  # agent 6's check tool: stand in until it is on main
+        reg.register(FakeCheck())
+    ctx["v2_loop"] = functools.partial(run_message, registry=reg)
+    out = await v2job.run_job_v2(ctx, "j1", await jobs.get_meta(r, "j1"), s)
+    assert out.startswith("done")
+    msg = await store.message_for_job("j1")
+    assert msg is not None
+    assert msg.kind is FinalKind.results, msg.text
+    assert msg.cost_usd
+    assert len(ctx["ledger"].rows) >= 9  # 9 orchestrator calls; Haiku checks are fakes here
+    steps = await store.steps_for_message(msg.id)
+    assert [x.name for x in steps if x.kind is StepKind.tool_call][:3] == ["set_scope", "set_polygon", "find_examples"]
+    types = [e["type"] for e in await jobs.get_events(r, "j1")]
+    for t in ("thinking", "tool_start", "tool_end", "round", "show", "cost", "final"):
+        assert t in types
