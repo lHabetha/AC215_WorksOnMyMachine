@@ -167,13 +167,28 @@ def theme_sql(r: Recipe, country: str | None, regions: list[str] | None = None, 
              area=_area_filter(country, regions))  # fmt: skip
 
 
+def state_codes(states: list[str]) -> list[str]:
+    """PAD-US state_nm holds postal codes ("UT"): names and ids ("Utah", "US-UT") become codes; unknown ones raise."""
+    from earthgrep_tools import aliases
+
+    out = []
+    for st in states:
+        m = aliases.resolve(st)
+        ids = [r for r in m.regions if r.startswith("US-")] if m.status == "regions" else []
+        if len(ids) != 1:
+            raise ToolError("set_polygon", f"not a US state: {st!r}")
+        out.append(ids[0][3:])
+    return out
+
+
 def padus_sql(
     codes: dict[str, list[str]],
     name: str | None = None,
     states: list[str] | None = None,
     tolerance: float = SIMPLIFY_DEG,
 ) -> Any:
-    """count(*) and union of PAD-US units by designation / manager codes, optionally a unit name and state names."""
+    """count(*) and union of PAD-US units by designation / manager codes, optionally a unit name and states
+    (names, ids or postal codes; state_nm holds codes)."""
     from psycopg import sql
 
     cols = PADUS_COLUMNS
@@ -183,7 +198,8 @@ def padus_sql(
     if name:
         parts.append(sql.SQL("{} ILIKE {}").format(sql.Identifier(cols["name"]), sql.Literal(f"%{name}%")))
     if states:
-        parts.append(sql.SQL("{} = ANY({})").format(sql.Identifier(cols["state"]), sql.Literal(list(states))))
+        codes_ = state_codes(states)
+        parts.append(sql.SQL("{} = ANY({})").format(sql.Identifier(cols["state"]), sql.Literal(codes_)))
     if not parts:
         raise ToolError("set_polygon", "padus needs a designation, a manager or a unit name")
     return sql.SQL(

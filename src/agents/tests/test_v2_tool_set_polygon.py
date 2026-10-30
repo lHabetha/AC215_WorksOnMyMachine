@@ -58,8 +58,8 @@ class FakeDb:
             return PartGeom(1, LineString([(-70.6, 41.6), (-70.0, 41.7)]))
         return PartGeom(0)
 
-    async def padus(self, codes: dict[str, list[str]], name: str | None) -> PartGeom:
-        self.calls.append(("padus", codes, name))
+    async def padus(self, codes: dict[str, list[str]], name: str | None, states: list[str] | None = None) -> PartGeom:
+        self.calls.append(("padus", codes, name) + ((states,) if states else ()))
         return PartGeom(63, INLAND)
 
 
@@ -231,3 +231,45 @@ async def test_offline_fake_resolves_middlesex_county() -> None:
     assert (await db.relation(1)).found == 0
     assert (await db.padus({"designation": ["NP"]}, None)).found == 1
     assert (await db.theme("lakes", "US")).found == 0
+
+
+async def test_padus_states_are_postal_codes() -> None:
+    db = FakeDb()
+    await fetch_part(db, PolygonPart(strategy="padus", query="national parks, Utah", theme="national_parks"))
+    assert db.calls[-1] == ("padus", {"designation": ["NP"]}, None, ["UT"])
+    await fetch_part(db, PolygonPart(strategy="padus", query="Zion, UT"))
+    assert db.calls[-1] == ("padus", {}, "Zion", ["UT"])
+
+
+async def test_database_errors_become_status_error() -> None:
+    import psycopg
+
+    from earthgrep_tools.context import ToolError
+
+    class Broken(FakeDb):
+        def __init__(self, exc: Exception) -> None:
+            super().__init__()
+            self.exc = exc
+
+        async def padus(
+            self, codes: dict[str, list[str]], name: str | None, states: list[str] | None = None
+        ) -> PartGeom:
+            raise self.exc
+
+        async def theme(self, theme: str, country: str | None) -> PartGeom:
+            raise self.exc
+
+    part = PolygonPart(strategy="padus", query="national parks", theme="national_parks")
+    out, _ = await _run(await _ctx(), _in(part), Broken(psycopg.errors.UndefinedTable("relation padus does not exist")))
+    assert out.status is ToolStatus.error
+    assert "PAD-US is not loaded yet" in out.warnings
+    assert "theme" in out.next
+    out, _ = await _run(await _ctx(), _in(part), Broken(psycopg.errors.QueryCanceled("canceling statement")))
+    assert out.status is ToolStatus.error
+    assert "Narrow" in out.next
+    out, _ = await _run(await _ctx(), _in(part), Broken(psycopg.OperationalError("server closed")))
+    assert out.status is ToolStatus.error
+    theme = PolygonPart(strategy="theme", query="volcanoes", theme="volcanoes", country="US")
+    out, _ = await _run(await _ctx(), _in(theme), Broken(ToolError("set_polygon", "unknown theme 'volcanoes'")))
+    assert out.status is ToolStatus.error
+    assert "volcanoes" in out.warnings[0]
