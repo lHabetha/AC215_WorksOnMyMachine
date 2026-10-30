@@ -174,19 +174,22 @@ class ScopeStore:
 
     def warm(self, build: Build) -> None:
         """Build every region's grid once per build (start-up thread), then switch to the exact extents. Grids of
-        older builds of the layer are deleted."""
+        older builds of the layer are deleted. Done means the grid directory's DONE marker, written last: a bounds
+        file alone (written before grids existed, or by an interrupted run) does not count."""
         for old in (self.root / build.layer).glob("grid-*"):
             if old != self.grid_dir(build):
                 shutil.rmtree(old, ignore_errors=True)
-        if build.build_id in self.bounds or self._path(build).is_file():
+        done = self.grid_dir(build) / "DONE"
+        if done.is_file():
             return
-        b = self._all(build, quick=False)
+        b = self._all(build, quick=False)  # builds every missing region grid
         self._path(build).parent.mkdir(parents=True, exist_ok=True)
         tmp = self._path(build).with_suffix(f".tmp{threading.get_ident()}")
         tmp.write_text(json.dumps(b))
         tmp.replace(self._path(build))
         with self.lock:
             self.bounds[build.build_id] = b
+        done.write_text(json.dumps({"build_id": build.build_id, "regions": len(b)}))
 
     def get(self, build: Build, sid: str) -> tuple[dict, Scope] | None:
         """(info, scan scope) of a stored mask of this build, or None."""
