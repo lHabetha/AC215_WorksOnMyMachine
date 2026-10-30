@@ -5,10 +5,7 @@ take the caller's user id, the only label read is by search, a label must belong
 s1, s2, ... per chat. Rule breaks (unknown parent, duplicate round/step/rank, label crossing searches) raise
 earthgrep.chats.StoreError, whether Python or a database constraint catches them.
 
-    store = await PostgresChatStore.connect(os.environ["DATABASE_URL"])   # migrations must be applied (earthgrep.db)
-    ...
-    await store.close()
-
+Use: `store = await PostgresChatStore.connect(dsn)` (migrations applied by earthgrep.db), `await store.close()`.
 Timestamps come from the records (and earthgrep.chats.utcnow for updated_at), as in the in-memory store.
 """
 
