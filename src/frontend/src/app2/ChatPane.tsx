@@ -5,6 +5,7 @@ import { Wordmark } from "../components/Bits";
 import { CHAT_WORDS } from "../lib/words";
 import AgentTurn from "./AgentTurn";
 import { exportRound } from "./exportRound";
+import { withChatScopes } from "./results";
 import { setApp2 } from "./store";
 import { shownTurnKey, shownView, type Turn } from "./useChat";
 
@@ -27,7 +28,18 @@ export default function ChatPane({ turns, loading, missing, busy, onSend, onStop
     setPicked(null); // a new message: back to the latest
   }
   const shownKey = picked ?? shownTurnKey(turns);
-  useEffect(() => setApp2({ view: shownView(turns, shownKey) }), [turns, shownKey]);
+  // A refine turn sends no scope event: the chat's earlier turns supply its scope outline.
+  useEffect(() => {
+    const v = shownView(turns, shownKey);
+    setApp2({
+      view:
+        v &&
+        withChatScopes(
+          v,
+          turns.flatMap((t) => t.events),
+        ),
+    });
+  }, [turns, shownKey]);
 
   const scroller = useRef<HTMLDivElement>(null);
   const pinned = useRef(true); // follow new output only while the user is at the bottom
