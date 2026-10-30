@@ -46,7 +46,12 @@ function Workspace({ id }: { id: string }) {
     const toTry = () =>
       live && navigate("/try", { replace: true, state: { next: location.pathname + location.search } });
     getSession()
-      .then((s) => (s.authenticated ? live && setUser(s.user ?? null) : toTry()))
+      .then((s) => {
+        if (!live) return;
+        if (!s.authenticated) toTry();
+        else if (s.features?.harness === "v2") navigate("/app2", { replace: true }); // v2 stacks land on the new app
+        else setUser(s.user ?? null);
+      })
       .catch((e: unknown) => e instanceof SessionExpired && toTry());
     return () => {
       live = false;
