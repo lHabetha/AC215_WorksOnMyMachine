@@ -61,7 +61,10 @@ def test_create_and_get_scope(build, tmp_path):
     assert scope.cells == 200
     assert scope.regions == [0]
     assert store.get(build, "sc-nope") is None
+    assert build.build_id in store.quick  # quick extents until warm() has run
+    store.warm(build)
     assert (tmp_path / "s" / "l40-2024" / "bounds-test-k16-build.json").is_file()
+    assert store.create(build, BOX, None)["cells"] == 200
     assert scopes.ScopeStore(tmp_path / "s", 10**9, 10**9).get(build, info["scope_id"]) is not None  # from disk
     far = store.create(build, utm_box(ROW0 + 1000, ROW0 + 1010, 6420, 6440), None)
     assert far["cells"] == 0
@@ -133,3 +136,15 @@ def test_scopes_off_by_default(monkeypatch, synthetic_index, tmp_path, loaded):
         loaded(c)
         assert c.post("/v1/scopes", json={"geometry": BOX}).status_code == 501
         assert c.post("/v1/search", json={"vector": [0.1] * 64, "scope_id": "sc-x"}).status_code == 501
+
+
+def test_quick_extent_contains_the_exact_one(build, monkeypatch):
+    monkeypatch.setattr(scopes, "QUICK_PER_CLUSTER", 2)
+    for r in (0, 1):
+        (exact,) = scopes.region_bounds(build, r)
+        (quick,) = scopes.region_bounds(build, r, quick=True)
+        assert quick[:2] == exact[:2]
+        assert quick[2] <= exact[2]
+        assert quick[3] >= exact[3]
+        assert quick[4] <= exact[4]
+        assert quick[5] >= exact[5]

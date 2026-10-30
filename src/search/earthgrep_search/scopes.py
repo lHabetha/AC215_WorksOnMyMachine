@@ -9,15 +9,19 @@ re-posting the same polygon gives the same id, and a new build gives a new one; 
 store wiped, other build) reads as unknown and the caller posts the polygon again.
 
 Making it: the regions a polygon touches come from each region's cell extent per UTM zone (min/max row and col of
-its cells, read once per build and cached in bounds-<build_id>.json). Their cell ids are read and a cell is inside
-when its centre is (rasterized at cell size on the zone's grid, like the build's region labels; huge boxes fall back
-to point-in-polygon tests). Nothing is read from S3: masks need a layer on local disk.
+its cells). The exact extent needs every id once per build (~216 GB for the world build), so it is computed in a
+background thread at start-up (warm()) and cached in bounds-<build_id>.json; until it exists, a quick extent from at
+most 64 ids per cluster, padded by QUICK_PAD_M, decides (k-means clusters are not spatial, so the sample can miss a
+region's edge: the pad errs wide, which only costs reading one more region). Their cell ids are read and a cell is
+inside when its centre is (rasterized at cell size on the zone's grid, like the build's region labels; huge boxes
+fall back to point-in-polygon tests). Nothing is read from S3: masks need a layer on local disk.
 """
 
 import hashlib
 import json
 import shutil
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +34,8 @@ from earthgrep_search.sites import unpack_ids
 
 RASTER_MAX_PX = 64_000_000  # bigger zone boxes: shapely.contains_xy on the candidate cells instead
 CHUNK_CELLS = 1 << 24
+QUICK_PER_CLUSTER = 64  # ids per cluster for the quick extent
+QUICK_PAD_M = 20_000  # the quick extent's pad
 
 
 class ScopeTooBig(ValueError):
@@ -53,10 +59,21 @@ def region_ids(build: Build, r: int) -> list[np.ndarray]:
     return out
 
 
-def region_bounds(build: Build, r: int) -> list[list[int]]:
-    """[[zone, south, row_min, row_max, col_min, col_max], ...]: the region's cell extent in each UTM zone."""
+def quick_ids(build: Build, r: int) -> list[np.ndarray]:
+    """At most QUICK_PER_CLUSTER ids of each cluster, spread evenly over its rows."""
+    words = np.memmap(build.path / f"{build.regions[r]}.bin", dtype="<u8", mode="r")
+    n = build.counts[r]
+    m = np.minimum(n, QUICK_PER_CLUSTER)
+    c = np.repeat(np.arange(len(n)), m)
+    k = np.arange(int(m.sum())) - np.repeat(np.cumsum(m) - m, m)
+    return [np.asarray(words[(build.offsets[r, c] + n[c] * 64) // 8 + k * n[c] // m[c]])]
+
+
+def region_bounds(build: Build, r: int, quick: bool = False) -> list[list[int]]:
+    """[[zone, south, row_min, row_max, col_min, col_max], ...]: the region's cell extent in each UTM zone (quick:
+    from a sample, padded by QUICK_PAD_M)."""
     ext: dict[tuple[int, int], list[int]] = {}
-    for ids in region_ids(build, r):
+    for ids in quick_ids(build, r) if quick else region_ids(build, r):
         u = unpack_ids(ids)
         key = u["zone"] * 2 + u["south"]
         for k in np.unique(key).tolist():
@@ -65,7 +82,8 @@ def region_bounds(build: Build, r: int) -> list[list[int]]:
             e = [int(rr.min()), int(rr.max()), int(cc.min()), int(cc.max())]
             o = ext.get((k // 2, k % 2), e)
             ext[(k // 2, k % 2)] = [min(o[0], e[0]), max(o[1], e[1]), min(o[2], e[2]), max(o[3], e[3])]
-    return [[z, s, *e] for (z, s), e in sorted(ext.items())]
+    p = int(np.ceil(QUICK_PAD_M / build.level_m)) if quick else 0
+    return [[z, s, e[0] - p, e[1] + p, e[2] - p, e[3] + p] for (z, s), e in sorted(ext.items())]
 
 
 def _zone_geom(geom: Any, zone: int, south: int) -> Any:
@@ -124,20 +142,41 @@ class ScopeStore:
     def __init__(self, root: Path, max_cells: int, max_read_cells: int) -> None:
         self.root, self.max_cells, self.max_read = Path(root), max_cells, max_read_cells
         self.lock = threading.Lock()
-        self.bounds: dict[str, dict[str, list[list[int]]]] = {}
+        self.bounds: dict[str, dict[str, list[list[int]]]] = {}  # exact extents per build id
+        self.quick: dict[str, dict[str, list[list[int]]]] = {}
+
+    def _path(self, build: Build) -> Path:
+        return self.root / build.layer / f"bounds-{build.build_id}.json"
+
+    def _all(self, build: Build, quick: bool) -> dict[str, list[list[int]]]:
+        regions = build.region_index(["ALL"])
+        with ThreadPoolExecutor(8) as ex:
+            ext = list(ex.map(lambda r: region_bounds(build, r, quick), regions))
+        return {build.regions[r]: e for r, e in zip(regions, ext, strict=True)}
 
     def _bounds(self, build: Build) -> dict[str, list[list[int]]]:
+        """The exact extents if computed (memory, then disk), else the quick ones."""
         with self.lock:
-            if build.build_id not in self.bounds:
-                path = self.root / build.layer / f"bounds-{build.build_id}.json"
-                if path.is_file():
-                    b = json.loads(path.read_text())
-                else:
-                    b = {build.regions[r]: region_bounds(build, r) for r in build.region_index(["ALL"])}
-                    path.parent.mkdir(parents=True, exist_ok=True)
-                    path.write_text(json.dumps(b))
-                self.bounds[build.build_id] = b
-            return self.bounds[build.build_id]
+            bid = build.build_id
+            if bid not in self.bounds and self._path(build).is_file():
+                self.bounds[bid] = json.loads(self._path(build).read_text())
+            if bid in self.bounds:
+                return self.bounds[bid]
+            if bid not in self.quick:
+                self.quick[bid] = self._all(build, quick=True)
+            return self.quick[bid]
+
+    def warm(self, build: Build) -> None:
+        """Compute the exact extents once per build (start-up thread) and switch to them."""
+        if build.build_id in self.bounds or self._path(build).is_file():
+            return
+        b = self._all(build, quick=False)
+        self._path(build).parent.mkdir(parents=True, exist_ok=True)
+        tmp = self._path(build).with_suffix(f".tmp{threading.get_ident()}")
+        tmp.write_text(json.dumps(b))
+        tmp.replace(self._path(build))
+        with self.lock:
+            self.bounds[build.build_id] = b
 
     def get(self, build: Build, sid: str) -> tuple[dict, Scope] | None:
         """(info, scan scope) of a stored mask of this build, or None."""
