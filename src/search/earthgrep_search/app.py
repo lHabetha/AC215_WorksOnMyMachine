@@ -43,11 +43,13 @@ from earthgrep.search_v2 import (
     ScopeInfo,
     SearchV2Request,
     SearchV2Response,
+    Where,
 )
 from earthgrep_search import lr_scan, sample, scanv2
 from earthgrep_search.cellcache import CellCache, lookup_cells
 from earthgrep_search.index import Build, Plan, Scanner, load_build, plan, resolve_build_dir
 from earthgrep_search.remote import LAYER_RE, Mirror, TooMuchData, newest_builds, open_store
+from earthgrep_search.scopes import ScopeStore, ScopeTooBig
 from earthgrep_search.settings import SearchSettings
 from earthgrep_search.sites import make_sites
 from earthgrep_search.vectors import VectorReader
@@ -168,6 +170,11 @@ class State:
         self.readers: dict[str, VectorReader] = {}
         self.readers_lock = threading.Lock()
         self.vectors = self.reader(settings.layer)
+        self.scopes = (
+            ScopeStore(settings.scopes_root, settings.scope_max_cells, settings.scope_max_read_cells)
+            if (settings.scopes)
+            else None
+        )  # polygon masks (P20), behind a flag
         self.cells = CellCache(settings.cell_cache)  # cell vectors handed out, for LR (earthgrep_search.cellcache)
         self.stop = threading.Event()
 
@@ -315,16 +322,14 @@ def health() -> dict:
 @app.post("/v1/search", dependencies=[Depends(require_token)])
 def v1_search(req: V1SearchRequest) -> V1SearchResponse | SearchV2Response:
     st = _state()
-    if req.scope_id:
-        raise HTTPException(501, "scope_id is not built yet (v2 P21)")
     if st.build is None or st.scanner is None:
         raise HTTPException(503, "index loading")
     layer = req.layer or st.settings.layer
     t0 = time.perf_counter()
     build, scanner, mirror = _layer(st, layer)
-    regions = _regions(build, req.regions)
     if req.v2:
-        return _search_v2(st, req, build, scanner, mirror, regions, t0)
+        return _search_v2(st, req, build, scanner, mirror, _scope(st, build, mirror, req), t0)
+    regions = _regions(build, req.regions)
     q = np.asarray(req.vector, np.float32)
     q /= np.linalg.norm(q)
     p = plan(build, q, regions, req.scan_fraction, req.min_cells)
@@ -381,18 +386,35 @@ def v2_top(s: SearchSettings, k_sites: int) -> int:
     return min(s.v2_top_cells, max(s.top_cells, 200 * k_sites))
 
 
+def _store(st: State, mirror: Mirror | None) -> ScopeStore:
+    if st.scopes is None:
+        raise HTTPException(501, "scope masks are off on this box (EARTHGREP_SCOPES=1 turns them on)")
+    if mirror is not None:
+        raise HTTPException(422, "scope masks need a layer on local disk")
+    return st.scopes
+
+
+def _scope(st: State, build: Build, mirror: Mirror | None, req: Where) -> scanv2.Scope:
+    """The request's scope: its stored polygon mask (scope_id), else its regions."""
+    if not req.scope_id:
+        return scanv2.region_scope(build, _regions(build, req.regions))
+    got = _store(st, mirror).get(build, req.scope_id)
+    if got is None:
+        raise HTTPException(422, f"unknown scope_id {req.scope_id!r} for {build.layer}; POST /v1/scopes again")
+    return got[1]
+
+
 def _search_v2(
     st: State,
     req: V1SearchRequest,
     build: Build,
     scanner: Scanner,
     mirror: Mirror | None,
-    regions: list[int],
+    scope: scanv2.Scope,
     t0: float,
 ) -> SearchV2Response:
-    """v2 body (P16/P17): the scan rule over the scope, up to 500 places, best <= 10 cells per place."""
+    """v2 body (P16/P17/P21): the scan rule over the scope, up to 500 places, best <= 10 cells per place."""
     s = st.settings
-    scope = scanv2.region_scope(build, regions)
     cells = scanv2.budget(req.scan_rule, scope.cells, s.scan_n_cells, req.scan_fraction, req.min_cells)
     q = np.asarray(req.vector, np.float32)
     q /= np.linalg.norm(q)
@@ -405,8 +427,8 @@ def _search_v2(
     stats = res.stats | {
         "layer": build.layer,
         "scan_rule": req.scan_rule,
-        "regions": [build.regions[r] for r in regions],
-        "scope_id": None,
+        "regions": [build.regions[r] for r in scope.regions],
+        "scope_id": scope.scope_id,
         "ms": round((time.perf_counter() - t0) * 1e3, 1),
         "build_id": build.build_id,
         "s3_requests": fetched.get("requests", 0),
@@ -453,13 +475,11 @@ def _not_built(what: str) -> HTTPException:
 def v1_sample(req: SampleRequest) -> SampleResponse:
     """P18: random cells of a scope (LR background); the same seed and scope give the same cells."""
     st = _state()
-    if req.scope_id:
-        raise _not_built("/v1/sample with scope_id (P21)")
     if st.build is None:
         raise HTTPException(503, "index loading")
     t0 = time.perf_counter()
     build, _, mirror = _layer(st, req.layer or st.settings.layer)
-    scope = scanv2.region_scope(build, _regions(build, req.regions))
+    scope = _scope(st, build, mirror, req)
     if mirror:
         _fetch(st, mirror, build, sample.sample_plan(scope, req.n, req.seed))
     ids, vecs = sample.read_sample(build, scope, req.n, req.seed, req.exclude, req.exclude_m)
@@ -472,12 +492,34 @@ def v1_sample(req: SampleRequest) -> SampleResponse:
 
 @app.post("/v1/scopes", dependencies=[Depends(require_token)])
 def v1_create_scope(req: ScopeCreate) -> ScopeInfo:
-    raise _not_built("/v1/scopes (P20)")
+    """P20: store a polygon as a mask of the layer's cells (idempotent: the same polygon gives the same scope_id)."""
+    st = _state()
+    if st.build is None:
+        raise HTTPException(503, "index loading")
+    t0 = time.perf_counter()
+    build, _, mirror = _layer(st, req.layer or st.settings.layer)
+    store = _store(st, mirror)
+    try:
+        info = store.create(build, req.geometry, req.name)
+    except ScopeTooBig as e:
+        raise HTTPException(422, str(e)) from e
+    except (ValueError, TypeError, AttributeError) as e:  # shapely / GeoJSON errors
+        raise HTTPException(422, f"invalid polygon: {e}") from e
+    ms = round((time.perf_counter() - t0) * 1e3, 1)
+    log.info("scope", extra={k: info[k] for k in ("scope_id", "layer", "cells", "area_km2")} | {"ms": ms})
+    return ScopeInfo.model_validate({k: v for k, v in info.items() if k != "geometry"})
 
 
 @app.get("/v1/scopes/{scope_id}", dependencies=[Depends(require_token)])
-def v1_get_scope(scope_id: str) -> ScopeInfo:
-    raise _not_built("/v1/scopes (P20)")
+def v1_get_scope(scope_id: str, layer: str | None = None) -> ScopeInfo:
+    st = _state()
+    if st.build is None:
+        raise HTTPException(503, "index loading")
+    build, _, mirror = _layer(st, layer or st.settings.layer)
+    got = _store(st, mirror).get(build, scope_id)
+    if got is None:
+        raise HTTPException(404, f"unknown scope_id {scope_id!r} for {build.layer}; POST /v1/scopes again")
+    return ScopeInfo.model_validate({k: v for k, v in got[0].items() if k != "geometry"})
 
 
 @app.post("/v1/lr", dependencies=[Depends(require_token)])
@@ -485,14 +527,12 @@ def v1_lr(req: LrRequest) -> LrResponse:
     """Fit the anchored LR on the labelled cells + background, scan the scope with it (P35, earthgrep_search.lr_scan).
     422: too few yes places; 503: index loading or both LR slots busy."""
     st = _state()
-    if req.scope_id:
-        raise HTTPException(501, "scope_id is not built yet (v2 P21)")
     if st.build is None or st.scanner is None:
         raise HTTPException(503, "index loading")
     s = st.settings
     layer = req.layer or s.layer
     build, scanner, mirror = _layer(st, layer)
-    scope = scanv2.region_scope(build, _regions(build, req.regions))
+    scope = _scope(st, build, mirror, req)
     box = lr_scan.BoxAdapter(
         build,
         scanner,

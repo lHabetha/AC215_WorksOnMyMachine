@@ -1,12 +1,14 @@
-"""The v2 scan (search agent v2, P16 / P17): the scan rule, up to 500 places, best cells per place.
+"""The v2 scan (search agent v2, P16 / P17 / P21): scan rule, optional polygon masks, best cells per place.
 
 The MS2 path (index.plan + Scanner.run + sites.make_sites, the scan_fraction / min_cells rule) is untouched; v2
 requests come here. Differences:
 
 - Budget: earthgrep.search_v2.scan_cells(rule, cells in scope, n): base = max(0.6 % of the scope, n), lr = max(base,
   min(4 %, 400 M)); n is the service's setting (EARTHGREP_SCAN_N_CELLS, set by E1), never the caller's.
-- Scope: index regions with their cells per cluster (polygon masks come with P21). Clusters are ranked by centroid
-  score and taken until the scope's cells in them reach the budget.
+- Scope: whole index regions, or a polygon mask = per touched region a sorted list of the region's row numbers inside
+  the polygon (`<mask_dir>/<REGION>.rows`, uint32; row = position of the cell in the region's .bin, cluster by
+  cluster). Clusters are ranked by centroid score and taken until the scope's cells in them reach the budget; masked
+  regions read only their in-scope cells (64-byte gathers), so a county inside Texas does not read Texas.
 - Every kept cell carries the byte offset of its vector, so the best cells per place come back with their vectors
   (P17) without a second lookup; `cache` keeps them for LR (P35).
 
@@ -18,13 +20,14 @@ import math
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Protocol
 
 import numpy as np
 
 from earthgrep.aef import DIM, decode
 from earthgrep.search_v2 import ScanRule, scan_cells
-from earthgrep_search.index import Build, Plan, Scanner, _chunks, _file, _prefetch, init_worker, split
+from earthgrep_search.index import ROW_BYTES, Build, Plan, Scanner, _chunks, _file, _prefetch, init_worker, split
 from earthgrep_search.sites import cell_centres, make_sites
 
 MAX_BEST_CELLS = 10
@@ -36,6 +39,7 @@ class Scope:
 
     regions: list[int]
     counts: np.ndarray = field(repr=False)  # int64 [len(regions), k]
+    mask_dir: Path | None = None  # polygon mask: <mask_dir>/<REGION>.rows for every region in `regions`
     scope_id: str | None = None
 
     @property
@@ -45,6 +49,12 @@ class Scope:
 
 def region_scope(build: Build, regions: list[int]) -> Scope:
     return Scope(regions=list(regions), counts=build.counts[regions])
+
+
+def mask_rows(mask_dir: Path, region: str) -> np.ndarray:
+    """A masked region's sorted in-scope row numbers (memory-mapped; an empty file is an empty list)."""
+    path = mask_dir / f"{region}.rows"
+    return np.memmap(path, dtype="<u4", mode="r") if path.stat().st_size else np.empty(0, np.uint32)
 
 
 def plan_scope(build: Build, rank: np.ndarray, scope: Scope, cells: int, extra_clusters: Sequence[int] = ()) -> Plan:
@@ -66,39 +76,62 @@ def plan_scope(build: Build, rank: np.ndarray, scope: Scope, cells: int, extra_c
 
 
 def scope_pieces(build: Build, p: Plan, scope: Scope, max_rows: int) -> np.ndarray:
-    """Work rows (region, block offset, n_c, j0, j1) sorted by (region, offset), as index.pieces, for the scope's
-    clusters; clusters larger than max_rows are split."""
+    """Work rows (region, block offset, n_c, a, b) sorted by (region, offset). Whole regions: [a, b) is a range of
+    rows j of the cluster; masked regions: [a, b) is a range into the region's .rows list. b - a = cells either way."""
     rows = []
     cl = np.sort(p.clusters)
     for i, r in enumerate(p.regions):
         n = build.counts[r, cl]
         keep = scope.counts[i, cl] > 0
         off, cnt = build.offsets[r, cl[keep]], n[keep]
-        for o, c in zip(off.tolist(), cnt.tolist(), strict=True):
-            for j0 in range(0, c, max_rows):
-                rows.append((r, o, c, j0, min(c, j0 + max_rows)))
+        if scope.mask_dir is None:
+            lo, hi = np.zeros(len(cnt), np.int64), cnt
+        else:
+            lst = mask_rows(scope.mask_dir, build.regions[r])
+            row0 = off // ROW_BYTES
+            lo, hi = np.searchsorted(lst, row0), np.searchsorted(lst, row0 + cnt)
+        for o, c, a0, a1 in zip(off.tolist(), cnt.tolist(), lo.tolist(), hi.tolist(), strict=True):
+            for j0 in range(a0, a1, max_rows):
+                rows.append((r, o, c, j0, min(a1, j0 + max_rows)))
     return np.array(rows, dtype=np.int64).reshape(-1, 5)
 
 
 # ---- in the scan processes ----
 
+_ROWS: dict[Path, np.ndarray] = {}
+
+
+def _rows(mask_dir: Path, region: str) -> np.ndarray:
+    key = mask_dir / region
+    if key not in _ROWS:
+        _ROWS[key] = mask_rows(mask_dir, region)
+    return _ROWS[key]
+
 
 def scan_scope(
-    work: np.ndarray, Q: np.ndarray, top: int, chunk_rows: int, source: tuple[str, tuple[str, ...]]
+    work: np.ndarray, Q: np.ndarray, top: int, chunk_rows: int, source: tuple[str, tuple[str, ...], str | None]
 ) -> list[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]]:
     """index.scan for v2 work rows. Q [m, 64] float32 (any length: LR passes its weights). source = (build path,
-    regions). Returns per query (scores, cell ids, region index, vector byte offset), best first."""
-    init_worker(*source)
+    regions, mask dir or None). Returns per query (scores, cell ids, region index, vector byte offset), best first."""
+    path, regions, mask_dir = source
+    init_worker(path, regions)
+    mdir = Path(mask_dir) if mask_dir else None
     m = len(Q)
     best = [(np.empty(0, np.float32), np.empty((0, 3), np.int64)) for _ in range(m)]  # loc: region, vec off, id off
     chunks = _chunks(work, chunk_rows)
     for i, ch in enumerate(chunks):
-        if i + 1 < len(chunks):
+        if mdir is None and i + 1 < len(chunks):
             _prefetch(chunks[i + 1])
         vecs, locs = [], []
         for r, off, n, a, b in ch.tolist():
-            j = np.arange(a, b, dtype=np.int64)
-            vecs.append(np.asarray(_file(r)[0][off + a * DIM : off + b * DIM]).view(np.int8).reshape(-1, DIM))
+            mm = _file(r)[0]
+            if mdir is None:
+                j = np.arange(a, b, dtype=np.int64)
+                vecs.append(np.asarray(mm[off + a * DIM : off + b * DIM]).view(np.int8).reshape(-1, DIM))
+            else:
+                j = _rows(mdir, regions[r])[a:b].astype(np.int64) - off // ROW_BYTES
+                words = mm.view("<u8")[(off // 8 + j * (DIM // 8))[:, None] + np.arange(DIM // 8)]
+                vecs.append(words.view(np.int8).reshape(-1, DIM))
             locs.append(np.stack([np.full(len(j), r), off + j * DIM, off + n * DIM + j * 8], axis=1))
         S = decode(np.concatenate(vecs)) @ Q.T
         loc = np.concatenate(locs)
@@ -140,7 +173,7 @@ def run_scope(
     Q = np.ascontiguousarray(np.atleast_2d(Q), dtype=np.float32)
     per_part = max(1024, min(scanner.chunk_rows, -(-p.cells // (scanner.processes * 4))))
     parts = split(scope_pieces(scanner.build, p, scope, per_part), scanner.processes)
-    source = (str(scanner.build.path), scanner.build.regions)
+    source = (str(scanner.build.path), scanner.build.regions, str(scope.mask_dir) if scope.mask_dir else None)
     if scanner.pool is None:
         outs = [scan_scope(w, Q, top, scanner.chunk_rows, source) for w in parts]
     else:

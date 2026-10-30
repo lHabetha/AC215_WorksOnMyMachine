@@ -1,0 +1,212 @@
+"""Polygon scope masks (search agent v2, P20 / P21): POST /v1/scopes stores a polygon as the layer's cells inside it.
+
+A mask is made once per (polygon, layer, build) and kept on disk under <scopes_dir>/<layer>/<scope_id>/:
+    info.json       ScopeInfo + build_id + the polygon
+    counts.npy      int64 [R, k]: in-scope cells per cluster of each touched region (the plan's budget unit)
+    {REGION}.rows   uint32, sorted: the region's row numbers inside the polygon (row = position in {REGION}.bin)
+The scan (earthgrep_search.scanv2) then reads only those rows. scope_id is a hash of polygon, layer and build, so
+re-posting the same polygon gives the same id, and a new build gives a new one; an id the box does not hold (instance
+store wiped, other build) reads as unknown and the caller posts the polygon again.
+
+Making it: the regions a polygon touches come from each region's cell extent per UTM zone (min/max row and col of
+its cells, read once per build and cached in bounds-<build_id>.json). Their cell ids are read and a cell is inside
+when its centre is (rasterized at cell size on the zone's grid, like the build's region labels; huge boxes fall back
+to point-in-polygon tests). Nothing is read from S3: masks need a layer on local disk.
+"""
+
+import hashlib
+import json
+import shutil
+import threading
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from earthgrep.grid import E0
+from earthgrep_search.index import ROW_BYTES, Build
+from earthgrep_search.scanv2 import Scope
+from earthgrep_search.sites import unpack_ids
+
+RASTER_MAX_PX = 64_000_000  # bigger zone boxes: shapely.contains_xy on the candidate cells instead
+CHUNK_CELLS = 1 << 24
+
+
+class ScopeTooBig(ValueError):
+    pass
+
+
+def region_ids(build: Build, r: int) -> list[np.ndarray]:
+    """The region's cell ids in row order, in chunks of about CHUNK_CELLS (ids are 8-byte aligned in .bin)."""
+    words = np.memmap(build.path / f"{build.regions[r]}.bin", dtype="<u8", mode="r")
+    start, n = (build.offsets[r] + build.counts[r] * 64) // 8, build.counts[r]
+    out, c0 = [], 0
+    cum = np.cumsum(n)
+    while c0 < len(n):
+        c1 = max(c0 + 1, int(np.searchsorted(cum, (cum[c0 - 1] if c0 else 0) + CHUNK_CELLS)))
+        nn, ss = n[c0:c1], start[c0:c1]
+        tot = int(nn.sum())
+        if tot:
+            idx = np.repeat(ss - np.concatenate([[0], np.cumsum(nn)[:-1]]), nn) + np.arange(tot)
+            out.append(np.asarray(words[idx]))
+        c0 = c1
+    return out
+
+
+def region_bounds(build: Build, r: int) -> list[list[int]]:
+    """[[zone, south, row_min, row_max, col_min, col_max], ...]: the region's cell extent in each UTM zone."""
+    ext: dict[tuple[int, int], list[int]] = {}
+    for ids in region_ids(build, r):
+        u = unpack_ids(ids)
+        key = u["zone"] * 2 + u["south"]
+        for k in np.unique(key).tolist():
+            s = key == k
+            rr, cc = u["row"][s], u["col"][s]
+            e = [int(rr.min()), int(rr.max()), int(cc.min()), int(cc.max())]
+            o = ext.get((k // 2, k % 2), e)
+            ext[(k // 2, k % 2)] = [min(o[0], e[0]), max(o[1], e[1]), min(o[2], e[2]), max(o[3], e[3])]
+    return [[z, s, *e] for (z, s), e in sorted(ext.items())]
+
+
+def _zone_geom(geom: Any, zone: int, south: int) -> Any:
+    import shapely
+    from pyproj import Transformer
+
+    t = Transformer.from_crs(4326, (32700 if south else 32600) + zone, always_xy=True)
+    return shapely.transform(geom, lambda xy: np.column_stack(t.transform(xy[:, 0], xy[:, 1])))
+
+
+def inside(ids: np.ndarray, geom: Any, level_m: int) -> np.ndarray:
+    """Bool [n]: the cell centre lies inside the WGS84 polygon (tested on each cell's own UTM grid)."""
+    import shapely
+    from affine import Affine
+    from rasterio.features import rasterize
+
+    u = unpack_ids(ids)
+    out = np.zeros(len(ids), bool)
+    key = u["zone"] * 2 + u["south"]
+    for k in np.unique(key).tolist():
+        sel = np.flatnonzero(key == k)
+        g = _zone_geom(geom, k // 2, k % 2)
+        x0, y0, x1, y1 = g.bounds
+        c0, c1 = int(np.floor((x0 - E0) / level_m)), int(np.floor((x1 - E0) / level_m))
+        r0, r1 = int(np.floor(y0 / level_m)), int(np.floor(y1 / level_m))
+        rr, cc = u["row"][sel], u["col"][sel]
+        box = (rr >= r0) & (rr <= r1) & (cc >= c0) & (cc <= c1)
+        sel, rr, cc = sel[box], rr[box], cc[box]
+        if (r1 - r0 + 1) * (c1 - c0 + 1) <= RASTER_MAX_PX:
+            tf = Affine(level_m, 0, E0 + c0 * level_m, 0, -level_m, (r1 + 1) * level_m)  # north-up, row r1 on top
+            img = rasterize([g], out_shape=(r1 - r0 + 1, c1 - c0 + 1), transform=tf, dtype="uint8")
+            out[sel] = img[r1 - rr, cc - c0].astype(bool)
+        else:
+            out[sel] = shapely.contains_xy(g, E0 + (cc + 0.5) * level_m, (rr + 0.5) * level_m)
+    return out
+
+
+def touches(bounds: list[list[int]], geom: Any, level_m: int) -> bool:
+    from shapely.geometry import box
+
+    for z, s, r0, r1, c0, c1 in bounds:
+        rect = box(E0 + c0 * level_m, r0 * level_m, E0 + (c1 + 1) * level_m, (r1 + 1) * level_m)
+        if _zone_geom(geom, z, s).intersects(rect):
+            return True
+    return False
+
+
+def scope_id(geometry: dict, layer: str, build_id: str) -> str:
+    key = json.dumps([geometry, layer, build_id], sort_keys=True, separators=(",", ":"))
+    return "sc-" + hashlib.sha256(key.encode()).hexdigest()[:24]
+
+
+class ScopeStore:
+    """Masks on disk for every layer, region extents cached per build."""
+
+    def __init__(self, root: Path, max_cells: int, max_read_cells: int) -> None:
+        self.root, self.max_cells, self.max_read = Path(root), max_cells, max_read_cells
+        self.lock = threading.Lock()
+        self.bounds: dict[str, dict[str, list[list[int]]]] = {}
+
+    def _bounds(self, build: Build) -> dict[str, list[list[int]]]:
+        with self.lock:
+            if build.build_id not in self.bounds:
+                path = self.root / build.layer / f"bounds-{build.build_id}.json"
+                if path.is_file():
+                    b = json.loads(path.read_text())
+                else:
+                    b = {build.regions[r]: region_bounds(build, r) for r in build.region_index(["ALL"])}
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text(json.dumps(b))
+                self.bounds[build.build_id] = b
+            return self.bounds[build.build_id]
+
+    def get(self, build: Build, sid: str) -> tuple[dict, Scope] | None:
+        """(info, scan scope) of a stored mask of this build, or None."""
+        d = self.root / build.layer / sid
+        if not (d / "info.json").is_file() or "/" in sid or sid.startswith("."):
+            return None
+        info = json.loads((d / "info.json").read_text())
+        if info["build_id"] != build.build_id:
+            return None
+        regions = [build.regions.index(r) for r in info["regions"]]
+        return info, Scope(regions, np.load(d / "counts.npy"), d, sid)
+
+    def create(self, build: Build, geometry: dict, name: str | None) -> dict:
+        """Rasterize the polygon to the layer's cells (or return the stored mask); the ScopeInfo dict."""
+        from pyproj import Geod
+        from shapely.geometry import shape
+        from shapely.ops import unary_union
+        from shapely.validation import make_valid
+
+        sid = scope_id(geometry, build.layer, build.build_id)
+        got = self.get(build, sid)
+        if got is not None:
+            return got[0]
+        geom = shape(geometry)
+        if not geom.is_valid:  # keep the polygonal parts of the repaired shape
+            geom = unary_union([g for g in getattr(make_valid(geom), "geoms", [make_valid(geom)]) if g.area > 0])
+        b = self._bounds(build)
+        touched = [build.regions.index(n) for n, ext in b.items() if touches(ext, geom, build.level_m)]
+        if int(build.counts[touched].sum()) > self.max_read:
+            raise ScopeTooBig(f"the polygon touches regions with more than {self.max_read:,} cells; use regions")
+        rows, counts, regions = {}, [], []
+        for r in touched:
+            row0 = build.offsets[r] // ROW_BYTES
+            parts, start = [], 0
+            for ids in region_ids(build, r):
+                parts.append(start + np.flatnonzero(inside(ids, geom, build.level_m)))
+                start += len(ids)
+            lst = np.concatenate(parts) if parts else np.empty(0, np.int64)
+            if not len(lst):
+                continue
+            regions.append(r)
+            rows[build.regions[r]] = lst.astype("<u4")
+            cl = np.searchsorted(row0, lst, side="right") - 1
+            counts.append(np.bincount(cl, minlength=build.k).astype(np.int64))
+        cells = int(sum(len(x) for x in rows.values()))
+        if cells > self.max_cells:
+            raise ScopeTooBig(f"the polygon holds {cells:,} cells, more than {self.max_cells:,}; use regions")
+        area = abs(Geod(ellps="WGS84").geometry_area_perimeter(geom)[0])
+        info = {
+            "scope_id": sid,
+            "layer": build.layer,
+            "name": name,
+            "cells": cells,
+            "regions": [build.regions[r] for r in regions],
+            "area_km2": round(area / 1e6, 3),
+            "coverage": round(min(1.0, cells * build.level_m**2 / area), 4) if area else 0.0,
+            "bbox": [round(v, 6) for v in geom.bounds],
+            "build_id": build.build_id,
+            "geometry": geometry,
+        }
+        d = self.root / build.layer / sid
+        tmp = d.with_name(d.name + f".tmp{threading.get_ident()}")
+        tmp.mkdir(parents=True, exist_ok=True)
+        for reg, lst in rows.items():
+            lst.tofile(tmp / f"{reg}.rows")
+        np.save(tmp / "counts.npy", np.array(counts, np.int64).reshape(-1, build.k))
+        (tmp / "info.json").write_text(json.dumps(info))
+        try:
+            tmp.rename(d)
+        except OSError:  # made meanwhile by another request: same content
+            shutil.rmtree(tmp, ignore_errors=True)
+        return info
