@@ -220,8 +220,8 @@ class Turn:
         line = f"Note: I searched {got} instead of {', '.join(asked)}, the area you asked for."
         self.scope_changes.append(line)
         out.warnings.append(
-            f"This scope differs from the user's request ({', '.join(asked)}). Retry with the user's area (e.g. a group "
-            "name such as 'Europe'), or tell the user plainly in the final message what is searched instead."
+            f"This scope differs from the user's request ({', '.join(asked)}). Retry with the user's area (e.g. a "
+            "group name such as 'Europe'), or tell the user plainly in the final message what is searched instead."
         )
         self.asked_regions = None
 
