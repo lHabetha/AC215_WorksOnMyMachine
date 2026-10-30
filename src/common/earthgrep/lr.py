@@ -206,6 +206,11 @@ class _Design:
         return w, gamma, float(th[EMBED_DIM + 1] - (w + gamma * self.m) @ self.mu)
 
 
+# gamma >= 0 (its design column is the m column over sd > 0, so the sign is the same): without background cells E2 saw
+# fits with gamma -11.6 (golf), -48 (solar), -113 (runways), which turn the initial ranking upside down. w and b free.
+_BOUNDS = [(None, None)] * EMBED_DIM + [(0.0, None), (None, None)]
+
+
 class _Deadline(Exception):
     pass
 
@@ -257,8 +262,12 @@ def _fit(
     if theta0 is None:
         theta0 = np.zeros(d + 2)
         theta0[d] = 1.0
+    theta0 = theta0.copy()
+    theta0[d] = max(theta0[d], 0.0)
     try:
-        res = minimize(f, theta0, jac=True, method="L-BFGS-B", callback=stop, options={"maxiter": maxiter})
+        res = minimize(
+            f, theta0, jac=True, method="L-BFGS-B", callback=stop, bounds=_BOUNDS, options={"maxiter": maxiter}
+        )
         return res.x, int(res.nit)
     except _Deadline:
         return (best.theta if best.theta is not None else theta0), best.n
@@ -408,15 +417,18 @@ def _fit_training_set(ts: TrainingSet, m: np.ndarray, c: float | None, seed: int
             c = DEFAULT_C
     th, nit = _fit(des.a, ts.y, ts.s, c, warm, FINAL_MAXITER, t0 + FIT_HARD_S)
     w, gamma, b = des.unpack(th)
+    warnings = list(ts.warnings)
+    if gamma <= 1e-9:
+        warnings.append("the labels pull against the initial direction: its weight was held at 0 (gamma >= 0)")
     if rows is not None and oof is not None:
         platt = _platt(oof, ts.y[rows], ts.s[rows])
     else:
         platt = _platt(des.a @ th, ts.y, ts.s)
     ms = (time.perf_counter() - t0) * 1000
     model = LrModel(
-        w, gamma, b, c, m, platt, ts.positives, ts.negatives, ts.background, ts.thin_negatives, cv_auc, ms, ts.warnings
+        w, gamma, b, c, m, platt, ts.positives, ts.negatives, ts.background, ts.thin_negatives, cv_auc, ms, warnings
     )
-    for msg in ts.warnings:
+    for msg in warnings:
         log.warning(msg, extra={"positives": ts.positives, "negatives": ts.negatives})
     counts = {"positives": ts.positives, "negatives": ts.negatives, "background": ts.background}
     log.info(

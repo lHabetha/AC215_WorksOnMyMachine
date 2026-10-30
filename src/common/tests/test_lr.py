@@ -185,3 +185,18 @@ def test_centred_design_gives_the_same_model() -> None:
     wv, gamma, b = des.unpack(th)
     z_design, z_plain = des.a @ th, ts.x @ (wv + gamma * m) + b
     assert z_plain == pytest.approx(z_design, abs=1e-5)  # float32 cells
+
+
+def test_gamma_never_negative_without_background() -> None:
+    """E2: with no background, labels where the anchor ranks the no places higher gave gamma < 0 (ranking inverted).
+    Here m points at the look-alike u more than at the thing t, and only checked places train the model."""
+    w = World(13)
+    yes = [lr.checked_place(w.cells(10, 0.3, 0.0), 1.0) for _ in range(12)]
+    no = [lr.checked_place(w.cells(10, 0.0, 0.6), -1.0) for _ in range(12)]
+    m = unit(0.3 * w.t + 1.0 * w.u + w.mu)
+    empty = np.empty((0, D)), np.empty((0, 2))
+    model = lr.fit_lr(yes + no, m, *empty, c=1.0)
+    assert model.background == 0
+    assert model.gamma >= 0
+    assert any("held at 0" in s for s in model.warnings)
+    assert auc(model.score, w.cells(300, 0.3, 0.0), w.cells(300, 0.0, 0.6)) > 0.9  # w alone still separates
