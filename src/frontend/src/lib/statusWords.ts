@@ -1,6 +1,6 @@
-// Status words at the bottom of the live process panel (copy of the "Status words" tab, 04-status-words.md).
-// One every ~6 s, random without repeats until a list is used up, "…" added in code, stopped when the turn ends.
-// While find_examples, search or check runs, about half come from that phase's list. Edit the lists freely.
+// Status words just above the composer while a turn runs (copy of the "Status words" tab, 04-status-words.md).
+// One pool of all 165 phrases: one every 4.5 s, random without repeats until all are used, typed in character by
+// character (the whole phrase in under 1 s), "…" after it. The lists below are kept by theme; edit them freely.
 
 export const PHASE_WORDS = {
   find_examples: [
@@ -179,13 +179,13 @@ export const GENERAL_WORDS = [
   "Untangling latitude and longitude",
 ] as const;
 
-export type Phase = keyof typeof PHASE_WORDS;
-export const STATUS_EVERY_MS = 6000;
-
-/** The phase a running tool stands for, or null (general words only). */
-export function phaseOfTool(tool: string | null | undefined): Phase | null {
-  return tool === "find_examples" || tool === "search" || tool === "check" ? tool : null;
-}
+/** Every phrase, one pool (the theme lists no longer bias the draw). */
+export const ALL_WORDS: readonly string[] = [...GENERAL_WORDS, ...Object.values(PHASE_WORDS).flat()];
+export const STATUS_EVERY_MS = 4500;
+/** Typing: about 30 ms a character, faster for long phrases so each one is typed within TYPE_TOTAL_MS. */
+export const TYPE_CHAR_MS = 30;
+export const TYPE_TOTAL_MS = 900;
+export const typeStepMs = (phrase: string) => Math.min(TYPE_CHAR_MS, TYPE_TOTAL_MS / Math.max(1, phrase.length));
 
 /** A bag of words drawn at random without repeats; it refills when empty, never repeating the last word first. */
 function bag(words: readonly string[], rng: () => number) {
@@ -200,11 +200,7 @@ function bag(words: readonly string[], rng: () => number) {
   };
 }
 
-/** next(phase) gives the next status word with its "…". */
+/** next() gives the next phrase from the whole pool (without its "…": the typing adds it at the end). */
 export function statusWords(rng: () => number = Math.random) {
-  const general = bag(GENERAL_WORDS, rng);
-  const phases = Object.fromEntries(
-    (Object.keys(PHASE_WORDS) as Phase[]).map((p) => [p, bag(PHASE_WORDS[p], rng)]),
-  ) as Record<Phase, () => string>;
-  return (phase: Phase | null = null) => `${phase && rng() < 0.5 ? phases[phase]() : general()}…`;
+  return bag(ALL_WORDS, rng);
 }
