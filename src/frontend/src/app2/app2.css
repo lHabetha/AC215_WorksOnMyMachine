@@ -569,7 +569,7 @@ body.eg2-dragging .eg2 .pane {
   height: 100%;
   object-fit: cover;
 }
-.eg2 .chip figcaption {
+.eg2 .chip-score {
   position: absolute;
   right: 2px;
   bottom: 3px;
@@ -580,19 +580,19 @@ body.eg2-dragging .eg2 .pane {
   font-size: 10px;
   line-height: 14px;
 }
-.eg2 .chip.t-sure_yes {
+.eg2 .t-sure_yes {
   --tc: var(--t-sure_yes);
 }
-.eg2 .chip.t-likely_yes {
+.eg2 .t-likely_yes {
   --tc: var(--t-likely_yes);
 }
-.eg2 .chip.t-unsure {
+.eg2 .t-unsure {
   --tc: var(--t-unsure);
 }
-.eg2 .chip.t-likely_no {
+.eg2 .t-likely_no {
   --tc: var(--t-likely_no);
 }
-.eg2 .chip.t-sure_no {
+.eg2 .t-sure_no {
   --tc: var(--t-sure_no);
 }
 .eg2 .chips-more {
@@ -714,6 +714,98 @@ body.eg2-dragging .eg2 .pane {
 }
 .eg2 .pane:focus {
   outline: none;
+}
+
+/* ---------- checked chip, large ---------- */
+.eg2 .chip {
+  padding: 0;
+  cursor: zoom-in;
+}
+.eg2 .chips-more {
+  text-align: left;
+}
+.eg2 .chip-viewer {
+  max-width: 100vw;
+  max-height: 100dvh;
+  margin: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  overflow: visible;
+}
+.eg2 .chip-viewer::backdrop {
+  background: rgb(5 8 10 / 0.86);
+}
+.eg2 .viewer-frame {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 16px;
+}
+.eg2 .viewer-fig {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  touch-action: pan-y;
+}
+/* Natural size (512 px), scaled down only when the window is smaller; never upscaled or resampled server-side. */
+.eg2 .viewer-fig img {
+  display: block;
+  max-width: min(100%, calc(100vw - 32px));
+  max-height: calc(100dvh - 170px);
+  width: auto;
+  height: auto;
+  border-radius: 6px;
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 0 0 3px var(--tc, transparent);
+  user-select: none;
+}
+.eg2 .viewer-fig figcaption {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  max-width: min(560px, calc(100vw - 32px));
+  text-align: center;
+  font-size: 14px;
+}
+.eg2 .viewer-label {
+  color: var(--tc, var(--ink));
+  font-weight: 500;
+}
+.eg2 .viewer-capped {
+  color: var(--muted);
+  font-weight: 400;
+}
+.eg2 .viewer-reason {
+  color: var(--ink-2);
+}
+.eg2 .viewer-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.eg2 .viewer-bar button {
+  min-width: 40px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px rgb(227 236 231 / 0.2);
+  font-size: 18px;
+}
+.eg2 .viewer-bar button:disabled {
+  opacity: 0.3;
+}
+.eg2 .viewer-bar .viewer-close {
+  font-size: 13px;
 }
 .eg2 .about-chip {
   display: inline-flex;

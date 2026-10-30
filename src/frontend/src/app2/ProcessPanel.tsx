@@ -5,7 +5,9 @@
 import { useEffect, useState } from "react";
 import { getStep, type Step } from "../api/client";
 import { phaseOfTool, STATUS_EVERY_MS, statusWords } from "../lib/statusWords";
-import { PROCESS_WORDS, processLine, TIER_WORDS, TOOL_WORDS, usd } from "../lib/words";
+import { PROCESS_WORDS, processLine, TIER_WORDS, TOOL_WORDS, usd, VIEWER_WORDS } from "../lib/words";
+import ChipViewer from "./ChipViewer";
+import { signed } from "./results";
 import { useCostShown, useFeatures } from "./features";
 import { elapsedS, type ProcessItem, type ToolItem, type TurnView } from "./turn";
 
@@ -83,24 +85,30 @@ function Tool({ item, detail }: { item: ToolItem; detail: boolean }) {
 
 /** The grid of checked chips, each with its label as a coloured edge and its score. */
 function Chips({ checks }: { checks: ToolItem["checks"] }) {
+  const [open, setOpen] = useState<number | null>(null); // the chip shown large
   const shown = checks.slice(0, CHIPS_SHOWN);
   return (
     <div className="chips">
-      {shown.map((c) => (
-        <figure
+      {shown.map((c, i) => (
+        <button
           key={c.place_id}
+          type="button"
           className={`chip t-${c.label}`}
           title={`${TIER_WORDS[c.label]}: ${c.reason ?? ""}`}
-          role="img"
-          aria-label={`${TIER_WORDS[c.label]} (${c.score})`}
+          aria-label={VIEWER_WORDS.open(TIER_WORDS[c.label], signed(c.score))}
+          onClick={() => setOpen(i)}
         >
+          {/* The same URL as the large view: the bytes Haiku was sent. */}
           {c.chip_url ? <img src={c.chip_url} alt="" loading="lazy" decoding="async" /> : <span className="no-img" />}
-          <figcaption className="num">{c.score > 0 ? `+${c.score}` : c.score}</figcaption>
-        </figure>
+          <span className="chip-score num">{signed(c.score)}</span>
+        </button>
       ))}
       {checks.length > shown.length && (
-        <span className="chips-more">{PROCESS_WORDS.more(checks.length - shown.length)}</span>
+        <button type="button" className="chips-more" onClick={() => setOpen(shown.length)}>
+          {PROCESS_WORDS.more(checks.length - shown.length)}
+        </button>
       )}
+      {open !== null && <ChipViewer checks={checks} start={open} onClose={() => setOpen(null)} />}
     </div>
   );
 }
