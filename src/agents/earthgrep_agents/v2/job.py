@@ -120,7 +120,12 @@ async def startup_v2(ctx: dict[str, Any], s: AgentSettings) -> None:
         from earthgrep_agents.v2.fakes import FakeChecker, FakeSearch
         from earthgrep_agents.v2.scripted import ScriptedAnthropic
 
-        ctx["v2_search"], ctx["v2_checker"] = FakeSearch(), FakeChecker()
+        r = ctx["redis"]
+
+        async def store_chip(chip_id: str, data: bytes) -> None:  # GET /api/v1/chips/{id} serves them (/app2)
+            await jobs.store_chip(r, chip_id, data)
+
+        ctx["v2_search"], ctx["v2_checker"] = FakeSearch(), FakeChecker(chip_store=store_chip)
         ctx["v2_meter"] = AnthropicMeter(ScriptedAnthropic().messages, ledger, ctx["redis"], budget)
     else:
         from earthgrep_agents.backends import AnthropicLLM

@@ -356,8 +356,7 @@ async def test_cp2_job_end_to_end_on_the_worker_path() -> None:
     await store.add_message(Message(id=new_id(), chat_id=chat.id, role="agent", job_id="j1",
                                     status=MessageStatus.queued, created_at=now))  # fmt: skip
     reg = default_registry()
-    if reg.get("check") is None:  # agent 6's check tool: stand in until it is on main
-        reg.register(FakeCheck())
+    assert reg.names() == ["set_scope", "set_polygon", "find_examples", "search", "check", "show", "find_feedback"]
     ctx["v2_loop"] = functools.partial(run_message, registry=reg)
     out = await v2job.run_job_v2(ctx, "j1", await jobs.get_meta(r, "j1"), s)
     assert out.startswith("done")
@@ -366,6 +365,7 @@ async def test_cp2_job_end_to_end_on_the_worker_path() -> None:
     assert msg.kind is FinalKind.results, msg.text
     assert msg.cost_usd
     assert len(ctx["ledger"].rows) >= 9  # 9 orchestrator calls; Haiku checks are fakes here
+    assert any(k.startswith(b"chip:") for k in await r.keys("chip:*"))  # fake chips served to /app2
     steps = await store.steps_for_message(msg.id)
     assert [x.name for x in steps if x.kind is StepKind.tool_call][:3] == ["set_scope", "set_polygon", "find_examples"]
     types = [e["type"] for e in await jobs.get_events(r, "j1")]
