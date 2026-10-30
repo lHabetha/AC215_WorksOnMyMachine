@@ -226,9 +226,12 @@ Additive: an MS2 body still runs the MS2 scan. Code: `scanv2.py` (scan rule, bes
 | `EARTHGREP_SCOPES` | off | polygon masks: `/v1/scopes`, `scope_id`; masks under `<index>/.scopes/` |
 | `EARTHGREP_SCOPE_MAX_CELLS` / `_MAX_READ_CELLS` | 1 B / 5 B | 422 above these |
 
-With `EARTHGREP_SCOPES=1` a start-up thread reads every id of each local layer once per build for the regions' exact
-extents (`.scopes/<layer>/bounds-<build>.json`, log line "scope extents ready"); until then a sampled extent padded
-by 20 km decides which regions a polygon touches.
+With `EARTHGREP_SCOPES=1` a start-up thread builds, once per build, a block grid per region (row numbers sorted by
+2.56 km block, `.scopes/<layer>/grid-<build>/`, 4 bytes per cell: ~108 GB for the 27 B-cell world layer, ~20 GB for
+the US) and from it the exact region extents (`bounds-<build>.json`, log line "scope extents ready"); it reads every
+id three times (world: tens of minutes in the background). A mask then reads only the cells in blocks its polygon
+touches, so national parks across the US read a few GB. Until the grids exist, a sampled extent padded by 20 km picks
+the touched regions and a missing grid is built inside the request up to 500 M cells (else 422 "retry").
 
 ### E1 on the search box (sets n)
 
