@@ -1,4 +1,5 @@
-"""Fail jobs whose worker died: `running`, but no new event for STALE_AFTER_S (10 min).
+"""Fail jobs whose worker died: `running` and claimed by a worker whose Redis heartbeat expired (a restart or a crash:
+caught within about a minute), or `running` with no new event for STALE_AFTER_S (10 min; jobs claimed by older code).
 
 A job runs at most once (worker.run_job), so when its worker process or VM dies mid-job nothing ever finishes it and
 the browser keeps polling a job that says "running". A running job writes an event every few seconds and arq kills
@@ -30,7 +31,9 @@ async def sweep_stale_jobs(
 ) -> list[str]:
     """Fail every stale running job; returns their ids."""
     failed = []
-    for job_id, updated_at in await store.stale_running_jobs(r, stale_after_s):
+    found = dict(await store.stale_running_jobs(r, stale_after_s))
+    found.update(await store.orphaned_running_jobs(r))
+    for job_id, updated_at in found.items():
         if not await store.fail_if_unchanged(r, job_id, updated_at):
             continue  # it moved on, or another sweep got it
         await store.append_event(r, job_id, "error", ERROR)

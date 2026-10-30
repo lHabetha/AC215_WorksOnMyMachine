@@ -9,11 +9,15 @@ from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
+from redis.asyncio import Redis
+
+from earthgrep import jobs as job_store
 from earthgrep.agent_schemas import (
     MAX_SHOWN,
     SHOW_TIERS,
     Chat,
     CheckLabel,
+    FinalKind,
     Label,
     LabelSource,
     Message,
@@ -198,3 +202,16 @@ async def set_mark(store: ChatStore, user_id: str, search_id: UUID, place_id: UU
         )])  # fmt: skip
     log.info("place marked", extra={"search_id": str(search_id), "place_id": str(place_id), "mark": mark})
     return place_mark(search_id, place_id, await store.labels_for_search(search_id))
+
+
+async def cancel_orphaned(store: ChatStore | None, r: Redis, job_id: str) -> bool:
+    """Stop on a job whose worker is gone (restart or crash): nobody will ever read cancel_requested, so end it here:
+    job cancelled (status event) and its agent message cancelled. False if the job has a live worker or has ended."""
+    if not await job_store.job_orphaned(r, job_id):
+        return False
+    await job_store.set_status(r, job_id, "cancelled")
+    await job_store.append_event(r, job_id, "status", {"phase": "cancelled", "detail": "worker stopped"})
+    if store is not None and (m := await store.message_for_job(job_id)) is not None and m.status in OPEN:
+        await store.update_message(m.id, status=MessageStatus.cancelled, kind=FinalKind.cancelled, finished_at=utcnow())
+    log.warning("orphaned job cancelled by the API", extra={"job_id": job_id})
+    return True

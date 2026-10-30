@@ -209,6 +209,31 @@ def test_cancel(env):
     assert_error(client.post(f"{V1}/jobs/nope/cancel", headers=H), 404, "not_found")
 
 
+def test_cancel_a_job_whose_worker_is_gone(env):
+    client, _, _ = env
+    login(client)
+    chat_id = uuid.uuid4()
+    job_id = job_in(client, chat_id, text="wind farms").json()["job_id"]
+    r = client.app.state.redis
+    call(client, store.set_status, r, job_id, "running")
+    call(client, store.claim_job, r, job_id, "dead-container")  # its worker restarted: no heartbeat key
+    res = client.post(f"{V1}/jobs/{job_id}/cancel", headers=H)
+    assert (res.status_code, res.json()["status"]) == (202, "cancelled")
+    meta = call(client, store.get_job, r, job_id)
+    assert meta["status"] == "cancelled"
+    assert meta["events"][-1]["data"] == {"phase": "cancelled", "detail": "worker stopped"}
+    agent = call(client, chats(client).message_for_job, job_id)
+    assert (agent.status, agent.kind) == (a.MessageStatus.cancelled, a.FinalKind.cancelled)
+    # a job whose worker is alive only gets the flag; the worker ends it after its current step
+    live = job_in(client, chat_id, text="again").json()["job_id"]
+    call(client, store.set_status, r, live, "running")
+    call(client, store.claim_job, r, live, "live-container")
+    call(client, store.worker_heartbeat, r, "live-container")
+    assert client.post(f"{V1}/jobs/{live}/cancel", headers=H).json()["status"] == "cancelled"
+    assert call(client, store.get_meta, r, live)["status"] == "running"
+    assert call(client, store.cancel_requested, r, live)
+
+
 def test_job_history_after_redis_forgot_it(env):
     client, _, _ = env
     login(client)

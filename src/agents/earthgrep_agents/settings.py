@@ -43,6 +43,9 @@ class AgentSettings(Settings):
     chip_px_wide: int = Field(1024, ge=128, le=1024, validation_alias="AGENT_CHIP_PX_WIDE")
     chip_wide_m: float = Field(1000.0, gt=0, validation_alias="AGENT_CHIP_WIDE_M")
     worker_name: str = Field(default_factory=socket.gethostname, validation_alias="EG_VM_NAME")  # in query_runs
+    # Deploys: on SIGTERM the worker takes no new job and waits up to drain_s for running ones (arq
+    # job_completion_wait); compose's stop_grace_period for `agents` must be longer (infra/compose/aws-app.yml).
+    drain_s: int = Field(300, ge=0, validation_alias="AGENT_DRAIN_S")
     store: str | None = None  # EARTHGREP_STORE: gs://earthgrep-dev-layers on the VMs -> traces go to <store>/traces/
     trace_dir: Path = Path("data/traces")
     # EARTHGREP_LEDGER_SPOOL_DIR: llm_calls rows that could not be inserted wait here (JSON lines) for the cron

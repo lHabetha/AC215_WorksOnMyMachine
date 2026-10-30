@@ -32,6 +32,9 @@ services:
     profiles: [app]
     restart: unless-stopped
     environment: *aws-env
+    # Deploys drain: on SIGTERM the worker takes no new job and waits up to AGENT_DRAIN_S (300 s) for running ones,
+    # then fails what is left cleanly (earthgrep_agents.worker). Docker must not SIGKILL it before that.
+    stop_grace_period: 330s
 
   # app.earthgrep.com before the first release. Same port as the api it is replaced by.
   placeholder:
