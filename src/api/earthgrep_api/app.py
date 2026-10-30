@@ -55,6 +55,8 @@ from earthgrep_api.models import (
     SetupCreate,
     SignupCreate,
     StepDetail,
+    UsagePage,
+    UsageQuery,
     UserInfo,
     UserList,
     UserUpdate,
@@ -64,6 +66,7 @@ from earthgrep_api.settings import ApiSettings
 
 log = get_logger("api")
 Enqueue = Callable[[str], Awaitable[Any]]
+QUERY_LINE_CHARS = 200  # GET /usage: the screen cuts it shorter
 ERR = {"model": ErrorResponse, "description": "Error"}
 ClientHeader = Annotated[str, Header(alias="X-Earthgrep-Client", examples=["web/1"])]
 LoggedIn = Annotated[Caller, Depends(require_session)]
@@ -617,6 +620,19 @@ def create_app(
         """The caller's chats, newest first (deleted ones left out)."""
         cs = await chats_().list_chats(caller.user_id, limit=limit, before=before)
         return ChatList(chats=[ch.summary(c) for c in cs], next_before=cs[-1].updated_at if len(cs) == limit else None)
+
+    @v1.get("/usage", operation_id="getUsage", responses={401: ERR})
+    async def usage(
+        caller: LoggedIn,
+        limit: Annotated[int, Query(ge=1, le=200)] = 100,
+        before: datetime | None = None,
+    ) -> UsagePage:
+        """What the caller's queries cost, newest first, with their total and the last 7 days."""
+        u = await chats_().usage(caller.user_id, limit=limit, before=before)
+        one_line = [" ".join(q.text.split())[:QUERY_LINE_CHARS] if q.text else None for q in u.rows]
+        queries = [UsageQuery(query=t, created_at=q.at, cost_usd=q.usd) for t, q in zip(one_line, u.rows, strict=True)]
+        more = u.rows[-1].at if len(u.rows) == limit else None
+        return UsagePage(total_usd=u.total_usd, last_7_days_usd=u.last_7_days_usd, queries=queries, next_before=more)
 
     @v1.get("/chats/{chat_id}", operation_id="getChat", responses=v2_err)
     async def get_chat(chat_id: uuid.UUID, caller: LoggedIn) -> ChatDetail:

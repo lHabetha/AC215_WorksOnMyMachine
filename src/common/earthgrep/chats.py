@@ -10,10 +10,12 @@ Rules every implementation keeps:
   place belongs to another search.
 - Handles: `open_search` gives the chat's next handle (s1, s2, ...) and makes the search active.
 - Records are returned as copies; change them through the store's methods.
-The cost ledger (llm_calls) is written by the Meter (earthgrep_agents.v2.api.Meter), not through this store.
+The cost ledger (llm_calls) is written by the Meter (earthgrep_agents.v2.api.Meter), not through this store; `usage`
+only reads it.
 """
 
-from datetime import UTC, datetime
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 from uuid import UUID
 
@@ -41,6 +43,20 @@ def utcnow() -> datetime:
     return datetime.now(UTC)
 
 
+@dataclass(frozen=True)
+class UsageRow:
+    at: datetime  # when the query's first paid call was made
+    usd: float
+    text: str | None  # what the user asked; None once its chat is deleted (the cost stays)
+
+
+@dataclass(frozen=True)
+class Usage:
+    total_usd: float
+    last_7_days_usd: float
+    rows: list[UsageRow]  # newest first
+
+
 class ChatStore(Protocol):
     # chats (owned by user_id; soft delete)
     async def create_chat(self, user_id: str, chat_id: UUID | None = None, title: str = "") -> Chat: ...
@@ -55,6 +71,9 @@ class ChatStore(Protocol):
     async def update_message(self, message_id: UUID, **fields: Any) -> Message: ...
     async def list_messages(self, chat_id: UUID) -> list[Message]: ...
     async def message_for_job(self, job_id: str) -> Message | None: ...  # the agent message of a job
+    async def usage(self, user_id: str, limit: int = 100, before: datetime | None = None) -> Usage:
+        """What the user spent, query by query. Totals cover all of it, `rows` the page older than `before`."""
+        ...
 
     # searches and scopes
     async def open_search(self, chat_id: UUID, title: str, concept_card: ConceptCard | None = None) -> Search: ...
@@ -186,6 +205,21 @@ class InMemoryChatStore:
     async def message_for_job(self, job_id: str) -> Message | None:
         hit = [m for m in self.messages.values() if m.job_id == job_id and m.role == "agent"]
         return self._copy(hit[0]) if hit else None
+
+    async def usage(self, user_id: str, limit: int = 100, before: datetime | None = None) -> Usage:
+        """Without a ledger here: the agent messages' cost."""
+        week = utcnow() - timedelta(days=7)
+        all_rows = []
+        for m in self.messages.values():
+            chat = self.chats[m.chat_id]
+            if m.role != "agent" or not m.cost_usd or chat.user_id != user_id:
+                continue
+            asked = [u for u in self.messages.values() if u.job_id == m.job_id and u.role == "user"]
+            text = asked[0].text if asked and chat.deleted_at is None else None
+            all_rows.append(UsageRow(at=m.created_at, usd=float(m.cost_usd), text=text))
+        all_rows.sort(key=lambda u: u.at, reverse=True)
+        page = [u for u in all_rows if before is None or u.at < before][:limit]
+        return Usage(sum(u.usd for u in all_rows), sum(u.usd for u in all_rows if u.at > week), page)
 
     # searches and scopes
     async def open_search(self, chat_id: UUID, title: str, concept_card: ConceptCard | None = None) -> Search:

@@ -251,6 +251,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What the caller's queries cost, newest first, with their total and the last 7 days. */
+        get: operations["getUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chats": {
         parameters: {
             query?: never;
@@ -693,6 +710,24 @@ export interface components {
             searches: components["schemas"]["SearchDetail"][];
         } & {
             [key: string]: unknown;
+        };
+        UsageQuery: {
+            /** @description What was asked, one line; null once its chat is deleted */
+            query: string | null;
+            /** Format: date-time */
+            created_at: string;
+            cost_usd: number;
+        };
+        UsagePage: {
+            total_usd: number;
+            last_7_days_usd: number;
+            /** @description Newest first */
+            queries: components["schemas"]["UsageQuery"][];
+            /**
+             * Format: date-time
+             * @description Pass as ?before= for the next (older) page
+             */
+            next_before?: string | null;
         };
         ChatList: {
             chats: components["schemas"]["ChatSummary"][];
@@ -1680,6 +1715,30 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    getUsage: {
+        parameters: {
+            query?: {
+                limit?: number;
+                before?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's usage */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsagePage"];
+                };
+            };
+            401: components["responses"]["Error"];
         };
     };
     listChats: {
