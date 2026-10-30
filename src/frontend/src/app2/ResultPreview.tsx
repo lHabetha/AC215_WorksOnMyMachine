@@ -1,4 +1,4 @@
-// The results sidebar's image preview: rest the pointer on a result (or reach it with the keyboard) for ~0.6 s and
+// The results sidebar's image preview: rest the pointer on a result (or reach it with the keyboard) for 0.1 s and
 // its satellite image pops out just left of the row, over the map's edge. It hides on leave, blur, scroll and Esc.
 // Fixed position, so the sidebar's layout never moves; pointer devices only (touch screens skip it).
 import { PREVIEW_WORDS, TIER_WORDS, type TierId } from "../lib/words";
