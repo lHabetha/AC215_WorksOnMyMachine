@@ -107,3 +107,21 @@ def test_ri_vectors_equal_the_index(ri, tmp_path):
     )
     got = np.array([it["vector"] for it in items], dtype=np.float32)
     assert np.array_equal(got, decode(vecs))
+
+
+def test_ri_v2_scan_rule_scans_ri_in_full_and_matches_the_exact_scan(ri):
+    """P16: RI (1.8 M cells) < n = 6 M, so the base rule scans every cell; the v2 scan equals the MS2 exact scan."""
+    from earthgrep.search_v2 import ScanRule
+    from earthgrep_search import scanv2
+
+    b, sc = ri
+    q = decode(random_cells(b, 1, seed=11)[0])[0]
+    scope = scanv2.region_scope(b, [0])
+    cells = scanv2.budget(ScanRule.base, scope.cells, 6_000_000, 0.004, 0)
+    res = scanv2.find_sites(b, sc, scope, q, cells=cells, k_sites=500, top=100_000, return_cells=True)
+    assert res.plan.exact
+    assert res.stats["cells_scanned"] == b.cells
+    ((_s, ids, _),), _ = sc.run(plan(b, q, [0], 1.0, 0), q[None], top=1000)
+    assert np.array_equal(res.best[1][:1000], ids)
+    assert len(res.sites) == 500
+    assert all(1 <= len(x["cells"]) <= 10 for x in res.sites)
