@@ -107,6 +107,16 @@ q() {   # single quotes: compose never interpolates the `$` in an argon2 hash. P
       q EARTHGREP_OSM_BACKEND postgis
       q EARTHGREP_OSM_DSN "postgresql://osm_reader:$S_OSM@$EG_DATA_HOST:5433/osm"
     fi
+    # Per-stack non-secret settings from the repo at this commit (infra/aws/app/dev.env: the v2 agent flags).
+    # Only KEY=value lines with plain values; anything else stops the deploy before `up`.
+    FLAGS="$DIR/repo/infra/aws/app/$STACK.env"
+    if [ -f "$FLAGS" ]; then
+      while IFS= read -r line; do
+        case $line in '' | '#'*) continue ;; esac
+        [[ $line =~ ^([A-Z][A-Z0-9_]*)=([A-Za-z0-9._:/@,+-]*)$ ]] || { log "ERROR: bad line in $FLAGS: $line"; exit 1; }
+        q "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
+      done <"$FLAGS"
+    fi
   fi
 } >"$TMP"
 mv "$TMP" "$DIR/.env"

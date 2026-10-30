@@ -48,8 +48,9 @@ AWS_REGION='$AWS_REGION'
 ENV
 mv "$TMP" "$DIR/repo/.env"   # compose reads .env from the project directory
 
-mkdir -p /mnt/index/.remote
-chown 10001 /mnt/index/.remote   # the search image runs as uid 10001 and writes the S3 mirror here
+mkdir -p /mnt/index/.remote /mnt/index/.scopes
+# the search image runs as uid 10001 and writes the S3 mirror (.remote) and polygon masks + extents (.scopes) here
+chown 10001 /mnt/index/.remote /mnt/index/.scopes
 cd "$DIR/repo"
 docker compose build -q search
 docker compose up -d --remove-orphans

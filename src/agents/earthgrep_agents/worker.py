@@ -25,6 +25,10 @@ SETTINGS = AgentSettings()
 async def startup(ctx: dict[str, Any]) -> None:
     s = SETTINGS
     redis = ctx["redis"]
+    if s.agent_harness == "v2":
+        from earthgrep_agents.v2.job import startup_v2
+
+        return await startup_v2(ctx, s)
     if s.fakes:
         from earthgrep_agents.fakes import FakeSearch, FakeTools, ScriptedLLM
 
@@ -44,7 +48,13 @@ async def startup(ctx: dict[str, Any]) -> None:
     ctx["search"] = HttpSearch(s.search_url, s.search_internal_token, s.layer)
     log.info(
         "agent worker ready",
-        extra={"model": s.agent_model, "vision": s.vision_model, "llm": ctx["llm"] is not None, "jobs": s.worker_jobs},
+        extra={
+            "harness": "ms2",
+            "model": s.agent_model,
+            "vision": s.vision_model,
+            "llm": ctx["llm"] is not None,
+            "jobs": s.worker_jobs,
+        },
     )
 
 
@@ -61,6 +71,11 @@ async def run_job(ctx: dict[str, Any], job_id: str) -> str:
     if meta.get("cancel_requested"):  # Stop pressed while it waited in the queue
         await store.set_status(redis, job_id, "cancelled")
         await store.append_event(redis, job_id, "status", {"phase": "cancelled", "detail": None})
+        if ctx.get("chats") is not None:
+            from earthgrep.agent_schemas import FinalKind, MessageStatus
+            from earthgrep_agents.v2.job import close_message
+
+            await close_message(ctx["chats"], job_id, MessageStatus.cancelled, FinalKind.cancelled)
         log.info("job cancelled before start", extra={"job_id": job_id})
         return "cancelled"
     # Prefer an idle worker: every worker polls the same queue and the first to poll takes every job it sees, so
@@ -78,6 +93,10 @@ async def run_job(ctx: dict[str, Any], job_id: str) -> str:
 
 async def _run(ctx: dict[str, Any], job_id: str, meta: dict[str, Any]) -> str:
     redis = ctx["redis"]
+    if SETTINGS.agent_harness == "v2":
+        from earthgrep_agents.v2.job import run_job_v2
+
+        return await run_job_v2(ctx, job_id, meta, SETTINGS)
     missing = [k for k in ("llm", "tools") if ctx.get(k) is None]
     if missing:
         await store.set_status(redis, job_id, "running")
@@ -107,7 +126,8 @@ class WorkerSettings:
     queue_name = store.QUEUE_NAME
     redis_settings = RedisSettings.from_dsn(SETTINGS.redis_url)
     max_jobs = SETTINGS.worker_jobs
-    job_timeout = int(SETTINGS.timeout_s + 90)  # the harness stops itself at timeout_s; this is the hard backstop
+    # the harness stops itself at timeout_s (v2: message_wall_s, 20 min); this is the hard backstop
+    job_timeout = int((SETTINGS.message_wall_s if SETTINGS.agent_harness == "v2" else SETTINGS.timeout_s) + 90)
     # A job runs at most once (run_job skips anything not "queued"); the extra tries only serve prefer_idle_worker.
     max_tries = 3
     keep_result = 3600
