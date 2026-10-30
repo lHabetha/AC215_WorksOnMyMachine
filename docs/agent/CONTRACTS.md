@@ -51,3 +51,17 @@ G1 nothing but set_scope before a scope, nothing after `search_possible=false` �
 examples · G3 refine needs ≥ 3 positives (thin negatives warn) · G4 no round identical to an earlier one (fingerprint)
 · G5 follow-ups go through find_feedback first · G6 warning only (3 example rounds or 45 s before the first search) ·
 G7 per-message time and money.
+
+## Storage (P03, P04)
+
+- Tables: `chats`, `messages`, `searches`, `places` (examples and result places of one search), `rounds`, `results`
+  (round × place, rank ≤ 500), `labels` (0004); `agent_steps` (0005, no FKs); `llm_calls` (0006, no FKs, a trigger
+  refuses DELETE, `anthropic_id` unique); `scopes` (0007, GeoJSON jsonb). Next migration number: ask main (0008+).
+- Tests on a real postgres:16: `earthgrep.testing.postgres_server()` uses `$EARTHGREP_TEST_PG_DSN` or starts a
+  throwaway docker container (skips without docker); fixtures `pg_server` / `pg_dsn` (fresh database) in
+  `src/common/tests/conftest.py`. CI's `test` job has a postgres:16 service.
+- `ChatStore` (earthgrep.chats): chat reads take the user id (others' or deleted chats read as None);
+  `open_search` assigns the next handle and activates it; the only label read is `labels_for_search`; `add_labels`
+  refuses a label for another search's place; `latest_labels()` picks the label that counts (user beats Haiku, then
+  newest). The suite in `src/common/tests/test_chats.py` runs for every entry of `conftest.STORE_FACTORIES`: P11 adds
+  `"postgres"` there.
