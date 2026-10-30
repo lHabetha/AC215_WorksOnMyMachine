@@ -144,3 +144,21 @@ def test_v2_settings_flags() -> None:
     assert (s.thinking_display, s.process_detail, s.show_cost) == ("summarized", "full", True)
     assert (s.message_wall_s, s.wrap_up_s, s.message_budget_usd) == (1200, 1080, 2.0)
     assert s.polygon_enabled is False
+
+
+async def test_http_search_lr_timeout_matches_the_server_deadline() -> None:
+    """The box answers /v1/lr within LR_DEADLINE_S; the client waits a little longer, then reports a SearchError."""
+    seen: list[dict] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen.append(req.extensions.get("timeout", {}))
+        raise httpx.ReadTimeout("slow", request=req)
+
+    assert AgentSettings(_env_file=None).lr_timeout_s == a.LR_CLIENT_TIMEOUT_S > a.LR_DEADLINE_S
+    c = HttpSearchV2("http://search", "tok", lr_timeout_s=a.LR_CLIENT_TIMEOUT_S)
+    c.client = httpx.AsyncClient(base_url="http://search", transport=httpx.MockTransport(handler))
+    req = sv.LrRequest(anchor=[0.1] * 64, places=[sv.LabelledPlace(cell_ids=[1], y=1, weight=1.0)])
+    with pytest.raises(SearchError, match="within 50"):
+        await c.lr(req)
+    assert seen[0]["read"] == a.LR_CLIENT_TIMEOUT_S
+    await c.aclose()

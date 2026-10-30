@@ -132,7 +132,7 @@ async def startup_v2(ctx: dict[str, Any], s: AgentSettings) -> None:
         from earthgrep_agents.v2.checker import HaikuChecker, ToolsChipSource
         from earthgrep_agents.v2.search_client import HttpSearchV2
 
-        ctx["v2_search"] = HttpSearchV2(s.search_url, s.search_internal_token)
+        ctx["v2_search"] = HttpSearchV2(s.search_url, s.search_internal_token, lr_timeout_s=s.lr_timeout_s)
         ctx["v2_meter"] = ctx["v2_checker"] = None
         if os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_API_KEY_FALLBACK"):
             llm = AnthropicLLM(ctx["redis"], s.inflight_limit, fallbacks=False)

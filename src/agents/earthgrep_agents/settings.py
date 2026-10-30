@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import Field
 
-from earthgrep.agent_schemas import MESSAGE_BUDGET_USD, MESSAGE_WALL_S, WRAP_UP_S
+from earthgrep.agent_schemas import LR_CLIENT_TIMEOUT_S, MESSAGE_BUDGET_USD, MESSAGE_WALL_S, WRAP_UP_S
 from earthgrep.config import Settings
 
 
@@ -57,5 +57,6 @@ class AgentSettings(Settings):
     web_search_max_uses: int = Field(50, ge=0, validation_alias="AGENT_WEB_SEARCH_MAX_USES")  # high: never binds
     haiku_concurrency: int = Field(16, ge=1, validation_alias="AGENT_HAIKU_CONCURRENCY")  # check calls at once
     lr_enabled: bool = Field(True, validation_alias="AGENT_LR")  # search(type="refine"); off = "not available"
-    lr_timeout_s: float = Field(60, gt=0, validation_alias="AGENT_LR_TIMEOUT_S")
+    # POST /v1/lr: the search box answers within LR_DEADLINE_S (40 s); this is the agent's HTTP timeout for it
+    lr_timeout_s: float = Field(LR_CLIENT_TIMEOUT_S, gt=0, validation_alias="AGENT_LR_TIMEOUT_S")
     polygon_enabled: bool = Field(False, validation_alias="AGENT_POLYGONS")  # set_polygon; off = "not supported yet"

@@ -95,7 +95,7 @@ G7 per-message time and money.
 - `earthgrep_agents.v2.fakes`: `FakeSearch`, `FakeChecker`, `FakeMeter`, `ListSink`, `make_context()`.
 - Settings (`AgentSettings`): `AGENT_HARNESS` (ms2 | v2), `AGENT_THINKING_DISPLAY` (summarized), `AGENT_PROCESS_DETAIL`
   (full), `AGENT_SHOW_COST`, `AGENT_MESSAGE_WALL_S` / `AGENT_WRAP_UP_S` / `AGENT_MESSAGE_BUDGET_USD` (1200 / 1080 / 2),
-  `AGENT_WEB_SEARCH_MAX_USES` (50), `AGENT_HAIKU_CONCURRENCY` (16), `AGENT_LR`, `AGENT_LR_TIMEOUT_S`,
+  `AGENT_WEB_SEARCH_MAX_USES` (50), `AGENT_HAIKU_CONCURRENCY` (16), `AGENT_LR`, `AGENT_LR_TIMEOUT_S` (50: the box answers `/v1/lr` within 40 s),
   `AGENT_POLYGONS` (off until the masks ship).
 
 ## API 1.3.0 and frontend fixtures (P05, P06)
