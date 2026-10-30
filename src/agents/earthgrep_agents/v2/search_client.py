@@ -6,6 +6,7 @@ from typing import Any
 import httpx
 from pydantic import BaseModel
 
+from earthgrep.agent_schemas import LR_CLIENT_TIMEOUT_S
 from earthgrep.search_v2 import (
     V2_LAYER,
     LrRequest,
@@ -22,20 +23,33 @@ from earthgrep_agents.backends import SearchError
 
 
 class HttpSearchV2:
-    def __init__(self, base_url: str, token: str | None, timeout_s: float = 90.0, layer: str = V2_LAYER) -> None:
+    def __init__(
+        self,
+        base_url: str,
+        token: str | None,
+        timeout_s: float = 90.0,
+        layer: str = V2_LAYER,
+        lr_timeout_s: float = LR_CLIENT_TIMEOUT_S,
+    ) -> None:
         self.layer = layer  # v2 always searches 2025: requests without a layer get this one
+        self.lr_timeout_s = lr_timeout_s  # POST /v1/lr: the box answers within LR_DEADLINE_S; then it is gone
         self.client = httpx.AsyncClient(
             base_url=base_url.rstrip("/"), headers={"X-Internal-Token": token or ""}, timeout=timeout_s
         )
 
-    async def _send(self, method: str, path: str, body: BaseModel | None = None) -> Any:
+    async def _send(self, method: str, path: str, body: BaseModel | None = None, timeout_s: float | None = None) -> Any:
         payload = None
         if body is not None:
             payload = body.model_dump(mode="json", exclude_none=True)
             if "layer" in type(body).model_fields:
                 payload.setdefault("layer", self.layer)
         try:
-            r = await self.client.request(method, path, json=payload)
+            if timeout_s is None:
+                r = await self.client.request(method, path, json=payload)
+            else:
+                r = await self.client.request(method, path, json=payload, timeout=timeout_s)
+        except httpx.TimeoutException as e:
+            raise SearchError(f"search service did not answer {path} within {timeout_s or 'the timeout'} s") from e
         except httpx.HTTPError as e:
             raise SearchError(f"search service unreachable: {type(e).__name__}") from e
         if r.status_code == 404 and method == "GET":
@@ -61,7 +75,7 @@ class HttpSearchV2:
         return None if j is None else ScopeInfo.model_validate(j)
 
     async def lr(self, req: LrRequest) -> LrResponse:
-        return LrResponse.model_validate(await self._send("POST", "/v1/lr", req))
+        return LrResponse.model_validate(await self._send("POST", "/v1/lr", req, timeout_s=self.lr_timeout_s))
 
     async def aclose(self) -> None:
         await self.client.aclose()
