@@ -1,0 +1,80 @@
+/* /app2 account wheel and its menu (P42). */
+.eg2 .icon-btn.account-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  color: var(--ink-2);
+}
+.eg2 .account .icon-btn.account-btn {
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 8px;
+  justify-content: flex-start;
+}
+.eg2 .account-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13px;
+}
+.eg2 .rail .account-name {
+  display: none;
+}
+.eg2 .account-menu {
+  position: fixed;
+  z-index: 50;
+  width: 240px;
+  padding: 6px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--raised);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.45);
+}
+.eg2 .account-who {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 8px 8px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.eg2 .account-who span {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.eg2 .account-who .account-role {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.eg2 .account-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 7px 8px;
+  border-radius: 6px;
+  text-align: left;
+  color: var(--ink);
+  cursor: pointer;
+}
+.eg2 .account-item:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+.eg2 .account-item .later {
+  font-size: 11px;
+  color: var(--muted);
+}
+.eg2 .account-switch input {
+  accent-color: var(--phosphor);
+}
+@media (hover: hover) {
+  .eg2 .account-btn:hover,
+  .eg2 .account-item:not(:disabled):hover {
+    background: var(--hover);
+    color: var(--ink);
+  }
+}
