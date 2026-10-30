@@ -143,3 +143,46 @@ async def test_single_key_fails_without_switching():
     a = _Client("a", [_status_error(anthropic.AuthenticationError, 401, "bad key")])
     with pytest.raises(LLMUnavailable, match="rejected"):
         await _llm(a).create(model="m", messages=[])
+
+
+class _StreamClient(_Client):
+    """`beta.messages.stream(**params)`: an async context manager that raises the queued error on enter."""
+
+    def stream(self, **params):
+        outer = self
+
+        class Mgr:
+            async def __aenter__(self):
+                outer.calls += 1
+                if outer.errors:
+                    raise outer.errors.pop(0)
+                return outer.name
+
+            async def __aexit__(self, *exc):
+                return None
+
+        return Mgr()
+
+
+async def test_stream_switches_key_on_open():
+    a = _StreamClient("a", [_status_error(anthropic.RateLimitError, 429, "rate limited")])
+    b = _StreamClient("b")
+    llm = _llm(a, b)
+    async with llm.stream(model="m", messages=[], _fallbacks=True) as s:
+        assert s == "b"
+    assert (a.calls, b.calls) == (1, 1)
+
+
+async def test_stream_errors_in_the_body_propagate_and_overload_is_unavailable():
+    llm = _llm(_StreamClient("a"))
+    with pytest.raises(KeyError):
+        async with llm.stream(model="m", messages=[]):
+            raise KeyError("body")
+    over = _StreamClient("a", [_status_error(anthropic.InternalServerError, 529, "overloaded")])
+    with pytest.raises(LLMUnavailable):
+        async with _llm(over, _StreamClient("b")).stream(model="m", messages=[]):
+            pass
+    bad = _StreamClient("a", [_status_error(anthropic.BadRequestError, 400, "bad param")])
+    with pytest.raises(anthropic.BadRequestError):
+        async with _llm(bad).stream(model="m", messages=[]):
+            pass

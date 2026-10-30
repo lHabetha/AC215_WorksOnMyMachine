@@ -17,6 +17,7 @@ from earthgrep_agents.backends import AnthropicLLM, EarthgrepTools, HttpSearch
 from earthgrep_agents.harness import Harness
 from earthgrep_agents.settings import AgentSettings
 from earthgrep_agents.sweeper import fill_costs, sweep_stale_jobs
+from earthgrep_agents.v2.meter import AnthropicMeter, Ledger, MeteredLLM
 
 log = get_logger("agents")
 SETTINGS = AgentSettings()
@@ -25,6 +26,8 @@ SETTINGS = AgentSettings()
 async def startup(ctx: dict[str, Any]) -> None:
     s = SETTINGS
     redis = ctx["redis"]
+    ctx["ledger"] = Ledger(s.database_url, s.ledger_spool_dir)  # llm_calls rows (P14)
+    ctx["meter"] = None
     if s.agent_harness == "v2":
         from earthgrep_agents.v2.job import startup_v2
 
@@ -40,6 +43,8 @@ async def startup(ctx: dict[str, Any]) -> None:
         if os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_API_KEY_FALLBACK")
         else None
     )
+    if ctx["llm"] is not None:  # the only Anthropic client: every call books a ledger row
+        ctx["meter"] = AnthropicMeter(ctx["llm"], ctx["ledger"], redis, s.message_budget_usd)
     try:
         ctx["tools"] = EarthgrepTools()
     except ImportError as e:
@@ -108,7 +113,11 @@ async def _run(ctx: dict[str, Any], job_id: str, meta: dict[str, Any]) -> str:
         await store.append_event(redis, job_id, "status", {"phase": "failed", "detail": None})
         await store.set_status(redis, job_id, "failed")
         return "failed: " + ", ".join(missing)
-    h = Harness(job_id, meta, llm=ctx["llm"], tools=ctx["tools"], search=ctx["search"], redis=redis, settings=SETTINGS)
+    llm = ctx["llm"]
+    if ctx.get("meter") is not None:
+        vision = (SETTINGS.vision_model, SETTINGS.vision_fallback_model)
+        llm = MeteredLLM(ctx["meter"], job_id, meta.get("user_id") or "", vision)
+    h = Harness(job_id, meta, llm=llm, tools=ctx["tools"], search=ctx["search"], redis=redis, settings=SETTINGS)
     row = await h.run()
     return f"{row['status']} ${row['cost_usd']:.3f} {row['timings']['total_ms']} ms"
 
@@ -116,8 +125,9 @@ async def _run(ctx: dict[str, Any], job_id: str, meta: dict[str, Any]) -> str:
 async def sweep(ctx: dict[str, Any]) -> str:
     """Cron, every minute: fail jobs a dead worker left `running`; message costs from the ledger (sweeper.py)."""
     failed = await sweep_stale_jobs(ctx["redis"], SETTINGS.database_url, SETTINGS.version)
+    spooled = await ctx["ledger"].drain() if ctx.get("ledger") is not None else 0  # rows Postgres missed
     costs = await fill_costs(SETTINGS.database_url)
-    return f"swept {len(failed)}, costs {costs}"
+    return f"swept {len(failed)}, ledger spool {spooled}, costs {costs}"
 
 
 class WorkerSettings:
