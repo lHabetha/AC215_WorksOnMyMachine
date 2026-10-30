@@ -113,6 +113,15 @@ class SetupCreate(_Closed):
     password: NewPassword
 
 
+class SignupCreate(_Closed):
+    email: Email
+    password: NewPassword
+
+
+class PasswordForgot(_Closed):
+    email: Email
+
+
 class UserList(_Open):
     users: list[UserInfo]
 

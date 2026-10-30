@@ -26,7 +26,7 @@ from earthgrep.regions import us_states
 from earthgrep.runlog import get_logger
 from earthgrep_api import accounts as acc
 from earthgrep_api import chats as ch
-from earthgrep_api import errors, ratelimit
+from earthgrep_api import errors, mail, ratelimit
 from earthgrep_api.errors import ApiError
 from earthgrep_api.models import (
     ChatDetail,
@@ -45,6 +45,7 @@ from earthgrep_api.models import (
     JobCreate,
     JobCreated,
     JobStatus,
+    PasswordForgot,
     PlaceMark,
     PlaceMarkIn,
     RegionList,
@@ -52,6 +53,7 @@ from earthgrep_api.models import (
     SessionCreate,
     SessionFeatures,
     SetupCreate,
+    SignupCreate,
     StepDetail,
     UserInfo,
     UserList,
@@ -123,10 +125,13 @@ def create_app(
     http: httpx.AsyncClient | None = None,
     accounts: acc.AccountStore | None = None,
     chats: ChatStore | None = None,
+    mailer: mail.Mailer | None = None,
 ) -> FastAPI:
-    """`redis`, `enqueue`, `http`, `accounts` and `chats` are injectable for tests; by default they come from the
-    settings (accounts and chats: Postgres at DATABASE_URL; without one nobody can log in, chats stay in memory)."""
+    """`redis`, `enqueue`, `http`, `accounts`, `chats` and `mailer` are injectable for tests; by default they come from
+    the settings (accounts and chats: Postgres at DATABASE_URL; without one nobody can log in, chats stay in memory)."""
     settings = settings or ApiSettings()
+    mailer = mailer or mail.SesMailer(settings)
+    mailing: set[asyncio.Task[None]] = set()  # running sends: the loop keeps only weak references to tasks
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
@@ -192,15 +197,18 @@ def create_app(
             raise ApiError(503, "accounts_unavailable", "Accounts are not available right now. Try again later.")
         return v1.state.accounts
 
-    async def login_rate_limit(request: Request) -> None:
-        s = v1.state.settings
+    async def rate_limit(key: str, limit: int, window_s: int) -> None:
         try:
-            wait = await ratelimit.hit(r, f"rl:login:{client_ip(request)}", s.login_attempts, s.login_window_s)
+            wait = await ratelimit.hit(r, key, limit, window_s)
         except RedisError, OSError:
             wait = None  # fail open: Redis down must not lock everyone out (argon2 still slows guessing)
-            log.warning("login rate limit unavailable (redis)")
+            log.warning("rate limit unavailable (redis)", extra={"key": key.split(":")[1]})
         if wait is not None:
             raise ApiError(429, "rate_limited", f"Too many attempts. Wait {wait} s.", retry_after_s=wait)
+
+    async def login_rate_limit(request: Request) -> None:
+        s = v1.state.settings
+        await rate_limit(f"rl:login:{client_ip(request)}", s.login_attempts, s.login_window_s)
 
     async def logged_in(user: acc.User) -> Response:
         """204 with a fresh session cookie for `user`."""
@@ -301,6 +309,67 @@ def create_app(
             raise ApiError(409, "conflict", "Earthgrep already has accounts. Log in instead.")
         log.info("first admin created", extra={"user_id": user.id})
         return await logged_in(user)
+
+    @v1.post(
+        "/session/signup",
+        operation_id="signup",
+        status_code=204,
+        openapi_extra={"security": []},
+        responses={**login_responses, 403: ERR, 409: ERR},
+    )
+    async def signup(body: SignupCreate, request: Request, x_earthgrep_client: ClientHeader) -> Response:
+        """Make an account with an email and a password and log in. No verification."""
+        s = v1.state.settings
+        if not s.signup_open:
+            raise ApiError(403, "forbidden", "Accounts are by invitation right now.")
+        await rate_limit(f"rl:signup:{client_ip(request)}", s.signups_per_ip_hour, 3600)
+        st = store_()
+        if settings.app_password_hash and await st.count_users() == 0:  # the first account must be the admin
+            raise ApiError(409, "conflict", "Earthgrep has no admin yet. Use the setup form.")
+        pw = await asyncio.to_thread(acc.hash_password, body.password)
+        name = acc.normalize_email(body.email).split("@")[0][:100]
+        try:
+            user = await st.create_user(email=body.email, name=name, password_hash=pw, role="member")
+        except acc.EmailTaken as e:
+            raise ApiError(409, "conflict", "This email has an account already. Log in instead.") from e
+        assert user is not None
+        log.info("signup", extra={"user_id": user.id})
+        return await logged_in(user)
+
+    async def mail_reset(email: str) -> None:
+        """Runs after POST /session/forgot answered, so its time says nothing about the email having an account."""
+        try:
+            s = v1.state.settings
+            key = f"rl:forgot:{acc.token_hash(acc.normalize_email(email))}"
+            if await ratelimit.hit(r, key, s.resets_per_email_hour, 3600) is not None:
+                return
+            st = store_()
+            user = await st.by_email(email)
+            if user is None or user.status != "active":
+                return
+            token, th = acc.new_token()
+            expires = datetime.now(UTC) + acc.RESET_TTL
+            invite = acc.Invite(kind="reset", email=user.email, role=user.role, user_id=user.id, expires_at=expires)
+            await st.create_invite(th, invite, created_by=None)
+            await mailer.send_reset(user.email, f"{s.public_url.rstrip('/')}/invite/{token}")
+            log.info("reset link mailed", extra={"user_id": user.id})
+        except Exception as e:  # nobody is waiting for this any more: the log is the only place it can show
+            log.error("reset mail failed", extra={"error": repr(e)})
+
+    @v1.post(
+        "/session/forgot",
+        operation_id="forgotPassword",
+        status_code=204,
+        openapi_extra={"security": []},
+        responses={204: {"description": "If the email has an account, a reset link is on its way"}, 422: ERR, 429: ERR},
+    )
+    async def forgot(body: PasswordForgot, request: Request, x_earthgrep_client: ClientHeader) -> Response:
+        """Mail a reset link, valid 2 hours. Same answer whether or not the email has an account."""
+        await rate_limit(f"rl:forgot:ip:{client_ip(request)}", v1.state.settings.resets_per_ip_hour, 3600)
+        task = asyncio.create_task(mail_reset(body.email))
+        mailing.add(task)
+        task.add_done_callback(mailing.discard)
+        return Response(status_code=204)
 
     @v1.delete(
         "/session", operation_id="deleteSession", status_code=204, responses={204: {"description": "Logged out"}}

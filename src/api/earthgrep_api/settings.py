@@ -18,6 +18,13 @@ class ApiSettings(Settings):
     jobs_per_day: int = Field(300, ge=1)  # all sessions together
     login_attempts: int = Field(10, ge=1)  # per IP per login_window_s
     login_window_s: int = Field(600, ge=1)
+    signup_open: bool = True  # EARTHGREP_SIGNUP_OPEN=false: only invite links make accounts
+    signups_per_ip_hour: int = Field(10, ge=1)
+    resets_per_ip_hour: int = Field(10, ge=1)
+    resets_per_email_hour: int = Field(3, ge=1)
+    public_url: str = "https://app.earthgrep.com"  # EARTHGREP_PUBLIC_URL: origin of mailed links, never the Host header
+    mail_from: str = "Earthgrep <noreply@earthgrep.com>"
+    ses_region: str = "us-west-2"
     require_search: bool = True  # POST /jobs answers 503 search_unavailable while search is not up
     frontend_dist: Path = Path("/app/frontend/dist")  # the built SPA (src/frontend), served if index.html exists
     # Feature flags for GET /session (SessionFeatures): the agent worker's env names (AgentSettings), same compose env

@@ -1,3 +1,4 @@
+import time
 from datetime import UTC, datetime, timedelta
 
 import fakeredis
@@ -15,14 +16,27 @@ H = {"X-Earthgrep-Client": "web/1"}
 SETUP_PW = "shared setup pw"
 
 
-def make_client(tmp_path, accounts):
+class FakeMailer:
+    def __init__(self):
+        self.sent = []
+
+    async def send_reset(self, to, link):
+        self.sent.append((to, link))
+
+
+def make_client(tmp_path, accounts, mailer=None, **overrides):
     settings = ApiSettings(
         _env_file=None,
         app_password_hash=PasswordHasher().hash(SETUP_PW),
         session_secret="test-secret",
         frontend_dist=tmp_path / "dist",
+        public_url="https://dev.example.com/",
+        **overrides,
     )
-    app = create_app(settings, redis=fakeredis.FakeAsyncRedis(), enqueue=lambda _: None, accounts=accounts)
+    fake_mail = mailer or FakeMailer()
+    app = create_app(
+        settings, redis=fakeredis.FakeAsyncRedis(), enqueue=lambda _: None, accounts=accounts, mailer=fake_mail
+    )
     return TestClient(app, base_url="https://testserver")
 
 
@@ -196,3 +210,94 @@ def test_verify_password():
     assert not acc.verify_password("nope", h)
     assert not acc.verify_password("not a password", None)
     assert not acc.verify_password("x", "not-a-hash")
+
+
+# ---- open sign-up and forgot password -------------------------------------------------------------------------------
+
+
+def signup(c, email="new@example.com", password="abcd"):
+    return c.post("/api/v1/session/signup", json={"email": email, "password": password}, headers=H)
+
+
+def forgot(c, email):
+    return c.post("/api/v1/session/forgot", json={"email": email}, headers=H)
+
+
+def wait_for(cond):
+    for _ in range(200):
+        if cond():
+            return
+        time.sleep(0.01)
+    raise AssertionError("timed out")
+
+
+def test_signup_makes_a_member_and_logs_in(client):
+    r = signup(client, "New.Person@Example.com")
+    assert r.status_code == 204, r.text
+    u = client.get("/api/v1/session").json()["user"]
+    assert (u["email"], u["name"], u["role"]) == ("new.person@example.com", "new.person", "member")
+    client.cookies.clear()
+    assert login(client, "new.person@example.com", "abcd").status_code == 204
+
+
+def test_signup_refuses_a_taken_email_short_password_and_when_closed(tmp_path, client, accounts):
+    assert signup(client).status_code == 204
+    client.cookies.clear()
+    r = signup(client, "NEW@example.com")
+    assert (r.status_code, code(r)) == (409, "conflict")
+    assert signup(client, "other@example.com", "abc").status_code == 422
+    with make_client(tmp_path, accounts, signup_open=False) as c:
+        r = signup(c, "other@example.com")
+        assert (r.status_code, code(r)) == (403, "forbidden")
+
+
+def test_signup_waits_for_the_first_admin(tmp_path):
+    with make_client(tmp_path, MemoryAccounts()) as c:
+        r = signup(c)
+        assert (r.status_code, code(r)) == (409, "conflict")
+
+
+def test_signup_is_rate_limited_per_ip(tmp_path, accounts):
+    with make_client(tmp_path, accounts, signups_per_ip_hour=1) as c:
+        assert signup(c).status_code == 204
+        c.cookies.clear()
+        r = signup(c, "second@example.com")
+        assert (r.status_code, code(r)) == (429, "rate_limited")
+
+
+def test_forgot_mails_a_working_link_on_the_public_url(tmp_path, accounts):
+    mailer = FakeMailer()
+    with make_client(tmp_path, accounts, mailer) as c:
+        assert forgot(c, "ADA@example.com").status_code == 204
+        wait_for(lambda: mailer.sent)
+        to, link = mailer.sent[0]
+        assert to == "ada@example.com"
+        assert link.startswith("https://dev.example.com/invite/")
+        path = link.removeprefix("https://dev.example.com")
+        assert c.get(f"/api/v1{path.replace('/invite/', '/invites/')}").json()["kind"] == "reset"
+        assert accept(c, path, password="new one", name=None).status_code == 204
+        assert accept(c, path, password="again", name=None).status_code == 404  # one use
+        c.cookies.clear()
+        assert login(c, password="new one").status_code == 204
+
+
+def test_forgot_says_the_same_for_an_unknown_email(tmp_path, accounts):
+    mailer = FakeMailer()
+    with make_client(tmp_path, accounts, mailer) as c:
+        assert forgot(c, "nobody@example.com").status_code == 204
+        time.sleep(0.05)
+        assert mailer.sent == []
+
+
+def test_forgot_limits_mails_per_address_and_survives_a_failing_mailer(tmp_path, accounts):
+    class Broken(FakeMailer):
+        async def send_reset(self, to, link):
+            await super().send_reset(to, link)
+            raise OSError("ses down")
+
+    mailer = Broken()
+    with make_client(tmp_path, accounts, mailer, resets_per_email_hour=2) as c:
+        for _ in range(4):
+            assert forgot(c, "ada@example.com").status_code == 204
+        time.sleep(0.1)
+        assert len(mailer.sent) == 2
