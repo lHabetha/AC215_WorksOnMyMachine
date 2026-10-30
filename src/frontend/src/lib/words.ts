@@ -150,13 +150,18 @@ export const CHAT_WORDS = {
     `About ${[handle, title].filter(Boolean).join(" · ") || "these results"}`,
   aboutClear: "Not about this search",
   working: "Working…",
+  stalled: "This is taking longer than usual — the server may have restarted.",
+  retry: "Retry",
+  retried: "Sent again below.",
+  newVersion: "A new version of Earthgrep is available.",
+  reload: "Reload",
   ended: (why: string) =>
     ({
       failed: "Something went wrong on our side. Try again.",
       cancelled: "Stopped.",
       expired: "This answer is no longer stored.",
       timeout: "No answer after 22 minutes. Try again.",
-      network: "The connection dropped. Reload to see the answer.",
+      network: "The connection to Earthgrep dropped.",
       session: "Your session ended. Sign in again.",
     })[why] ?? "Ended.",
 } as const;

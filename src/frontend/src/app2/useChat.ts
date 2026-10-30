@@ -15,6 +15,30 @@ export interface Turn {
   end: PollEnd | null; // why polling stopped
   error: string | null; // a send that failed
   agent: ChatMessage | null; // the server's agent message: the fallback when the job's events have expired
+  lastAt: number; // ms: when it was sent or last got an event (a long silence shows "taking longer than usual")
+  retried?: boolean; // the user sent it again (Retry); this one is over
+}
+
+/** A turn still waiting for the agent: sending, or polling a job that has not ended (or sent its final). Stop, an
+ * end of polling or a final event make it idle, which re-enables the composer and stops the status words. */
+export function isRunning(t: Turn): boolean {
+  if (t.error || t.end !== null) return false;
+  return t.sending || (!!t.jobId && !t.events.some((e) => e.type === "final"));
+}
+
+/** How long a running turn may stay silent before the app offers a retry. */
+export const STALL_MS = 45_000;
+export const isStalled = (t: Turn, now: number) => isRunning(t) && now - t.lastAt > STALL_MS;
+
+/** POST /jobs/{id}/cancel, never in the way: resolves within `ms` whatever happens (404, 500, network, no answer). */
+export function cancelQuietly(cancel: (jobId: string) => Promise<unknown>, jobId: string, ms = 3000): Promise<boolean> {
+  return new Promise((resolve) => {
+    const t = setTimeout(() => resolve(false), ms);
+    cancel(jobId).then(
+      () => (clearTimeout(t), resolve(true)),
+      () => (clearTimeout(t), resolve(false)),
+    );
+  });
 }
 
 // A v2 message may run 20 min (G7); poll a little longer before giving up.
@@ -62,6 +86,7 @@ export function turnsOf(messages: ChatMessage[]): Turn[] {
       end: null,
       error: null,
       agent: (m.job_id && agents.get(m.job_id)) || null,
+      lastAt: Date.now(),
     }));
 }
 
@@ -126,7 +151,7 @@ export function useChat(
         (job) => {
           const fresh = job.events.filter((e) => e.seq > seen);
           seen = job.last_seq;
-          if (fresh.length) patch(key, (t) => ({ events: [...t.events, ...fresh] }));
+          if (fresh.length) patch(key, (t) => ({ events: [...t.events, ...fresh], lastAt: Date.now() }));
         },
         ctrl.signal,
         { timing: V2_TIMING },
@@ -170,19 +195,34 @@ export function useChat(
     return () => all.forEach((c) => c.abort());
   }, []);
 
-  const running = turns.find((t) => t.sending || (t.jobId && t.end === null && !t.error));
+  const running = turns.find(isRunning);
+  const stopped = useRef(new Set<string>()); // turns ended locally: a late answer to their POST /jobs is ignored
 
   const send = useCallback(
     (text: string) => {
       const id = chatId ?? own.current ?? crypto.randomUUID();
       const key = crypto.randomUUID();
-      const turn: Turn = { key, text, jobId: null, events: [], sending: true, end: null, error: null, agent: null };
+      const turn: Turn = {
+        key,
+        text,
+        jobId: null,
+        events: [],
+        sending: true,
+        end: null,
+        error: null,
+        agent: null,
+        lastAt: Date.now(),
+      };
       setTurns((ts) => [...ts, turn]);
       const options = takePick(pickRef); // a click counts for this message only
       setPickedState(null);
       sendMessage({ text, conversation_id: id, client_msg_id: key, options })
         .then((job) => {
-          patch(key, () => ({ jobId: job.job_id, sending: false }));
+          if (stopped.current.has(key)) {
+            void cancelQuietly(cancelJob, job.job_id); // stopped before the job was made: stop it there too
+            return;
+          }
+          patch(key, () => ({ jobId: job.job_id, sending: false, lastAt: Date.now() }));
           if (!chatId) {
             own.current = id;
             cb.current.onCreated(id);
@@ -190,6 +230,7 @@ export function useChat(
           poll(key, job.job_id);
         })
         .catch((e: unknown) => {
+          if (stopped.current.has(key)) return;
           if (e instanceof SessionExpired) cb.current.onSessionLost();
           const msg = e instanceof ApiError ? e.message : "The message did not reach Earthgrep. Check the connection.";
           patch(key, () => ({ sending: false, error: msg }));
@@ -198,15 +239,40 @@ export function useChat(
     [chatId, patch, poll],
   );
 
-  /** Stop: the agent finishes its current step, then ends with "cancelled"; polling picks that up. */
+  /** End a turn here at once: no more polling, the composer is free again. The server is asked to cancel the job, and
+   * whatever it answers (or if it never does) does not matter to the app. */
+  const endHere = useCallback(
+    (t: Turn, extra: Partial<Turn> = {}) => {
+      stopped.current.add(t.key);
+      polls.current.get(t.key)?.abort();
+      polls.current.delete(t.key);
+      patch(t.key, () => ({ sending: false, end: "cancelled", ...extra }));
+      if (t.jobId) void cancelQuietly(cancelJob, t.jobId);
+    },
+    [patch],
+  );
+
+  /** Stop: always back to idle at once (the agent, if it is still there, finishes its current step and stops). */
   const stop = useCallback(() => {
-    if (running?.jobId) void cancelJob(running.jobId).catch(() => undefined);
-  }, [running]);
+    if (running) endHere(running);
+  }, [running, endHere]);
+
+  /** Retry: give up on this turn (it stalled, lost its connection or failed) and send the same message again. */
+  const retry = useCallback(
+    (key: string) => {
+      const t = turnsRef.current.find((x) => x.key === key);
+      if (!t) return;
+      if (isRunning(t)) endHere(t, { retried: true });
+      else patch(key, () => ({ retried: true }));
+      send(t.text);
+    },
+    [endHere, patch, send],
+  );
 
   /** A real click on a search (a result row, a place on the map, "Show on the map"); null removes it. */
   const pickSearch = useCallback(
     (id: string | null) => setPicked(id ? describeSearch(turnsRef.current, id) : null),
     [setPicked],
   );
-  return { turns, loading, missing, busy: !!running, send, stop, picked, pickSearch };
+  return { turns, loading, missing, busy: !!running, send, stop, retry, picked, pickSearch };
 }

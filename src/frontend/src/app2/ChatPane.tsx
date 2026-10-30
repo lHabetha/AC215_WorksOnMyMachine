@@ -18,10 +18,21 @@ interface Props {
   onSend: (text: string) => void;
   onStop: () => void;
   onPickSearch?: (searchId: string | null) => void;
+  onRetry?: (key: string) => void;
   about?: Pick | null; // the clicked search the next message is about
 }
 
-export default function ChatPane({ turns, loading, missing, busy, onSend, onStop, onPickSearch, about }: Props) {
+export default function ChatPane({
+  turns,
+  loading,
+  missing,
+  busy,
+  onSend,
+  onStop,
+  onPickSearch,
+  onRetry,
+  about,
+}: Props) {
   // The map and the results show the latest turn with a round, or the one whose "Show" the user clicked. A message
   // just sent clears them until its own turn has a round (earlier rounds stay one click away: "Show on the map").
   const [picked, setPicked] = useState<string | null>(null);
@@ -83,6 +94,7 @@ export default function ChatPane({ turns, loading, missing, busy, onSend, onStop
                 turn={t}
                 shown={t.key === shownKey}
                 onExport={exportRound}
+                onRetry={onRetry && (() => onRetry(t.key))}
                 onShow={(searchId) => {
                   setPicked(t.key);
                   onPickSearch?.(searchId);
