@@ -1,6 +1,7 @@
 """API settings: the shared earthgrep Settings plus login and rate limits (frontend contract 4.2, 4.7)."""
 
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field
 
@@ -19,3 +20,10 @@ class ApiSettings(Settings):
     login_window_s: int = Field(600, ge=1)
     require_search: bool = True  # POST /jobs answers 503 search_unavailable while search is not up
     frontend_dist: Path = Path("/app/frontend/dist")  # the built SPA (src/frontend), served if index.html exists
+    # Feature flags for GET /session (SessionFeatures): the agent worker's env names (AgentSettings), same compose env
+    agent_harness: Literal["ms2", "v2"] = Field("ms2", validation_alias="AGENT_HARNESS")
+    show_cost: bool = Field(True, validation_alias="AGENT_SHOW_COST")
+    process_detail: Literal["full", "summary"] = Field("full", validation_alias="AGENT_PROCESS_DETAIL")
+    thinking_display: Literal["summarized", "omitted"] = Field("summarized", validation_alias="AGENT_THINKING_DISPLAY")
+    polygons: bool = Field(False, validation_alias="AGENT_POLYGONS")
+    lr: bool = Field(True, validation_alias="AGENT_LR")
