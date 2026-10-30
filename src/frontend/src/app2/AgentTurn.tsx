@@ -1,9 +1,9 @@
-// One agent turn: the process panel (P45), the final message and its footer (P46). Until those land it shows the
-// turn's state and the final text.
+// One agent turn: the live process panel, the final message and its footer (P46).
 import { useMemo } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { CHAT_WORDS } from "../lib/words";
+import ProcessPanel from "./ProcessPanel";
 import { foldTurn, type JobEvent } from "./turn";
 import type { Turn } from "./useChat";
 
@@ -15,7 +15,8 @@ export default function AgentTurn({ turn }: { turn: Turn }) {
   const text = view.final?.text ?? (turn.end === "expired" ? turn.agent?.text : null);
   return (
     <div className="agent">
-      {view.running && !turn.end && <p className="agent-status">{CHAT_WORDS.working}</p>}
+      <ProcessPanel view={view} />
+      {view.running && !turn.end && !view.items.length && <p className="agent-status">{CHAT_WORDS.working}</p>}
       {text && <FinalText text={text} />}
       {!text && turn.end && turn.end !== "done" && <p className="agent-error">{CHAT_WORDS.ended(turn.end)}</p>}
     </div>
