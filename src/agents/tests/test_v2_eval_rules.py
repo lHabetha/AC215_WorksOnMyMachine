@@ -132,3 +132,12 @@ def test_ledger_rules() -> None:
     bad = check_ledger([*rows, {**rows[1], "user_id": "u2", "usd": -1}], user_id="u1", cost_usd=0.05)
     assert len(bad) == 4  # other user, duplicate id, negative usd, sum
     assert check_ledger(rows[1:], user_id="u1") == ["no llm_calls row with purpose 'agent'"]
+
+
+def test_show_only_follow_up_of_an_earlier_round() -> None:
+    """A show-only follow-up ("show me all of them") shows a round of an earlier message: no membership failure."""
+    job = load("golf-ma")
+    show = _ev(job, "show")[-1]
+    job["events"] = [e for e in job["events"] if e["type"] not in ("round", "check_result")]
+    show["data"]["round_id"] = str(uuid.uuid4())
+    assert not any("not in round" in b for b in check_events(job))

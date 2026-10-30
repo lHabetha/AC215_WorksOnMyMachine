@@ -159,8 +159,8 @@ def check_events(job: Mapping[str, Any], expect: Expect | None = None) -> list[s
         ids = [str(p) for p in s["place_ids"]]
         if len(ids) > MAX_SHOWN:
             bad.append(f"show: {len(ids)} places > {MAX_SHOWN}")
-        rt = tiers.get(str(s["round_id"]), {})
-        if unknown := [p for p in ids if p not in rt]:
+        rt = tiers.get(str(s["round_id"]), {})  # empty: a round of an earlier message (show-only follow-up)
+        if rt and (unknown := [p for p in ids if p not in rt]):
             bad.append(f"show: {len(unknown)} places not in round {s['round_id']}")
         allowed = set(SHOW_TIERS[ShowFilter(s["filter"])])
         if s["filter"] == ShowFilter.sure and s.get("note"):
