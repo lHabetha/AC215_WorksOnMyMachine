@@ -230,7 +230,7 @@ class FakeMeter:
 
     async def settle(self, res: Reservation, call: CallContext, response: Any, ms: int) -> LlmCall:
         row = LlmCall(
-            anthropic_id=f"msg_fake_{len(self.calls) + 1}", job_id=call.job_id, user_id=call.user_id,
+            anthropic_id=f"msg_fake_{uuid.uuid4().hex}", job_id=call.job_id, user_id=call.user_id,
             chat_id=call.chat_id, message_id=call.message_id, search_id=call.search_id, step_id=call.step_id,
             purpose=call.purpose, model="fake", input_tokens=100, output_tokens=20, price_version="fake",
             usd=self.usd_per_call, ms=ms, created_at=datetime.now(UTC),

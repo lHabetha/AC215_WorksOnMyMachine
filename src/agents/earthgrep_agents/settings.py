@@ -40,7 +40,9 @@ class AgentSettings(Settings):
     chip_px: int = Field(512, ge=128, le=1024)
     worker_name: str = Field(default_factory=socket.gethostname, validation_alias="EG_VM_NAME")  # in query_runs
     store: str | None = None  # EARTHGREP_STORE: gs://earthgrep-dev-layers on the VMs -> traces go to <store>/traces/
-    trace_dir: Path = Path("data/traces")  # EARTHGREP_TRACE_DIR: where traces go without a gs:// store
+    trace_dir: Path = Path("data/traces")
+    # EARTHGREP_LEDGER_SPOOL_DIR: llm_calls rows that could not be inserted wait here (JSON lines) for the cron
+    ledger_spool_dir: Path = Path("data/ledger-spool")  # EARTHGREP_TRACE_DIR: where traces go without a gs:// store
     fakes: bool = False  # EARTHGREP_FAKES=1: scripted LLM + fake tools + fake search (make up, e2e test)
 
     # ---- search agent v2 (contract P08, docs/agent/CONTRACTS.md). Only where AGENT_HARNESS=v2 (dev stack) ----
