@@ -148,3 +148,37 @@ def test_quick_extent_contains_the_exact_one(build, monkeypatch):
         assert quick[3] >= exact[3]
         assert quick[4] <= exact[4]
         assert quick[5] >= exact[5]
+
+
+def test_grid_is_a_block_sorted_permutation(build, tmp_path):
+    from earthgrep_search import scopegrid
+
+    scopegrid.build_grid(build, 0, tmp_path)
+    grid = scopegrid.load_grid(tmp_path, "US-AA")
+    assert grid is not None
+    lay, off, perm = grid
+    assert np.array_equal(np.sort(perm), np.arange(3000))
+    ids = np.concatenate(scopes.region_ids(build, 0))
+    blk = lay.block_of(ids[perm])
+    assert np.array_equal(blk, np.sort(blk))  # grouped by block
+    for b in range(lay.blocks):
+        assert (blk[off[b] : off[b + 1]] == b).all()
+        assert (np.diff(perm[off[b] : off[b + 1]].astype(int)) > 0).all()
+    cand = scopegrid.candidate_rows((lay, off, perm), Polygon(BOX["coordinates"][0]), 40)
+    assert set(np.flatnonzero(scopes.inside(ids, Polygon(BOX["coordinates"][0]), 40))) <= set(cand.tolist())
+    assert np.array_equal(scopegrid.ids_at(build, 0, cand), ids[cand])
+
+
+def test_multipart_polygon_and_read_limit(build, tmp_path):
+    a = BOX["coordinates"]
+    b = utm_box(ROW0 + 201, ROW0 + 205, 6410, 6415)["coordinates"]  # 4 x 5 cells of US-BB
+    multi = {"type": "MultiPolygon", "coordinates": [a, b]}
+    with pytest.raises(scopes.ScopeTooBig, match="still being built"):
+        scopes.ScopeStore(tmp_path, 10**9, 100).create(build, multi, None)
+    store = scopes.ScopeStore(tmp_path, 10**9, 10**9)
+    (tmp_path / "l40-2024" / "grid-old-build").mkdir(parents=True)
+    store.warm(build)
+    assert not (tmp_path / "l40-2024" / "grid-old-build").exists()
+    info = scopes.ScopeStore(tmp_path, 10**9, 4000).create(build, multi, None)  # grids built: reads only near blocks
+    assert info["cells"] == 220
+    assert info["regions"] == ["US-AA", "US-BB"]

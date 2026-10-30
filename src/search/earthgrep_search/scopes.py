@@ -9,12 +9,14 @@ re-posting the same polygon gives the same id, and a new build gives a new one; 
 store wiped, other build) reads as unknown and the caller posts the polygon again.
 
 Making it: the regions a polygon touches come from each region's cell extent per UTM zone (min/max row and col of
-its cells). The exact extent needs every id once per build (~216 GB for the world build), so it is computed in a
-background thread at start-up (warm()) and cached in bounds-<build_id>.json; until it exists, a quick extent from at
-most 64 ids per cluster, padded by QUICK_PAD_M, decides (k-means clusters are not spatial, so the sample can miss a
-region's edge: the pad errs wide, which only costs reading one more region). Their cell ids are read and a cell is
-inside when its centre is (rasterized at cell size on the zone's grid, like the build's region labels; huge boxes
-fall back to point-in-polygon tests). Nothing is read from S3: masks need a layer on local disk.
+its cells). Within a touched region only the cells in grid blocks the polygon touches are read
+(earthgrep_search.scopegrid: a per-region index of rows by 2.56 km block, built once per build), so a mask's cost
+follows the polygon's area. A start-up thread (warm()) builds every region's grid, which also gives the exact extents
+(bounds-<build_id>.json); until then a quick extent from at most 64 ids per cluster, padded by QUICK_PAD_M, decides
+which regions are touched (k-means clusters are not spatial, so the pad errs wide), and a touched region without a
+grid gets one on the spot (up to BUILD_NOW_MAX_CELLS per request). A cell is inside when its centre is
+(rasterized at cell size on the zone's grid, like the build's region labels; huge boxes fall back to point-in-polygon
+tests). Nothing is read from S3: masks need a layer on local disk.
 """
 
 import hashlib
@@ -30,33 +32,18 @@ import numpy as np
 from earthgrep.grid import E0
 from earthgrep_search.index import ROW_BYTES, Build
 from earthgrep_search.scanv2 import Scope
+from earthgrep_search.scopegrid import build_grid, candidate_rows, ids_at, load_grid, region_ids
 from earthgrep_search.sites import unpack_ids
 
 RASTER_MAX_PX = 64_000_000  # bigger zone boxes: shapely.contains_xy on the candidate cells instead
 CHUNK_CELLS = 1 << 24
 QUICK_PER_CLUSTER = 64  # ids per cluster for the quick extent
 QUICK_PAD_M = 20_000  # the quick extent's pad
+BUILD_NOW_MAX_CELLS = 500_000_000  # grids built inside one request (~1 min); more: "retry" until warm() has them
 
 
 class ScopeTooBig(ValueError):
     pass
-
-
-def region_ids(build: Build, r: int) -> list[np.ndarray]:
-    """The region's cell ids in row order, in chunks of about CHUNK_CELLS (ids are 8-byte aligned in .bin)."""
-    words = np.memmap(build.path / f"{build.regions[r]}.bin", dtype="<u8", mode="r")
-    start, n = (build.offsets[r] + build.counts[r] * 64) // 8, build.counts[r]
-    out, c0 = [], 0
-    cum = np.cumsum(n)
-    while c0 < len(n):
-        c1 = max(c0 + 1, int(np.searchsorted(cum, (cum[c0 - 1] if c0 else 0) + CHUNK_CELLS)))
-        nn, ss = n[c0:c1], start[c0:c1]
-        tot = int(nn.sum())
-        if tot:
-            idx = np.repeat(ss - np.concatenate([[0], np.cumsum(nn)[:-1]]), nn) + np.arange(tot)
-            out.append(np.asarray(words[idx]))
-        c0 = c1
-    return out
 
 
 def quick_ids(build: Build, r: int) -> list[np.ndarray]:
@@ -144,14 +131,33 @@ class ScopeStore:
         self.lock = threading.Lock()
         self.bounds: dict[str, dict[str, list[list[int]]]] = {}  # exact extents per build id
         self.quick: dict[str, dict[str, list[list[int]]]] = {}
+        self.grid_locks: dict[tuple[str, str], threading.Lock] = {}
+
+    def grid_dir(self, build: Build) -> Path:
+        return self.root / build.layer / f"grid-{build.build_id}"
+
+    def grid(self, build: Build, r: int) -> tuple:
+        """The region's block grid (scopegrid.load_grid), built first if missing (one build per region at a time)."""
+        name = build.regions[r]
+        with self.lock:
+            lock = self.grid_locks.setdefault((build.build_id, name), threading.Lock())
+        with lock:
+            got = load_grid(self.grid_dir(build), name)
+            if got is None:
+                build_grid(build, r, self.grid_dir(build))
+                got = load_grid(self.grid_dir(build), name)
+        assert got is not None
+        return got
 
     def _path(self, build: Build) -> Path:
         return self.root / build.layer / f"bounds-{build.build_id}.json"
 
     def _all(self, build: Build, quick: bool) -> dict[str, list[list[int]]]:
+        """Extents of every served region: quick (sampled, padded) or exact (from the grids, built if missing)."""
         regions = build.region_index(["ALL"])
-        with ThreadPoolExecutor(8) as ex:
-            ext = list(ex.map(lambda r: region_bounds(build, r, quick), regions))
+        fn = (lambda r: region_bounds(build, r, True)) if quick else (lambda r: self.grid(build, r)[0].zones.tolist())
+        with ThreadPoolExecutor(8 if quick else 4) as ex:
+            ext = list(ex.map(fn, regions))
         return {build.regions[r]: e for r, e in zip(regions, ext, strict=True)}
 
     def _bounds(self, build: Build) -> dict[str, list[list[int]]]:
@@ -167,7 +173,11 @@ class ScopeStore:
             return self.quick[bid]
 
     def warm(self, build: Build) -> None:
-        """Compute the exact extents once per build (start-up thread) and switch to them."""
+        """Build every region's grid once per build (start-up thread), then switch to the exact extents. Grids of
+        older builds of the layer are deleted."""
+        for old in (self.root / build.layer).glob("grid-*"):
+            if old != self.grid_dir(build):
+                shutil.rmtree(old, ignore_errors=True)
         if build.build_id in self.bounds or self._path(build).is_file():
             return
         b = self._all(build, quick=False)
@@ -205,15 +215,19 @@ class ScopeStore:
             geom = unary_union([g for g in getattr(make_valid(geom), "geoms", [make_valid(geom)]) if g.area > 0])
         b = self._bounds(build)
         touched = [build.regions.index(n) for n, ext in b.items() if touches(ext, geom, build.level_m)]
-        if int(build.counts[touched].sum()) > self.max_read:
-            raise ScopeTooBig(f"the polygon touches regions with more than {self.max_read:,} cells; use regions")
+        missing = [r for r in touched if load_grid(self.grid_dir(build), build.regions[r]) is None]
+        if int(build.counts[missing].sum()) > min(self.max_read, BUILD_NOW_MAX_CELLS):
+            raise ScopeTooBig(f"the spatial index for {len(missing)} regions is still being built; retry in minutes")
+        cand = {r: candidate_rows(self.grid(build, r), geom, build.level_m) for r in touched}
+        if sum(len(c) for c in cand.values()) > self.max_read:
+            raise ScopeTooBig(f"the polygon covers more than {self.max_read:,} cells; use regions")
         rows, counts, regions = {}, [], []
         for r in touched:
             row0 = build.offsets[r] // ROW_BYTES
-            parts, start = [], 0
-            for ids in region_ids(build, r):
-                parts.append(start + np.flatnonzero(inside(ids, geom, build.level_m)))
-                start += len(ids)
+            parts = []
+            for i in range(0, len(cand[r]), CHUNK_CELLS):
+                c = cand[r][i : i + CHUNK_CELLS]
+                parts.append(c[inside(ids_at(build, r, c), geom, build.level_m)])
             lst = np.concatenate(parts) if parts else np.empty(0, np.int64)
             if not len(lst):
                 continue
