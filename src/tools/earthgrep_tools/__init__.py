@@ -6,7 +6,7 @@ Contract: docs/ms2/agent-contracts.md (Tools library); usage, limits and measure
 """
 
 from earthgrep_tools.context import ToolContext, ToolError, default_context
-from earthgrep_tools.geocode import geocode
+from earthgrep_tools.geocode import geocode, geocode_feature
 from earthgrep_tools.imagery import get_chip, get_chip_png, imagery_chip
 from earthgrep_tools.models import (
     Chip,
@@ -41,6 +41,7 @@ __all__ = [
     "default_context",
     "effective_gsd_m",
     "geocode",
+    "geocode_feature",
     "get_chip",
     "get_chip_png",
     "get_region",

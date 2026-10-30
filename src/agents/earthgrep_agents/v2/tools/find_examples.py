@@ -13,6 +13,7 @@ Sources come through `ExampleSources`; EARTHGREP_FAKES=1 uses FakeExampleSources
 """
 
 import math
+import re
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -67,7 +68,9 @@ class Found:
 class ExampleSources(Protocol):
     async def osm(self, tags: list[str], region: str | None, bbox: list[float] | None, limit: int) -> Found: ...
     async def wikidata(self, class_qid: str, region: str, limit: int) -> Found: ...
-    async def geocode(self, name: str, near: str | None) -> Candidate | None: ...
+    async def geocode(
+        self, name: str, near: str | None, region: str | None, bbox: list[float] | None
+    ) -> Candidate | None: ...
 
 
 class ToolsExampleSources:
@@ -92,11 +95,67 @@ class ToolsExampleSources:
         cands = [Candidate(p.label, p.qid, float(p.lon or 0), float(p.lat or 0)) for p in pts[::step][:limit]]
         return Found(cands, res.count, None if res.exact else "count estimated")
 
-    async def geocode(self, name: str, near: str | None) -> Candidate | None:
+    async def geocode(
+        self, name: str, near: str | None, region: str | None, bbox: list[float] | None
+    ) -> Candidate | None:
+        """Nominatim first, as free text, trying in turn: "name, near"; "name, <region name>"; the bare name bounded
+        to the area. Then an OSM name search in the area (Overpass or PostGIS), which also finds unaddressed things
+        such as solar farms and brings their outline. None when all miss."""
+        import earthgrep_tools as t
+        from earthgrep_tools import states
+
+        reg = None
+        if region:
+            try:
+                reg = states.get_region(region)
+            except KeyError:
+                reg = None
+        box: tuple[float, float, float, float] | None = None
+        if bbox:
+            box = (bbox[0], bbox[1], bbox[2], bbox[3])
+        elif reg:
+            box = reg.bbox
+        country = reg.country if reg else None
+        if reg is None and region and (whole := states.country_regions(region)):
+            country = whole[0].country  # a whole country ("US", "Germany"): restrict, no viewbox
+        texts = [f"{name}, {near}" if near else None]
+        if reg and (not near or reg.name.lower() not in near.lower()):
+            texts.append(f"{name}, {reg.name}")
+        for text in [x for x in texts if x]:
+            g = await t.geocode_feature(text, viewbox=box, country=country)
+            if g:
+                return Candidate(name, g.osm_id, g.lon, g.lat, region=g.region_id)
+        g = await t.geocode_feature(name, viewbox=box, bounded=box is not None, country=country)
+        if g:
+            return Candidate(name, g.osm_id, g.lon, g.lat, region=g.region_id)
+        return await self._osm_name(name, region if reg else None, None if reg else bbox)
+
+    async def _osm_name(self, name: str, region: str | None, bbox: list[float] | None) -> Candidate | None:
         import earthgrep_tools as t
 
-        g = await _tools(t.geocode(f"{name}, {near}" if near else name, country=None))
-        return Candidate(name, g.osm_id, g.lon, g.lat, region=g.region_id) if g else None
+        if region is None and bbox is None:
+            return None  # a name search over all of CONUS is too slow
+        pattern = name_pattern(name)
+        if pattern is None:
+            return None
+        res = await t.osm_find([f"name~{pattern}"], region=region, bbox=bbox, limit=5)
+        if not res.places:
+            return None
+        p = min(res.places, key=lambda p: (p.kind != "polygon", len(p.name or "")))
+        return Candidate(p.name or name, p.osm_id, p.lon, p.lat, p.geometry if p.kind == "polygon" else None,
+                         p.area_m2, p.region)  # fmt: skip
+
+
+_WORD = re.compile(r"[A-Za-z0-9]+")
+
+
+def name_pattern(name: str) -> str | None:
+    """A case-insensitive regex for an OSM name, the words in order with anything between (works in Overpass and
+    PostgreSQL): "Hope Farm Solar" -> "[Hh]ope.*[Ff]arm.*[Ss]olar". None without a word of 3+ letters."""
+    words = _WORD.findall(name)
+    if not any(len(w) >= 3 for w in words):
+        return None
+    return ".*".join("".join(f"[{c.upper()}{c.lower()}]" if c.isalpha() else c for c in w[:1]) + w[1:] for w in words)
 
 
 async def _tools(aw: Any) -> Any:
@@ -193,7 +252,13 @@ class FindExamplesTool:
             return await src.wikidata(inp.wikidata_class, where, inp.limit), in_scope and region is not None
         if not inp.places:
             raise ToolFail(ToolStatus.error, "places needs names", "Give places found with web search: name, near.")
-        hits = [await src.geocode(p.name, p.near) for p in inp.places[: inp.limit]]
+        hits = []
+        for p in inp.places[: inp.limit]:
+            try:
+                hits.append(await src.geocode(p.name, p.near, region, bbox))
+            except Exception as e:  # one place the geocoder or OSM cannot answer must not fail the others
+                log.warning("v2 geocode failed", extra={"run_id": ctx.run_id, "place": p.name, "error": repr(e)[:200]})
+                hits.append(None)
         missed = [p.name for p, h in zip(inp.places, hits, strict=False) if h is None]
         for p, h in zip(inp.places, hits, strict=False):
             if h is not None and p.url:

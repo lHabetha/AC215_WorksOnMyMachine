@@ -1,6 +1,7 @@
 """find_examples (P34) on fakes: sources, inline check, labels and events, dedupe, status, expected count, refs."""
 
 from datetime import UTC, datetime
+from typing import ClassVar
 
 import pytest
 
@@ -168,3 +169,58 @@ def test_areas_counts_regions_or_grid_cells():
     assert examples_status(8, 3) is ToolStatus.ready
     assert examples_status(8, 2) is ToolStatus.can_search
     assert examples_status(2, 5) is ToolStatus.cannot
+
+
+async def test_places_geocoding_tries_context_then_bare_name_then_osm_names(monkeypatch):
+    import earthgrep_tools as t
+    from earthgrep_agents.v2.tools.find_examples import ToolsExampleSources, name_pattern
+
+    calls = []
+
+    class G:
+        osm_id, lon, lat, region_id = "way/1", -71.5, 41.8, "US-RI"
+
+    async def geocode_feature(text, viewbox=None, bounded=False, country=None):
+        calls.append(("nominatim", text, bounded, country))
+        return G() if text == "Upper Pines Campground" else None
+
+    class P:
+        name, osm_id, lon, lat, kind, area_m2, region = (
+            "Hope Farm Solar, LLC",
+            "way/2",
+            -71.52,
+            41.75,
+            "polygon",
+            9e4,
+            "US-RI",
+        )
+        geometry: ClassVar[dict] = {"type": "Polygon", "coordinates": []}
+
+    class Res:
+        places: ClassVar[list] = [P()]
+
+    async def osm_find(tags, region=None, bbox=None, limit=50):
+        calls.append(("osm", tags[0], region))
+        return Res()
+
+    monkeypatch.setattr(t, "geocode_feature", geocode_feature)
+    monkeypatch.setattr(t, "osm_find", osm_find)
+    src = ToolsExampleSources()
+    hit = await src.geocode("Upper Pines Campground", "Yosemite National Park", "US-RI", None)
+    assert hit is not None
+    assert hit.ref == "way/1"
+    assert [c[1] for c in calls] == [
+        "Upper Pines Campground, Yosemite National Park",
+        "Upper Pines Campground, Rhode Island",
+        "Upper Pines Campground",
+    ]
+    assert calls[-1][2:] == (True, "US")  # the bare name is bounded to the region, restricted to its country
+    calls.clear()
+    solar = await src.geocode("Hope Farm Solar", None, "US-RI", None)
+    assert solar is not None
+    assert solar.ref == "way/2"
+    assert solar.geometry is not None
+    assert calls[-1] == ("osm", "name~[Hh]ope.*[Ff]arm.*[Ss]olar", "US-RI")
+    assert await src.geocode("Anything", None, None, None) is None  # no area: no CONUS-wide name search
+    assert name_pattern("A B") is None
+    assert name_pattern("Fish Creek 2") == "[Ff]ish.*[Cc]reek.*2"
