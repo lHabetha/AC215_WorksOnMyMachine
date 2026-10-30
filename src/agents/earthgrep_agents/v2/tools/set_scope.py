@@ -1,0 +1,188 @@
+"""The `set_scope` tool (P30): opens or changes a search on whole index regions and says whether it is possible.
+
+Code decides, not the model's memory (03-long-version "When to say I can't answer"):
+- region terms resolve through the alias table (earthgrep_tools.aliases): countries, states, the other index regions,
+  "lower 48", "everywhere" and named groups. A term the table does not know needs a polygon (status needs_polygon,
+  or not_supported while AGENT_POLYGONS is off); a name with several meanings is ambiguous_place (ask the user).
+- not possible (reply at once, reply_now): every term outside our 43 countries, fewer than MIN_SCOPE_CELLS cells,
+  the model judged the thing invisible in yearly 10 m data, or the user asks about change over time.
+- partly outside ("Europe", "Kenya and Brazil"): the covered part is searched and the missing part is named.
+- the year is always 2025; if the user's words name another year, a warning tells the agent to say so.
+- expected results come from the model (find_examples updates them later); potential results default to 100, max 500.
+- a security slot exists and stays empty (flags [], action none).
+"""
+
+import re
+from datetime import UTC, datetime
+
+from earthgrep.agent_schemas import (
+    MIN_SCOPE_CELLS,
+    YEAR,
+    CantAnswerReason,
+    EventType,
+    Scope,
+    ScopeData,
+    Search,
+    ToolStatus,
+    new_id,
+)
+from earthgrep.runlog import get_logger
+from earthgrep.search_v2 import ScanRule, scan_cells
+from earthgrep_agents.v2.api import ToolContext, ToolResult
+from earthgrep_agents.v2.schemas import Security, SetScopeIn, SetScopeOut
+from earthgrep_agents.v2.tools.common import ToolFail, fail_result, load_search, scope_line
+from earthgrep_tools import aliases
+
+log = get_logger("agents")
+_YEAR = re.compile(r"\b(19[5-9]\d|20[0-4]\d)\b")
+REASONS = {
+    CantAnswerReason.outside_coverage: "{what} is outside the area I can search (43 countries in the Americas and "
+    "Europe).",
+    CantAnswerReason.too_few_cells: "The area is too small to search: {cells} cells at {res} m, at least {min} needed.",
+    CantAnswerReason.not_visible: "This cannot be seen in yearly satellite embeddings at 10 m: {why}",
+    CantAnswerReason.change_over_time: "I can only search the newest year (2025) for now, not change over time.",
+}
+
+
+def scope_label(labels: list[str]) -> str:
+    """'Massachusetts', 'Massachusetts and Rhode Island', 'New England, Quebec and 3 more'."""
+    if len(labels) <= 2:
+        return " and ".join(labels)
+    if len(labels) <= 3:
+        return f"{', '.join(labels[:-1])} and {labels[-1]}"
+    return f"{', '.join(labels[:2])} and {len(labels) - 2} more"
+
+
+def other_year(words: str) -> int | None:
+    """A year other than 2025 named in the user's words ("solar farms in 2019"), else None."""
+    years = [int(y) for y in _YEAR.findall(words) if int(y) != YEAR]
+    return years[0] if years else None
+
+
+class SetScopeTool:
+    name = "set_scope"
+    input_model = SetScopeIn
+    output_model = SetScopeOut
+
+    async def run(self, ctx: ToolContext, inp: SetScopeIn) -> ToolResult:
+        try:
+            return await self._run(ctx, inp)
+        except ToolFail as f:
+            return await fail_result(ctx, SetScopeOut, f, search_id=inp.search_id)
+
+    async def _search(self, ctx: ToolContext, inp: SetScopeIn) -> tuple[Search, list[str]]:
+        warnings: list[str] = []
+        if inp.search_id == "new":
+            s = await ctx.store.open_search(ctx.chat_id, inp.title, inp.concept_card)
+            ctx.handles[s.handle] = s.id
+        else:
+            s = (await load_search(ctx, inp.search_id, need_scope=False)).search
+            fields: dict[str, object] = {"title": inp.title}
+            if s.rounds and s.concept_card and s.concept_card != inp.concept_card:
+                warnings.append("concept card kept: it stays fixed once a search has rounds; open a new search")
+            else:
+                fields["concept_card"] = inp.concept_card
+            s = await ctx.store.update_search(s.id, **fields)
+        ctx.search_id = s.id
+        return s, warnings
+
+    async def _run(self, ctx: ToolContext, inp: SetScopeIn) -> ToolResult:
+        search, warnings = await self._search(ctx, inp)
+        res = int(inp.resolution_m)
+        if (y := other_year(inp.user_words)) is not None:
+            warnings.append(f"the user named {y}: the search runs on {YEAR}; say so in the final message")
+        matches = aliases.resolve_all(inp.regions)
+        unknown = [m.term for m in matches if m.status == "unknown"]
+        ambiguous = [m for m in matches if m.status == "ambiguous"]
+        outside = [m for m in matches if m.status == "outside"]
+        found = [m for m in matches if m.status == "regions"]
+        missing = [x for m in found + outside for x in m.missing]
+        out = {"search_id": search.handle, "potential_results": inp.potential_results, "security": Security()}
+
+        async def done(status: ToolStatus, nxt: str, reply_now: bool = False, **fields: object) -> ToolResult:
+            o = SetScopeOut.model_validate(
+                out | fields | {"status": status, "next": nxt, "budget": await ctx.budget(), "warnings": warnings}
+            )
+            log.info(
+                "v2 set_scope",
+                extra={"run_id": ctx.run_id, "job_id": ctx.job_id, "search": str(search.id), "status": status.value,
+                       "terms": inp.regions, "regions": o.regions[:20], "cells": o.cells},
+            )  # fmt: skip
+            summary = f"{status.value}: {o.scope_line or o.reason or ', '.join(inp.regions)}"[:200]
+            return ToolResult(output=o, summary=summary, reply_now=reply_now, search_id=search.id)
+
+        async def impossible(code: CantAnswerReason, reason: str, **fields: object) -> ToolResult:
+            await self._save(ctx, search, inp, scope_label([m.label for m in found]) or ", ".join(inp.regions),
+                             [], 0, 0.0, code, reason)  # fmt: skip
+            return await done(
+                ToolStatus.not_possible, "Answer the user now with the reason and the nearest question you can "
+                "answer; do not search.", reply_now=True, search_possible=False, reason_code=code, reason=reason,
+                **fields,
+            )  # fmt: skip
+
+        if inp.change_over_time:
+            return await impossible(CantAnswerReason.change_over_time, REASONS[CantAnswerReason.change_over_time])
+        if not inp.visible:
+            why = inp.visible_reason.rstrip(".") + "."
+            return await impossible(CantAnswerReason.not_visible, REASONS[CantAnswerReason.not_visible].format(why=why))
+        if ambiguous:
+            cands = [f"{m.term}: {o.label}" for m in ambiguous for o in m.options]
+            return await done(
+                ToolStatus.ambiguous_place, f"Ask the user which place they mean ({ambiguous[0].term!r}); then call "
+                "set_scope again on this search.", reply_now=True, candidates=cands,
+            )  # fmt: skip
+        if unknown:
+            if not ctx.settings.polygon_enabled:
+                return await done(
+                    ToolStatus.not_supported, f"Areas like {unknown[0]!r} (smaller than a state, or a theme) are not "
+                    "supported yet: tell the user and offer the enclosing state or country.",
+                    unresolved_terms=unknown, regions=[r for m in found for r in m.regions],
+                )  # fmt: skip
+            return await done(
+                ToolStatus.needs_polygon, f"Call set_polygon on {search.handle} to build {', '.join(unknown)}"
+                + (" together with the regions found" if found else "") + ".",
+                unresolved_terms=unknown, regions=[r for m in found for r in m.regions],
+            )  # fmt: skip
+        if not found:
+            what = " and ".join(m.label or m.term for m in outside)
+            return await impossible(
+                CantAnswerReason.outside_coverage, REASONS[CantAnswerReason.outside_coverage].format(what=what)
+            )
+        regions = aliases.compact([r for m in found for r in m.regions])
+        cells = aliases.cell_estimate(regions, res)
+        label = scope_label([m.label for m in found])
+        if cells < MIN_SCOPE_CELLS:
+            reason = REASONS[CantAnswerReason.too_few_cells].format(cells=cells, res=res, min=MIN_SCOPE_CELLS)
+            return await impossible(CantAnswerReason.too_few_cells, reason, regions=regions, cells=cells)
+        if missing:
+            warnings.append(f"not covered, say so in the final message: {', '.join(dict.fromkeys(missing))}")
+        scan = scan_cells(ScanRule.base, cells)  # the search service's rule; n until E1 measures it
+        scope = await self._save(ctx, search, inp, label, regions, cells, 1.0, None, None, scan, missing)
+        nxt = "Find examples next (find_examples, OSM first)."
+        if inp.expected_results is None:
+            nxt = "Find examples next (find_examples, OSM first); their count in the scope sets the expected results."
+        return await done(
+            ToolStatus.ok, nxt, search_possible=True, scope_line=scope_line(scope), regions=regions, cells=cells,
+            scan_cells=scan, coverage=1.0, expected_results=inp.expected_results,
+        )  # fmt: skip
+
+    async def _save(
+        self, ctx: ToolContext, search: Search, inp: SetScopeIn, label: str, regions: list[str], cells: int,
+        coverage: float, code: CantAnswerReason | None, reason: str | None, scan: int | None = None,
+        missing: list[str] | None = None,
+    ) -> Scope:  # fmt: skip
+        possible = code is None
+        scope = Scope(
+            id=new_id(), search_id=search.id, kind="regions", label=label, regions=regions,
+            recipe={"strategy": "aliases", "terms": inp.regions, "missing": missing or []},
+            resolution_m=inp.resolution_m, cells=cells, scan_cells=scan, coverage=coverage,
+            expected_results=inp.expected_results, potential_results=inp.potential_results,
+            search_possible=possible, reason_code=code, reason=reason, created_at=datetime.now(UTC),
+        )  # fmt: skip
+        await ctx.store.add_scope(scope)
+        await ctx.store.update_search(
+            search.id, scope_id=scope.id, resolution_m=inp.resolution_m, potential_results=inp.potential_results,
+            expected_results=inp.expected_results, search_possible=possible, reason_code=code,
+        )  # fmt: skip
+        await ctx.events.emit(EventType.scope, ScopeData(search_id=search.id, scope=scope))
+        return scope
