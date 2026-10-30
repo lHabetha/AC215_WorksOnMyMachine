@@ -138,3 +138,26 @@ def test_diagnose(labels, expected, want):
 def test_bands():
     b = bands(_ranked([_lab(Y)] * 10 + [_lab(N)] * 10 + [None] * 5))
     assert [(x.ranks, x.checked, x.yes_rate) for x in b] == [("1-10", 10, 1.0), ("11-20", 10, 0.0)]
+
+
+async def test_coarse_images_are_named_in_warnings_and_events():
+    from earthgrep_agents.v2.api import CheckVerdict
+
+    class S2Checker:
+        async def check(self, call, req, on_verdict=None):
+            out = []
+            for it in req.items:
+                v = CheckVerdict(place_id=it.place_id, label=CheckLabel.unsure, raw_label=CheckLabel.unsure,
+                                 image_source="sentinel2", image_gsd_m=10.0, chip_id="c")  # fmt: skip
+                if on_verdict:
+                    await on_verdict(v)
+                out.append(v)
+            return out
+
+    ctx, _ = await _searched()
+    ctx.checker = S2Checker()
+    out = (await CheckTool().run(ctx, CheckIn(search_id="s1"))).output
+    assert any("100 of 100 images were Sentinel-2" in w for w in out.warnings)
+    ev = ctx.events.of(EventType.check_result)[0]
+    assert ev.image_source == "sentinel2"
+    assert ev.image_gsd_m == 10.0

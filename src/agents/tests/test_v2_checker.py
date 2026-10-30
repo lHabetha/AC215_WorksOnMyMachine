@@ -270,3 +270,33 @@ async def test_the_app_shows_exactly_the_bytes_haiku_saw(source_stores):
     sent = [base64.b64decode(p["messages"][0]["content"][0]["source"]["data"]) for _, p in meter.params]
     assert sorted(served[v.chip_id] for v in out) == sorted(sent)
     assert not source_stores or not stored  # a source that serves its chips is not stored twice
+
+
+async def test_verdicts_name_the_imagery_and_coarse_images_are_reported():
+    from earthgrep_agents.v2.tools.checking import coarse_note
+
+    class S2Where(FakeChipSource):
+        """Sentinel-2 for the first item (as at the Nevada test site, where NAIP has no images), NAIP elsewhere."""
+
+        def __init__(self, s2_at):
+            super().__init__()
+            self.s2_at = s2_at
+
+        async def outlined_chip(self, lon, lat, geometry, size_m, px):
+            chip = await super().outlined_chip(lon, lat, geometry, size_m, px)
+            if (lon, lat) == self.s2_at:
+                return chip | {"source": "sentinel2", "native_gsd_m": 10.0, "effective_gsd_m": 10.0}
+            return chip | {"source": "naip"}
+
+    its = items(3)
+    out = await ck.HaikuChecker(RecordingMeter(), S2Where((its[0].lon, its[0].lat)), settings()).check(
+        CALL, CheckRequest(card=CARD, items=its)
+    )
+    assert (out[0].image_source, out[0].image_gsd_m) == ("sentinel2", 10.0)
+    assert out[1].image_source == "naip"
+    assert out[1].image_gsd_m is not None
+    assert out[1].image_gsd_m < 5
+    note = coarse_note(out)
+    assert note is not None
+    assert note.startswith("1 of 3 images were Sentinel-2 satellite images at 10 m per pixel")
+    assert coarse_note(out[1:]) is None

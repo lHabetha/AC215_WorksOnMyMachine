@@ -46,7 +46,7 @@ from earthgrep.chats import latest_labels
 from earthgrep.runlog import get_logger
 from earthgrep_agents.v2.api import ToolContext, ToolResult
 from earthgrep_agents.v2.schemas import ExampleBrief, FindExamplesIn, FindExamplesOut
-from earthgrep_agents.v2.tools.checking import check_places
+from earthgrep_agents.v2.tools.checking import check_places, coarse_note
 from earthgrep_agents.v2.tools.common import ToolFail, example_refs, fail_result, load_search
 
 log = get_logger("agents")
@@ -363,6 +363,8 @@ class FindExamplesTool:
         new = self._new_places(search, inp.source, found.candidates, old)
         await ctx.store.add_places(new)
         verdicts = await check_places(ctx, search.id, search.concept_card, new)
+        if note := coarse_note(list(verdicts.values())):
+            found.note = f"{found.note}; {note}" if found.note else note
         for p in new:
             v = verdicts.get(p.id)
             p.accepted = bool(v and v.label in ACCEPT)
