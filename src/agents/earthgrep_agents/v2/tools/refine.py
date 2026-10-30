@@ -32,9 +32,16 @@ from earthgrep.agent_schemas import (
 )
 from earthgrep.chats import latest_labels
 from earthgrep.runlog import get_logger
-from earthgrep.search_v2 import BackgroundSpec, LabelledPlace, LrRequest, Regularization, VectorsCellsRequest
+from earthgrep.search_v2 import (
+    BackgroundSpec,
+    LabelledPlace,
+    LrRequest,
+    LrResponse,
+    Regularization,
+    VectorsCellsRequest,
+)
 from earthgrep_agents.v2.api import ToolContext
-from earthgrep_agents.v2.tools.common import ToolFail
+from earthgrep_agents.v2.tools.common import ToolFail, scan_in_scope
 from earthgrep_agents.v2.tools.search import RoundScan, example_mean
 
 log = get_logger("agents")
@@ -95,12 +102,16 @@ async def refine_scan(
             "Collect more examples with find_examples, or check more results.", Gate.G3,
         )  # fmt: skip
     anchor = await example_mean(ctx, scope, examples)
-    req = LrRequest(
-        regions=scope.regions or ["US"], scope_id=scope.search_scope_id, layer=layer_name(scope.resolution_m),
-        anchor=anchor, places=ex + checked, background=BackgroundSpec(seed=search.id.int % 2**31),
-        regularization=Regularization(cv=True), k_sites=search.potential_results, return_cells=True,
-    )  # fmt: skip
-    resp = await ctx.search.lr(req)
+
+    async def scan(scope_id: str | None) -> LrResponse:
+        req = LrRequest(
+            regions=scope.regions or ["US"], scope_id=scope_id, layer=layer_name(scope.resolution_m),
+            anchor=anchor, places=ex + checked, background=BackgroundSpec(seed=search.id.int % 2**31),
+            regularization=Regularization(cv=True), k_sites=search.potential_results, return_cells=True,
+        )  # fmt: skip
+        return await ctx.search.lr(req)
+
+    resp = await scan_in_scope(ctx, scope, scan)
     extra = resp.fit.model_extra or {}
     thin = bool(extra.get("thin_negatives", neg < THIN_NEGATIVES))
     warnings = []
