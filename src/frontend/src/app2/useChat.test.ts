@@ -15,6 +15,7 @@ const turn = (key: string, events: unknown[]): Turn => ({
   end: "done",
   error: null,
   agent: null,
+  lastAt: 0,
 });
 
 describe("useChat helpers", () => {

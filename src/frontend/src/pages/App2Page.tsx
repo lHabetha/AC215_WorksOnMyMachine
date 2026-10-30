@@ -8,6 +8,7 @@ import ChatsPane, { ChatsRail } from "../app2/ChatsPane";
 import MapPane from "../app2/MapPane";
 import ResultsPane from "../app2/ResultsPane";
 import Shell, { type PhoneTab } from "../app2/Shell";
+import VersionBanner from "../app2/VersionBanner";
 import { useMarksLoader } from "../app2/marks";
 import { usePicked } from "../app2/results";
 import { chatsChanged, getApp2, setApp2, useApp2 } from "../app2/store";
@@ -67,26 +68,30 @@ export default function App2Page() {
   }, [navigate]);
 
   return (
-    <Shell
-      tab={tab}
-      onTab={setTab}
-      chats={<ChatsPane onPick={() => setTab("chat")} />}
-      chatsRail={<ChatsRail />}
-      chat={
-        <ChatPane
-          turns={chat.turns}
-          loading={chat.loading}
-          missing={chat.missing}
-          busy={chat.busy}
-          onSend={chat.send}
-          onStop={chat.stop}
-          onPickSearch={chat.pickSearch}
-          about={chat.picked}
-        />
-      }
-      map={<MapPane />}
-      results={<ResultsPane onPick={() => setTab("map")} />}
-      resultsCount={listedCount}
-    />
+    <>
+      <Shell
+        tab={tab}
+        onTab={setTab}
+        chats={<ChatsPane onPick={() => setTab("chat")} />}
+        chatsRail={<ChatsRail />}
+        chat={
+          <ChatPane
+            turns={chat.turns}
+            loading={chat.loading}
+            missing={chat.missing}
+            busy={chat.busy}
+            onSend={chat.send}
+            onStop={chat.stop}
+            onPickSearch={chat.pickSearch}
+            onRetry={chat.retry}
+            about={chat.picked}
+          />
+        }
+        map={<MapPane />}
+        results={<ResultsPane onPick={() => setTab("map")} />}
+        resultsCount={listedCount}
+      />
+      <VersionBanner />
+    </>
   );
 }

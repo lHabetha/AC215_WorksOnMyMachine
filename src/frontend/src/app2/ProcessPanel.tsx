@@ -35,7 +35,7 @@ export default function ProcessPanel({ view }: { view: TurnView }) {
     usd: cost,
     ended: view.phase,
   });
-  if (!view.items.length && !view.running) return null;
+  if (!view.items.length) return null; // nothing yet: the turn says "Working…" instead
   return (
     <section className={`process ${shown ? "open" : "folded"}`} aria-label="Process">
       {!view.running && (
