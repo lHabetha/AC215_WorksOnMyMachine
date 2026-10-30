@@ -74,6 +74,12 @@ profile_app = _profile(
             _list(data, "index/", "imagery/"),
             _objects(data, "index/", write=False),
             _objects(data, "imagery/", write=False),  # NAIP footprint index (imagery/naip-index/)
+            {  # password reset mail (src/api/earthgrep_api/mail.py), only as noreply@earthgrep.com
+                "Effect": "Allow",
+                "Action": "ses:SendEmail",
+                "Resource": "*",
+                "Condition": {"StringEquals": {"ses:FromAddress": "noreply@earthgrep.com"}},
+            },
         ]
     ),
 )
