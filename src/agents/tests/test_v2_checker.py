@@ -211,3 +211,16 @@ async def test_fake_checker_stores_real_images():
     out = await FakeChecker(chip_store=store).check(CALL, CheckRequest(card=CARD, items=items(4)))
     assert {v.chip_id for v in out if v.label is not None} <= set(stored)
     assert all(b[:3] == b"\xff\xd8\xff" for b in stored.values())
+
+
+def test_extent_of_shapely_tuple_geometry() -> None:
+    """osm_pg returns shapely `mapping()` outlines (nested tuples); the extent must read them like lists (CP3)."""
+    from earthgrep_agents.v2.checker import _extent_m
+
+    ring = ((-71.0, 42.0), (-70.99, 42.0), (-70.99, 42.01), (-71.0, 42.0))
+    as_tuples = _extent_m({"type": "Polygon", "coordinates": (ring,)}, 42.0)
+    as_lists = _extent_m({"type": "Polygon", "coordinates": [[list(p) for p in ring]]}, 42.0)
+    assert as_tuples == as_lists
+    assert as_tuples is not None
+    assert 1000 < as_tuples < 1200
+    assert _extent_m({"type": "MultiPolygon", "coordinates": ((ring,),)}, 42.0) == as_tuples

@@ -118,7 +118,8 @@ def _extent_m(geometry: dict[str, Any] | None, lat: float) -> float | None:
     if not geometry or geometry.get("type") not in ("Polygon", "MultiPolygon", "LineString", "MultiLineString"):
         return None
     flat: list[Any] = geometry.get("coordinates") or []
-    while flat and isinstance(flat[0], list) and flat[0] and isinstance(flat[0][0], list):
+    nested = (list, tuple)  # osm_pg outlines come from shapely's mapping(): nested tuples
+    while flat and isinstance(flat[0], nested) and flat[0] and isinstance(flat[0][0], nested):
         flat = [pt for part in flat for pt in part]
     if not flat:
         return None
