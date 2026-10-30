@@ -157,3 +157,32 @@ export const CHAT_WORDS = {
       session: "Your session ended. Sign in again.",
     })[why] ?? "Ended.",
 } as const;
+
+/** The process panel's name for each tool call (unknown tools show their own name). */
+export const TOOL_WORDS: Record<string, string> = {
+  set_scope: "Scope",
+  set_polygon: "Area",
+  find_examples: "Examples",
+  search: "Search",
+  check: "Check",
+  show: "Show",
+  find_feedback: "Feedback",
+  web_search: "Web search",
+  web_fetch: "Web page",
+};
+
+export const PROCESS_WORDS = {
+  thinking: "Thinking",
+  input: "Input",
+  output: "Full output",
+  loadingOutput: "Loading the full output…",
+  noOutput: "The full output is not available.",
+  running: "running",
+  next: "Next",
+  more: (n: number) => `and ${n.toLocaleString("en-US")} more`,
+  cost: (spent: string, budget: string) => `${spent} of ${budget}`,
+  examples: (accepted: number, areas: number) => `${count(accepted, "example")} accepted from ${count(areas, "area")}`,
+  round: (n: number, type: string, places: number) => `Round ${n} · ${type} · ${count(places, "place")}`,
+  open: "Show the steps",
+  close: "Hide the steps",
+} as const;
