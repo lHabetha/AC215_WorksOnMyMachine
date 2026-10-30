@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ChatMessage } from "../api/client";
 import golf from "../mocks/fixtures/v2/golf-ma.json";
 import question from "../mocks/fixtures/v2/question.json";
-import { describeSearch, shownView, takePick, turnsOf, type Pick, type Turn } from "./useChat";
+import { describeSearch, shownKeyFor, shownView, takePick, turnsOf, type Pick, type Turn } from "./useChat";
 
 const msg = (m: Partial<ChatMessage>): ChatMessage =>
   ({ chat_id: "c", text: "", status: "done", created_at: "2026-10-29T18:00:00Z", ...m }) as ChatMessage;
@@ -52,5 +52,15 @@ describe("useChat helpers", () => {
       title: "Golf courses",
     });
     expect(describeSearch(ts, "nope")).toEqual({ id: "nope", handle: null, title: null });
+  });
+
+  it("clears the map and results when a message is sent, until its turn has a round", () => {
+    const old = turn("a", golf.events);
+    const fresh = { ...turn("b", []), sending: true };
+    expect(shownKeyFor([old], null, null)).toBe("a");
+    expect(shownKeyFor([old, fresh], null, "b")).toBeNull(); // just sent: nothing shown
+    expect(shownKeyFor([old, { ...fresh, events: question.events as Turn["events"] }], null, "b")).toBeNull();
+    expect(shownKeyFor([old, turn("b", golf.events)], null, "b")).toBe("b"); // its round came in
+    expect(shownKeyFor([old, fresh], "a", "b")).toBe("a"); // "Show on the map" on the earlier turn
   });
 });

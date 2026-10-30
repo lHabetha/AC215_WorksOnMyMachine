@@ -1,5 +1,5 @@
 // The rotating status word while a turn runs ("Calling Dora the Explorer…"), pinned just above the composer: one
-// every ~3 s, about half from the running tool's phase. Not announced (aria-live off): the chat's own live region says
+// every ~6 s, about half from the running tool's phase. Not announced (aria-live off): the chat's own live region says
 // when a turn starts and ends.
 import { useEffect, useState } from "react";
 import { phaseOfTool, STATUS_EVERY_MS, statusWords } from "../lib/statusWords";

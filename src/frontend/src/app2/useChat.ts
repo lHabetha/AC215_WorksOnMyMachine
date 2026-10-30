@@ -70,6 +70,14 @@ export function shownTurnKey(turns: Turn[]): string | null {
   return turns.findLast((t) => t.events.some((e) => e.type === "round"))?.key ?? null;
 }
 
+/** The turn the map and results show: the clicked one; else nothing while a just-sent turn (`cleared`) has no round
+ * yet; else the latest with a round. */
+export function shownKeyFor(turns: Turn[], picked: string | null, cleared: string | null): string | null {
+  if (picked) return picked;
+  const waiting = cleared && !turns.find((t) => t.key === cleared)?.events.some((e) => e.type === "round");
+  return waiting ? null : shownTurnKey(turns);
+}
+
 /** That turn (or the one with `key`), folded. */
 export function shownView(turns: Turn[], key: string | null = shownTurnKey(turns)): TurnView | null {
   const t = key ? turns.find((x) => x.key === key) : undefined;

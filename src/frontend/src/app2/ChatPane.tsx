@@ -9,7 +9,7 @@ import { exportRound } from "./exportRound";
 import { withChatScopes } from "./results";
 import { setApp2 } from "./store";
 import { runningToolOf, type JobEvent } from "./turn";
-import { shownTurnKey, shownView, type Pick, type Turn } from "./useChat";
+import { shownKeyFor, shownView, type Pick, type Turn } from "./useChat";
 
 interface Props {
   turns: Turn[];
@@ -23,14 +23,18 @@ interface Props {
 }
 
 export default function ChatPane({ turns, loading, missing, busy, onSend, onStop, onPickSearch, about }: Props) {
-  // The map and the results show the latest turn with a round, or the one whose "Show" the user clicked.
+  // The map and the results show the latest turn with a round, or the one whose "Show" the user clicked. A message
+  // just sent clears them until its own turn has a round (earlier rounds stay one click away: "Show on the map").
   const [picked, setPicked] = useState<string | null>(null);
   const [count, setCount] = useState(turns.length);
+  const [cleared, setCleared] = useState<string | null>(null); // the sent turn the panes wait for
   if (count !== turns.length) {
     setCount(turns.length);
     setPicked(null); // a new message: back to the latest
+    const added = turns.at(-1);
+    setCleared(added?.sending ? added.key : null);
   }
-  const shownKey = picked ?? shownTurnKey(turns);
+  const shownKey = shownKeyFor(turns, picked, cleared);
   // A refine turn sends no scope event: the chat's earlier turns supply its scope outline.
   useEffect(() => {
     const v = shownView(turns, shownKey);

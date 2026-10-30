@@ -1,5 +1,5 @@
 // Status words at the bottom of the live process panel (copy of the "Status words" tab, 04-status-words.md).
-// One every ~3 s, random without repeats until a list is used up, "…" added in code, stopped when the turn ends.
+// One every ~6 s, random without repeats until a list is used up, "…" added in code, stopped when the turn ends.
 // While find_examples, search or check runs, about half come from that phase's list. Edit the lists freely.
 
 export const PHASE_WORDS = {
@@ -180,7 +180,7 @@ export const GENERAL_WORDS = [
 ] as const;
 
 export type Phase = keyof typeof PHASE_WORDS;
-export const STATUS_EVERY_MS = 3000;
+export const STATUS_EVERY_MS = 6000;
 
 /** The phase a running tool stands for, or null (general words only). */
 export function phaseOfTool(tool: string | null | undefined): Phase | null {
