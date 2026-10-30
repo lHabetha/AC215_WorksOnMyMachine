@@ -272,3 +272,35 @@ $B vectors --points 20 --polygons 10 --repeat 2   # then again with --seed 7 (bl
 CPU), `TOP_CELLS` (20,000), `CHUNK_CELLS` (262,144), `CHANGE_MAX_CELLS` (6,000,000), `CHANGE_TOP_CELLS` (50,000), `VECTORS_SOURCE` (`gcs`), `CACHE_DIR`, `BLOCK_CACHE_RAM` (24),
 `BLOCK_CACHE_DISK_GB` (20), `READ_THREADS` (16), `BAND_THREADS` (64), `PREFETCH_TILE_INDEX`, `ALLOW_NO_TOKEN`; token
 `SEARCH_INTERNAL_TOKEN`.
+
+## Search agent v2 additions (P16–P21)
+
+Additive: an MS2 body still runs the MS2 scan. Code: `scanv2.py` (scan rule, best cells, masked scan), `sample.py`
+(`/v1/sample`, example cells), `cellcache.py` (cell vectors for LR), `scopes.py` (polygon masks), `bench_v2.py` (E1/E2).
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `EARTHGREP_SCAN_N_CELLS` | 6,000,000 | n of the scan rule, max(0.6 % of the scope, n); E1 sets it |
+| `EARTHGREP_V2_TOP_CELLS` | 100,000 | cap on kept cells (200 per place asked for) |
+| `EARTHGREP_CELL_CACHE` | 1,000,000 | cell vectors remembered for LR |
+| `EARTHGREP_SCOPES` | off | polygon masks: `/v1/scopes`, `scope_id`; masks under `<index>/.scopes/` |
+| `EARTHGREP_SCOPE_MAX_CELLS` / `_MAX_READ_CELLS` | 1 B / 5 B | 422 above these |
+
+With `EARTHGREP_SCOPES=1` a start-up thread builds, once per build, a block grid per region (row numbers sorted by
+2.56 km block, `.scopes/<layer>/grid-<build>/`, 4 bytes per cell: ~108 GB for the 27 B-cell world layer, ~20 GB for
+the US) and from it the exact region extents (`bounds-<build>.json`, log line "scope extents ready"); it reads every
+id three times (world: tens of minutes in the background). A mask then reads only the cells in blocks its polygon
+touches, so national parks across the US read a few GB. Until the grids exist, a sampled extent padded by 20 km picks
+the touched regions and a missing grid is built inside the request up to 500 M cells (else 422 "retry").
+
+### E1 on the search box (sets n)
+
+Inside the search container, at a quiet hour (it competes with live searches):
+
+    python -m earthgrep_search.bench_v2 latency --regions US-MA US-TX US ALL --users 1 2 4 --queries 8 \
+        --drop-caches > /tmp/e1.jsonl      # --drop-caches needs root on the host; otherwise "first" = warm-ish
+    python -m earthgrep_search.bench_v2 fit /tmp/e1.jsonl --target-ms 500
+
+`fit` prints, per pass (cold / first / warm) and users at once, the fixed cost, cells/s and the n that keeps the
+fitted p90 under 0.5 s; set `EARTHGREP_SCAN_N_CELLS` from the cold, 1-user line (P53). E2 recall:
+`bench_v2 recall --vectors q.npy --regions US-MA --rules base lr --k 100 500`.

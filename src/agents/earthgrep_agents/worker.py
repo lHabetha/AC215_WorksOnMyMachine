@@ -16,7 +16,8 @@ from earthgrep.runlog import get_logger
 from earthgrep_agents.backends import AnthropicLLM, EarthgrepTools, HttpSearch
 from earthgrep_agents.harness import Harness
 from earthgrep_agents.settings import AgentSettings
-from earthgrep_agents.sweeper import sweep_stale_jobs
+from earthgrep_agents.sweeper import fill_costs, sweep_stale_jobs
+from earthgrep_agents.v2.meter import AnthropicMeter, Ledger, MeteredLLM
 
 log = get_logger("agents")
 SETTINGS = AgentSettings()
@@ -25,6 +26,12 @@ SETTINGS = AgentSettings()
 async def startup(ctx: dict[str, Any]) -> None:
     s = SETTINGS
     redis = ctx["redis"]
+    ctx["ledger"] = Ledger(s.database_url, s.ledger_spool_dir)  # llm_calls rows (P14)
+    ctx["meter"] = None
+    if s.agent_harness == "v2":
+        from earthgrep_agents.v2.job import startup_v2
+
+        return await startup_v2(ctx, s)
     if s.fakes:
         from earthgrep_agents.fakes import FakeSearch, FakeTools, ScriptedLLM
 
@@ -36,6 +43,8 @@ async def startup(ctx: dict[str, Any]) -> None:
         if os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_API_KEY_FALLBACK")
         else None
     )
+    if ctx["llm"] is not None:  # the only Anthropic client: every call books a ledger row
+        ctx["meter"] = AnthropicMeter(ctx["llm"], ctx["ledger"], redis, s.message_budget_usd)
     try:
         ctx["tools"] = EarthgrepTools()
     except ImportError as e:
@@ -44,7 +53,13 @@ async def startup(ctx: dict[str, Any]) -> None:
     ctx["search"] = HttpSearch(s.search_url, s.search_internal_token, s.layer)
     log.info(
         "agent worker ready",
-        extra={"model": s.agent_model, "vision": s.vision_model, "llm": ctx["llm"] is not None, "jobs": s.worker_jobs},
+        extra={
+            "harness": "ms2",
+            "model": s.agent_model,
+            "vision": s.vision_model,
+            "llm": ctx["llm"] is not None,
+            "jobs": s.worker_jobs,
+        },
     )
 
 
@@ -58,6 +73,16 @@ async def run_job(ctx: dict[str, Any], job_id: str) -> str:
         return "expired"
     if meta["status"] != "queued":
         return f"skipped ({meta['status']})"  # never run a job twice
+    if meta.get("cancel_requested"):  # Stop pressed while it waited in the queue
+        await store.set_status(redis, job_id, "cancelled")
+        await store.append_event(redis, job_id, "status", {"phase": "cancelled", "detail": None})
+        if ctx.get("chats") is not None:
+            from earthgrep.agent_schemas import FinalKind, MessageStatus
+            from earthgrep_agents.v2.job import close_message
+
+            await close_message(ctx["chats"], job_id, MessageStatus.cancelled, FinalKind.cancelled)
+        log.info("job cancelled before start", extra={"job_id": job_id})
+        return "cancelled"
     # Prefer an idle worker: every worker polls the same queue and the first to poll takes every job it sees, so
     # jobs sent together all landed on one VM. A busy worker hands a job back once (arq Retry), so an idle worker on
     # another VM gets it; if none takes it, the busy worker runs it on the next try. (Each VM also has its own
@@ -73,6 +98,10 @@ async def run_job(ctx: dict[str, Any], job_id: str) -> str:
 
 async def _run(ctx: dict[str, Any], job_id: str, meta: dict[str, Any]) -> str:
     redis = ctx["redis"]
+    if SETTINGS.agent_harness == "v2":
+        from earthgrep_agents.v2.job import run_job_v2
+
+        return await run_job_v2(ctx, job_id, meta, SETTINGS)
     missing = [k for k in ("llm", "tools") if ctx.get(k) is None]
     if missing:
         await store.set_status(redis, job_id, "running")
@@ -84,15 +113,21 @@ async def _run(ctx: dict[str, Any], job_id: str, meta: dict[str, Any]) -> str:
         await store.append_event(redis, job_id, "status", {"phase": "failed", "detail": None})
         await store.set_status(redis, job_id, "failed")
         return "failed: " + ", ".join(missing)
-    h = Harness(job_id, meta, llm=ctx["llm"], tools=ctx["tools"], search=ctx["search"], redis=redis, settings=SETTINGS)
+    llm = ctx["llm"]
+    if ctx.get("meter") is not None:
+        vision = (SETTINGS.vision_model, SETTINGS.vision_fallback_model)
+        llm = MeteredLLM(ctx["meter"], job_id, meta.get("user_id") or "", vision)
+    h = Harness(job_id, meta, llm=llm, tools=ctx["tools"], search=ctx["search"], redis=redis, settings=SETTINGS)
     row = await h.run()
     return f"{row['status']} ${row['cost_usd']:.3f} {row['timings']['total_ms']} ms"
 
 
 async def sweep(ctx: dict[str, Any]) -> str:
-    """Cron, every minute: fail jobs left `running` by a dead worker (sweeper.py)."""
+    """Cron, every minute: fail jobs a dead worker left `running`; message costs from the ledger (sweeper.py)."""
     failed = await sweep_stale_jobs(ctx["redis"], SETTINGS.database_url, SETTINGS.version)
-    return f"swept {len(failed)}"
+    spooled = await ctx["ledger"].drain() if ctx.get("ledger") is not None else 0  # rows Postgres missed
+    costs = await fill_costs(SETTINGS.database_url)
+    return f"swept {len(failed)}, ledger spool {spooled}, costs {costs}"
 
 
 class WorkerSettings:
@@ -101,7 +136,8 @@ class WorkerSettings:
     queue_name = store.QUEUE_NAME
     redis_settings = RedisSettings.from_dsn(SETTINGS.redis_url)
     max_jobs = SETTINGS.worker_jobs
-    job_timeout = int(SETTINGS.timeout_s + 90)  # the harness stops itself at timeout_s; this is the hard backstop
+    # the harness stops itself at timeout_s (v2: message_wall_s, 20 min); this is the hard backstop
+    job_timeout = int((SETTINGS.message_wall_s if SETTINGS.agent_harness == "v2" else SETTINGS.timeout_s) + 90)
     # A job runs at most once (run_job skips anything not "queued"); the extra tries only serve prefer_idle_worker.
     max_tries = 3
     keep_result = 3600

@@ -6,9 +6,11 @@
 - `Tools`: OSM, geocoding, Wikidata and imagery chips from `earthgrep_tools` (src/tools)."""
 
 import asyncio
+import contextlib
 import os
 import random
 import time
+from collections.abc import AsyncGenerator
 from typing import Any, Protocol
 
 import anthropic
@@ -158,6 +160,43 @@ class AnthropicLLM:
             )
             async with self.gate:
                 return await self.clients[self.active].beta.messages.create(**params)
+
+    @contextlib.asynccontextmanager
+    async def stream(self, **params: Any) -> AsyncGenerator[Any]:
+        """`client.beta.messages.stream(**params)` behind the inflight gate, with the same key failover as create()
+        while the stream opens (the request is sent on enter, so a key problem shows there). Errors in the body
+        propagate unchanged."""
+        params.pop("_fallbacks", None)
+        async with self.gate:
+            client = self.client
+            mgr = client.beta.messages.stream(**params)
+            try:
+                s = await mgr.__aenter__()
+            except anthropic.APIStatusError as e:
+                if len(self.clients) < 2 or not self._key_problem(e):
+                    raise self._unavailable(e) from e
+                self.active = 1 - self.clients.index(client)
+                self.switched_at = time.monotonic()
+                log.warning("Anthropic key failed on a stream, switching keys", extra={"status": e.status_code})
+                mgr = self.clients[self.active].beta.messages.stream(**params)
+                try:
+                    s = await mgr.__aenter__()
+                except anthropic.APIStatusError as e2:
+                    raise self._unavailable(e2) from e2
+            except anthropic.APIConnectionError as e:
+                raise LLMUnavailable(f"Anthropic API unavailable: {type(e).__name__}") from e
+            try:
+                yield s
+            finally:
+                await mgr.__aexit__(None, None, None)
+
+    def _unavailable(self, e: anthropic.APIStatusError) -> Exception:
+        """LLMUnavailable for what retrying cannot fix now; anything else (a bad request) stays as it is."""
+        if isinstance(e, anthropic.AuthenticationError | anthropic.PermissionDeniedError) or self._key_problem(e):
+            return LLMUnavailable(f"Anthropic API rejected the key ({e.status_code})")
+        if e.status_code in (429, 500, 503, 529):
+            return LLMUnavailable(f"Anthropic API unavailable ({e.status_code})")
+        return e
 
     async def create(self, **params: Any) -> Any:
         use_fallback = self.fallbacks and params.pop("_fallbacks", False)

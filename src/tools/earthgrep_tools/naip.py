@@ -276,16 +276,19 @@ def read_rgba(
             window = Window(c0, r0, c1 - c0, r1 - r0)  # ty: ignore[too-many-positional-arguments]
             return ds.read([1, 2, 3], window=window), ds.window_transform(window), ds.crs
 
+    def refused(e: RasterioIOError) -> bool:  # the path itself can hold "401" (a pytest tmp dir): match without it
+        return bool(_AUTH.search(str(e).replace(path, "")))
+
     try:
         with rasterio.Env(**env):
             try:
                 got = read({"overview_level": int(math.log2(f)) - 1} if f > 1 else {})
             except RasterioIOError as e:
-                if f == 1 or _AUTH.search(str(e)):
+                if f == 1 or refused(e):
                     raise
                 got = read({})  # a file without that overview: full resolution (slower, still right)
     except RasterioIOError as e:
-        if _AUTH.search(str(e)):
+        if refused(e):
             raise NaipAuthError(str(e)[:300]) from e
         raise
     if got is None:

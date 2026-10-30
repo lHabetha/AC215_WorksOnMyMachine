@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Earthgrep API
-  version: 1.2.0-ms2
+  version: 1.3.1
   description: >
     Contract between the Earthgrep frontend and the API (MS2). Additive changes only within v1.
     Clients must ignore unknown fields, event types and enum values.
@@ -9,6 +9,11 @@ info:
     Event.data is anyOf (a oneOf with an any-object branch matched no event).
     1.2.0: user accounts (email + password, invite only): SessionCreate.email, Session.user and setup_required,
     /session/setup, /invites, /users. Jobs belong to the user, not the browser session.
+    1.3.0: search agent v2 (docs/agent/CONTRACTS.md): GET /chats, GET/PATCH/DELETE /chats/{chat_id},
+    POST /jobs/{job_id}/cancel, GET /steps/{step_id}; v2 event types (thinking, tool_start, tool_end, searches, scope,
+    examples, check_result, round, show, cost, final); job status cancelled; result tiers; up to 500 results
+    (options.k); options.search_id; Job.cost_usd. The new endpoints answer 501 until they are built.
+    1.3.1: Session.features (SessionFeatures: the deployment's v2 feature flags), only when authenticated.
 servers:
   - url: /api/v1
 security:
@@ -249,12 +254,173 @@ paths:
           schema: { type: string }
       responses:
         "200":
-          description: The chip as a PNG image
+          description: The chip as a JPEG image (PNG for chips made before 29 Oct 2026)
           content:
+            image/jpeg:
+              schema: { type: string, format: binary }
             image/png:
               schema: { type: string, format: binary }
         "401": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+  # 1.3.0 (search agent v2, docs/agent/CONTRACTS.md): chats, cancel, steps. 501 until P12 / P13.
+  /chats:
+    get:
+      description: The caller's chats, newest first (deleted ones left out).
+      operationId: listChats
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+          default: 50
+      - name: before
+        in: query
+        required: false
+        schema:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatList'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '501':
+          $ref: '#/components/responses/Error'
+  /chats/{chat_id}:
+    get:
+      description: 'Messages, searches and each search''s latest round, results and labels. Other users'' chats: 404.'
+      operationId: getChat
+      parameters:
+      - name: chat_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatDetail'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '501':
+          $ref: '#/components/responses/Error'
+    patch:
+      operationId: renameChat
+      parameters:
+      - name: chat_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/ClientHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatRename'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatSummary'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '501':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteChat
+      parameters:
+      - name: chat_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/ClientHeader'
+      responses:
+        '204':
+          description: Deleted (hidden at once, purged after 30 days); a running job is cancelled
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '501':
+          $ref: '#/components/responses/Error'
+  /jobs/{job_id}/cancel:
+    post:
+      description: 'Stop: the agent finishes its current step (a running check finishes), then ends with kind cancelled.'
+      operationId: cancelJob
+      parameters:
+      - name: job_id
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/ClientHeader'
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobCancelled'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '501':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+  /steps/{step_id}:
+    get:
+      description: The full input and output of one process step (tool_start / tool_end events carry its step_id).
+      operationId: getStep
+      parameters:
+      - name: step_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StepDetail'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '501':
+          $ref: '#/components/responses/Error'
 components:
   securitySchemes:
     sessionCookie:
@@ -317,6 +483,25 @@ components:
           type: boolean
           default: false
           description: No accounts yet; POST /session/setup creates the first admin
+        features:
+          description: Feature flags of this deployment (1.3.1); only when authenticated
+          oneOf:
+            - $ref: "#/components/schemas/SessionFeatures"
+            - { type: "null" }
+    SessionFeatures:
+      type: object
+      description: Feature flags of this deployment (the agent worker's env, read by the API) that change what the app shows
+      properties:
+        harness: { type: string, enum: [ms2, v2], default: ms2, description: "AGENT_HARNESS: which agent answers jobs" }
+        show_cost: { type: boolean, default: true, description: "AGENT_SHOW_COST: cost per message in the app" }
+        process_detail:
+          type: string
+          enum: [full, summary]
+          default: full
+          description: "AGENT_PROCESS_DETAIL: full tool output one click away"
+        thinking_display: { type: string, enum: [summarized, omitted], default: summarized, description: AGENT_THINKING_DISPLAY }
+        polygons: { type: boolean, default: false, description: "AGENT_POLYGONS: polygon scopes (set_polygon) on" }
+        lr: { type: boolean, default: true, description: "AGENT_LR: refine rounds (LR) on" }
     SessionCreate:
       type: object
       required: [password]
@@ -441,10 +626,11 @@ components:
               type: [array, "null"]
               maxItems: 10
               items: { type: string }
-            k: { type: [integer, "null"], minimum: 1, maximum: 200 }
+            k: { type: [integer, "null"], minimum: 1, maximum: 500 }
+            search_id: { type: [string, "null"], format: uuid }
     JobStatus:
       type: string
-      enum: [queued, running, done, failed]
+      enum: [queued, running, done, failed, cancelled]
     JobCreated:
       type: object
       required: [job_id, status, conversation_id, client_msg_id, created_at]
@@ -469,10 +655,12 @@ components:
         events:
           type: array
           items: { $ref: "#/components/schemas/Event" }
+        cost_usd: { type: [number, "null"], description: "v2: Anthropic cost of this job so far (from the ledger)" }
     Event:
       type: object
       description: >
-        Append-only job event. Known types: status, plan, message, results, error, tool, seeds, check.
+        Append-only job event. Known types: status, plan, message, results, error, tool, seeds, check; v2 (1.3.0):
+        thinking, tool_start, tool_end, searches, scope, examples, check_result, round, show, cost, final.
         Clients must ignore unknown types.
       required: [seq, type, at, data]
       properties:
@@ -489,6 +677,17 @@ components:
             - $ref: "#/components/schemas/ToolData"
             - $ref: "#/components/schemas/SeedsData"
             - $ref: "#/components/schemas/CheckData"
+            - $ref: "#/components/schemas/ThinkingDelta"
+            - $ref: "#/components/schemas/ToolStart"
+            - $ref: "#/components/schemas/ToolEnd"
+            - $ref: "#/components/schemas/SearchesData"
+            - $ref: "#/components/schemas/ScopeData"
+            - $ref: "#/components/schemas/ExamplesData"
+            - $ref: "#/components/schemas/CheckResultData"
+            - $ref: "#/components/schemas/RoundData"
+            - $ref: "#/components/schemas/ShowData"
+            - $ref: "#/components/schemas/CostData"
+            - $ref: "#/components/schemas/FinalData"
             - type: object
               additionalProperties: true
     StatusData:
@@ -654,3 +853,1257 @@ components:
         status: { type: string, description: "unverified | confirmed | rejected | uncertain (more may be added)" }
         confidence: { type: [number, "null"], minimum: 0, maximum: 1 }
         reason: { type: [string, "null"] }
+        tier:
+          oneOf:
+            - $ref: "#/components/schemas/Tier"
+            - type: "null"
+        score: { type: [number, "null"], minimum: -1, maximum: 1 }
+    # ---- 1.3.0: search agent v2 (earthgrep.agent_schemas; docs/agent/CONTRACTS.md) ----
+    BestCell:
+      properties:
+        cell_id:
+          type: integer
+        score:
+          type: number
+        lon:
+          type: number
+        lat:
+          type: number
+      additionalProperties: false
+      type: object
+      required:
+      - cell_id
+      - score
+      - lon
+      - lat
+    CantAnswerReason:
+      type: string
+      enum:
+      - outside_coverage
+      - too_few_cells
+      - not_visible
+      - change_over_time
+      - sensitive
+      - nothing_reliable
+      - budget
+    ChatDetail:
+      properties:
+        chat:
+          $ref: '#/components/schemas/ChatSummary'
+        messages:
+          items:
+            $ref: '#/components/schemas/Message'
+          type: array
+        searches:
+          items:
+            $ref: '#/components/schemas/SearchDetail'
+          type: array
+      additionalProperties: true
+      type: object
+      required:
+      - chat
+      - messages
+      - searches
+    ChatList:
+      properties:
+        chats:
+          items:
+            $ref: '#/components/schemas/ChatSummary'
+          type: array
+        next_before:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Pass as ?before= for the next (older) page
+      additionalProperties: true
+      type: object
+      required:
+      - chats
+    ChatRename:
+      properties:
+        title:
+          type: string
+          maxLength: 200
+          minLength: 1
+      additionalProperties: false
+      type: object
+      required:
+      - title
+    ChatSummary:
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        active_search_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      additionalProperties: true
+      type: object
+      required:
+      - id
+      - title
+      - created_at
+      - updated_at
+    CheckBias:
+      type: string
+      enum:
+      - none
+      - strict
+      - lenient
+      - exclude
+    CheckLabel:
+      type: string
+      enum:
+      - sure_yes
+      - likely_yes
+      - unsure
+      - likely_no
+      - sure_no
+      description: Haiku's (or the user's) verdict on one place. UI words live in the frontend's lib/words.ts.
+    CheckResultData:
+      properties:
+        search_id:
+          type: string
+          format: uuid
+        place_id:
+          type: string
+          format: uuid
+        round_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        label:
+          $ref: '#/components/schemas/CheckLabel'
+        score:
+          type: number
+        reason:
+          type:
+          - string
+          - 'null'
+        chip_id:
+          type:
+          - string
+          - 'null'
+        chip_url:
+          type:
+          - string
+          - 'null'
+        seen:
+          oneOf:
+          - $ref: '#/components/schemas/Seen'
+          - type: 'null'
+        capped:
+          type: boolean
+          default: false
+      additionalProperties: true
+      type: object
+      required:
+      - search_id
+      - place_id
+      - label
+      - score
+      description: One checked place, streamed as Haiku answers.
+    ConceptCard:
+      properties:
+        label:
+          type: string
+          maxLength: 120
+          minLength: 1
+        features:
+          items:
+            type: string
+          type: array
+          maxItems: 6
+          minItems: 1
+        look_alikes:
+          items:
+            type: string
+          type: array
+          maxItems: 8
+        typical_size_m:
+          type:
+          - number
+          - 'null'
+          minimum: 0.0
+        min_feature_m:
+          type:
+          - number
+          - 'null'
+          minimum: 0.0
+        volatile:
+          type: boolean
+          default: false
+      additionalProperties: false
+      type: object
+      required:
+      - label
+      - features
+      description: What Haiku judges against; fixed across a search's rounds.
+    CostData:
+      properties:
+        message_usd:
+          type: number
+        budget_usd:
+          type: number
+          default: 2.0
+        search_usd:
+          type:
+          - number
+          - 'null'
+      additionalProperties: true
+      type: object
+      required:
+      - message_usd
+    Diagnosis:
+      type: string
+      enum:
+      - on_target
+      - ranking
+      - look_alike
+      - wrong_examples
+      - more_than_expected
+      - imagery
+      description: check's verdict on a round (found vs expected), with a suggested next step.
+    ExampleSource:
+      type: string
+      enum:
+      - osm
+      - wikidata
+      - places
+    ExamplesData:
+      properties:
+        search_id:
+          type: string
+          format: uuid
+        examples:
+          items:
+            $ref: '#/components/schemas/Place'
+          type: array
+        accepted:
+          type: integer
+        areas:
+          type: integer
+      additionalProperties: true
+      type: object
+      required:
+      - search_id
+      - examples
+      - accepted
+      - areas
+    FinalData:
+      properties:
+        kind:
+          $ref: '#/components/schemas/FinalKind'
+        text:
+          type: string
+        search_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        reason_code:
+          oneOf:
+          - $ref: '#/components/schemas/CantAnswerReason'
+          - type: 'null'
+        scope_line:
+          type:
+          - string
+          - 'null'
+        changed:
+          type:
+          - string
+          - 'null'
+        new_search:
+          type: boolean
+          default: false
+        cost_usd:
+          type:
+          - number
+          - 'null'
+        elapsed_s:
+          type:
+          - number
+          - 'null'
+      additionalProperties: true
+      type: object
+      required:
+      - kind
+      - text
+    FinalKind:
+      type: string
+      enum:
+      - results
+      - reply
+      - question
+      - cant_answer
+      - error
+      - cancelled
+      description: How an agent turn ended (messages.kind, the `final` event).
+    JobCancelled:
+      properties:
+        job_id:
+          type: string
+        status:
+          $ref: '#/components/schemas/JobStatus'
+      additionalProperties: true
+      type: object
+      required:
+      - job_id
+      - status
+    Label:
+      properties:
+        id:
+          type: string
+          format: uuid
+        search_id:
+          type: string
+          format: uuid
+        place_id:
+          type: string
+          format: uuid
+        label:
+          $ref: '#/components/schemas/CheckLabel'
+        score:
+          type: number
+        raw_label:
+          oneOf:
+          - $ref: '#/components/schemas/CheckLabel'
+          - type: 'null'
+        cap_reason:
+          type:
+          - string
+          - 'null'
+        source:
+          $ref: '#/components/schemas/LabelSource'
+        reason:
+          type:
+          - string
+          - 'null'
+          maxLength: 300
+        instead:
+          type:
+          - string
+          - 'null'
+        seen:
+          oneOf:
+          - $ref: '#/components/schemas/Seen'
+          - type: 'null'
+        bias:
+          $ref: '#/components/schemas/CheckBias'
+          default: none
+        prompt_version:
+          type:
+          - string
+          - 'null'
+        chip_id:
+          type:
+          - string
+          - 'null'
+        round_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        message_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        lon:
+          type: number
+        lat:
+          type: number
+        year:
+          type: integer
+          default: 2025
+        created_at:
+          type: string
+          format: date-time
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - search_id
+      - place_id
+      - label
+      - score
+      - source
+      - lon
+      - lat
+      - created_at
+      description: 'A check verdict. Belongs to exactly one search (no label crosses searches). The latest label of a place
+        wins;
+
+        a user''s mark beats Haiku''s.'
+    LabelSource:
+      type: string
+      enum:
+      - haiku
+      - user
+    LrInfo:
+      properties:
+        gamma:
+          type: number
+        c:
+          type: number
+        positives:
+          type: integer
+        negatives:
+          type: integer
+        background:
+          type: integer
+        thin_negatives:
+          type: boolean
+        forced:
+          type: boolean
+          default: false
+        cv_auc:
+          type:
+          - number
+          - 'null'
+        ms_fit:
+          type:
+          - number
+          - 'null'
+        ms_scan:
+          type:
+          - number
+          - 'null'
+      additionalProperties: false
+      type: object
+      required:
+      - gamma
+      - c
+      - positives
+      - negatives
+      - background
+      - thin_negatives
+      description: What is kept of a refine round's model after it is deleted (so find_feedback can explain and repeat it).
+    Message:
+      properties:
+        id:
+          type: string
+          format: uuid
+        chat_id:
+          type: string
+          format: uuid
+        role:
+          type: string
+          enum:
+          - user
+          - agent
+        text:
+          type: string
+          default: ''
+        job_id:
+          type:
+          - string
+          - 'null'
+        search_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        status:
+          $ref: '#/components/schemas/MessageStatus'
+          default: done
+        kind:
+          oneOf:
+          - $ref: '#/components/schemas/FinalKind'
+          - type: 'null'
+        reason_code:
+          oneOf:
+          - $ref: '#/components/schemas/CantAnswerReason'
+          - type: 'null'
+        cost_usd:
+          type:
+          - number
+          - 'null'
+        created_at:
+          type: string
+          format: date-time
+        finished_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - chat_id
+      - role
+      - created_at
+    MessageStatus:
+      type: string
+      enum:
+      - queued
+      - running
+      - done
+      - failed
+      - cancelled
+    Place:
+      properties:
+        id:
+          type: string
+          format: uuid
+        search_id:
+          type: string
+          format: uuid
+        origin:
+          $ref: '#/components/schemas/PlaceOrigin'
+        source:
+          anyOf:
+          - $ref: '#/components/schemas/ExampleSource'
+          - type: string
+            const: search
+        name:
+          type:
+          - string
+          - 'null'
+        ref:
+          type:
+          - string
+          - 'null'
+        lon:
+          type: number
+          maximum: 180.0
+          minimum: -180.0
+        lat:
+          type: number
+          maximum: 90.0
+          minimum: -90.0
+        geometry:
+          additionalProperties: true
+          type:
+          - object
+          - 'null'
+        area_m2:
+          type:
+          - number
+          - 'null'
+        region:
+          type:
+          - string
+          - 'null'
+        best_cells:
+          items:
+            $ref: '#/components/schemas/BestCell'
+          type: array
+          maxItems: 20
+        accepted:
+          type:
+          - boolean
+          - 'null'
+        created_at:
+          type: string
+          format: date-time
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - search_id
+      - origin
+      - source
+      - lon
+      - lat
+      - created_at
+      description: 'A place of a search: an example (from OSM / Wikidata / the web) or a search result. Results of later rounds
+        that
+
+        are the same place (overlapping cells) reuse its id, so a place checked once keeps its label.'
+    PlaceOrigin:
+      type: string
+      enum:
+      - example
+      - result
+    Resolution:
+      type: integer
+      enum:
+      - 40
+      - 320
+    Result:
+      properties:
+        round_id:
+          type: string
+          format: uuid
+        place_id:
+          type: string
+          format: uuid
+        rank:
+          type: integer
+          maximum: 500.0
+          minimum: 1.0
+        score:
+          type: number
+      additionalProperties: false
+      type: object
+      required:
+      - round_id
+      - place_id
+      - rank
+      - score
+      description: One place in one round (rank 1 = best).
+    ResultItem:
+      properties:
+        place_id:
+          type: string
+          format: uuid
+        rank:
+          type: integer
+          maximum: 500.0
+          minimum: 1.0
+        score:
+          type: number
+        tier:
+          $ref: '#/components/schemas/Tier'
+        check_score:
+          type:
+          - number
+          - 'null'
+        reason:
+          type:
+          - string
+          - 'null'
+        lon:
+          type: number
+        lat:
+          type: number
+        geometry:
+          additionalProperties: true
+          type:
+          - object
+          - 'null'
+        area_m2:
+          type:
+          - number
+          - 'null'
+        region:
+          type:
+          - string
+          - 'null'
+        chip_id:
+          type:
+          - string
+          - 'null'
+      additionalProperties: true
+      type: object
+      required:
+      - place_id
+      - rank
+      - score
+      - tier
+      - lon
+      - lat
+      description: A round's result as the app lists it.
+    Round:
+      properties:
+        id:
+          type: string
+          format: uuid
+        search_id:
+          type: string
+          format: uuid
+        n:
+          type: integer
+          minimum: 1.0
+        type:
+          $ref: '#/components/schemas/SearchType'
+        message_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        scope_id:
+          type: string
+          format: uuid
+        resolution_m:
+          $ref: '#/components/schemas/Resolution'
+        year:
+          type: integer
+          default: 2025
+        potential_results:
+          type: integer
+          maximum: 500.0
+          minimum: 1.0
+        direction:
+          items:
+            type: number
+          type: array
+          maxItems: 65
+          minItems: 64
+        fingerprint:
+          type: string
+        example_ids:
+          items:
+            type: string
+            format: uuid
+          type: array
+        label_count:
+          type: integer
+          default: 0
+        check_bias:
+          $ref: '#/components/schemas/CheckBias'
+          default: none
+        lr:
+          oneOf:
+          - $ref: '#/components/schemas/LrInfo'
+          - type: 'null'
+        cells_in_scope:
+          type:
+          - integer
+          - 'null'
+        cells_scanned:
+          type:
+          - integer
+          - 'null'
+        ms_search:
+          type:
+          - number
+          - 'null'
+        diagnosis:
+          oneOf:
+          - $ref: '#/components/schemas/Diagnosis'
+          - type: 'null'
+        created_at:
+          type: string
+          format: date-time
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - search_id
+      - n
+      - type
+      - scope_id
+      - resolution_m
+      - potential_results
+      - direction
+      - fingerprint
+      - created_at
+    RoundData:
+      properties:
+        search_id:
+          type: string
+          format: uuid
+        round_id:
+          type: string
+          format: uuid
+        n:
+          type: integer
+        type:
+          $ref: '#/components/schemas/SearchType'
+        resolution_m:
+          $ref: '#/components/schemas/Resolution'
+        year:
+          type: integer
+          default: 2025
+        results:
+          items:
+            $ref: '#/components/schemas/ResultItem'
+          type: array
+          maxItems: 500
+        tier_counts:
+          additionalProperties:
+            type: integer
+          propertyNames:
+            $ref: '#/components/schemas/Tier'
+          type: object
+        changed:
+          type:
+          - string
+          - 'null'
+      additionalProperties: true
+      type: object
+      required:
+      - search_id
+      - round_id
+      - n
+      - type
+      - resolution_m
+      - results
+      description: A round's results (up to MAX_POTENTIAL), sent after the search and again with tiers after the check.
+    Scope:
+      properties:
+        id:
+          type: string
+          format: uuid
+        search_id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum:
+          - regions
+          - polygon
+        label:
+          type: string
+        regions:
+          items:
+            type: string
+          type: array
+        polygon:
+          additionalProperties: true
+          type:
+          - object
+          - 'null'
+        recipe:
+          additionalProperties: true
+          type: object
+        search_scope_id:
+          type:
+          - string
+          - 'null'
+        resolution_m:
+          $ref: '#/components/schemas/Resolution'
+        year:
+          type: integer
+          default: 2025
+        cells:
+          type: integer
+          minimum: 0.0
+        scan_cells:
+          type:
+          - integer
+          - 'null'
+          minimum: 0.0
+        coverage:
+          type: number
+          maximum: 1.0
+          minimum: 0.0
+        area_km2:
+          type:
+          - number
+          - 'null'
+          minimum: 0.0
+        expected_results:
+          type:
+          - integer
+          - 'null'
+          minimum: 0.0
+        potential_results:
+          type: integer
+          maximum: 500.0
+          minimum: 1.0
+          default: 100
+        search_possible:
+          type: boolean
+        reason_code:
+          oneOf:
+          - $ref: '#/components/schemas/CantAnswerReason'
+          - type: 'null'
+        reason:
+          type:
+          - string
+          - 'null'
+        created_at:
+          type: string
+          format: date-time
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - search_id
+      - kind
+      - label
+      - resolution_m
+      - cells
+      - coverage
+      - search_possible
+      - created_at
+      description: 'Where a search looks. kind=regions: whole index regions (no polygon). kind=polygon: a GeoJSON (Multi)Polygon
+
+        stored as a mask in the search service (`search_scope_id`).'
+    ScopeData:
+      properties:
+        search_id:
+          type: string
+          format: uuid
+        scope:
+          $ref: '#/components/schemas/Scope'
+      additionalProperties: true
+      type: object
+      required:
+      - search_id
+      - scope
+    Search:
+      properties:
+        id:
+          type: string
+          format: uuid
+        chat_id:
+          type: string
+          format: uuid
+        handle:
+          type: string
+          pattern: ^s[1-9][0-9]*$
+        title:
+          type: string
+        concept_card:
+          oneOf:
+          - $ref: '#/components/schemas/ConceptCard'
+          - type: 'null'
+        scope_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        resolution_m:
+          oneOf:
+          - $ref: '#/components/schemas/Resolution'
+          - type: 'null'
+        year:
+          type: integer
+          default: 2025
+        potential_results:
+          type: integer
+          maximum: 500.0
+          minimum: 1.0
+          default: 100
+        expected_results:
+          type:
+          - integer
+          - 'null'
+          minimum: 0.0
+        search_possible:
+          type:
+          - boolean
+          - 'null'
+        reason_code:
+          oneOf:
+          - $ref: '#/components/schemas/CantAnswerReason'
+          - type: 'null'
+        rounds:
+          type: integer
+          default: 0
+        shown:
+          type: integer
+          default: 0
+        schema_version:
+          type: integer
+          default: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - chat_id
+      - handle
+      - title
+      - created_at
+      - updated_at
+    SearchDetail:
+      properties:
+        search:
+          $ref: '#/components/schemas/Search'
+        scope:
+          oneOf:
+          - $ref: '#/components/schemas/Scope'
+          - type: 'null'
+        latest_round:
+          oneOf:
+          - $ref: '#/components/schemas/Round'
+          - type: 'null'
+        results:
+          items:
+            $ref: '#/components/schemas/Result'
+          type: array
+          maxItems: 500
+        places:
+          items:
+            $ref: '#/components/schemas/Place'
+          type: array
+          description: Examples and the latest round's places
+        labels:
+          items:
+            $ref: '#/components/schemas/Label'
+          type: array
+          description: This search's labels only
+        shown:
+          oneOf:
+          - $ref: '#/components/schemas/ShowData'
+          - type: 'null'
+      additionalProperties: true
+      type: object
+      required:
+      - search
+      description: One search of a chat with its current scope, its latest round and that round's results and labels.
+    SearchSummary:
+      properties:
+        id:
+          type: string
+          format: uuid
+        handle:
+          type: string
+        title:
+          type: string
+        line:
+          type: string
+      additionalProperties: true
+      type: object
+      required:
+      - id
+      - handle
+      - title
+      - line
+    SearchType:
+      type: string
+      enum:
+      - initial
+      - refine
+      - historic
+      description: initial = mean of the accepted examples; refine = anchored LR. The direction always follows the type.
+    SearchesData:
+      properties:
+        active_search_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        searches:
+          items:
+            $ref: '#/components/schemas/SearchSummary'
+          type: array
+        opened:
+          type:
+          - string
+          - 'null'
+          format: uuid
+      additionalProperties: true
+      type: object
+      required:
+      - active_search_id
+      - searches
+    Seen:
+      type: string
+      enum:
+      - clear
+      - limited
+      - not_visible
+      description: How well Haiku could see the thing at this image's sharpness.
+    ShowData:
+      properties:
+        search_id:
+          type: string
+          format: uuid
+        round_id:
+          type: string
+          format: uuid
+        filter:
+          $ref: '#/components/schemas/ShowFilter'
+        place_ids:
+          items:
+            type: string
+            format: uuid
+          type: array
+          maxItems: 250
+        total:
+          type: integer
+        note:
+          type:
+          - string
+          - 'null'
+        scope_line:
+          type: string
+      additionalProperties: true
+      type: object
+      required:
+      - search_id
+      - round_id
+      - filter
+      - place_ids
+      - total
+      - scope_line
+    ShowFilter:
+      type: string
+      enum:
+      - default
+      - all
+      - sure
+    Step:
+      properties:
+        id:
+          type: string
+          format: uuid
+        job_id:
+          type: string
+        user_id:
+          type: string
+        chat_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        message_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        search_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        seq:
+          type: integer
+          minimum: 1.0
+        kind:
+          $ref: '#/components/schemas/StepKind'
+        name:
+          type: string
+        input:
+          additionalProperties: true
+          type: object
+        output:
+          additionalProperties: true
+          type:
+          - object
+          - 'null'
+        summary:
+          type: string
+          default: ''
+        status:
+          oneOf:
+          - $ref: '#/components/schemas/ToolStatus'
+          - type: 'null'
+        started_at:
+          type: string
+          format: date-time
+        ms:
+          type:
+          - integer
+          - 'null'
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - job_id
+      - user_id
+      - seq
+      - kind
+      - name
+      - started_at
+      description: One model call or tool call of an agent turn (agent_steps). What find_feedback reads.
+    StepDetail:
+      properties:
+        step:
+          $ref: '#/components/schemas/Step'
+      additionalProperties: true
+      type: object
+      required:
+      - step
+      description: A process-panel item's full tool input and output.
+    StepKind:
+      type: string
+      enum:
+      - model_call
+      - tool_call
+      - server_tool
+      - gate
+    ThinkingDelta:
+      properties:
+        block:
+          type: integer
+          minimum: 0.0
+        delta:
+          type: string
+      additionalProperties: true
+      type: object
+      required:
+      - block
+      - delta
+      description: A piece of the model's summarized thinking, streamed word by word. `block` numbers the thinking blocks.
+    Tier:
+      type: string
+      enum:
+      - sure_yes
+      - likely_yes
+      - unsure
+      - unchecked
+      - likely_no
+      - sure_no
+      description: 'What the results sidebar groups by: a CheckLabel, or `unchecked` (no label: no image, refusal, Stop).'
+    ToolEnd:
+      properties:
+        call_id:
+          type: string
+        step_id:
+          type: string
+          format: uuid
+        tool:
+          type: string
+        status:
+          $ref: '#/components/schemas/ToolStatus'
+        summary:
+          type: string
+        next:
+          type:
+          - string
+          - 'null'
+        ms:
+          type:
+          - integer
+          - 'null'
+      additionalProperties: true
+      type: object
+      required:
+      - call_id
+      - step_id
+      - tool
+      - status
+      - summary
+    ToolStart:
+      properties:
+        call_id:
+          type: string
+        step_id:
+          type: string
+          format: uuid
+        tool:
+          type: string
+        input:
+          additionalProperties: true
+          type: object
+        search_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+      additionalProperties: true
+      type: object
+      required:
+      - call_id
+      - step_id
+      - tool
+    ToolStatus:
+      type: string
+      enum:
+      - ok
+      - refused
+      - error
+      - not_possible
+      - needs_polygon
+      - unresolved
+      - ambiguous_place
+      - not_supported
+      - ready
+      - can_search
+      - cannot
+      description: '`status` of a tool result. Each tool doc (v2/docs/<tool>.md) lists the values it uses.'

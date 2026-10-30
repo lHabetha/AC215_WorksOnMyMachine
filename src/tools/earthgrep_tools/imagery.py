@@ -39,7 +39,7 @@ from earthgrep.runlog import get_logger
 from earthgrep_tools import naip
 from earthgrep_tools.cache import key_hash
 from earthgrep_tools.context import ToolContext, ToolError, resolve
-from earthgrep_tools.models import BBox, Chip
+from earthgrep_tools.models import BBox, Chip, encode_rgb
 from earthgrep_tools.naip import FULL, coverage
 
 log = get_logger("tools")
@@ -259,7 +259,6 @@ async def _read_items(ctx: ToolContext, items: list[naip.NaipItem], merc: BBox, 
 
 async def _direct_chip(ctx: ToolContext, index: naip.NaipIndex, lon: float, lat: float, size_m: float, px: int) -> Chip:
     import numpy as np
-    from PIL import Image
 
     cid = chip_id_for(lon, lat, size_m, px, f"direct:{index.name}")
     cached = await get_chip(cid, ctx)
@@ -295,17 +294,10 @@ async def _direct_chip(ctx: ToolContext, index: naip.NaipIndex, lon: float, lat:
         return chip
     alpha = img[..., 3] > 0
     rgb = np.where(alpha[..., None], img[..., :3], 0).astype(np.uint8)
-
-    def encode() -> bytes:
-        buf = io.BytesIO()
-        Image.fromarray(rgb, "RGB").save(buf, format="PNG")
-        return buf.getvalue()
-
-    png = await asyncio.get_running_loop().run_in_executor(naip.read_pool(ctx.settings.naip_read_threads), encode)
     first = order[used[0]]
     chip = Chip(
         **base,
-        png_bytes=png,
+        png_bytes=encode_rgb(rgb),
         captured=first.captured,
         native_gsd_m=first.res,
         items=[order[k].id for k in used],
@@ -320,7 +312,6 @@ async def _direct_chip(ctx: ToolContext, index: naip.NaipIndex, lon: float, lat:
 
 async def _tiler_chip(ctx: ToolContext, lon: float, lat: float, size_m: float, px: int) -> Chip:
     import numpy as np
-    from PIL import Image
 
     sid = await mosaic_search_id(ctx)
     cid = chip_id_for(lon, lat, size_m, px, sid)
@@ -386,12 +377,10 @@ async def _tiler_chip(ctx: ToolContext, lon: float, lat: float, size_m: float, p
         alpha = img[..., 3] > 0
 
     rgb = np.where(alpha[..., None], img[..., :3], 0).astype(np.uint8)
-    buf = io.BytesIO()
-    Image.fromarray(rgb, "RGB").save(buf, format="PNG")
     captured, native = item_info(first["id"])
     chip = Chip(
         **base,
-        png_bytes=buf.getvalue(),
+        png_bytes=encode_rgb(rgb),
         captured=captured,
         native_gsd_m=native,
         items=used,

@@ -1,0 +1,96 @@
+"""Running a check for a tool (find_examples, check): places -> Checker -> labels in the store and check_result
+events as Haiku answers. One place = one CheckItem; the label belongs to this search only (no label sharing)."""
+
+from datetime import UTC, datetime
+from uuid import UUID
+
+from earthgrep.agent_schemas import (
+    CheckBias,
+    CheckResultData,
+    ConceptCard,
+    EventType,
+    Label,
+    LabelSource,
+    LlmPurpose,
+    Place,
+    new_id,
+)
+from earthgrep_agents.v2.api import CheckItem, CheckRequest, CheckVerdict, ToolContext
+
+
+def chip_url(chip_id: str | None) -> str | None:
+    return f"/api/v1/chips/{chip_id}" if chip_id else None
+
+
+async def check_places(
+    ctx: ToolContext,
+    search_id: UUID,
+    card: ConceptCard,
+    places: list[Place],
+    *,
+    bias: CheckBias = CheckBias.none,
+    exclude: list[str] | None = None,
+    round_id: UUID | None = None,
+) -> dict[UUID, CheckVerdict]:
+    """Checks the places, streams a check_result event per answer and stores one Label per answered place (a place
+    without an answer keeps no new label: it shows as unchecked). Returns the verdicts by place id."""
+    if not places:
+        return {}
+    by_id = {p.id: p for p in places}
+    req = CheckRequest(
+        card=card,
+        items=[CheckItem(place_id=p.id, lon=p.lon, lat=p.lat, geometry=p.geometry) for p in places],
+        bias=bias,
+        exclude=exclude or [],
+    )
+
+    async def on_verdict(v: CheckVerdict) -> None:
+        if v.label is None:
+            return
+        await ctx.events.emit(
+            EventType.check_result,
+            CheckResultData(
+                search_id=search_id,
+                place_id=v.place_id,
+                round_id=round_id,
+                label=v.label,
+                score=v.label.score,
+                reason=v.reason,
+                chip_id=v.chip_id,
+                chip_url=chip_url(v.chip_id),
+                seen=v.seen,
+                capped=v.cap_reason is not None,
+            ),
+        )
+
+    call = ctx.call(LlmPurpose.check)
+    verdicts = await ctx.checker.check(call, req, on_verdict)
+    now = datetime.now(UTC)
+    labels = [
+        Label(
+            id=new_id(),
+            search_id=search_id,
+            place_id=v.place_id,
+            label=v.label,
+            score=v.label.score,
+            raw_label=v.raw_label,
+            cap_reason=v.cap_reason,
+            source=LabelSource.haiku,
+            reason=v.reason,
+            instead=v.instead,
+            seen=v.seen,
+            bias=bias,
+            prompt_version=req.prompt_version,
+            chip_id=v.chip_id,
+            round_id=round_id,
+            message_id=ctx.message_id,
+            lon=by_id[v.place_id].lon,
+            lat=by_id[v.place_id].lat,
+            created_at=now,
+        )
+        for v in verdicts
+        if v.label is not None
+    ]
+    if labels:
+        await ctx.store.add_labels(labels)
+    return {v.place_id: v for v in verdicts}

@@ -54,3 +54,23 @@ async def test_status_and_chips():
     await jobs.store_chip(r, "c1", b"png")
     assert await jobs.get_chip(r, "c1") == b"png"
     assert await jobs.get_chip(r, "c2") is None
+
+
+async def test_request_cancel_only_for_open_jobs():
+    r = fakeredis.FakeAsyncRedis()
+    await jobs.create_job(r, job_id="j", session_id="s", conversation_id="c", client_msg_id="m", text="t")
+    before = (await jobs.get_meta(r, "j"))["updated_at"]
+    assert not await jobs.cancel_requested(r, "j")
+    assert await jobs.request_cancel(r, "j")
+    first = (await jobs.get_meta(r, "j"))["cancel_requested"]
+    assert await jobs.request_cancel(r, "j")  # asking twice is fine; the first time is kept
+    meta = await jobs.get_meta(r, "j")
+    assert (meta["cancel_requested"], meta["updated_at"]) == (first, before)  # the sweeper's clock is untouched
+    assert await jobs.cancel_requested(r, "j")
+    assert not await jobs.request_cancel(r, "missing")
+    assert not await jobs.cancel_requested(r, "missing")
+    await jobs.create_job(r, job_id="d", session_id="s", conversation_id="c", client_msg_id="m2", text="t")
+    for status in ("done", "failed", "cancelled"):
+        await jobs.set_status(r, "d", status)
+        assert not await jobs.request_cancel(r, "d")
+    assert not await jobs.cancel_requested(r, "d")

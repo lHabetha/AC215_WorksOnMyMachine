@@ -24,7 +24,9 @@ DECLARE
   k text;
 BEGIN
   FOREACH t IN ARRAY ARRAY['osm_polygons', 'osm_points', 'osm_lines'] LOOP
-    FOREACH k IN ARRAY ARRAY['leisure', 'landuse', 'amenity', 'power', 'man_made', 'natural', 'building'] LOOP
+    -- boundary, military, place: key-only lookups for scopes (search agent v2, P23; infra/aws/osm/scopes.sql)
+    FOREACH k IN ARRAY ARRAY['leisure', 'landuse', 'amenity', 'power', 'man_made', 'natural', 'building', 'boundary',
+                             'military', 'place'] LOOP
       EXECUTE format('CREATE INDEX IF NOT EXISTS %I ON %I ((tags ->> %L)) WHERE tags ? %L', t || '_' || k || '_x', t, k, k);
     END LOOP;
   END LOOP;

@@ -1,0 +1,53 @@
+> **DRAFT** (P33, agent 6). Used as the tool description as is; may still change a lot. Every result ends with
+> `status`, `next` (one sentence) and `budget`.
+
+# check
+
+Haiku looks at one image of each place, with the place outlined in yellow, and scores it from −1 to +1. It sees
+the search's concept card (the thing, its features, its look-alikes) and the image only: never names, coordinates,
+tags or the expected count. Code caps the score when the image is too coarse for the thing's size, partial, or
+too old for a fast-changing thing.
+
+| Label | Score | Means |
+|---|---|---|
+| sure_yes | +1 | Clearly the thing |
+| likely_yes | +0.5 | Most likely; one feature missing or hidden |
+| unsure | 0 | Cannot tell |
+| likely_no | −0.5 | Most likely something else |
+| sure_no | −1 | Clearly not, and Haiku can say what it is instead |
+
+## Inputs
+
+- `search_id`: the search (`s1`).
+- `target`: `results` (default: every potential result of `round`, default the latest round), `examples`, or
+  `places` with refs in `places` (`e7` = example 7, `r2.15` = round 2, rank 15).
+- `bias`: `none`, `strict`, `lenient`, or `exclude` with the look-alikes in `exclude`. Use another bias for "try
+  again" or when the diagnosis says the check was too generous or too harsh.
+- `features`: rewritten defining features, for this check only.
+- `recheck`: check places again that already have a label in this search. A new bias re-checks by itself.
+
+A place this search already checked keeps its label, so a refine round only checks new places. Labels never come
+from other searches.
+
+## Outputs
+
+`checked`, `kept_labels`, `tier_counts`, `found` (sure + likely yes) against `expected`, `bands` (yes-rate by rank
+band), `instead` (the most common answers for the "no"s), `capped` (labels capped by image sharpness),
+`thin_negatives`, and for results a `diagnosis`:
+
+| Diagnosis | Signal | Next step |
+|---|---|---|
+| on_target | Found close to expected, top 10 mostly yes | show |
+| ranking | Yes at the top, falls off early | `search(type="refine")` |
+| look_alike | One "instead" answer is at least 40 % of the negatives | `search(type="refine")`; add it to the look-alikes |
+| wrong_examples | Under 20 % yes in the top 20 | back to find_examples; refine will not fix it |
+| more_than_expected | Found at least twice the expected count | re-check with `bias="strict"`, or raise the expectation |
+| imagery | At least 40 % capped or not visible | show, and tell the user the images are too coarse |
+
+Status: `ok`, `refused` (no scope, no round yet), `error`.
+
+## When to use
+
+After every search: every potential result is checked (100 by default, up to 500, about 2–3 minutes for 500).
+Refine is always possible after a check, even with few negatives (it then leans on background cells and warns).
+A running check always finishes.

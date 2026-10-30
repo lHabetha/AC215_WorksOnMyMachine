@@ -8,7 +8,16 @@ import io
 import pytest
 from PIL import Image
 
-from earthgrep_tools import ToolContext, geocode, imagery_chip, osm_find, wikidata_search, wikidata_sparql
+from earthgrep_tools import (
+    ToolContext,
+    geocode,
+    imagery_chip,
+    osm_find,
+    wikidata_count,
+    wikidata_osm,
+    wikidata_search,
+    wikidata_sparql,
+)
 from earthgrep_tools.cache import Cache
 from earthgrep_tools.settings import ToolSettings
 
@@ -51,6 +60,14 @@ def test_wikidata_live():
         )
     )
     assert q.items[0].lon == pytest.approx(-71.097, abs=0.01)
+
+
+def test_wikidata_count_and_osm_live():
+    ma = _run(lambda ctx: wikidata_count("Q1048525", "US-MA", ctx=ctx))  # golf courses
+    assert ma.method == "bbox"
+    assert ma.count >= 5
+    links = _run(lambda ctx: wikidata_osm(["Q771"], ctx=ctx))  # Massachusetts
+    assert links[0].osm_relation == 61315
 
 
 def test_imagery_chip_live():

@@ -81,7 +81,7 @@ def test_demo_state(fakes, tmp_path, capsys):
     assert fakes["osm"] == (["leisure=golf_course"], "US-MA", None, 20)
     assert len(fakes["chips"]) == 3
     assert all(200 <= s <= 2000 for s in fakes["chips"])
-    assert len(list(tmp_path.glob("*.png"))) == 3
+    assert len(list(tmp_path.glob("*.jpg"))) == 3
     out = capsys.readouterr().out
     assert out.count("way/") >= 10
     assert "Found 40 OSM places" in out

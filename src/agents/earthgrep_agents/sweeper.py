@@ -8,7 +8,9 @@ minute); the claim itself is a compare-and-set in Redis (earthgrep.jobs.fail_if_
 fail the same job twice.
 
 A swept job gets the events a failed job always ends with (`error` with code `internal`, message "worker stopped",
-then `status: failed`) and a `query_runs` row with what Redis still knows (text, ids, events)."""
+then `status: failed`) and a `query_runs` row with what Redis still knows (text, ids, events); its v2 chat message
+(if any) is marked failed. Each sweep also fills the cost of finished chat messages from the llm_calls ledger
+(`fill_costs`), since ledger rows may arrive after the message finished."""
 
 import contextlib
 from typing import Any
@@ -42,7 +44,29 @@ async def sweep_stale_jobs(
                 await insert_query_run(database_url, await _row(r, job_id, version))
             except Exception as e:  # the job is failed either way; the log row is best effort
                 log.error("query_runs insert failed", extra={"job_id": job_id, "error": repr(e)[:300]})
+            try:
+                from earthgrep.db import fail_job_message
+
+                await fail_job_message(database_url, job_id)
+            except Exception as e:
+                log.error("chat message not failed", extra={"job_id": job_id, "error": repr(e)[:300]})
     return failed
+
+
+async def fill_costs(database_url: str | None) -> int:
+    """Cost of finished chat messages from the ledger (best effort); returns how many messages changed."""
+    if not database_url:
+        return 0
+    try:
+        from earthgrep.db import fill_message_costs
+
+        n = await fill_message_costs(database_url)
+    except Exception as e:
+        log.error("message costs not filled", extra={"error": repr(e)[:300]})
+        return 0
+    if n:
+        log.info("message costs filled from ledger", extra={"messages": n})
+    return n
 
 
 async def _row(r: Redis, job_id: str, version: str) -> dict[str, Any]:

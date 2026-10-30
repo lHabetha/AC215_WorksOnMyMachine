@@ -218,6 +218,8 @@ LIVE_POINTS = {  # the probe's test points (ortho-config.json)
     "basemap_at": (16.37, 48.21),
     "cuzk_cz": (14.42, 50.08),
     "lio_on": (-79.38, 43.65),
+    "mml_fi": (24.94, 60.17),
+    "dfd_dk": (12.57, 55.68),
     "mrnf_qc": (-71.25, 46.85),
     "gugik_pl": (21.01, 52.23),
     "omw_vl": (3.72, 51.05),
@@ -266,3 +268,109 @@ def test_real_chip(name):
     c = asyncio.run(go())
     assert c.ok, c.reason
     assert c.coverage > 0.9
+
+
+def test_keyed_source_without_a_key_is_skipped(mock_ctx):
+    def handler(r: httpx.Request) -> httpx.Response:
+        raise AssertionError("no request without a key")
+
+    c = run(mock_ctx, handler, src("tiles", "https://k.test/{z}/{x}/{y}.jpg?api-key={key}", key="mml_api_key"))
+    assert not c.ok
+    assert "MML_API_KEY" in (c.reason or "")
+
+
+def test_keyed_source_fills_the_key_and_hides_it_in_errors(mock_ctx, monkeypatch):
+    from pydantic import SecretStr
+
+    seen = []
+
+    def ok(r: httpx.Request) -> httpx.Response:
+        seen.append(str(r.url))
+        return httpx.Response(200, headers={"content-type": "image/png"}, content=textured((256, 256), (60, 90, 140)))
+
+    def bad(r: httpx.Request) -> httpx.Response:
+        return httpx.Response(403, text=f"bad key for {r.url}")
+
+    async def go(handler):
+        ctx = mock_ctx(handler)
+        ctx.settings = ctx.settings.model_copy(update={"mml_api_key": SecretStr("s3cret")})
+        try:
+            source = src("tiles", "https://k.test/{z}/{x}/{y}.jpg?api-key={key}", key="mml_api_key")
+            return await ogc.chip(ctx, source, 11.58, 48.14, 300, 512)
+        finally:
+            await ctx.aclose()
+
+    assert asyncio.run(go(ok)).ok
+    assert all("api-key=s3cret" in u for u in seen)
+    with pytest.raises(ToolError) as err:
+        asyncio.run(go(bad))
+    assert "s3cret" not in str(err.value)
+    assert "***" in str(err.value)
+
+
+def test_basic_auth_key_stays_out_of_the_url(mock_ctx):
+    from pydantic import SecretStr
+
+    seen = []
+
+    def handler(r: httpx.Request) -> httpx.Response:
+        seen.append((str(r.url), r.headers.get("authorization", "")))
+        return httpx.Response(200, headers={"content-type": "image/png"}, content=textured((256, 256), (60, 90, 140)))
+
+    async def go():
+        ctx = mock_ctx(handler)
+        ctx.settings = ctx.settings.model_copy(update={"mml_api_key": SecretStr("s3cret")})
+        try:
+            source = src("tiles", "https://k.test/{z}/{x}/{y}.jpg", key="mml_api_key", key_auth="basic")
+            return await ogc.chip(ctx, source, 11.58, 48.14, 300, 512)
+        finally:
+            await ctx.aclose()
+
+    assert asyncio.run(go()).ok
+    assert all("s3cret" not in u for u, _ in seen)
+    assert {a for _, a in seen} == {"Basic czNjcmV0Og=="}  # base64("s3cret:")
+
+
+def test_header_key_stays_out_of_the_url(mock_ctx):
+    from pydantic import SecretStr
+
+    seen = []
+
+    def handler(r: httpx.Request) -> httpx.Response:
+        seen.append((str(r.url), r.headers.get("token", "")))
+        return httpx.Response(200, headers={"content-type": "image/png"}, content=textured((256, 256), (60, 90, 140)))
+
+    async def go():
+        ctx = mock_ctx(handler)
+        ctx.settings = ctx.settings.model_copy(update={"dataforsyningen_token": SecretStr("s3cret")})
+        try:
+            source = src("tiles", "https://k.test/t?z={z}&x={x}&y={y}", key="dataforsyningen_token", key_auth="header")
+            return await ogc.chip(ctx, source, 11.58, 48.14, 300, 512)
+        finally:
+            await ctx.aclose()
+
+    assert asyncio.run(go()).ok
+    assert all("s3cret" not in u for u, _ in seen)
+    assert {t for _, t in seen} == {"s3cret"}
+
+
+def test_query_key_is_redacted_in_retry_logs(mock_ctx, caplog):
+    from pydantic import SecretStr
+
+    def handler(r: httpx.Request) -> httpx.Response:
+        return httpx.Response(503, text=f"upstream down for {r.url}")
+
+    async def go():
+        ctx = mock_ctx(handler)
+        ctx.settings = ctx.settings.model_copy(update={"mml_api_key": SecretStr("s3cret"), "max_attempts": 2})
+        try:
+            source = src("wms", "https://k.test/wms?token={key}", layer="x", key="mml_api_key")
+            return await ogc.chip(ctx, source, 11.58, 48.14, 300, 64)
+        finally:
+            await ctx.aclose()
+
+    with caplog.at_level("WARNING"), pytest.raises(ToolError) as err:
+        asyncio.run(go())
+    assert "s3cret" not in str(err.value)
+    assert "s3cret" not in caplog.text
+    assert any("token=***" in str(getattr(r, "error", "")) for r in caplog.records)  # the token was sent

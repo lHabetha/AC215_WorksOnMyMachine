@@ -6,6 +6,7 @@ from typing import Literal
 
 from pydantic import Field
 
+from earthgrep.agent_schemas import LR_CLIENT_TIMEOUT_S, MESSAGE_BUDGET_USD, MESSAGE_WALL_S, WRAP_UP_S
 from earthgrep.config import Settings
 
 
@@ -28,9 +29,10 @@ class AgentSettings(Settings):
 
     inflight_limit: int = Field(40, ge=1, validation_alias="CLAUDE_INFLIGHT_LIMIT")  # Redis claude:inflight, all VMs
     worker_jobs: int = Field(4, ge=1, validation_alias="AGENT_WORKER_JOBS")  # jobs in parallel per worker process
-    # chips fetched at once per job. 8 since direct NAIP reads (no per-IP limit; 4.3-4.7 chips/s at 8 in
-    # parallel on an App VM vs 3.1-3.8 at 4, docs/ms2/imagery.md). With EARTHGREP_IMAGERY_BACKEND=pc_tiler use 4.
-    vision_concurrency: int = Field(8, ge=1, validation_alias="AGENT_VISION_CONCURRENCY")
+    # chips fetched at once per job. 16 since JPEG chips (29 Oct 2026, docs/imagery.md "Speed of image checks"): with
+    # 16 Haiku calls and 32 NAIP read threads, 500 checks take ~57 s on an App VM (100 s at 8 with PNG chips).
+    # With EARTHGREP_IMAGERY_BACKEND=pc_tiler use 4.
+    vision_concurrency: int = Field(16, ge=1, validation_alias="AGENT_VISION_CONCURRENCY")
     # vision model calls at once per job, separate from the chip limit: a chip slot is freed as soon as its image is
     # read, so chips keep flowing while Haiku answers (100 result checks + 20-40 seed checks per job since 20 Oct).
     vision_llm_concurrency: int = Field(16, ge=1, validation_alias="AGENT_VISION_LLM_CONCURRENCY")
@@ -38,5 +40,23 @@ class AgentSettings(Settings):
     chip_px: int = Field(512, ge=128, le=1024)
     worker_name: str = Field(default_factory=socket.gethostname, validation_alias="EG_VM_NAME")  # in query_runs
     store: str | None = None  # EARTHGREP_STORE: gs://earthgrep-dev-layers on the VMs -> traces go to <store>/traces/
-    trace_dir: Path = Path("data/traces")  # EARTHGREP_TRACE_DIR: where traces go without a gs:// store
+    trace_dir: Path = Path("data/traces")
+    # EARTHGREP_LEDGER_SPOOL_DIR: llm_calls rows that could not be inserted wait here (JSON lines) for the cron
+    ledger_spool_dir: Path = Path("data/ledger-spool")  # EARTHGREP_TRACE_DIR: where traces go without a gs:// store
     fakes: bool = False  # EARTHGREP_FAKES=1: scripted LLM + fake tools + fake search (make up, e2e test)
+
+    # ---- search agent v2 (contract P08, docs/agent/CONTRACTS.md). Only where AGENT_HARNESS=v2 (dev stack) ----
+    agent_harness: Literal["ms2", "v2"] = Field("ms2", validation_alias="AGENT_HARNESS")
+    # Streamed thinking: the API returns a readable summary only with display "summarized" ("omitted" = empty).
+    thinking_display: Literal["summarized", "omitted"] = Field("summarized", validation_alias="AGENT_THINKING_DISPLAY")
+    process_detail: Literal["full", "summary"] = Field("full", validation_alias="AGENT_PROCESS_DETAIL")  # tool output
+    show_cost: bool = Field(True, validation_alias="AGENT_SHOW_COST")  # cost per message in the app
+    message_wall_s: float = Field(MESSAGE_WALL_S, gt=0, validation_alias="AGENT_MESSAGE_WALL_S")  # G7 stop
+    wrap_up_s: float = Field(WRAP_UP_S, gt=0, validation_alias="AGENT_WRAP_UP_S")  # G7 wrap up
+    message_budget_usd: float = Field(MESSAGE_BUDGET_USD, gt=0, validation_alias="AGENT_MESSAGE_BUDGET_USD")
+    web_search_max_uses: int = Field(50, ge=0, validation_alias="AGENT_WEB_SEARCH_MAX_USES")  # high: never binds
+    haiku_concurrency: int = Field(16, ge=1, validation_alias="AGENT_HAIKU_CONCURRENCY")  # check calls at once
+    lr_enabled: bool = Field(True, validation_alias="AGENT_LR")  # search(type="refine"); off = "not available"
+    # POST /v1/lr: the search box answers within LR_DEADLINE_S (40 s); this is the agent's HTTP timeout for it
+    lr_timeout_s: float = Field(LR_CLIENT_TIMEOUT_S, gt=0, validation_alias="AGENT_LR_TIMEOUT_S")
+    polygon_enabled: bool = Field(False, validation_alias="AGENT_POLYGONS")  # set_polygon; off = "not supported yet"

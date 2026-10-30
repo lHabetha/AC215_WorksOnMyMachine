@@ -13,7 +13,7 @@ import pyarrow.parquet as pq
 import pytest
 from PIL import Image
 
-from earthgrep_tools import imagery, imagery_chip, naip
+from earthgrep_tools import imagery, imagery_chip, models, naip
 from earthgrep_tools.imagery import chip_square
 
 EPSG = 26919  # NAD83 / UTM 19N, as Massachusetts NAIP
@@ -296,7 +296,8 @@ def test_read_rgba_one_item(corner_index, tmp_path):
 def test_read_rgba_without_overviews_falls_back_to_full_resolution(tmp_path):
     from pyproj import Transformer
 
-    p = tmp_path / "plain.tif"
+    p = tmp_path / "pytest-401" / "plain.tif"  # "401" in the path is not an auth error (was flaky in pytest-401/)
+    p.parent.mkdir()
     make_cog(p, X0, Y0, (50, 60, 70), overviews=False)
     item = naip.NaipItem("plain", str(p), wgs_bbox(X0, Y0 - 1200, X0 + 1200, Y0), date(2023, 1, 1), EPSG, RES)
     lon, lat = Transformer.from_crs(EPSG, 4326, always_xy=True).transform(X0 + 600, Y0 - 600)
@@ -324,6 +325,8 @@ def test_direct_chip_across_four_items(corner_index, mock_ctx):
     assert again == c
     png = c.png_bytes
     assert Image.open(io.BytesIO(png)).size == (64, 64)
+    assert Image.open(io.BytesIO(png)).format == "JPEG"
+    assert models.image_type(png) == "image/jpeg"
     assert close(pixel(png, 8, 8), COLORS["nw"])  # north-up: row 0 is north
     assert close(pixel(png, 56, 8), COLORS["ne"])
     assert close(pixel(png, 8, 56), COLORS["sw"])

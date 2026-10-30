@@ -17,6 +17,7 @@ dependencies = [
     "requests>=2.32",
     "scipy>=1.14",
     "shapely>=2.0",
+    "threadpoolctl>=3.5",  # earthgrep.lr: single-thread BLAS beside the search box's scan processes
 ]
 
 [build-system]

@@ -1,9 +1,11 @@
 """Command line for trying the tools by hand.
 
     python -m earthgrep_tools demo "golf courses in Massachusetts" [--out DIR] [--tags leisure=golf_course]
-    python -m earthgrep_tools chip -71.06 42.36 [--size 400] [--out chip.png]
+    python -m earthgrep_tools chip -71.06 42.36 [--size 400] [--out chip.jpg]
     python -m earthgrep_tools geocode "Worcester, MA"
     python -m earthgrep_tools build-regions path/to/regions.parquet
+    python -m earthgrep_tools build-aliases [--raw wikidata.json]
+    python -m earthgrep_tools region "New England" [--resolution 40]
     python -m earthgrep_tools build-naip-index --out naip-2018-2023-YYYYMMDD.parquet [--since 2018-01-01]
     python -m earthgrep_tools tag-sample BUILD_DIR --out tag-sample.parquet [--per-cluster 40] [--seed 0]
 
@@ -106,7 +108,7 @@ async def demo(text: str, out: Path | None, tags: list[str] | None, n: int = 10,
             if not chip.ok:
                 print(f"  chip {p.osm_id}: none ({chip.reason})")
                 continue
-            f = out / f"{p.osm_id.replace('/', '-')}.png"
+            f = out / f"{p.osm_id.replace('/', '-')}.jpg"
             f.write_bytes(chip.png_bytes or b"")
             print(
                 f"  chip {f}  {chip.size_m:.0f} m, NAIP {chip.captured} ({chip.native_gsd_m} m), "
@@ -198,6 +200,24 @@ def _tag_sample(build: Path, out: Path, per_cluster: int, sharp_gsd: float, seed
     return 0
 
 
+def _aliases(a: argparse.Namespace) -> int:
+    from earthgrep_tools import aliases, aliases_build
+
+    if a.cmd == "region":
+        m = aliases.resolve(a.text)
+        cells = aliases.cell_estimate(m.regions, a.resolution) if m.regions else 0
+        print(json.dumps(m.model_dump() | {"cells": cells, "resolution_m": a.resolution}, ensure_ascii=False))
+        return 0
+    if a.raw and a.raw.exists():
+        raw = json.loads(a.raw.read_text())
+    else:
+        raw = aliases_build.fetch()
+        if a.raw:
+            a.raw.write_text(json.dumps(raw))
+    print(json.dumps({"written": str(aliases_build.build(raw))}))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m earthgrep_tools")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -209,7 +229,7 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("lon", type=float)
     c.add_argument("lat", type=float)
     c.add_argument("--size", type=float, default=400)
-    c.add_argument("--out", type=Path, default=Path("chip.png"))
+    c.add_argument("--out", type=Path, default=Path("chip.jpg"))
     g = sub.add_parser("geocode")
     g.add_argument("text")
     b = sub.add_parser("build-regions", help="rebuild data/regions.geojson.gz from the world build's regions.parquet")
@@ -222,6 +242,11 @@ def main(argv: list[str] | None = None) -> int:
     n.add_argument("--out", type=Path, required=True)
     n.add_argument("--since", default="2018-01-01", help="oldest acquisition date kept (default 2018-01-01)")
     n.add_argument("--download-dir", type=Path, help="where the yearly partitions go (default: a temp folder)")
+    al = sub.add_parser("build-aliases", help="rebuild data/region_aliases.json from Wikidata and the regions")
+    al.add_argument("--raw", type=Path, help="a saved Wikidata answer (written there when missing)")
+    rr = sub.add_parser("region", help="resolve region words with the alias table")
+    rr.add_argument("text")
+    rr.add_argument("--resolution", type=int, default=40, choices=[40, 320])
     t = sub.add_parser("tag-sample", help="cells per cluster for cluster tagging, preferring sharp imagery")
     t.add_argument("build", type=Path, help="an index build directory on local disk (manifest.json, *.offsets, *.bin)")
     t.add_argument("--out", type=Path, required=True, help="parquet file")
@@ -238,6 +263,8 @@ def main(argv: list[str] | None = None) -> int:
             return asyncio.run(_geocode(a.text))
         if a.cmd == "tag-sample":
             return _tag_sample(a.build, a.out, a.per_cluster, a.sharp_gsd, a.seed)
+        if a.cmd in ("build-aliases", "region"):
+            return _aliases(a)
         if a.cmd == "build-naip-index":
             return _build_naip_index(a.out, a.since, a.download_dir)
         print(json.dumps({"written": str(rg.build_regions_file(a.parquet))}))

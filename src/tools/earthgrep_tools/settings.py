@@ -67,6 +67,7 @@ class ToolSettings(BaseSettings):
     wikidata_sparql_url: str = "https://query.wikidata.org/sparql"
     wikidata_timeout_s: float = Field(65, gt=0)  # the query service stops queries at 60 s
     wikidata_max_rows: int = Field(500, ge=1)
+    wikidata_count_max_items: int = Field(5000, ge=1)  # wikidata_count lists at most this many places per query
 
     # Microsoft Planetary Computer data API (anonymous). The NAIP mosaic is one registered search
     # (imagery.py); naip_since restricts it to recent campaigns.
@@ -89,7 +90,7 @@ class ToolSettings(BaseSettings):
     # SAS token: "auto" = anonymous reads (the container is public) and a token only after a refused read.
     naip_sas: Literal["auto", "always", "never"] = "auto"
     pc_sas_url: str = "https://planetarycomputer.microsoft.com/api/sas/v1"
-    naip_read_threads: int = Field(16, ge=1)  # GDAL reads in flight per process
+    naip_read_threads: int = Field(32, ge=1)  # GDAL reads in flight per process (docs/imagery.md, speed)
     naip_timeout_s: float = Field(30, gt=0)  # per HTTP request inside GDAL (it retries 3 times itself)
 
     # Imagery router (sources.py): sources tried in order of resolution among those that cover the point's country;
@@ -110,6 +111,12 @@ class ToolSettings(BaseSettings):
     s2_timeout_s: float = Field(30, gt=0)
     s2_max_concurrency: int = Field(8, ge=1)  # STAC searches in flight per process
     ortho_timeout_s: float = Field(30, gt=0)  # per request to a national orthophoto service (ogc.py)
+    # Free keys of the orthophoto services that need one (ogc.OrthoSource.key); without a key the source is skipped.
+    # Secrets earthgrep/shared/<NAME>, written into the stack's .env under these unprefixed names.
+    dataforsyningen_token: SecretStr | None = Field(
+        None, validation_alias=AliasChoices("DATAFORSYNINGEN_TOKEN", "EARTHGREP_DATAFORSYNINGEN_TOKEN")
+    )
+    mml_api_key: SecretStr | None = Field(None, validation_alias=AliasChoices("MML_API_KEY", "EARTHGREP_MML_API_KEY"))
 
     # CBERS-4A WPM 2 m for Brazil (cbers.py): INPE Brazil Data Cube STAC; no cloud cover in the metadata, so pixels
     # with every band >= cbers_cloud_min (bright grey) count as cloud.

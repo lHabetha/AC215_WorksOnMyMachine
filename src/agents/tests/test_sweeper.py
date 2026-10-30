@@ -78,3 +78,36 @@ def test_sweep_is_a_worker_cron_job():
     (c,) = WorkerSettings.cron_jobs
     assert c.name.endswith("sweep")
     assert c.unique
+
+
+async def test_sweep_fails_the_chat_message_and_fills_costs(monkeypatch):
+    r = fakeredis.FakeAsyncRedis()
+    await job(r, "dead", "running", 11)
+    calls = []
+
+    async def noop(dsn, row):
+        pass
+
+    async def fail_msg(dsn, job_id):
+        calls.append(("fail", job_id))
+        return True
+
+    async def fill(dsn):
+        calls.append(("fill", dsn))
+        return 2
+
+    monkeypatch.setattr("earthgrep.db.insert_query_run", noop)
+    monkeypatch.setattr("earthgrep.db.fail_job_message", fail_msg)
+    monkeypatch.setattr("earthgrep.db.fill_message_costs", fill)
+    assert await sweeper.sweep_stale_jobs(r, "postgresql://x") == ["dead"]
+    assert await sweeper.fill_costs("postgresql://x") == 2
+    assert await sweeper.fill_costs(None) == 0
+    assert calls == [("fail", "dead"), ("fill", "postgresql://x")]
+
+
+async def test_fill_costs_is_best_effort(monkeypatch):
+    async def broken(dsn):
+        raise OSError("db down")
+
+    monkeypatch.setattr("earthgrep.db.fill_message_costs", broken)
+    assert await sweeper.fill_costs("postgresql://x") == 0

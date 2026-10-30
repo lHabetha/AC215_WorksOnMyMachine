@@ -261,3 +261,140 @@ Plain HTML + JS with MapLibre GL from a CDN, served by nginx. nginx passes `/api
 - **Sessions:** the signed `eg_session` cookie carries the user id and the user's `session_version`; disabling a user or changing their password bumps the version, which ends their sessions on every App VM within 30 s (the per-process user cache).
 - **Per-user cost (for later):** jobs carry `user_id` (Redis job hash) and `query_runs.user_id` records it, so spend can be summed per user. Jobs belong to the user, not the browser session; the per-hour job limit is per user.
 - **Not now:** Google sign-in (needs an OAuth app), email delivery (SES), spend limits and billing.
+
+## Search agent v2 (D23–D33) [decisions, 29 Oct 2026 (Linus); D22 is reserved for the multiyear plan in PR #78]
+
+The search agent is rebuilt as one loop over a few tools, with chats, searches and labels kept in Postgres. The full
+proposal was reviewed by Linus on 29 Oct; how the agent works today, file by file, is in
+[`agent/README.md`](agent/README.md), and the binding interfaces are in [`agent/CONTRACTS.md`](agent/CONTRACTS.md).
+The numbers below live in `earthgrep.agent_schemas` (constants) and `AgentSettings` (flags); change them there.
+
+## D23. One loop, seven tools; the model does language and eyes, code does numbers [decision, 29 Oct 2026]
+
+- **What:** every agent message is one loop: `set_scope` (where, 40 m or 320 m) → `find_examples` (OSM, then
+  Wikidata, then the web; Haiku checks each) → `search` (initial: mean of the accepted examples) → `check` (Haiku
+  scores every result) → refine (`search` type `refine`, logistic regression) or `show` → final message. Tools:
+  `set_scope`, `set_polygon`, `find_examples`, `search`, `check`, `show`, `find_feedback`, plus Anthropic's web search
+  and web fetch. Every tool result ends with `status`, a one-sentence `next` hint and the remaining `budget`.
+- **No forced order:** the system prompt gives the default path and the freedoms (ask the user, search the web, refine
+  at any time); hard rules are gates in code (D30). Forced tool choice is not used.
+- **Where it runs:** only where `AGENT_HARNESS=v2` (the dev stack first); the MS2 harness stays the default, the new
+  app lives at `/app2` until a cutover PR, and search service changes are additive.
+- **Why not:** the MS2 fixed pipeline reruns every step on a follow-up; a planner + executor cannot react mid-message;
+  the Claude Agent SDK and Managed Agents are built for code sandboxes and our ledger must be ours; sub-agents add
+  nothing because the only fan-out (image checks) is already parallel Haiku calls inside `check`.
+
+## D24. Chats hold searches; labels belong to one search [decision, 29 Oct 2026]
+
+- A chat holds a list of searches, one per thing the user asked for; the last one worked on is active. Each search
+  owns its scope, its rounds (up to 500 results each) and its labels (Haiku's scores and the user's marks).
+- **No label sharing** between searches for now: `labels.search_id NOT NULL` and the store's only label read is
+  `labels_for_search(search_id)`. A test and an eval check it. Sharing and reusing seeds come later.
+- Every user message starts a **fresh model conversation**: earlier messages as text plus one line per search
+  (`s1 Golf courses in MA · round 2 · 94 shown · 40 m · 2025`). Tool history reaches the model only via
+  `find_feedback`, so prompt edits during dev cannot break old chats.
+- **Routing** (which search a message belongs to): no search yet → new; the user clicked a search or result → that
+  one; the message clearly refers to one ("try again") → that one; reads as a new request → new; unsure → ask. A
+  follow-up keeps its search's year and region unless the user says otherwise.
+- The model sees handles (`s1`, `e7`, `r2.15`); the database and API use uuids.
+
+## D25. Year 2025 only; 100 potential results, 500 at most, 250 shown [decision, 29 Oct 2026]
+
+- Code sets `years=[2025]`; `set_scope` has no year field. A request for another year runs on 2025, shows normally,
+  and the final message says "I can only search the newest year (2025) for now". Change over time is "can't answer".
+- Potential results per round: 100 by default, 500 at most, and only the user's words raise it. At most 250 shown.
+- `show` filters: `default` hides only "sure no"; `all`; `sure` = sure + likely yes ("only the highly correct ones"),
+  keeping the unsure ones where images are too coarse for "sure", with a note. The agent leans towards showing more.
+- The search is not possible (answered at once, no search spend) outside the 43 countries, below 16 cells in scope,
+  for things yearly 10 m embeddings cannot see, or for change over time. A security slot exists but stays empty.
+
+## D26. Scan depth is set by the search service, never by the user or the agent [decision, 29 Oct 2026]
+
+- Initial search: `max(0.6 % of the scope's cells, n)`; refine: `max(base, min(4 % of the scope's cells, 200 M))` (cap 400 M until 29 Oct: E1 measured ~10 M cells/s on the search box, so 400 M took 41 s; one LR call has 40 s, `LR_DEADLINE_S`).
+  `n` is what a 0.5 s query scans: 6,000,000 cells until experiment E1 measures it on the search box. Small scopes are
+  scanned in full. Code: `earthgrep.search_v2.scan_cells`.
+- Why: 0.6 % only beats `n` above about 1 B cells (US, Canada, Brazil, Argentina, Mexico, multi-country scopes); a
+  fixed `n` keeps state-sized searches at about 0.5 s, and the cap keeps an all-countries LR scan near 20 s.
+
+## D27. Check: five labels from −1 to +1, every result checked [decision, 29 Oct 2026]
+
+- Labels and scores: `sure_yes` +1, `likely_yes` +0.5, `unsure` 0, `likely_no` −0.5, `sure_no` −1 (`unchecked` is
+  display only). UI words live in the frontend's `lib/words.ts`, so they can be renamed without touching the enum.
+- Haiku sees the concept card (the thing, its features, its look-alikes) and one image with the place outlined in
+  yellow; never the name, coordinates, OSM tags or expected count. Code caps the score when the image is too coarse
+  (a small thing on 10 m Sentinel-2 never reaches ±1); experiment E3 sets the caps.
+- Every potential result is checked (100 by default, up to 500 in about 2–3 min); a place already checked in this
+  search keeps its label; a running check always finishes, even past the per-message stop. Afterwards code compares
+  found vs expected and gives a diagnosis and a suggested next step; refine is always offered. "Try again" can re-check
+  with a bias (strict, lenient, excluding a look-alike).
+
+## D28. Refine is an anchored logistic regression on the search box [decision, 29 Oct 2026]
+
+- **Model:** `score = w·x + γ·(m·x) + b`, where `x` is a cell's 64 numbers and `m` the initial direction; only `w` is
+  regularized, so with few labels LR stays close to the initial search. Fit under 1 s (numpy, scipy).
+- **Training data** (the search's resolution, 2025): accepted examples (an outline gives up to 20 cells closest to its
+  own average, a point the cell under it) = yes, 1 per example; checked results' best ≤ 10 cells, yes at 1 / 0.5 and no
+  at 0.5 / 1 by label; unsure and unchecked left out; 20,000 background cells from the scope (the same set every round,
+  none within 500 m of a yes) = weak no, together as heavy as all yes places. Each place's weight is split over its
+  cells, so one big outline does not outweigh ten small places.
+- **Where:** `POST /v1/lr` on the search box fits, scans (clusters best-first plus those holding the yes cells, the D26
+  refine depth) and deletes the model in one call; vectors never leave the box. At most 2 LR scans at once; at most 3
+  refine rounds per message. The round keeps only the 65-number direction (64 effective weights, then the bias), so
+  `find_feedback` can explain it and it can be repeated.
+- **Time:** about 2–3 s for one state, about 25 s worst case (all 43 countries); the target is under 45 s everywhere
+  (checked before CP4). With fewer than 5 checked negatives it still runs, leaning on background cells, and warns.
+- Experiment E2 (golf in MA, solar in TX, runways in CO; anchor and background on/off; 0.6 % vs 4 % recall) tests it.
+
+## D29. Any area that is not a whole region gets a polygon mask [decision, 29 Oct 2026]
+
+- `set_scope` takes countries, states, the other index regions and named groups ("New England") directly; anything
+  else answers "needs a polygon" and `set_polygon` builds it: an OSM admin boundary, a theme recipe per country
+  (national parks, protected areas, military land, forests, islands, lakes), a Wikidata cross-check, PAD-US for US
+  public land, combinations (union, intersect, minus, buffer such as "within 5 km of the coast"), or a list from the web.
+- The polygon is stored in the search service as a mask (`/v1/scopes`); searches scan only cells inside it, and the
+  old limit of 60 regions per search goes away. An ambiguous name ("Georgia") makes the agent ask.
+- In the app database outlines are GeoJSON in `jsonb` (table `scopes`), not PostGIS, so the laptop and CI Postgres
+  (plain postgres:16) keep working. Behind `AGENT_POLYGONS` until the masks are live.
+
+## D30. Gates in code, `next` hints in every result, $2 / 20 min per message [decision, 29 Oct 2026]
+
+- Gates: G1 nothing but `set_scope` before a scope and nothing after `search_possible=false`; G2 an initial search
+  needs 3 accepted examples; G3 a refine needs 3 positives; G4 no round identical to an earlier one (fingerprint over
+  examples, labels, bias, scope, resolution, type); G5 a follow-up goes through `find_feedback` first; G6 a warning only
+  (3 example rounds or 45 s before the first search); G7 each message wraps up at 18 min and stops at 20 min or $2.
+- A refusal is the tool's normal output with `status=refused`, the gate and what to do instead; MS2 showed the model
+  recovers from that. "Reply now" (no tools on the next call) is used after `search_possible=false`, for a question
+  to the user and at the budget end.
+- The $2 stop replaces the $1 of the earlier draft (final proposal, 29 Oct).
+
+## D31. One metered Anthropic client and a ledger that is never deleted [decision, 29 Oct 2026]
+
+- Every Anthropic call goes through the `Meter`: reserve an estimate on a Redis counter, call, settle the real cost,
+  and write one `llm_calls` row keyed on Anthropic's message id (a retry never books twice; rows spool if Postgres is
+  down). Each row carries user, chat, message, search, step and purpose, so parallel Haiku checks are never booked to
+  the wrong user.
+- `llm_calls` has no foreign keys and a trigger refuses DELETE. Deleting a chat hides it at once and purges content
+  after 30 days; cost rows and step timings stay, so per-user totals stay exact. Each message's cost shows in the app.
+- `agent_steps` records every model and tool call with input, output, duration and ids; `find_feedback` reads it.
+
+## D32. Follow-ups: read the record, write a diagnosis, then change something real [decision, 29 Oct 2026]
+
+- `find_feedback(search_id)` returns the search's whole record from Postgres with no model call (paged, never cut):
+  scope, every round's tool calls, every result with tier, score and reason, what was shown, and an `untried` list.
+- `find_feedback(search_id, diagnosis)` is the forced analysis: what the user wants, the complaint, which step caused
+  it, the evidence, what to change and keep. Code refuses any change to the search until a valid diagnosis is in.
+- "Try again" must change something real (G4): re-running LR on the same labels is refused; new examples, a check
+  bias, a new scope or resolution are not. The final message says what changed, plus a line code builds from the
+  difference between rounds. Show-only follow-ups ("show all of them") also go through `find_feedback` (Linus).
+
+## D33. Built by 11 agents against frozen contracts, in tagged checkpoints [decision, 29 Oct 2026]
+
+- Agent 0 wrote the contracts first (P01–P08: shared enums and records, tool schemas, migrations 0004–0007,
+  `ChatStore`, API 1.3.0, frontend fixtures, search service models, agent interfaces and fakes); ten agents then build
+  in parallel, each PR under 500 lines with tests and an offline path. Contracts change only through a `contract:` PR.
+- Checkpoints are tags on main: `v2-cp0` contracts; `v2-cp1` pieces on fakes; `v2-cp2` one full message on a laptop
+  with the scripted model (polygon scope, examples, search, check, one LR refine, show, final message in `/app2`);
+  `v2-cp3` live on dev.earthgrep.com with real Sonnet and Haiku (about 10 live prompts); `v2-cp4` evals pass, LR under
+  45 s everywhere, cost and time per message from the ledger. app.earthgrep.com changes only after Linus's OK.
+- Experiments set numbers, they do not block code: E1 scan speed on the search box (sets `n`, the LR cap), E2 LR
+  quality, E3 check calibration (sets the sureness caps).

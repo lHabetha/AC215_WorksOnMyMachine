@@ -1,0 +1,24 @@
+# Laptop overlay for the search agent v2 (`make up-v2`, `make e2e-v2`), on top of infra/compose/laptop.yml.
+# The worker answers with the v2 loop and the scripted model (EARTHGREP_FAKES=1: no keys, no network); the search is
+# FakeSearch, the checker FakeChecker, the meter books fixed costs into llm_calls. The API reads the same AGENT_* flags
+# for /session `features`, so both services get them. Open the new app at http://localhost:3000/app2 (password "dev").
+
+x-v2-env: &v2-env
+  AGENT_HARNESS: v2
+  AGENT_POLYGONS: "1"
+  AGENT_LR: "1"
+  AGENT_SHOW_COST: "1"
+  AGENT_PROCESS_DETAIL: full
+  AGENT_THINKING_DISPLAY: summarized
+
+services:
+  search:
+    environment:
+      EARTHGREP_SCOPES: "1"   # polygon masks (/v1/scopes), for a worker run with EARTHGREP_FAKES=0
+  api:
+    environment:
+      <<: *v2-env
+  agents:
+    environment:
+      <<: *v2-env
+      EARTHGREP_FAKES: "${EARTHGREP_FAKES:-1}"

@@ -1,0 +1,75 @@
+/* /app2 chats sidebar (P42): date groups and a row's rename / delete. */
+.eg2 .chat-group h3 {
+  margin: 14px 10px 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.eg2 .chats-note {
+  margin: 8px 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.eg2 .link-btn {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.eg2 .chat-line {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.eg2 .chat-more {
+  position: absolute;
+  right: 2px;
+  width: 30px;
+  height: 30px;
+  color: var(--muted);
+  opacity: 0;
+}
+.eg2 .chat-line:hover .chat-more,
+.eg2.phone .chat-more,
+.eg2 .chat-more:focus-visible,
+.eg2 .chat-more[aria-expanded="true"],
+.eg2 .chat-item[aria-current="page"] + .chat-more {
+  opacity: 1;
+}
+.eg2 .chat-rename {
+  width: 100%;
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--phosphor);
+  background: var(--raised);
+  color: var(--ink);
+  font: inherit;
+}
+.eg2 .chat-actions,
+.eg2 .chat-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 4px 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--raised);
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.eg2 .chat-confirm span {
+  flex: 1 1 100%;
+}
+.eg2 .chat-actions button,
+.eg2 .chat-confirm button {
+  padding: 3px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  color: var(--ink);
+}
+.eg2 .chat-row .danger {
+  color: var(--pin);
+}
+.eg2 .chat-line .chat-item {
+  padding-right: 34px;
+}

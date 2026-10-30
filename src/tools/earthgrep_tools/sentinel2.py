@@ -17,7 +17,6 @@ a laptop, no rate limit or rate-limit headers seen in 500 requests.
 """
 
 import asyncio
-import io
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -26,7 +25,7 @@ from typing import Any
 from earthgrep_tools import naip
 from earthgrep_tools.cache import key_hash
 from earthgrep_tools.context import ToolContext, ToolError
-from earthgrep_tools.models import S2_ATTRIBUTION, BBox, Chip
+from earthgrep_tools.models import S2_ATTRIBUTION, BBox, Chip, encode_rgb
 
 COLLECTION = "sentinel-2-l2a"
 RES = 10.0
@@ -135,7 +134,6 @@ async def _read(ctx: ToolContext, items: Sequence[S2Item], merc: BBox, px: int) 
 async def chip(ctx: ToolContext, lon: float, lat: float, size_m: float, px: int, today: date | None = None) -> Chip:
     """A Sentinel-2 true-colour chip of size_m around (lon, lat), px x px; Chip with a reason when no scene fits."""
     import numpy as np
-    from PIL import Image
 
     from earthgrep_tools.imagery import _store, chip_square, get_chip
 
@@ -174,12 +172,10 @@ async def chip(ctx: ToolContext, lon: float, lat: float, size_m: float, px: int,
         return c
     alpha = img[..., 3] > 0
     rgb = np.where(alpha[..., None], img[..., :3], 0).astype(np.uint8)
-    buf = io.BytesIO()
-    Image.fromarray(rgb, "RGB").save(buf, format="PNG")
     first = order[used[0]]
     c = Chip(
         **base | {"attribution": S2_ATTRIBUTION.format(year=first.captured.year)},
-        png_bytes=buf.getvalue(),
+        png_bytes=encode_rgb(rgb),
         captured=first.captured,
         native_gsd_m=RES,
         items=[order[k].id for k in used],

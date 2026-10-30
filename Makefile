@@ -53,6 +53,13 @@ smoke:           ## compose up on data/sample, check health end to end, compose 
 e2e:             ## `make up` stack with the fake agent: login, one query, poll to done, query_runs row (as in CI)
 	scripts/e2e_laptop.sh
 
+.PHONY: up-v2 e2e-v2
+up-v2:           ## `make up` with the v2 agent (AGENT_HARNESS=v2, scripted model, fakes): new app at :3000/app2
+	$(LAPTOP) -f infra/compose/laptop-v2.yml up --build
+
+e2e-v2:          ## CP2 on the laptop: one v2 message (polygon, examples, search, check, LR, show), rules on events/chat/ledger
+	scripts/e2e_v2.sh
+
 openapi:         ## FastAPI's generated spec vs docs/ms2/api/openapi.yaml (oasdiff breaking + missing paths)
 	scripts/check_openapi.sh
 

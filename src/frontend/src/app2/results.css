@@ -1,0 +1,109 @@
+/* /app2 results sidebar (P47): the filter, tier groups and their rows. */
+.eg2 .results-filter {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  margin-bottom: 6px;
+  border-radius: 9px;
+  background: var(--raised);
+}
+.eg2 .results-filter button {
+  flex: 1;
+  height: 28px;
+  border-radius: 7px;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.eg2 .results-filter button[aria-pressed="true"] {
+  background: var(--ground);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.eg2 .results-count,
+.eg2 .results-empty {
+  margin: 4px 2px 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.eg2 section.tier h3 {
+  justify-content: flex-start;
+  align-items: center;
+  gap: 8px;
+}
+.eg2 section.tier h3 .num {
+  margin-left: auto;
+}
+.eg2 .tier-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.eg2 .tier[data-tier="likely_no"] .tier-dot,
+.eg2 .tier[data-tier="likely_no"] .result {
+  opacity: 0.6;
+}
+.eg2 .result {
+  display: block;
+  width: 100%;
+  padding: 7px 8px;
+  margin: 1px 0;
+  border-radius: 8px;
+  text-align: left;
+  color: var(--ink-2);
+}
+.eg2 .result[aria-pressed="true"] {
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: inset 2px 0 0 var(--phosphor);
+  opacity: 1;
+}
+@media (hover: hover) {
+  .eg2 .result:hover {
+    background: var(--hover);
+    color: var(--ink);
+  }
+}
+.eg2 .result-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+}
+.eg2 .result-rank {
+  color: var(--muted);
+  min-width: 36px;
+}
+.eg2 .result-where {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink);
+}
+.eg2 .result-check {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.eg2 .result-score {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--muted);
+}
+.eg2 .result-reason {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin: 2px 0 0 44px;
+  font-size: 12px;
+  color: var(--muted);
+}
+@media (max-width: 767px) {
+  .eg2 .results-filter button {
+    height: 36px;
+  }
+}

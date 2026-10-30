@@ -1,0 +1,717 @@
+/* /app2: chats | chat | map | results, in earthgrep.com's colours and type (the same tokens as app.css's .eg). Calm:
+   flat panels on the ground colour, hairline borders, phosphor only for focus and the one thing that matters. */
+.eg2 {
+  --ground: #0b1014;
+  --panel: #10171c;
+  --raised: #1b252c;
+  --hover: rgb(227 236 231 / 0.05);
+  --line: rgb(227 236 231 / 0.09);
+  --phosphor: #36f56c;
+  --ink: #e3ece7;
+  --ink-2: #a3b3ab;
+  --muted: #7d8c85;
+  --pin: #ff4a3d;
+  --amber: #f2c14e;
+  --sans: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--ground);
+  color: var(--ink);
+  font: 400 14px/1.5 var(--sans);
+}
+.eg2 .num {
+  font-variant-numeric: tabular-nums;
+}
+.eg2 :focus-visible {
+  outline: 2px solid var(--phosphor);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.eg2 button {
+  cursor: pointer;
+}
+
+/* ---------- panes ---------- */
+.eg2 .panes {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.eg2 .pane {
+  position: relative;
+  flex: none;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--ground);
+}
+.eg2 .pane.map {
+  flex: 1 1 0;
+  min-width: 0;
+  background: #05080a;
+}
+.eg2 .pane.chats,
+.eg2 .pane.results,
+.eg2 .rail {
+  background: var(--panel);
+}
+.eg2 .pane-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 48px;
+  padding: 0 8px 0 16px;
+}
+.eg2 .pane-head h2 {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+.eg2 .pane-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* ---------- rails (folded sidebars) ---------- */
+.eg2 .rail {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 0 12px;
+}
+.eg2 .rail-left {
+  border-right: 1px solid var(--line);
+}
+.eg2 .rail-right {
+  border-left: 1px solid var(--line);
+}
+.eg2 .rail-fill {
+  flex: 1;
+}
+.eg2 .rail-count {
+  font-size: 11px;
+  color: var(--ink-2);
+}
+.eg2 .icon-btn {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: var(--ink-2);
+  transition:
+    background-color 150ms var(--ease-out),
+    color 150ms var(--ease-out);
+}
+@media (hover: hover) {
+  .eg2 .icon-btn:hover {
+    background: var(--hover);
+    color: var(--ink);
+  }
+}
+.eg2 .icon-btn:active {
+  transform: scale(0.96);
+}
+
+/* ---------- splitters: a hairline with a wider grip ---------- */
+.eg2 .splitter {
+  position: relative;
+  z-index: 5;
+  flex: none;
+  width: 1px;
+  background: var(--line);
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+.eg2 .splitter::before {
+  content: "";
+  position: absolute;
+  inset: 0 -4px;
+}
+.eg2 .splitter::after {
+  content: "";
+  position: absolute;
+  inset: 0 -1px;
+  background: var(--phosphor);
+  opacity: 0;
+  transition: opacity 150ms var(--ease-out);
+}
+@media (hover: hover) {
+  .eg2 .splitter:hover::after {
+    opacity: 0.5;
+    transition-delay: 150ms;
+  }
+}
+.eg2 .splitter:focus-visible::after,
+.eg2 .splitter:active::after {
+  opacity: 0.8;
+}
+body.eg2-dragging {
+  cursor: col-resize;
+  user-select: none;
+}
+body.eg2-dragging .eg2 .pane {
+  pointer-events: none;
+}
+
+/* ---------- map ---------- */
+.eg2 .map-canvas {
+  position: absolute;
+  inset: 0;
+}
+.eg2 .map-failed {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding: 0 32px;
+  text-align: center;
+  color: var(--ink-2);
+}
+.eg2 .maplibregl-canvas {
+  outline: none;
+}
+.eg2 .maplibregl-ctrl-group {
+  background: var(--panel);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.eg2 .maplibregl-ctrl-group button + button {
+  border-top-color: var(--line);
+}
+.eg2 .maplibregl-ctrl-attrib {
+  background: rgb(11 16 20 / 0.75) !important;
+  color: var(--ink-2);
+  font-size: 11px;
+}
+
+/* ---------- chats sidebar ---------- */
+.eg2 .chats-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  padding: 0 8px 10px;
+}
+.eg2 .new-chat {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: var(--ink);
+}
+.eg2 .chat-list {
+  margin-top: 8px;
+}
+.eg2 .chat-item {
+  display: block;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 8px;
+  text-align: left;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.eg2 .chat-item[aria-current="page"] {
+  background: var(--raised);
+  color: var(--ink);
+}
+@media (hover: hover) {
+  .eg2 .new-chat:hover,
+  .eg2 .chat-item:hover {
+    background: var(--hover);
+    color: var(--ink);
+  }
+}
+.eg2 .account {
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+/* ---------- chat ---------- */
+.eg2 .chat-body {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.eg2 .chat-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 48px;
+  padding: 0 20px;
+}
+.eg2 .chat-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 20px;
+}
+.eg2 .placeholder {
+  color: var(--muted);
+}
+.eg2 .composer {
+  flex: none;
+  padding: 10px 16px 16px;
+}
+.eg2 .composer textarea {
+  width: 100%;
+  resize: none;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--raised);
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+.eg2 .composer textarea::placeholder {
+  color: var(--muted);
+}
+
+/* ---------- results ---------- */
+.eg2 .results-body {
+  padding: 0 16px 16px;
+}
+.eg2 .tier h3 {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-2);
+  border-bottom: 1px solid var(--line);
+}
+
+/* ---------- phone: one pane at a time, bottom tabs ---------- */
+.eg2.phone .pane {
+  width: 100% !important;
+  flex: 1 1 auto;
+  display: none;
+}
+.eg2.phone[data-tab="chats"] .pane.chats,
+.eg2.phone[data-tab="chat"] .pane.chat,
+.eg2.phone[data-tab="map"] .pane.map,
+.eg2.phone[data-tab="results"] .pane.results {
+  display: flex;
+}
+.eg2 .tabs {
+  flex: none;
+  display: flex;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.eg2 .tab {
+  flex: 1;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.eg2 .tab-icon {
+  flex: 0 0 56px;
+}
+.eg2 .tab[aria-pressed="true"] {
+  color: var(--ink);
+  box-shadow: inset 0 2px 0 var(--phosphor);
+}
+.eg2 .tab-count {
+  font-size: 11px;
+  color: var(--ink-2);
+}
+
+/* ---------- chat turns ---------- */
+.eg2 .turn {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 22px;
+}
+.eg2 .user-msg {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: 8px 12px;
+  border-radius: 14px 14px 4px 14px;
+  background: var(--raised);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.eg2 .agent {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.eg2 .agent-status {
+  color: var(--muted);
+}
+.eg2 .agent-error {
+  color: var(--amber);
+}
+.eg2 .final {
+  overflow-wrap: anywhere;
+}
+.eg2 .final strong {
+  font-weight: 500;
+  color: var(--ink);
+}
+.eg2 .composer-box {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 6px 6px 6px 12px;
+  border-radius: 14px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  transition: border-color 150ms var(--ease-out);
+}
+.eg2 .composer-box:focus-within {
+  border-color: rgb(227 236 231 / 0.22);
+}
+.eg2 .composer .composer-box textarea {
+  flex: 1;
+  padding: 6px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  outline: none;
+  max-height: 200px;
+}
+.eg2 .send {
+  flex: none;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 10px;
+  background: var(--ink);
+  color: var(--ground);
+  font-weight: 500;
+  transition:
+    opacity 150ms var(--ease-out),
+    transform 120ms var(--ease-out);
+}
+.eg2 .send:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.eg2 .send:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.eg2 .send.stop {
+  background: transparent;
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px rgb(227 236 231 / 0.3);
+}
+
+/* ---------- process panel ---------- */
+.eg2 .process {
+  --t-sure_yes: var(--phosphor);
+  --t-likely_yes: #9be3b0;
+  --t-unsure: var(--amber);
+  --t-likely_no: #c98a6b;
+  --t-sure_no: var(--pin);
+  border-left: 1px solid var(--line);
+  padding-left: 12px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.eg2 .process.folded {
+  border-left-color: transparent;
+  padding-left: 0;
+}
+.eg2 .process-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+@media (hover: hover) {
+  .eg2 .process-line:hover {
+    color: var(--ink-2);
+  }
+}
+.eg2 .chev {
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 200ms var(--ease-out);
+}
+.eg2 .process-line[aria-expanded="true"] .chev {
+  transform: rotate(45deg);
+}
+.eg2 .process-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+.eg2 .process.open .process-line + .process-body {
+  margin-top: 10px;
+}
+.eg2 .think {
+  color: var(--muted);
+  white-space: pre-wrap;
+  font-style: italic;
+}
+.eg2 .tool-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  color: var(--ink-2);
+}
+.eg2 .tool .dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+  transform: translateY(-1px);
+}
+.eg2 .tool.running .dot {
+  background: var(--phosphor);
+  animation: eg2-pulse 1.2s ease-in-out infinite;
+}
+.eg2 .tool.bad .dot {
+  background: var(--amber);
+}
+@keyframes eg2-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .eg2 .tool.running .dot {
+    animation: none;
+  }
+}
+.eg2 .tool-name {
+  flex: none;
+  color: var(--ink);
+  font-weight: 500;
+}
+.eg2 .tool-sum {
+  flex: 1;
+  min-width: 0;
+}
+.eg2 .tool-ms {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+@media (hover: hover) {
+  .eg2 .tool-line:hover .tool-sum {
+    color: var(--ink);
+  }
+}
+.eg2 .tool-note {
+  margin: 2px 0 0 14px;
+  color: var(--muted);
+}
+.eg2 .tool-detail {
+  margin: 6px 0 2px 14px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--panel);
+}
+.eg2 .tool-detail .label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.eg2 .tool-detail pre {
+  margin: 2px 0 8px;
+  max-height: 260px;
+  overflow: auto;
+  font: 12px/1.45 var(--mono);
+  color: var(--ink-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.eg2 .tool-next {
+  margin-bottom: 8px;
+}
+.eg2 .muted {
+  color: var(--muted);
+}
+.eg2 .chips {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(38px, 1fr));
+  gap: 4px;
+  margin: 6px 0 0 14px;
+}
+.eg2 .chip {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--raised);
+  box-shadow: inset 0 -2px 0 var(--tc, var(--muted));
+}
+.eg2 .chip img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.eg2 .chip figcaption {
+  position: absolute;
+  right: 2px;
+  bottom: 3px;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: rgb(11 16 20 / 0.75);
+  color: var(--tc);
+  font-size: 10px;
+  line-height: 14px;
+}
+.eg2 .chip.t-sure_yes {
+  --tc: var(--t-sure_yes);
+}
+.eg2 .chip.t-likely_yes {
+  --tc: var(--t-likely_yes);
+}
+.eg2 .chip.t-unsure {
+  --tc: var(--t-unsure);
+}
+.eg2 .chip.t-likely_no {
+  --tc: var(--t-likely_no);
+}
+.eg2 .chip.t-sure_no {
+  --tc: var(--t-sure_no);
+}
+.eg2 .chips-more {
+  align-self: center;
+  grid-column: span 3;
+  color: var(--muted);
+  font-size: 12px;
+}
+.eg2 .status-word {
+  color: var(--muted);
+}
+.eg2 .process-cost {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* ---------- final message ---------- */
+.eg2 .final-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.eg2 .final-tag {
+  align-self: flex-start;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--ink-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.eg2 .k-cant_answer .final-tag,
+.eg2 .k-error .final-tag {
+  color: var(--amber);
+  box-shadow: inset 0 0 0 1px rgb(242 193 78 / 0.35);
+}
+.eg2 .k-cancelled .final,
+.eg2 .k-error .final {
+  color: var(--ink-2);
+}
+.eg2 .final-changed {
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.eg2 .final-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.eg2 .exports {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.eg2 .exports button {
+  padding: 1px 6px;
+  border-radius: 6px;
+  color: var(--ink-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+@media (hover: hover) {
+  .eg2 .exports button:hover {
+    color: var(--ink);
+    background: var(--hover);
+  }
+}
+.eg2 .final-foot .cost {
+  margin-left: auto;
+}
+.eg2 .show-again {
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--line);
+}
+@media (hover: hover) {
+  .eg2 .show-again:hover {
+    color: var(--ink);
+  }
+}
+
+/* ---------- accessibility and phones ---------- */
+.eg2 .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (max-width: 767px) {
+  /* 16 px keeps iOS from zooming into the composer */
+  .eg2 .composer .composer-box textarea {
+    font-size: 16px;
+  }
+  .eg2 .chat-head,
+  .eg2 .chat-scroll {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .eg2 .composer {
+    padding: 8px 12px 10px;
+  }
+  .eg2 .tool-ms {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .eg2 *,
+  .eg2 *::before,
+  .eg2 *::after {
+    transition-duration: 0.01ms !important;
+  }
+}
+.eg2 .pane:focus {
+  outline: none;
+}
