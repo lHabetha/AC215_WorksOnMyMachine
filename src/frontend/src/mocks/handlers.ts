@@ -5,7 +5,7 @@ import concepts from "./fixtures/concepts.json";
 import health from "./fixtures/health.json";
 import regions from "./fixtures/regions.json";
 import { outcome, type Outcome } from "./scenarios";
-import { cancel, chatDetail, jobView, listChats, seedState, startJob, stepDetail, type MockState } from "./v2";
+import { cancel, chatDetail, jobView, listChats, seedState, setMark, startJob, stepDetail, type MockState } from "./v2";
 
 const API = "/api/v1";
 const store = {
@@ -303,6 +303,18 @@ export const handlers = [
       for (const id of c.jobs) cancel(st.jobs[id]!, Date.now());
       saveV2(st);
       return new HttpResponse(null, { status: 204 });
+    }),
+  ),
+  http.put(
+    `${API}/searches/:searchId/places/:placeId/mark`,
+    guard(async ({ params, request }) => {
+      const mark = String(((await request.json()) as { mark?: unknown }).mark ?? "");
+      const st = v2State(); // read after the body: marks sent close together must not overwrite each other
+      const r = setMark(st, String(params.searchId), String(params.placeId), mark, Date.now());
+      if (r === "invalid") return err(422, "validation_error", "A mark is yes, no or clear.");
+      if (!r) return err(404, "not_found", "That search has no such place.");
+      saveV2(st);
+      return HttpResponse.json(r);
     }),
   ),
   http.get(

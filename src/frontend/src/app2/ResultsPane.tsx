@@ -2,7 +2,10 @@
 // check score and search score; a Default / All / Sure filter; at most 250 rows. A row picks the place (the map flies
 // to it); a place picked on the map is scrolled into view here.
 import { useEffect, useRef } from "react";
-import { FILTER_WORDS, TIER_WORDS, type TierId } from "../lib/words";
+import { FILTER_WORDS, MARK_WORDS, TIER_WORDS, type TierId } from "../lib/words";
+import { shownRound } from "./exportRound";
+import { IconThumb } from "./icons";
+import { markPlace, type Mark } from "./marks";
 import { byTier, checkScore, MAX_SHOWN, signed, TIER_COLOR, usePicked } from "./results";
 import { setApp2, useApp2, type Filter } from "./store";
 import type { Listed } from "./turn";
@@ -14,6 +17,10 @@ export default function ResultsPane({ onPick }: { onPick?: (placeId: string) => 
   const { places, total, filter } = usePicked();
   const hasView = useApp2((s) => !!s.view);
   const selected = useApp2((s) => s.selected);
+  const view = useApp2((s) => s.view);
+  const searchId = view ? (shownRound(view)?.search_id ?? null) : null;
+  const marks = useApp2((s) => (searchId ? s.marks[searchId] : undefined));
+  const markError = useApp2((s) => s.markError);
   const list = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -38,6 +45,12 @@ export default function ResultsPane({ onPick }: { onPick?: (placeId: string) => 
             : `${places.length} ${places.length === 1 ? "place" : "places"}`}
         </p>
       )}
+      {!!places.length && searchId && <p className="results-hint">{MARK_WORDS.hint}</p>}
+      {markError && (
+        <p className="results-hint results-error" role="alert">
+          {markError}
+        </p>
+      )}
       {!places.length && (
         <p className="results-empty">
           {hasView ? "Nothing here with this filter." : "Places the agent finds are listed here, most sure first."}
@@ -52,7 +65,14 @@ export default function ResultsPane({ onPick }: { onPick?: (placeId: string) => 
             </h3>
             <ul>
               {g.places.map((p) => (
-                <Row key={p.place_id} p={p} picked={p.place_id === selected} onPick={onPick} />
+                <Row
+                  key={p.place_id}
+                  p={p}
+                  picked={p.place_id === selected}
+                  onPick={onPick}
+                  mark={marks?.[p.place_id] ?? null}
+                  onMark={searchId ? (m) => void markPlace(searchId, p.place_id, m) : undefined}
+                />
               ))}
             </ul>
           </section>
@@ -62,11 +82,18 @@ export default function ResultsPane({ onPick }: { onPick?: (placeId: string) => 
   );
 }
 
-function Row({ p, picked, onPick }: { p: Listed; picked: boolean; onPick?: (id: string) => void }) {
+function Row(props: {
+  p: Listed;
+  picked: boolean;
+  onPick?: (id: string) => void;
+  mark: Mark | null;
+  onMark?: (mark: Mark | null) => void;
+}) {
+  const { p, picked, onPick, mark, onMark } = props;
   const score = checkScore(p);
   const reason = p.check?.reason ?? p.reason;
   return (
-    <li>
+    <li className="result-row" data-mark={mark ?? undefined}>
       <button
         type="button"
         className="result"
@@ -86,6 +113,7 @@ function Row({ p, picked, onPick }: { p: Listed; picked: boolean; onPick?: (id: 
               {signed(score)}
             </span>
           )}
+          {mark && <span className="result-you">{MARK_WORDS.you(mark)}</span>}
           <span className="result-score num" title="Search score">
             <span className="sr-only">, search score </span>
             {p.score.toFixed(2)}
@@ -93,6 +121,24 @@ function Row({ p, picked, onPick }: { p: Listed; picked: boolean; onPick?: (id: 
         </span>
         {reason && <span className="result-reason">{reason}</span>}
       </button>
+      {onMark && (
+        <span className="result-marks">
+          {(["yes", "no"] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              className="mark-btn"
+              data-mark={m}
+              aria-pressed={mark === m}
+              aria-label={MARK_WORDS.button(m, p.rank)}
+              title={MARK_WORDS[m]}
+              onClick={() => onMark(mark === m ? null : m)}
+            >
+              <IconThumb down={m === "no"} />
+            </button>
+          ))}
+        </span>
+      )}
     </li>
   );
 }

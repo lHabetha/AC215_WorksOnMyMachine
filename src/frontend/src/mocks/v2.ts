@@ -47,9 +47,16 @@ export interface MockChat {
   deleted?: boolean;
   jobs: string[];
 }
+export interface MockMark {
+  mark: "yes" | "no";
+  at: number;
+  lon: number;
+  lat: number;
+}
 export interface MockState {
   chats: Record<string, MockChat>;
   jobs: Record<string, MockJob2>;
+  marks?: Record<string, Record<string, MockMark>>; // search id -> place id -> the user's mark
 }
 
 /** Mock seconds per recorded second: a recorded 83 s search plays in ~28 s. */
@@ -183,24 +190,30 @@ export function chatDetail(st: MockState, id: string, now: number): S["ChatDetai
     });
     for (const e of v.events) {
       const d = e.data as Record<string, unknown>;
-      if (e.type === "searches")
-        for (const s of (d as S["SearchesData"]).searches)
-          if (!searches.has(s.id))
-            searches.set(s.id, {
-              search: {
-                id: s.id,
-                chat_id: c.id,
-                handle: s.handle,
-                title: s.title,
-                year: 2025,
-                potential_results: 100,
-                rounds: 0,
-                shown: 0,
-                schema_version: 1,
-                created_at: e.at,
-                updated_at: e.at,
-              },
-            });
+      // A recorded follow-up may name its search only in its rounds (the fixtures are separate recordings).
+      const named =
+        e.type === "searches"
+          ? (d as S["SearchesData"]).searches
+          : e.type === "round"
+            ? [{ id: String(d.search_id), handle: `s${searches.size + 1}`, title: j.text }]
+            : [];
+      for (const s of named)
+        if (!searches.has(s.id))
+          searches.set(s.id, {
+            search: {
+              id: s.id,
+              chat_id: c.id,
+              handle: s.handle,
+              title: s.title,
+              year: 2025,
+              potential_results: 100,
+              rounds: 0,
+              shown: 0,
+              schema_version: 1,
+              created_at: e.at,
+              updated_at: e.at,
+            },
+          });
       const sd = searches.get(String(d.search_id));
       if (!sd) continue;
       if (e.type === "scope") sd.scope = (d as S["ScopeData"]).scope;
@@ -211,7 +224,41 @@ export function chatDetail(st: MockState, id: string, now: number): S["ChatDetai
       }
     }
   }
+  for (const [sid, sd] of searches) sd.labels = userLabels(st, sid);
   return { chat: summary(c, st), messages, searches: [...searches.values()] };
+}
+
+/** PUT /searches/{id}/places/{id}/mark: the user's Yes / No ("clear" takes it away); null when the search never
+ * listed that place. */
+export function setMark(st: MockState, searchId: string, placeId: string, mark: string, now: number) {
+  if (!["yes", "no", "clear"].includes(mark)) return "invalid" as const;
+  let place: { lon: number; lat: number } | undefined;
+  for (const j of Object.values(st.jobs))
+    for (const e of FIXTURES[j.fixture]!.events)
+      if (e.type === "round" && e.data.search_id === searchId)
+        place ??= (e.data.results as S["ResultItem"][]).find((r) => r.place_id === placeId);
+  if (!place) return null;
+  const m = ((st.marks ??= {})[searchId] ??= {});
+  if (mark === "clear") delete m[placeId];
+  else m[placeId] = { mark: mark as "yes" | "no", at: now, lon: place.lon, lat: place.lat };
+  return { search_id: searchId, place_id: placeId, mark };
+}
+
+/** A search's user marks as labels (source "user"): yes = sure_yes +1, no = sure_no -1. */
+function userLabels(st: MockState, searchId: string): S["Label"][] {
+  return Object.entries(st.marks?.[searchId] ?? {}).map(([placeId, m]) => ({
+    id: `${placeId.slice(0, 24)}${String(m.at).slice(-12).padStart(12, "0")}`,
+    search_id: searchId,
+    place_id: placeId,
+    label: m.mark === "yes" ? "sure_yes" : "sure_no",
+    score: m.mark === "yes" ? 1 : -1,
+    source: "user",
+    bias: "none",
+    lon: m.lon,
+    lat: m.lat,
+    year: 2025,
+    created_at: iso(m.at),
+  }));
 }
 
 /** GET /steps/{id}: a step's full input and output, from its tool_start / tool_end events. */

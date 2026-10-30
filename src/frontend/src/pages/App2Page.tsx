@@ -8,6 +8,7 @@ import ChatsPane, { ChatsRail } from "../app2/ChatsPane";
 import MapPane from "../app2/MapPane";
 import ResultsPane from "../app2/ResultsPane";
 import Shell, { type PhoneTab } from "../app2/Shell";
+import { useMarksLoader } from "../app2/marks";
 import { usePicked } from "../app2/results";
 import { chatsChanged, setApp2 } from "../app2/store";
 import { useChat } from "../app2/useChat";
@@ -31,6 +32,7 @@ export default function App2Page() {
     if (!chat.busy) queueMicrotask(chatsChanged);
   }
   const listedCount = usePicked().places.length;
+  useMarksLoader(chatId);
   // Escape lets go of the picked place (not while typing).
   useEffect(() => {
     const esc = (e: KeyboardEvent) => {
