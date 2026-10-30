@@ -35,6 +35,7 @@ class SearchSettings(BaseSettings):
     # v2 (search agent v2, earthgrep_search.scanv2): the scan rule's n and how many cells a v2 scan keeps (E1 sets both)
     scan_n_cells: int = Field(SCAN_N_CELLS, ge=1)  # n of max(0.6 % of the scope, n): what a 0.5 s query scans
     v2_top_cells: int = Field(100_000, ge=100)  # cap on best cells kept (200 per place asked for, >= top_cells)
+    cell_cache: int = Field(1_000_000, ge=1)  # cell vectors remembered for LR (earthgrep_search.cellcache)
 
     # /v1/vectors
     vectors_source: str = "gcs"  # tile index whose files are read: "gcs" (Google's bucket) or "sourcecoop"

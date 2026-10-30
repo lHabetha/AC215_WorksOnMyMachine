@@ -188,12 +188,28 @@ def test_v2_endpoints_answer_501_until_built(client):
     assert "cells" not in client.post("/v1/search", json=query(), headers=TOKEN).json()["sites"][0]
     assert client.post("/v1/search", json=query(k_sites=500), headers=TOKEN).status_code == 200
     assert client.post("/v1/search", json=query(k_sites=501), headers=TOKEN).status_code == 422
-    vec = {"points": [{"id": 1, "lon": -71, "lat": 42}], "return_cells": True}
-    assert client.post("/v1/vectors", json=vec, headers=TOKEN).status_code == 501
     poly = {"type": "Polygon", "coordinates": [[[-71, 42], [-70.9, 42], [-70.9, 42.1], [-71, 42]]]}
     assert client.post("/v1/scopes", json={"geometry": poly}, headers=TOKEN).status_code == 501
     assert client.get("/v1/scopes/sc1", headers=TOKEN).status_code == 501
     assert client.post("/v1/sample", json={"scope_id": "sc1"}, headers=TOKEN).status_code == 501
+
+
+def test_v2_sample(client):
+    """P18: seeded random cells of the scope, kept on the box for LR."""
+    body = {"regions": ["US-BB"], "n": 50, "seed": 1, "return_vectors": True}
+    a = client.post("/v1/sample", json=body, headers=TOKEN).json()
+    b = client.post("/v1/sample", json=body, headers=TOKEN).json()
+    assert a["cells"] == b["cells"]
+    assert len(a["cells"]) == 50
+    assert a["cells_in_scope"] == 1500
+    assert len(a["cells"][0]["vector"]) == 64
+    st = client.app.state.search
+    assert st.cells.get("l40-2024", np.array([c["cell_id"] for c in a["cells"]], np.uint64))[1].all()
+    near = [a["cells"][0]["lon"], a["cells"][0]["lat"]]
+    c = client.post("/v1/sample", json=body | {"exclude": [near], "return_vectors": False}, headers=TOKEN).json()
+    assert len(c["cells"]) < 50
+    assert "vector" not in c["cells"][0] or c["cells"][0]["vector"] is None
+    assert client.post("/v1/sample", json={"regions": ["DE"]}, headers=TOKEN).status_code == 422
     lr = {"anchor": [0.1] * 64, "places": [{"cell_ids": [1, 2], "y": 1, "weight": 1}], "regions": ["US-MA"]}
     assert client.post("/v1/lr", json=lr, headers=TOKEN).status_code == 501
     assert client.post("/v1/lr", json=lr, headers={}).status_code == 401
