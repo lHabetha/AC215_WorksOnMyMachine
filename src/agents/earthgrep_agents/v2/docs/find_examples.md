@@ -24,6 +24,9 @@ same elsewhere.
 many the source knows in the scope; it updates `expected_results`), and one line per new example: `e7`, source,
 name, region, Haiku's label, accepted, reason.
 
+Where only Sentinel-2 (10 m) imagery exists, an example Haiku cannot judge (`unsure`) is accepted as `likely_yes`,
+because the source vouches for it; the label says so. Unsure examples are always shown with the results.
+
 Status: `ready` (at least 8 accepted from at least 3 areas: search now), `can_search` (3 to 7 accepted), `cannot`
 (fewer than 3), `refused` (no scope yet), `error`.
 

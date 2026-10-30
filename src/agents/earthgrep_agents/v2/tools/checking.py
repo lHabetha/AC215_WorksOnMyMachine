@@ -1,5 +1,10 @@
 """Running a check for a tool (find_examples, check): places -> Checker -> labels in the store and check_result
-events as Haiku answers. One place = one CheckItem; the label belongs to this search only (no label sharing)."""
+events as Haiku answers. One place = one CheckItem; the label belongs to this search only (no label sharing).
+
+Lenient examples (settings.check_lenient_examples, on by default; Linus, 30 Oct): an example that a source vouches
+for (OSM, Wikidata, a geocoded web place) and that Haiku calls unsure on a coarse image (>= COARSE_IMAGE_M per pixel,
+Sentinel-2) is labelled likely_yes (+0.5) instead, so it is accepted and seeds the search and LR. Haiku's own label
+stays in raw_label, the reason in cap_reason. On sharp images, and for search results, Haiku's unsure stands."""
 
 from collections import Counter
 from datetime import UTC, datetime
@@ -7,6 +12,7 @@ from uuid import UUID
 
 from earthgrep.agent_schemas import (
     CheckBias,
+    CheckLabel,
     CheckResultData,
     ConceptCard,
     EventType,
@@ -14,6 +20,7 @@ from earthgrep.agent_schemas import (
     LabelSource,
     LlmPurpose,
     Place,
+    PlaceOrigin,
     new_id,
 )
 from earthgrep_agents.v2.api import CheckItem, CheckRequest, CheckVerdict, ToolContext
@@ -35,6 +42,25 @@ def coarse_note(verdicts: list[CheckVerdict]) -> str | None:
         "open imagery covers those places (e.g. NAIP skips restricted federal land), so small features cannot be "
         "seen there; tell the user if it matters"
     )
+
+
+LENIENT_REASON = "lenient: trusted source on coarse imagery"
+TRUSTED_SOURCES = ("osm", "wikidata", "places")
+
+
+def lenient(v: CheckVerdict, place: Place) -> CheckVerdict:
+    """unsure -> likely_yes for an example from a trusted source on a coarse image (see the module doc). Only when
+    Haiku itself said unsure: a "no" that the sharpness cap turned into unsure stays unsure."""
+    if (
+        place.origin is PlaceOrigin.example
+        and str(place.source) in TRUSTED_SOURCES
+        and v.label is CheckLabel.unsure
+        and v.raw_label is CheckLabel.unsure
+        and (v.image_gsd_m or 0) >= COARSE_IMAGE_M
+    ):
+        v.label = CheckLabel.likely_yes
+        v.cap_reason = f"{v.cap_reason}; {LENIENT_REASON}" if v.cap_reason else LENIENT_REASON
+    return v
 
 
 def chip_url(chip_id: str | None) -> str | None:
@@ -63,7 +89,11 @@ async def check_places(
         exclude=exclude or [],
     )
 
+    relax = ctx.settings.check_lenient_examples
+
     async def on_verdict(v: CheckVerdict) -> None:
+        if relax:
+            lenient(v, by_id[v.place_id])
         if v.label is None:
             return
         await ctx.events.emit(
@@ -86,6 +116,8 @@ async def check_places(
 
     call = ctx.call(LlmPurpose.check)
     verdicts = await ctx.checker.check(call, req, on_verdict)
+    if relax:  # also for a checker that returns copies of what it streamed
+        verdicts = [lenient(v, by_id[v.place_id]) for v in verdicts]
     now = datetime.now(UTC)
     labels = [
         Label(
