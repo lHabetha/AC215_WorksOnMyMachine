@@ -38,6 +38,10 @@ class AgentSettings(Settings):
     vision_llm_concurrency: int = Field(16, ge=1, validation_alias="AGENT_VISION_LLM_CONCURRENCY")
     web_max_uses: int = Field(4, ge=0)  # per orchestrator request, for web_search and web_fetch each
     chip_px: int = Field(512, ge=128, le=1024)
+    # v2 check: chips wider than chip_wide_m are fetched at chip_px_wide, so a 2 km NAIP chip shows 1.95 m pixels
+    # instead of 3.9 m; a coarse source (Sentinel-2) is shrunk back to chip_px before Haiku (no detail to gain).
+    chip_px_wide: int = Field(1024, ge=128, le=1024, validation_alias="AGENT_CHIP_PX_WIDE")
+    chip_wide_m: float = Field(1000.0, gt=0, validation_alias="AGENT_CHIP_WIDE_M")
     worker_name: str = Field(default_factory=socket.gethostname, validation_alias="EG_VM_NAME")  # in query_runs
     store: str | None = None  # EARTHGREP_STORE: gs://earthgrep-dev-layers on the VMs -> traces go to <store>/traces/
     trace_dir: Path = Path("data/traces")

@@ -16,6 +16,7 @@ import asyncio
 import base64
 import dataclasses
 import hashlib
+import io
 import json
 import math
 import random
@@ -142,6 +143,32 @@ def chip_width(item: CheckItem, card: ConceptCard) -> int:
     else:
         w = 1.2 * card.typical_size_m if card.typical_size_m else 600.0
     return int(min(max(w, CHIP_MIN_M), CHIP_MAX_M))
+
+
+COARSE_SOURCE_M = 5.0  # a source this coarse gains nothing from wide-chip pixels: shrink to chip_px for Haiku
+
+
+def chip_pixels(size_m: float, s: AgentSettings) -> int:
+    """Pixels to fetch: chip_px_wide for chips wider than chip_wide_m (Linus, 30 Oct: 1024 px above ~1 km)."""
+    return s.chip_px_wide if size_m > s.chip_wide_m else s.chip_px
+
+
+def fit_for_haiku(chip: dict[str, Any], size_m: float, s: AgentSettings) -> dict[str, Any]:
+    """A wide chip from a coarse source (Sentinel-2) back at chip_px: the extra pixels hold no detail, only tokens."""
+    native = chip.get("native_gsd_m")
+    if not native or float(native) < COARSE_SOURCE_M or (chip.get("px") or 0) <= s.chip_px:
+        return chip
+    from PIL import Image
+
+    img = (
+        Image.open(io.BytesIO(chip["image_bytes"]))
+        .convert("RGB")
+        .resize((s.chip_px, s.chip_px), Image.Resampling.LANCZOS)
+    )
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=85)
+    eff = max(float(native), size_m / s.chip_px)
+    return chip | {"image_bytes": buf.getvalue(), "px": s.chip_px, "effective_gsd_m": round(eff, 3)}
 
 
 # ---- caps ----------------------------------------------------------------------------------------------------------
@@ -272,7 +299,7 @@ class HaikuChecker:
         chip_sem = asyncio.Semaphore(self.s.vision_concurrency)
         llm_sem = asyncio.Semaphore(self.s.haiku_concurrency)
         sources: Counter[str] = Counter()  # imagery per check, in the log line (which source answered where)
-        stats = {"chip_ms": 0, "haiku_ms": 0, "rate_limited": 0, "capped": 0, "errors": 0}
+        stats = {"chip_ms": 0, "haiku_ms": 0, "rate_limited": 0, "capped": 0, "errors": 0, "wide_px": 0}
         system = _prompt("check_system")
         extra = bias_text(req.bias, req.exclude)
         retries0 = self.fetcher.retries
@@ -281,20 +308,24 @@ class HaikuChecker:
         async def one(item: CheckItem) -> CheckVerdict:
             t = time.monotonic()
             size = chip_width(item, req.card)
+            px = chip_pixels(size, self.s)
             try:
                 async with chip_sem:
                     chip = await self.fetcher.run(
-                        lambda: self.chips.outlined_chip(item.lon, item.lat, item.geometry, size, self.s.chip_px),
+                        lambda: self.chips.outlined_chip(item.lon, item.lat, item.geometry, size, px),
                         time.monotonic() + CHIP_WAIT_S,
                     )
                 stats["chip_ms"] += int((time.monotonic() - t) * 1000)
+                stats["wide_px"] += px > self.s.chip_px
+                stored: bytes = chip["image_bytes"]  # the app shows what was fetched (outlined)
+                chip = fit_for_haiku(chip, size, self.s)
                 data: bytes = chip["image_bytes"]
                 src = str(chip.get("source") or "") or None
                 gsd = chip.get("effective_gsd_m") or chip.get("native_gsd_m") or chip.get("gsd_m")
                 img: dict[str, Any] = {"image_source": src, "image_gsd_m": round(float(gsd), 2) if gsd else None}
                 sources[src or "?"] += 1
                 if not self.chips.stores_chips and self.chip_store is not None:
-                    await self.chip_store(str(chip["chip_id"]), data)
+                    await self.chip_store(str(chip["chip_id"]), stored)
                 text = "\n\n".join(x for x in (card_text(req.card), image_line(chip, size), extra) if x)
                 async with llm_sem:
                     th = time.monotonic()
