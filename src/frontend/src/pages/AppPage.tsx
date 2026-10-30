@@ -49,7 +49,8 @@ function Workspace({ id }: { id: string }) {
       .then((s) => {
         if (!live) return;
         if (!s.authenticated) toTry();
-        else if (s.features?.harness === "v2") navigate("/app2", { replace: true }); // v2 stacks land on the new app
+        else if (s.features?.harness === "v2")
+          navigate("/app2", { replace: true }); // v2 stacks land on the new app
         else setUser(s.user ?? null);
       })
       .catch((e: unknown) => e instanceof SessionExpired && toTry());
