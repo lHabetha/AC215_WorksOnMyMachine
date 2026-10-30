@@ -31,6 +31,15 @@ export default function App2Page() {
     if (!chat.busy) queueMicrotask(chatsChanged);
   }
   const listedCount = usePicked().places.length;
+  // Escape lets go of the picked place (not while typing).
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (e.key === "Escape" && !t?.closest("textarea, input")) setApp2({ selected: null });
+    };
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
+  }, []);
   // The app needs a session: without one, sign in and come back here.
   useEffect(() => {
     let live = true;

@@ -24,15 +24,15 @@ export default function ResultsPane({ onPick }: { onPick?: (placeId: string) => 
 
   return (
     <div className="results-body">
-      <div className="results-filter" role="radiogroup" aria-label="Show">
+      <div className="results-filter" role="group" aria-label="Show">
         {FILTERS.map((f) => (
-          <button key={f} type="button" role="radio" aria-checked={filter === f} onClick={() => setApp2({ filter: f })}>
+          <button key={f} type="button" aria-pressed={filter === f} onClick={() => setApp2({ filter: f })}>
             {FILTER_WORDS[f]}
           </button>
         ))}
       </div>
       {hasView && (
-        <p className="results-count num" aria-live="polite">
+        <p className="results-count num">
           {total > places.length
             ? `${places.length} of ${total} shown${total > MAX_SHOWN ? "; the export has all" : ""}`
             : `${places.length} ${places.length === 1 ? "place" : "places"}`}
@@ -82,10 +82,12 @@ function Row({ p, picked, onPick }: { p: Listed; picked: boolean; onPick?: (id: 
           <span className="result-where">{p.region ?? `${p.lat.toFixed(3)}, ${p.lon.toFixed(3)}`}</span>
           {score !== null && (
             <span className="result-check num" title="Check score, −1 to +1">
+              <span className="sr-only">, check </span>
               {signed(score)}
             </span>
           )}
           <span className="result-score num" title="Search score">
+            <span className="sr-only">, search score </span>
             {p.score.toFixed(2)}
           </span>
         </span>

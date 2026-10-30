@@ -18,6 +18,10 @@ export function AccountWheel() {
   const menu = useRef<HTMLDivElement>(null);
   const close = useCallback(() => setAt(null), []);
 
+  // A plain panel, not an ARIA menu: Tab moves through it; it opens with focus on its first control.
+  useEffect(() => {
+    if (at) menu.current?.querySelector<HTMLElement>("button:not([disabled]), input")?.focus();
+  }, [at]);
   useEffect(() => {
     if (!at) return;
     const away = (e: PointerEvent) => {
@@ -52,7 +56,6 @@ export function AccountWheel() {
         className="icon-btn account-btn"
         title={PANE_WORDS.account}
         aria-label={PANE_WORDS.account}
-        aria-haspopup="menu"
         aria-expanded={!!at}
         onClick={toggle}
       >
@@ -60,7 +63,13 @@ export function AccountWheel() {
         {user && <span className="account-name">{user.name || user.email}</span>}
       </button>
       {at && (
-        <div ref={menu} className="account-menu" role="menu" style={{ left: at.left, bottom: at.bottom }}>
+        <div
+          ref={menu}
+          className="account-menu"
+          role="group"
+          aria-label={PANE_WORDS.account}
+          style={{ left: at.left, bottom: at.bottom }}
+        >
           {user && (
             <div className="account-who">
               <strong>{user.name}</strong>
@@ -69,26 +78,25 @@ export function AccountWheel() {
             </div>
           )}
           {features?.show_cost && (
-            <label className="account-item account-switch" role="menuitemcheckbox" aria-checked={showCost}>
+            <label className="account-item account-switch">
               <span>Show cost</span>
               <input type="checkbox" checked={showCost} onChange={(e) => setApp2({ showCost: e.target.checked })} />
             </label>
           )}
           {user?.role === "admin" && (
-            <button type="button" className="account-item" role="menuitem" onClick={() => navigate("/app/users")}>
+            <button type="button" className="account-item" onClick={() => navigate("/app/users")}>
               Manage users
             </button>
           )}
-          <button type="button" className="account-item" role="menuitem" disabled>
+          <button type="button" className="account-item" disabled>
             Settings <span className="later">later</span>
           </button>
-          <button type="button" className="account-item" role="menuitem" disabled>
+          <button type="button" className="account-item" disabled>
             Billing <span className="later">later</span>
           </button>
           <button
             type="button"
             className="account-item"
-            role="menuitem"
             onClick={() =>
               signOut()
                 .catch(() => undefined)

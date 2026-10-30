@@ -46,6 +46,16 @@ export default function Shell(props: ShellProps) {
   useEffect(() => saveLayout(saved), [saved]);
 
   const phone = viewport < PHONE_BELOW;
+  // Phone: a tab switch hides the pane that had focus; focus the pane now shown, so the keyboard and screen readers
+  // stay where the eye is (unless focus is already inside it, as in its own tab button).
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!phone) return;
+    const pane = root.current?.querySelector<HTMLElement>(`.pane[data-pane="${tab}"]`);
+    const active = document.activeElement;
+    if (pane && active && active !== document.body && !pane.contains(active) && !active.closest(".tabs"))
+      pane.focus({ preventScroll: true });
+  }, [phone, tab]);
   const l = fit(saved, viewport);
   const width = (id: PaneId) => (phone ? undefined : l[id]);
   // A drag works on what is drawn, so a pane squeezed by a small window grows from where it is.
@@ -59,7 +69,7 @@ export default function Shell(props: ShellProps) {
     });
 
   return (
-    <div className={`eg2 ${phone ? "phone" : "desk"}`} data-tab={tab}>
+    <div ref={root} className={`eg2 ${phone ? "phone" : "desk"}`} data-tab={tab}>
       <div className="panes">
         {l.chatsOpen || phone ? (
           <aside
@@ -67,6 +77,7 @@ export default function Shell(props: ShellProps) {
             style={{ width: width("chats") }}
             aria-label={PANE_WORDS.chats}
             data-pane="chats"
+            tabIndex={-1}
           >
             <header className="pane-head">
               <h2>{PANE_WORDS.chats}</h2>
@@ -100,12 +111,18 @@ export default function Shell(props: ShellProps) {
           <Splitter id="chats" width={l.chats} edge="right" onResize={drag} label={PANE_WORDS.chats} />
         )}
 
-        <main className="pane chat" style={{ width: width("chat") }} aria-label={PANE_WORDS.chat} data-pane="chat">
+        <main
+          className="pane chat"
+          style={{ width: width("chat") }}
+          aria-label={PANE_WORDS.chat}
+          data-pane="chat"
+          tabIndex={-1}
+        >
           {props.chat}
         </main>
         {!phone && <Splitter id="chat" width={l.chat} edge="right" onResize={drag} label={PANE_WORDS.chat} />}
 
-        <section className="pane map" aria-label={PANE_WORDS.map} data-pane="map">
+        <section className="pane map" aria-label={PANE_WORDS.map} data-pane="map" tabIndex={-1}>
           {props.map}
         </section>
 
@@ -119,6 +136,7 @@ export default function Shell(props: ShellProps) {
               style={{ width: width("results") }}
               aria-label={PANE_WORDS.results}
               data-pane="results"
+              tabIndex={-1}
             >
               <header className="pane-head">
                 <h2>{PANE_WORDS.results}</h2>

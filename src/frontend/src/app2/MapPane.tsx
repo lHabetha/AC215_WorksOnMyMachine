@@ -93,5 +93,12 @@ function Canvas({ onMap }: { onMap?: (m: MapLibreMap | null) => void }) {
     };
   }, []);
 
-  return <div ref={box} className="map-canvas" role="region" aria-label="Map" />;
+  return (
+    <div
+      ref={box}
+      className="map-canvas"
+      role="region"
+      aria-label="Map of the listed places (the same places are under Results)"
+    />
+  );
 }
