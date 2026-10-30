@@ -6,6 +6,7 @@ from typing import Literal
 
 from pydantic import Field
 
+from earthgrep.agent_schemas import MESSAGE_BUDGET_USD, MESSAGE_WALL_S, WRAP_UP_S
 from earthgrep.config import Settings
 
 
@@ -41,3 +42,18 @@ class AgentSettings(Settings):
     store: str | None = None  # EARTHGREP_STORE: gs://earthgrep-dev-layers on the VMs -> traces go to <store>/traces/
     trace_dir: Path = Path("data/traces")  # EARTHGREP_TRACE_DIR: where traces go without a gs:// store
     fakes: bool = False  # EARTHGREP_FAKES=1: scripted LLM + fake tools + fake search (make up, e2e test)
+
+    # ---- search agent v2 (contract P08, docs/agent/CONTRACTS.md). Only where AGENT_HARNESS=v2 (dev stack) ----
+    agent_harness: Literal["ms2", "v2"] = Field("ms2", validation_alias="AGENT_HARNESS")
+    # Streamed thinking: the API returns a readable summary only with display "summarized" ("omitted" = empty).
+    thinking_display: Literal["summarized", "omitted"] = Field("summarized", validation_alias="AGENT_THINKING_DISPLAY")
+    process_detail: Literal["full", "summary"] = Field("full", validation_alias="AGENT_PROCESS_DETAIL")  # tool output
+    show_cost: bool = Field(True, validation_alias="AGENT_SHOW_COST")  # cost per message in the app
+    message_wall_s: float = Field(MESSAGE_WALL_S, gt=0, validation_alias="AGENT_MESSAGE_WALL_S")  # G7 stop
+    wrap_up_s: float = Field(WRAP_UP_S, gt=0, validation_alias="AGENT_WRAP_UP_S")  # G7 wrap up
+    message_budget_usd: float = Field(MESSAGE_BUDGET_USD, gt=0, validation_alias="AGENT_MESSAGE_BUDGET_USD")
+    web_search_max_uses: int = Field(50, ge=0, validation_alias="AGENT_WEB_SEARCH_MAX_USES")  # high: never binds
+    haiku_concurrency: int = Field(16, ge=1, validation_alias="AGENT_HAIKU_CONCURRENCY")  # check calls at once
+    lr_enabled: bool = Field(True, validation_alias="AGENT_LR")  # search(type="refine"); off = "not available"
+    lr_timeout_s: float = Field(60, gt=0, validation_alias="AGENT_LR_TIMEOUT_S")
+    polygon_enabled: bool = Field(False, validation_alias="AGENT_POLYGONS")  # set_polygon; off = "not supported yet"

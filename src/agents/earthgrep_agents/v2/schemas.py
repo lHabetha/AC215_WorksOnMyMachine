@@ -1,0 +1,325 @@
+"""Inputs and outputs of the v2 agent's tools (contract P02, docs/agent/CONTRACTS.md).
+
+Seven Earthgrep tools: set_scope, set_polygon, find_examples, search, check, show, find_feedback. Web search and
+web fetch are Anthropic server tools (`web_search`, `web_fetch`), used freely; they have no models here, the Meter
+counts them. The JSON schema of each `*In` model is the tool's input_schema; its doc (v2/docs/<tool>.md, DRAFT) is
+the description. Every output ends with `status`, `next` (one sentence computed from the data) and `budget`.
+
+The model refers to searches by handle (`s1`) and to places by ref: `e7` = example 7 of the search, `r2.15` = rank
+15 of round 2. Code maps refs to uuids; the model never sees uuids, place names go to Haiku never.
+"""
+
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from earthgrep.agent_schemas import (
+    DEFAULT_POTENTIAL,
+    EXAMPLES_PER_CALL,
+    MAX_EXAMPLES_PER_CALL,
+    MAX_POTENTIAL,
+    MAX_SHOWN,
+    Budget,
+    CantAnswerReason,
+    CheckBias,
+    CheckLabel,
+    Complaint,
+    ConceptCard,
+    Diagnosis,
+    ExampleSource,
+    Gate,
+    LoopStep,
+    Resolution,
+    SearchType,
+    ShowFilter,
+    Tier,
+    ToolStatus,
+)
+
+SearchHandle = str  # "s1"
+HANDLE = r"^s[1-9][0-9]*$"
+HANDLE_OR_NEW = r"^(new|s[1-9][0-9]*)$"
+PLACE_REF = r"^(e[1-9][0-9]*|r[1-9][0-9]*\.[1-9][0-9]*)$"
+
+SERVER_TOOLS = ("web_search", "web_fetch")  # Anthropic's; max_uses from settings
+
+
+class ToolIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class ToolOut(BaseModel):
+    """What every tool result carries. A gate refusal is status=refused with `gate` set and nothing else filled."""
+
+    model_config = ConfigDict(extra="forbid")
+    status: ToolStatus
+    next: str = Field(max_length=300)  # one sentence: what the data suggests doing now
+    budget: Budget
+    gate: Gate | None = None  # the gate that refused or warned
+    warnings: list[str] = Field(default_factory=list)  # G6, thin negatives, coarse images, ...
+
+
+# ---- set_scope -------------------------------------------------------------------------------------------------------
+
+
+class SetScopeIn(ToolIn):
+    """Opens a search (search_id="new") or changes one. No year: code always searches 2025."""
+
+    search_id: str = Field(pattern=HANDLE_OR_NEW)
+    title: str = Field(min_length=1, max_length=80, description="What is searched, e.g. 'Golf courses'")
+    user_words: str = Field(max_length=500, description="The user's phrase, verbatim")
+    regions: list[str] = Field(min_length=1, max_length=60, description="Region terms: names, ISO codes, groups")
+    resolution_m: Resolution
+    concept_card: ConceptCard
+    expected_results: int | None = Field(None, ge=0, le=MAX_POTENTIAL)
+    expected_basis: str | None = Field(None, max_length=200)
+    potential_results: int = Field(DEFAULT_POTENTIAL, ge=1, le=MAX_POTENTIAL, description="Only from the user's words")
+    visible: bool = Field(description="Can the thing be seen in yearly 10 m embeddings at all?")
+    visible_reason: str = Field(max_length=200)
+    change_over_time: bool = Field(False, description="The user asks about change between years")
+
+
+class Security(BaseModel):
+    flags: list[str] = Field(default_factory=list)  # empty for now (private homes, military bases later)
+    action: Literal["none"] = "none"
+
+
+class SetScopeOut(ToolOut):
+    search_id: SearchHandle
+    search_possible: bool | None = None  # None while needs_polygon / unresolved / ambiguous
+    reason_code: CantAnswerReason | None = None
+    reason: str | None = None  # one sentence for the user
+    scope_line: str | None = None  # "Massachusetts · 2025 · 40 m"
+    regions: list[str] = Field(default_factory=list)  # index region ids resolved
+    unresolved_terms: list[str] = Field(default_factory=list)  # need set_polygon
+    candidates: list[str] = Field(default_factory=list)  # ambiguous_place: what the name could mean
+    cells: int | None = None
+    scan_cells: int | None = None
+    coverage: float | None = None
+    expected_results: int | None = None
+    potential_results: int = DEFAULT_POTENTIAL
+    security: Security = Security()
+
+
+# ---- set_polygon -----------------------------------------------------------------------------------------------------
+
+PolygonStrategy = Literal["admin", "theme", "wikidata", "padus", "web_list"]
+
+
+class PolygonPart(ToolIn):
+    strategy: PolygonStrategy
+    query: str = Field(min_length=1, max_length=200, description="'Barnstable County', 'national parks', ...")
+    country: str | None = Field(None, description="ISO code; required for theme recipes")
+    theme: str | None = Field(None, description="national_parks | protected_areas | military | forests | ...")
+    osm_relation: int | None = None
+    url: str | None = Field(None, description="web_list: the page or file the list came from")
+    names: list[str] = Field(default_factory=list, max_length=500, description="web_list: place names")
+
+
+class SetPolygonIn(ToolIn):
+    """Builds an area that is not a whole index region and makes it the search's mask."""
+
+    search_id: str = Field(pattern=HANDLE)
+    label: str = Field(min_length=1, max_length=120, description="Scope line, e.g. '63 US national parks'")
+    parts: list[PolygonPart] = Field(min_length=1, max_length=20)
+    combine: Literal["union", "intersect", "minus"] = "union"  # minus: first part minus the rest
+    buffer_m: float | None = Field(None, gt=-50_000, le=50_000, description="Grow (or shrink) the result")
+
+
+class PartFound(BaseModel):
+    query: str
+    found: int  # features found
+    area_km2: float
+    note: str | None = None  # "OSM 0 / Wikidata 15"
+
+
+class SetPolygonOut(ToolOut):
+    search_id: SearchHandle
+    search_possible: bool | None = None
+    reason_code: CantAnswerReason | None = None
+    reason: str | None = None
+    scope_line: str | None = None
+    parts: list[PartFound] = Field(default_factory=list)
+    candidates: list[str] = Field(default_factory=list)
+    area_km2: float | None = None
+    cells: int | None = None
+    scan_cells: int | None = None
+    coverage: float | None = None
+    expected_results: int | None = None
+
+
+# ---- find_examples ---------------------------------------------------------------------------------------------------
+
+
+class WebPlace(ToolIn):
+    name: str = Field(min_length=1, max_length=200)
+    near: str | None = Field(None, max_length=200, description="Town / region to geocode in")
+    url: str | None = None
+
+
+class FindExamplesIn(ToolIn):
+    """Adds example places and checks them with Haiku in the same call. Examples may lie outside the scope."""
+
+    search_id: str = Field(pattern=HANDLE)
+    source: ExampleSource
+    osm_tags: list[str] = Field(default_factory=list, max_length=10, description="osm: e.g. ['leisure=golf_course']")
+    wikidata_class: str | None = Field(None, pattern=r"^Q[1-9][0-9]*$")
+    places: list[WebPlace] = Field(default_factory=list, max_length=MAX_EXAMPLES_PER_CALL)
+    region: str | None = Field(None, description="Where to look; default the search's scope")
+    limit: int = Field(EXAMPLES_PER_CALL, ge=1, le=MAX_EXAMPLES_PER_CALL)
+
+
+class ExampleBrief(BaseModel):
+    ref: str  # e7
+    source: ExampleSource
+    name: str | None = None
+    region: str | None = None
+    label: CheckLabel | None = None
+    accepted: bool
+    reason: str | None = None
+
+
+class FindExamplesOut(ToolOut):
+    search_id: SearchHandle
+    added: int = 0
+    accepted: int = 0  # of this call
+    total_accepted: int = 0  # of the search
+    areas: int = 0  # distinct areas among all accepted
+    exists_in_scope: int | None = None  # how many the source knows in the scope
+    expected_results: int | None = None  # updated
+    examples: list[ExampleBrief] = Field(default_factory=list)
+
+
+# ---- search ----------------------------------------------------------------------------------------------------------
+
+
+class SearchIn(ToolIn):
+    """Runs one round. initial = mean of the accepted examples; refine = anchored LR on this search's labels."""
+
+    search_id: str = Field(pattern=HANDLE)
+    type: SearchType
+
+
+class TopResult(BaseModel):
+    ref: str  # r2.1
+    score: float
+    region: str | None = None
+    tier: Tier = Tier.unchecked  # a place this search checked before keeps its label
+
+
+class SearchOut(ToolOut):
+    search_id: SearchHandle
+    round: int | None = None
+    type: SearchType | None = None
+    results: int = 0
+    already_labelled: int = 0
+    cells_in_scope: int | None = None
+    cells_scanned: int | None = None
+    seconds: float | None = None
+    changed: str | None = None  # "Changed since round 1: LR on 100 labels"
+    top: list[TopResult] = Field(default_factory=list, max_length=10)
+
+
+# ---- check -----------------------------------------------------------------------------------------------------------
+
+
+class CheckIn(ToolIn):
+    """Haiku scores places from -1 to +1. results = every potential result of the round (default: the latest)."""
+
+    search_id: str = Field(pattern=HANDLE)
+    target: Literal["examples", "results", "places"] = "results"
+    round: int | None = Field(None, ge=1)
+    places: list[str] = Field(default_factory=list, max_length=MAX_POTENTIAL, description="target=places: refs")
+    bias: CheckBias = CheckBias.none
+    exclude: list[str] = Field(default_factory=list, max_length=8, description="bias=exclude: look-alikes")
+    features: list[str] | None = Field(None, max_length=6, description="Rewritten defining features")
+    recheck: bool = Field(False, description="Check again places that already have a label (new bias)")
+
+
+class RankBand(BaseModel):
+    ranks: str  # "1-10"
+    checked: int
+    yes_rate: float
+
+
+class Instead(BaseModel):
+    what: str
+    count: int
+
+
+class CheckOut(ToolOut):
+    search_id: SearchHandle
+    round: int | None = None
+    checked: int = 0
+    kept_labels: int = 0  # already checked in this search
+    tier_counts: dict[Tier, int] = Field(default_factory=dict)
+    found: int = 0  # sure_yes + likely_yes
+    expected: int | None = None
+    diagnosis: Diagnosis | None = None
+    bands: list[RankBand] = Field(default_factory=list)
+    instead: list[Instead] = Field(default_factory=list, max_length=5)
+    capped: int = 0  # labels capped by image sharpness
+    thin_negatives: bool = False
+
+
+# ---- show ------------------------------------------------------------------------------------------------------------
+
+
+class ShowIn(ToolIn):
+    search_id: str = Field(pattern=HANDLE)
+    round: int | None = Field(None, ge=1, description="Default: the latest round")
+    filter: ShowFilter = Field(ShowFilter.default, description="Change only when the user asked")
+
+
+class ShowOut(ToolOut):
+    search_id: SearchHandle
+    round: int | None = None
+    shown: int = Field(0, le=MAX_SHOWN)
+    total: int = 0
+    by_tier: dict[Tier, int] = Field(default_factory=dict)  # shown per tier
+    note: str | None = None
+    scope_line: str | None = None
+
+
+# ---- find_feedback ---------------------------------------------------------------------------------------------------
+
+
+class FeedbackDiagnosis(ToolIn):
+    """The forced analysis before a follow-up may change the search."""
+
+    wants: str = Field(min_length=1, max_length=300, description="What the user wants, one sentence")
+    complaint: Complaint
+    caused_by: LoopStep | None = Field(None, description="The step that caused it; None for show/question only")
+    evidence: str = Field(min_length=1, max_length=600, description="From the record")
+    change: str = Field(max_length=400, description="What to change; empty for question_only")
+    keep: str = Field("", max_length=400)
+    question: str | None = Field(None, max_length=300, description="Ask the user instead, if unclear")
+
+
+class FindFeedbackIn(ToolIn):
+    """Without diagnosis: returns the search's record (paged). With diagnosis: validates it and unlocks changes."""
+
+    search_id: str = Field(pattern=HANDLE)
+    page: int = Field(1, ge=1)
+    diagnosis: FeedbackDiagnosis | None = None
+
+
+class FindFeedbackOut(ToolOut):
+    search_id: SearchHandle
+    page: int = 1
+    pages: int = 1
+    record: str = ""  # markdown: messages, scope, rounds, labels by tier, every result in short form, what was shown
+    untried: list[str] = Field(default_factory=list)  # changes not made yet
+    diagnosis_accepted: bool = False
+    redo_from: LoopStep | None = None
+
+
+TOOLS: dict[str, tuple[type[ToolIn], type[ToolOut]]] = {
+    "set_scope": (SetScopeIn, SetScopeOut),
+    "set_polygon": (SetPolygonIn, SetPolygonOut),
+    "find_examples": (FindExamplesIn, FindExamplesOut),
+    "search": (SearchIn, SearchOut),
+    "check": (CheckIn, CheckOut),
+    "show": (ShowIn, ShowOut),
+    "find_feedback": (FindFeedbackIn, FindFeedbackOut),
+}

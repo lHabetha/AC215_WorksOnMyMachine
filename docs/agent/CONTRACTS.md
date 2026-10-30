@@ -76,3 +76,24 @@ G7 per-message time and money.
 - `scan_cells(rule, scope_cells)` is the scan rule; the service owns `n` (default `SCAN_N_CELLS`, set by E1).
 - `SearchV2` is the client protocol the agent codes against; the HTTP client and `FakeSearch` come with P08.
 - LR takes cell ids with class and weight per place (`LabelledPlace`); vectors never leave the search box.
+
+## Agent tools and interfaces (P02, P08)
+
+- `earthgrep_agents.v2.schemas`: `TOOLS` maps the 7 tool names to `(XxxIn, XxxOut)`. The `*In` JSON schema is the
+  tool's input_schema, `v2/docs/<tool>.md` (DRAFT stub, filled by the owner) its description. Every `*Out` extends
+  `ToolOut`: `status` (`ToolStatus`), `next` (one sentence), `budget` (`Budget`), plus `gate` and `warnings`. A gate
+  refusal is the tool's `*Out` with `status=refused`, `gate` set and only the required fields filled.
+  `web_search` / `web_fetch` are Anthropic server tools (`SERVER_TOOLS`), no models.
+- The model sees handles: searches `s1`; places `e7` (example 7) and `r2.15` (rank 15 of round 2). `set_scope` takes
+  `search_id="new"` to open a search. It has no year field.
+- `earthgrep_agents.v2.api`: `ToolContext` (ids, store, search, checker, meter, events, settings, cancel flag,
+  `budget()`, `call(purpose)`, `resolve("s1")`), `ToolResult` (output, one-line summary, full output for
+  agent_steps, `reply_now`, `search_id`), `Tool`, `GateCheck` → `GateVerdict` (refuse or warn), `Checker` with
+  `CheckRequest` / `CheckVerdict` and a per-verdict callback, `Meter` (reserve / settle / create / stream /
+  message_usd; the only Anthropic client, books `LlmCall` rows with a `CallContext`), `EventSink`.
+- `earthgrep_agents.v2.search_client.HttpSearchV2`: the real `SearchV2` client (fills `layer` = `l40-2025`).
+- `earthgrep_agents.v2.fakes`: `FakeSearch`, `FakeChecker`, `FakeMeter`, `ListSink`, `make_context()`.
+- Settings (`AgentSettings`): `AGENT_HARNESS` (ms2 | v2), `AGENT_THINKING_DISPLAY` (summarized), `AGENT_PROCESS_DETAIL`
+  (full), `AGENT_SHOW_COST`, `AGENT_MESSAGE_WALL_S` / `AGENT_WRAP_UP_S` / `AGENT_MESSAGE_BUDGET_USD` (1200 / 1080 / 2),
+  `AGENT_WEB_SEARCH_MAX_USES` (50), `AGENT_HAIKU_CONCURRENCY` (16), `AGENT_LR`, `AGENT_LR_TIMEOUT_S`,
+  `AGENT_POLYGONS` (off until the masks ship).
