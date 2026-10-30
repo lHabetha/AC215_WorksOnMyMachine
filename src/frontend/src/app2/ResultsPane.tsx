@@ -6,6 +6,8 @@ import { FILTER_WORDS, MARK_WORDS, TIER_WORDS, type TierId } from "../lib/words"
 import { shownRound } from "./exportRound";
 import { IconThumb } from "./icons";
 import { markPlace, type Mark, type Marked } from "./marks";
+import { ResultPreview } from "./ResultPreview";
+import { useResultPreview } from "./usePreview";
 import { byTier, checkScore, MAX_SHOWN, signed, TIER_COLOR, usePicked } from "./results";
 import { setApp2, useApp2, type Filter } from "./store";
 import type { Listed } from "./turn";
@@ -22,6 +24,7 @@ export default function ResultsPane({ onPick }: { onPick?: (placeId: string) => 
   const marks = useApp2((s) => (searchId ? s.marks[searchId] : undefined));
   const markError = useApp2((s) => s.markError);
   const list = useRef<HTMLDivElement>(null);
+  const preview = useResultPreview();
 
   useEffect(() => {
     if (!selected) return;
@@ -72,12 +75,15 @@ export default function ResultsPane({ onPick }: { onPick?: (placeId: string) => 
                   onPick={onPick}
                   mark={marks?.[p.place_id] ?? null}
                   onMark={searchId ? (m) => void markPlace(searchId, p.place_id, m) : undefined}
+                  hover={preview.rowProps(p)}
+                  describedBy={preview.describedBy(p)}
                 />
               ))}
             </ul>
           </section>
         ))}
       </div>
+      <ResultPreview shown={preview.shown} />
     </div>
   );
 }
@@ -88,6 +94,8 @@ function Row(props: {
   onPick?: (id: string) => void;
   mark: Marked | null;
   onMark?: (mark: Mark | null) => void;
+  hover: ReturnType<ReturnType<typeof useResultPreview>["rowProps"]>;
+  describedBy?: string;
 }) {
   const { p, picked, onPick, onMark } = props;
   const mark = props.mark?.mark ?? null;
@@ -95,10 +103,11 @@ function Row(props: {
   const score = checkScore(p);
   const reason = p.check?.reason ?? p.reason;
   return (
-    <li className="result-row" data-mark={mark ?? undefined}>
+    <li className="result-row" data-mark={mark ?? undefined} {...props.hover}>
       <button
         type="button"
         className="result"
+        aria-describedby={props.describedBy}
         data-place={p.place_id}
         aria-pressed={picked}
         onClick={() => {

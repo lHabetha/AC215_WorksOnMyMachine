@@ -265,3 +265,10 @@ export function imageLine(source: string | null | undefined, gsdM: number | null
 }
 
 export const isCoarse = (gsdM: number | null | undefined) => (gsdM ?? 0) >= COARSE_IMAGE_M;
+
+/** The image preview beside a result (hover or focus in the results sidebar). */
+export const PREVIEW_WORDS = {
+  unchecked: "Not checked yet",
+  uncheckedWhy: "Haiku hasn't looked at this place's image.",
+  coarse: "coarse",
+} as const;
