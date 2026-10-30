@@ -42,6 +42,7 @@ HANDLE_OR_NEW = r"^(new|s[1-9][0-9]*)$"
 PLACE_REF = r"^(e[1-9][0-9]*|r[1-9][0-9]*\.[1-9][0-9]*)$"
 
 SERVER_TOOLS = ("web_search", "web_fetch")  # Anthropic's; max_uses from settings
+MAX_REGION_TERMS = 700  # no 60-region limit any more (01-final-proposal): the index has 590 regions
 
 
 class ToolIn(BaseModel):
@@ -68,7 +69,10 @@ class SetScopeIn(ToolIn):
     search_id: str = Field(pattern=HANDLE_OR_NEW)
     title: str = Field(min_length=1, max_length=80, description="What is searched, e.g. 'Golf courses'")
     user_words: str = Field(max_length=500, description="The user's phrase, verbatim")
-    regions: list[str] = Field(min_length=1, max_length=60, description="Region terms: names, ISO codes, groups")
+    regions: list[str] = Field(
+        min_length=1, max_length=MAX_REGION_TERMS,
+        description="Region terms: names, ISO codes, groups ('Europe', 'US', 'everywhere'); groups expand in code",
+    )  # fmt: skip
     resolution_m: Resolution
     concept_card: ConceptCard
     expected_results: int | None = Field(None, ge=0, le=MAX_POTENTIAL)

@@ -156,3 +156,42 @@ def test_helpers() -> None:
     assert other_year("golf courses in 2025") is None
     assert other_year("route 2001 area") == 2001
     assert other_year("golf courses") is None
+
+
+async def test_many_terms_and_big_groups_work() -> None:
+    # live bug (dev, 30 Oct): the agent spelled out Europe and more; 69 terms failed the old 60-item limit
+    from earthgrep_tools.states import COUNTRY_NAMES
+
+    terms = (
+        list(COUNTRY_NAMES.values())
+        + ["Texas", "Bavaria", "Quebec"]
+        + [f"US-{c}" for c in ["MA", "RI", "CT", "NH", "VT", "ME"]]
+    )
+    terms += ["Ontario", "Alberta", "Catalonia", "Lombardy", "Scotland", "Wales", "Norway", "Finland", "Wallonia"]
+    terms += ["Andalusia", "Kenya", "Japan", "Peru", "Chile", "Texas", "Iowa", "Ohio"]
+    assert len(terms) >= 69
+    out, _, _ = await _run(terms)
+    assert out.status is ToolStatus.ok
+    assert out.regions == ["ALL"]  # every region named: one id for the search service
+    assert any("Kenya" in w for w in out.warnings)
+    out, _, _ = await _run(["US", "Europe"])
+    assert out.status is ToolStatus.ok
+    assert "US" in out.regions
+    assert "DE" in out.regions
+    assert len(out.regions) == 21  # whole countries stay country codes
+
+
+async def test_us_and_europe_scope_searches_end_to_end() -> None:
+    from earthgrep.agent_schemas import SearchType
+    from earthgrep_agents.v2.schemas import SearchIn
+    from earthgrep_agents.v2.tools.search import SearchTool
+    from earthgrep_agents.v2.tools.testing import seed_search
+
+    ctx = await make_context()
+    await seed_search(ctx)  # s1 with examples
+    res = await SetScopeTool().run(ctx, _in(["US", "Europe"], search_id="s1", title="Wind farms"))
+    assert res.output.status is ToolStatus.ok
+    out = await SearchTool().run(ctx, SearchIn(search_id="s1", type=SearchType.initial))
+    assert out.output.status is ToolStatus.ok
+    req = ctx.search.calls[-1][1]  # type: ignore[attr-defined]
+    assert len(req.regions) == 21

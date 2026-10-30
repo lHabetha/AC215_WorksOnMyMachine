@@ -21,7 +21,8 @@ again with that search's handle (`s1`).
 - `regions`: region terms, each a name or code: countries ("Germany", "BR"), states and provinces ("Massachusetts",
   "MA", "Bavaria", "Québec"), "lower 48", "everywhere", or named groups ("New England", "Pacific Northwest",
   "Midwest", "Benelux", "Scandinavia", "Central America", "Europe"). Bare two letters are US states ("DE" is
-  Delaware): write countries by name. Anything else (a county, a city, national parks, "near the coast") is built
+  Delaware): write countries by name. Pass groups as they are ("US", "Europe", "everywhere"): code expands them,
+  so never spell a group out into its countries. Several terms are fine ("US", "Europe"); the scope is their union. Anything else (a county, a city, national parks, "near the coast") is built
   with set_polygon.
 - `resolution_m`: 40 or 320. The user may say; otherwise 320 m for things larger than about 1 km² (airports, mines,
   large reservoirs), 40 m for the rest.
