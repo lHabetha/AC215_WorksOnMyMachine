@@ -10,6 +10,7 @@ example_cells  a point gives the cell under it; an outline gives its cells (eart
 """
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 from scipy.spatial import KDTree
@@ -20,6 +21,23 @@ from earthgrep_search.index import ROW_BYTES, Build, Plan
 from earthgrep_search.scanv2 import Scope, mask_rows
 from earthgrep_search.sites import cell_albers, cell_centres, to_albers
 from earthgrep_search.vectors import MASKED, VectorReader, locate_cells, sample_polygon
+
+READ_THREADS = 32  # random 64-byte reads in flight: a 20,000-cell sample of a large scope is ~40,000 page faults
+READ_CHUNK = 256  # cells per read task
+_POOL = ThreadPoolExecutor(READ_THREADS, thread_name_prefix="sample-read")
+
+
+def gather(mm: np.ndarray, starts: np.ndarray, length: int) -> np.ndarray:
+    """uint8 [n, length]: mm[start : start + length] for each start, read by READ_THREADS threads (numpy's gather
+    releases the GIL, so the page faults of a cold index run in parallel instead of one after the other)."""
+    out = np.empty((len(starts), length), np.uint8)
+    span = np.arange(length)
+
+    def part(i: int) -> None:
+        out[i : i + READ_CHUNK] = mm[starts[i : i + READ_CHUNK, None] + span]
+
+    list(_POOL.map(part, range(0, len(starts), READ_CHUNK)))
+    return out
 
 
 def pick(scope: Scope, n: int, seed: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -63,8 +81,8 @@ def read_sample(
         mm = np.memmap(build.path / f"{build.regions[r]}.bin", dtype=np.uint8, mode="r")
         vo = off[sel] + j[sel] * DIM
         io = off[sel] + cnt[sel] * DIM + j[sel] * 8
-        vecs[sel] = mm[vo[:, None] + np.arange(DIM)].view(np.int8)
-        ids[sel] = mm[io[:, None] + np.arange(8)].view("<u8").ravel()
+        vecs[sel] = gather(mm, vo, DIM).view(np.int8)
+        ids[sel] = gather(mm, io, 8).view("<u8").ravel()
     if exclude and len(ids):
         near = KDTree(to_albers(*np.asarray(exclude, float).T)).query(cell_albers(ids), distance_upper_bound=exclude_m)
         keep = near[0] > exclude_m
