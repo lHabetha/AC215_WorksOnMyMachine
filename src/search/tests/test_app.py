@@ -194,6 +194,6 @@ def test_v2_endpoints_answer_501_until_built(client):
     assert client.post("/v1/scopes", json={"geometry": poly}, headers=TOKEN).status_code == 501
     assert client.get("/v1/scopes/sc1", headers=TOKEN).status_code == 501
     assert client.post("/v1/sample", json={"scope_id": "sc1"}, headers=TOKEN).status_code == 501
-    lr = {"anchor": [0.1] * 64, "places": [{"cell_ids": [1, 2], "y": 1, "weight": 1}], "regions": ["US-MA"]}
+    lr = {"anchor": [0.1] * 64, "places": [{"cell_ids": [1, 2], "y": 1, "weight": 1}], "scope_id": "sc1"}
     assert client.post("/v1/lr", json=lr, headers=TOKEN).status_code == 501
     assert client.post("/v1/lr", json=lr, headers={}).status_code == 401
