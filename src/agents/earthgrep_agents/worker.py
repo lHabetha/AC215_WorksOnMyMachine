@@ -16,7 +16,7 @@ from earthgrep.runlog import get_logger
 from earthgrep_agents.backends import AnthropicLLM, EarthgrepTools, HttpSearch
 from earthgrep_agents.harness import Harness
 from earthgrep_agents.settings import AgentSettings
-from earthgrep_agents.sweeper import sweep_stale_jobs
+from earthgrep_agents.sweeper import fill_costs, sweep_stale_jobs
 
 log = get_logger("agents")
 SETTINGS = AgentSettings()
@@ -90,9 +90,10 @@ async def _run(ctx: dict[str, Any], job_id: str, meta: dict[str, Any]) -> str:
 
 
 async def sweep(ctx: dict[str, Any]) -> str:
-    """Cron, every minute: fail jobs left `running` by a dead worker (sweeper.py)."""
+    """Cron, every minute: fail jobs a dead worker left `running`; message costs from the ledger (sweeper.py)."""
     failed = await sweep_stale_jobs(ctx["redis"], SETTINGS.database_url, SETTINGS.version)
-    return f"swept {len(failed)}"
+    costs = await fill_costs(SETTINGS.database_url)
+    return f"swept {len(failed)}, costs {costs}"
 
 
 class WorkerSettings:

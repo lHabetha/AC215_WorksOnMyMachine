@@ -10,7 +10,7 @@ import argparse
 import asyncio
 import json
 import os
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -113,6 +113,48 @@ async def insert_agent_trace(dsn: str, row: dict[str, Any]) -> None:
         await conn.execute(sql, *vals)
     finally:
         await conn.close()
+
+
+# ---- v2 chat messages and the cost ledger (migrations 0004, 0006) ----------------------------------------------------
+
+# A finished agent message's cost is the sum of its ledger rows. Ledger rows can land after the message finished
+# (the Meter's spool flushes late), so the sweeper re-adds them for messages finished in the last `window`.
+_FILL_COSTS = """
+UPDATE messages m SET cost_usd = l.usd
+FROM (SELECT message_id, sum(usd) AS usd FROM llm_calls WHERE message_id IS NOT NULL GROUP BY message_id) l
+WHERE m.id = l.message_id AND m.role = 'agent' AND m.status IN ('done', 'failed', 'cancelled')
+  AND coalesce(m.finished_at, m.created_at) > now() - $1::interval
+  AND m.cost_usd IS DISTINCT FROM l.usd
+"""
+
+
+async def fill_message_costs(dsn: str, window: timedelta = timedelta(days=2)) -> int:
+    """Set cost_usd of finished agent messages from the llm_calls ledger; returns how many changed."""
+    import asyncpg
+
+    conn = await asyncpg.connect(dsn, timeout=10)
+    try:
+        done = await conn.execute(_FILL_COSTS, window)
+    finally:
+        await conn.close()
+    return int(done.split()[-1])
+
+
+async def fail_job_message(dsn: str, job_id: str, kind: str = "error") -> bool:
+    """Mark the agent message of a job that died as failed (status failed, kind error); True if one was open."""
+    import asyncpg
+
+    conn = await asyncpg.connect(dsn, timeout=10)
+    try:
+        done = await conn.execute(
+            "UPDATE messages SET status = 'failed', kind = $2, finished_at = now() "
+            "WHERE job_id = $1 AND role = 'agent' AND status IN ('queued', 'running')",
+            job_id,
+            kind,
+        )
+    finally:
+        await conn.close()
+    return done != "UPDATE 0"
 
 
 def main() -> None:
