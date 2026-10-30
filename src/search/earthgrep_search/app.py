@@ -18,7 +18,6 @@ answers 503 until it is loaded.
 """
 
 import hmac
-import math
 import os
 import threading
 import time
@@ -28,10 +27,20 @@ from typing import Annotated, Any, Literal
 
 import numpy as np
 from fastapi import Depends, FastAPI, Header, HTTPException
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from earthgrep.agent_schemas import LR_EXAMPLE_CELLS
 from earthgrep.runlog import get_logger
 from earthgrep.schemas import SearchRequest, SearchResponse
+from earthgrep.search_v2 import (
+    LrRequest,
+    LrResponse,
+    SampleRequest,
+    SampleResponse,
+    ScopeCreate,
+    ScopeInfo,
+    SearchV2Request,
+)
 from earthgrep_search.index import Build, Scanner, load_build, plan, resolve_build_dir
 from earthgrep_search.remote import LAYER_RE, Mirror, TooMuchData, newest_builds, open_store
 from earthgrep_search.settings import SearchSettings
@@ -47,22 +56,12 @@ log = get_logger("search")
 # ---- request / response models (docs/ms2/agent-contracts.md) ----
 
 
-class V1SearchRequest(BaseModel):
-    vector: list[float] = Field(min_length=64, max_length=64)
-    regions: list[str] = Field(default_factory=lambda: ["US"], min_length=1, max_length=60)
-    layer: str | None = Field(None, pattern=LAYER_RE.pattern)  # None = the service's default layer
-    k_sites: int = Field(100, ge=1, le=100)
-    scan_fraction: float = Field(0.004, gt=0, le=1)
-    min_cells: int = Field(655_360, ge=0)
-    exclude: list[tuple[float, float]] = Field(default_factory=list, max_length=500)
-    merge_m: float = Field(120, ge=0, le=2000)
+class V1SearchRequest(SearchV2Request):
+    """The MS2 body plus the v2 fields (earthgrep.search_v2, contract P07). MS2 callers send none of the v2 fields
+    and get the MS2 behaviour; a v2 field answers 501 until P16 / P17 / P21 implement it."""
 
-    @field_validator("vector")
-    @classmethod
-    def _finite_nonzero(cls, v: list[float]) -> list[float]:
-        if not all(math.isfinite(x) for x in v) or not any(v):
-            raise ValueError("vector must be 64 finite numbers, not all zero")
-        return v
+    model_config = ConfigDict(extra="ignore")  # as before: unknown fields are ignored
+    regions: list[str] = Field(default_factory=lambda: ["US"], min_length=1, max_length=60)
 
 
 class Site(BaseModel):
@@ -129,6 +128,8 @@ class V1VectorsRequest(BaseModel):
     polygons: list[PolygonIn] = Field(default_factory=list, max_length=50)
     max_cells_per_polygon: int = Field(25, ge=1, le=25)
     layer: str | None = Field(None, pattern=LAYER_RE.pattern)  # year + resolution; None = the default layer
+    return_cells: bool = False  # v2 (P17): each item's cells closest to its mean; 501 until implemented
+    cells_per_item: int = Field(LR_EXAMPLE_CELLS, ge=1, le=LR_EXAMPLE_CELLS)
 
 
 class VectorItem(BaseModel):
@@ -307,6 +308,10 @@ def health() -> dict:
 @app.post("/v1/search", dependencies=[Depends(require_token)])
 def v1_search(req: V1SearchRequest) -> V1SearchResponse:
     st = _state()
+    if req.v2:
+        raise HTTPException(
+            501, "scan_rule, scope_id, return_cells and cell_vectors are not built yet (v2 P16/P17/P21)"
+        )
     if st.build is None or st.scanner is None:
         raise HTTPException(503, "index loading")
     layer = req.layer or st.settings.layer
@@ -355,6 +360,8 @@ def v1_search(req: V1SearchRequest) -> V1SearchResponse:
 @app.post("/v1/vectors", dependencies=[Depends(require_token)])
 def v1_vectors(req: V1VectorsRequest) -> V1VectorsResponse:
     st = _state()
+    if req.return_cells:
+        raise HTTPException(501, "return_cells is not built yet (v2 P17)")
     if not req.points and not req.polygons:
         raise HTTPException(422, "give at least one point or polygon")
     t0 = time.perf_counter()
@@ -368,6 +375,33 @@ def v1_vectors(req: V1VectorsRequest) -> V1VectorsResponse:
     stats = {k: round(after[k] - before[k], 3) for k in after} | {"ms": round((time.perf_counter() - t0) * 1e3, 1)}
     log.info("vectors", extra=stats | {"points": len(req.points), "polygons": len(req.polygons)})
     return V1VectorsResponse(items=[VectorItem(**i) for i in items], layer=layer, stats=stats)
+
+
+# ---- v2 (contract P07, earthgrep.search_v2): models fixed, endpoints answer 501 until agents 3 and 4 build them ----
+
+
+def _not_built(what: str) -> HTTPException:
+    return HTTPException(501, f"{what} is not built yet (search agent v2)")
+
+
+@app.post("/v1/sample", dependencies=[Depends(require_token)])
+def v1_sample(req: SampleRequest) -> SampleResponse:
+    raise _not_built("/v1/sample (P18)")
+
+
+@app.post("/v1/scopes", dependencies=[Depends(require_token)])
+def v1_create_scope(req: ScopeCreate) -> ScopeInfo:
+    raise _not_built("/v1/scopes (P20)")
+
+
+@app.get("/v1/scopes/{scope_id}", dependencies=[Depends(require_token)])
+def v1_get_scope(scope_id: str) -> ScopeInfo:
+    raise _not_built("/v1/scopes (P20)")
+
+
+@app.post("/v1/lr", dependencies=[Depends(require_token)])
+def v1_lr(req: LrRequest) -> LrResponse:
+    raise _not_built("/v1/lr (P35)")
 
 
 @app.post("/search")

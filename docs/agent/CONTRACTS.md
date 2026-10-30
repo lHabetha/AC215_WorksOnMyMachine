@@ -65,3 +65,14 @@ G7 per-message time and money.
   refuses a label for another search's place; `latest_labels()` picks the label that counts (user beats Haiku, then
   newest). The suite in `src/common/tests/test_chats.py` runs for every entry of `conftest.STORE_FACTORIES`: P11 adds
   `"postgres"` there.
+
+## Search service v2 (P07)
+
+- Models in `earthgrep.search_v2` (shared by agents and the search service). All additive: an MS2 body still means
+  the MS2 scan. `/v1/search` gains `scan_rule` (`base` | `lr`), `scope_id`, `return_cells` (best ≤ 10 cells per
+  place), `cell_vectors`, `k_sites` ≤ 500; `/v1/vectors` gains `return_cells` (≤ 20 cells per outline); new
+  `POST /v1/sample`, `POST /v1/scopes`, `GET /v1/scopes/{id}`, `POST /v1/lr` (fit + scan in one call; returns
+  places, the 65-number direction, fit stats, timings). They answer 501 until P16–P21 / P35 build them.
+- `scan_cells(rule, scope_cells)` is the scan rule; the service owns `n` (default `SCAN_N_CELLS`, set by E1).
+- `SearchV2` is the client protocol the agent codes against; the HTTP client and `FakeSearch` come with P08.
+- LR takes cell ids with class and weight per place (`LabelledPlace`); vectors never leave the search box.
