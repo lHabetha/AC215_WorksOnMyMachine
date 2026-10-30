@@ -87,6 +87,32 @@ The extracts are from different days, so the merge holds two versions of objects
 `--install-timer` adds `eg-osm-rebuild.timer` on the data box: a full rebuild from `origin/main` at 03:00 UTC on the
 1st of each month (22:00/23:00 Boston time the evening before).
 
+## Scope tables and PAD-US
+
+For `set_polygon` (search agent v2, P23; read by `earthgrep_tools.scope_osm`, P24) the database also holds:
+
+| table / index | what | from |
+|---|---|---|
+| `regions_parts` (region, country, geom) | the 590 regions cut into pieces of at most 256 vertices | `scopes.sql` |
+| `padus` (unit_nm, des_tp, mang_name, own_name, state_nm, feat_class, ..., geom EPSG:4326) | USGS PAD-US 4.1 Combined layer, one row per record (fee, designation, easement, proclamation, marine overlap; the resolver unions) | `padus.sh` + `padus.sql` |
+| `*_boundary_x`, `*_military_x`, `*_place_x` | partial key indexes like the others in `indexes.sql` | `indexes.sql` |
+
+`state_nm` holds two-letter codes (`UT`), `des_tp` the designation (`NP` national park, `NF` national forest, `WA`
+wilderness, `NWR`, `NM`, `SP`), `mang_name` the manager (`NPS`, `USFS`, `BLM`). PAD-US is public domain; the zip
+is kept at `s3://earthgrep-data-094028239533-usw2/osm/padus/4.1/` after the first download from ScienceBase.
+
+Every rebuild makes them (`build.sh` phases `indexes`, `scopes`, `padus`). To add them to the live database once,
+without a rebuild (a detached job on the data box, about an hour, mostly the PAD-US load):
+
+```bash
+infra/aws/ops/run.sh infra/aws/osm/scopes-apply.sh            # regions_parts + PAD-US
+infra/aws/ops/run.sh status scopes-apply
+```
+
+Options: `--no-padus`, `--padus-only`, `--ref <git ref>`, `--key-indexes` (also the three key indexes on
+`osm_polygons`: full scans of the largest table, so off by default; the next rebuild adds them anyway). Both tables
+are built in schema `scopes_build` and swapped in at the end, so readers never see a half-built table.
+
 ## Diff updates (not used)
 
 OSM publishes minutely/hourly/daily change files. Applying them (`osm2pgsql-replication`) needs the middle tables and
