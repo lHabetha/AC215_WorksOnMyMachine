@@ -5,7 +5,10 @@
     python -m earthgrep_agents --check    # exit 0 if this worker's health key in Redis is fresh (compose healthcheck)
 """
 
+import asyncio
+import contextlib
 import os
+import uuid
 from typing import Any
 
 from arq import Retry, cron
@@ -23,9 +26,30 @@ log = get_logger("agents")
 SETTINGS = AgentSettings()
 
 
+HEARTBEAT_S = 15
+RESTART_ERROR = {
+    "code": "internal",
+    "message": "worker stopped: the server restarted while this message ran; send it again",
+    "retry_after_s": None,
+    "details": {},
+}
+
+
+async def _heartbeat(redis: Any, worker_id: str) -> None:
+    while True:
+        with contextlib.suppress(Exception):  # Redis blips: the next beat retries; 3 misses mark this worker gone
+            await store.worker_heartbeat(redis, worker_id)
+        await asyncio.sleep(HEARTBEAT_S)
+
+
 async def startup(ctx: dict[str, Any]) -> None:
     s = SETTINGS
     redis = ctx["redis"]
+    # One id per worker process: a restarted container gets a new one, so jobs the old process claimed are orphaned
+    # once its heartbeat expires (or at once after a clean shutdown) and the sweep fails them (sweeper.py).
+    ctx["worker_id"] = f"{s.worker_name}-{uuid.uuid4().hex[:8]}"
+    await store.worker_heartbeat(redis, ctx["worker_id"])
+    ctx["heartbeat"] = asyncio.create_task(_heartbeat(redis, ctx["worker_id"]))
     ctx["ledger"] = Ledger(s.database_url, s.ledger_spool_dir)  # llm_calls rows (P14)
     ctx["meter"] = None
     if s.agent_harness == "v2":
@@ -90,10 +114,43 @@ async def run_job(ctx: dict[str, Any], job_id: str) -> str:
     if ctx.get("running", 0) > 0 and ctx.get("job_try", 1) == 1:
         raise Retry(defer=PREFER_IDLE_DEFER_S)
     ctx["running"] = ctx.get("running", 0) + 1
+    if ctx.get("worker_id"):
+        await store.claim_job(redis, job_id, ctx["worker_id"])
     try:
         return await _run(ctx, job_id, meta)
+    except asyncio.CancelledError:  # shutdown after the drain wait (or arq's job timeout): fail it, don't orphan it
+        with contextlib.suppress(Exception):
+            await asyncio.wait_for(asyncio.shield(fail_unfinished(redis, job_id)), 10)
+        raise
     finally:
         ctx["running"] -= 1
+
+
+async def fail_unfinished(redis: Any, job_id: str) -> bool:
+    """Fail a job this worker could not finish: status failed, the error and failed-status events, and its v2 chat
+    message failed. False if it had already ended."""
+    meta = await store.get_meta(redis, job_id)
+    if meta is None or meta["status"] in store.TERMINAL:
+        return False
+    await store.set_status(redis, job_id, "failed")
+    await store.append_event(redis, job_id, "error", RESTART_ERROR)
+    await store.append_event(redis, job_id, "status", {"phase": "failed", "detail": "worker stopped"})
+    if SETTINGS.database_url:
+        from earthgrep.db import fail_job_message
+
+        await fail_job_message(SETTINGS.database_url, job_id)
+    log.warning("job failed at worker shutdown", extra={"job_id": job_id})
+    return True
+
+
+async def shutdown(ctx: dict[str, Any]) -> None:
+    """After the drain: stop the heartbeat and drop this worker's key, so anything left counts as orphaned at once."""
+    task = ctx.get("heartbeat")
+    if task is not None:
+        task.cancel()
+    if ctx.get("worker_id"):
+        with contextlib.suppress(Exception):
+            await store.worker_gone(ctx["redis"], ctx["worker_id"])
 
 
 async def _run(ctx: dict[str, Any], job_id: str, meta: dict[str, Any]) -> str:
@@ -143,3 +200,7 @@ class WorkerSettings:
     keep_result = 3600
     health_check_interval = 20
     on_startup = startup
+    on_shutdown = shutdown
+    # SIGTERM (compose stop on deploy): take no new job, wait up to drain_s for running ones, then cancel them
+    # (run_job fails them cleanly). compose's stop_grace_period for `agents` is longer (infra/compose/aws-app.yml).
+    job_completion_wait = SETTINGS.drain_s

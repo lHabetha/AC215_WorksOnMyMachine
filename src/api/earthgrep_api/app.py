@@ -586,6 +586,7 @@ def create_app(
         meta = await store.get_meta(r, job_id)
         if meta is not None and meta.get("user_id") == caller.user_id:
             if await store.request_cancel(r, job_id):
+                await ch.cancel_orphaned(v1.state.chats, r, job_id)  # its worker is gone: end it here, not never
                 log.info("cancel requested", extra={"job_id": job_id})
                 return JobCancelled(job_id=job_id, status=JobStatus.cancelled)
             meta = await store.get_meta(r, job_id)  # it ended meanwhile: say how

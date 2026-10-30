@@ -60,3 +60,55 @@ async def test_job_cancelled_in_the_queue_never_runs(ctx):
     assert job["status"] == "cancelled"
     assert job["events"][-1]["data"]["phase"] == "cancelled"
     assert (await worker.run_job(ctx, "j")).startswith("skipped")
+
+
+async def test_worker_drains_on_sigterm_and_outlives_compose():
+    assert worker.WorkerSettings.job_completion_wait == worker.SETTINGS.drain_s == 300
+    assert worker.WorkerSettings.on_shutdown is worker.shutdown
+
+
+async def test_heartbeat_claim_and_clean_shutdown(ctx, monkeypatch):
+    import asyncio
+
+    r = ctx["redis"]
+    ctx["worker_id"] = "vm-1-abcd1234"
+    await store.worker_heartbeat(r, ctx["worker_id"])
+    ctx["heartbeat"] = asyncio.create_task(asyncio.sleep(3600))
+    assert (await worker.run_job(ctx, "j")).startswith("done")
+    assert (await r.hget(store.job_key("j"), "worker")) == b"vm-1-abcd1234"
+    await worker.shutdown(ctx)
+    assert not await r.exists(store.worker_key("vm-1-abcd1234"))
+    await asyncio.sleep(0)
+    assert ctx["heartbeat"].cancelled()
+
+
+async def test_cancelled_job_is_failed_not_orphaned(ctx, monkeypatch):
+    import asyncio
+
+    failed_msgs = []
+
+    async def fail_msg(dsn, job_id, kind="error"):
+        failed_msgs.append(job_id)
+        return True
+
+    monkeypatch.setattr("earthgrep.db.fail_job_message", fail_msg)
+    monkeypatch.setattr(worker, "SETTINGS", worker.SETTINGS.model_copy(update={"database_url": "postgresql://x"}))
+    started = asyncio.Event()
+
+    async def slow(ctx_, job_id, meta):
+        await store.set_status(ctx_["redis"], job_id, "running")
+        started.set()
+        await asyncio.sleep(3600)
+
+    monkeypatch.setattr(worker, "_run", slow)
+    task = asyncio.create_task(worker.run_job(ctx, "j"))
+    await started.wait()
+    task.cancel()  # what arq does after the drain wait
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    job = await store.get_job(ctx["redis"], "j")
+    assert job["status"] == "failed"
+    assert job["events"][-2]["data"]["message"].startswith("worker stopped: the server restarted")
+    assert job["events"][-1]["data"]["phase"] == "failed"
+    assert failed_msgs == ["j"]
+    assert await worker.fail_unfinished(ctx["redis"], "j") is False  # already ended: untouched
