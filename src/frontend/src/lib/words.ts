@@ -186,3 +186,20 @@ export const PROCESS_WORDS = {
   open: "Show the steps",
   close: "Hide the steps",
 } as const;
+
+/** Above and under the final message. */
+export const FINAL_WORDS = {
+  newSearch: "New search",
+  question: "Question",
+  export: "Export",
+  cantAnswer: (reason: string | null) =>
+    ({
+      outside_coverage: "Outside the searchable area",
+      too_few_cells: "Area too small",
+      not_visible: "Not visible in the satellite data",
+      change_over_time: "Change over time: not yet",
+      sensitive: "Not searchable",
+      nothing_reliable: "Nothing reliable found",
+      budget: "Stopped at the limit",
+    })[reason ?? ""] ?? "Can't answer",
+} as const;
