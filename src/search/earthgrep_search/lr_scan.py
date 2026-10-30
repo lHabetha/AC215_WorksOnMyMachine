@@ -41,8 +41,15 @@ class LrBusy(RuntimeError):
 class LrBox(Protocol):
     """What the LR endpoint needs from the search box, for one request's layer and scope."""
 
-    centroids: np.ndarray  # float32 [k, 64] of the layer's build
-    scope_cells: int  # cells in the request's scope (regions or mask)
+    @property
+    def centroids(self) -> np.ndarray:
+        """float32 [k, 64] of the layer's build."""
+        ...
+
+    @property
+    def scope_cells(self) -> int:
+        """Cells in the request's scope (regions or mask)."""
+        ...
 
     def lookup_cells(self, cell_ids: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """int8 [n, 64] stored vectors and found bool [n]."""
