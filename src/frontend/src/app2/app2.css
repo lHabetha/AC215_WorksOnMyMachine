@@ -332,3 +332,279 @@ body.eg2-dragging .eg2 .pane {
   font-size: 11px;
   color: var(--ink-2);
 }
+
+/* ---------- chat turns ---------- */
+.eg2 .turn {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 22px;
+}
+.eg2 .user-msg {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: 8px 12px;
+  border-radius: 14px 14px 4px 14px;
+  background: var(--raised);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.eg2 .agent {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.eg2 .agent-status {
+  color: var(--muted);
+}
+.eg2 .agent-error {
+  color: var(--amber);
+}
+.eg2 .final {
+  overflow-wrap: anywhere;
+}
+.eg2 .final strong {
+  font-weight: 500;
+  color: var(--ink);
+}
+.eg2 .composer-box {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 6px 6px 6px 12px;
+  border-radius: 14px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  transition: border-color 150ms var(--ease-out);
+}
+.eg2 .composer-box:focus-within {
+  border-color: rgb(227 236 231 / 0.22);
+}
+.eg2 .composer .composer-box textarea {
+  flex: 1;
+  padding: 6px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  outline: none;
+  max-height: 200px;
+}
+.eg2 .send {
+  flex: none;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 10px;
+  background: var(--ink);
+  color: var(--ground);
+  font-weight: 500;
+  transition:
+    opacity 150ms var(--ease-out),
+    transform 120ms var(--ease-out);
+}
+.eg2 .send:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.eg2 .send:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.eg2 .send.stop {
+  background: transparent;
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px rgb(227 236 231 / 0.3);
+}
+
+/* ---------- process panel ---------- */
+.eg2 .process {
+  --t-sure_yes: var(--phosphor);
+  --t-likely_yes: #9be3b0;
+  --t-unsure: var(--amber);
+  --t-likely_no: #c98a6b;
+  --t-sure_no: var(--pin);
+  border-left: 1px solid var(--line);
+  padding-left: 12px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.eg2 .process.folded {
+  border-left-color: transparent;
+  padding-left: 0;
+}
+.eg2 .process-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+@media (hover: hover) {
+  .eg2 .process-line:hover {
+    color: var(--ink-2);
+  }
+}
+.eg2 .chev {
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 200ms var(--ease-out);
+}
+.eg2 .process-line[aria-expanded="true"] .chev {
+  transform: rotate(45deg);
+}
+.eg2 .process-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+.eg2 .process.open .process-line + .process-body {
+  margin-top: 10px;
+}
+.eg2 .think {
+  color: var(--muted);
+  white-space: pre-wrap;
+  font-style: italic;
+}
+.eg2 .tool-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  color: var(--ink-2);
+}
+.eg2 .tool .dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+  transform: translateY(-1px);
+}
+.eg2 .tool.running .dot {
+  background: var(--phosphor);
+  animation: eg2-pulse 1.2s ease-in-out infinite;
+}
+.eg2 .tool.bad .dot {
+  background: var(--amber);
+}
+@keyframes eg2-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .eg2 .tool.running .dot {
+    animation: none;
+  }
+}
+.eg2 .tool-name {
+  flex: none;
+  color: var(--ink);
+  font-weight: 500;
+}
+.eg2 .tool-sum {
+  flex: 1;
+  min-width: 0;
+}
+.eg2 .tool-ms {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+@media (hover: hover) {
+  .eg2 .tool-line:hover .tool-sum {
+    color: var(--ink);
+  }
+}
+.eg2 .tool-note {
+  margin: 2px 0 0 14px;
+  color: var(--muted);
+}
+.eg2 .tool-detail {
+  margin: 6px 0 2px 14px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--panel);
+}
+.eg2 .tool-detail .label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.eg2 .tool-detail pre {
+  margin: 2px 0 8px;
+  max-height: 260px;
+  overflow: auto;
+  font: 12px/1.45 var(--mono);
+  color: var(--ink-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.eg2 .tool-next {
+  margin-bottom: 8px;
+}
+.eg2 .muted {
+  color: var(--muted);
+}
+.eg2 .chips {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(38px, 1fr));
+  gap: 4px;
+  margin: 6px 0 0 14px;
+}
+.eg2 .chip {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--raised);
+  box-shadow: inset 0 -2px 0 var(--tc, var(--muted));
+}
+.eg2 .chip img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.eg2 .chip figcaption {
+  position: absolute;
+  right: 2px;
+  bottom: 3px;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: rgb(11 16 20 / 0.75);
+  color: var(--tc);
+  font-size: 10px;
+  line-height: 14px;
+}
+.eg2 .chip.t-sure_yes {
+  --tc: var(--t-sure_yes);
+}
+.eg2 .chip.t-likely_yes {
+  --tc: var(--t-likely_yes);
+}
+.eg2 .chip.t-unsure {
+  --tc: var(--t-unsure);
+}
+.eg2 .chip.t-likely_no {
+  --tc: var(--t-likely_no);
+}
+.eg2 .chip.t-sure_no {
+  --tc: var(--t-sure_no);
+}
+.eg2 .chips-more {
+  align-self: center;
+  grid-column: span 3;
+  color: var(--muted);
+  font-size: 12px;
+}
+.eg2 .status-word {
+  color: var(--muted);
+}
+.eg2 .process-cost {
+  color: var(--muted);
+  font-size: 12px;
+}

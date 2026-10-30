@@ -136,3 +136,53 @@ export function processLine(p: {
     .filter(Boolean)
     .join(" · ");
 }
+
+export const CHAT_WORDS = {
+  empty: "Ask for a kind of place, e.g. “golf courses in Massachusetts”.",
+  loading: "Loading the chat…",
+  missing: "This chat does not exist, or it was deleted.",
+  placeholder: "Find…",
+  message: "Message",
+  send: "Send",
+  stop: "Stop",
+  sending: "Sending…",
+  working: "Working…",
+  ended: (why: string) =>
+    ({
+      failed: "Something went wrong on our side. Try again.",
+      cancelled: "Stopped.",
+      expired: "This answer is no longer stored.",
+      timeout: "No answer after 22 minutes. Try again.",
+      network: "The connection dropped. Reload to see the answer.",
+      session: "Your session ended. Sign in again.",
+    })[why] ?? "Ended.",
+} as const;
+
+/** The process panel's name for each tool call (unknown tools show their own name). */
+export const TOOL_WORDS: Record<string, string> = {
+  set_scope: "Scope",
+  set_polygon: "Area",
+  find_examples: "Examples",
+  search: "Search",
+  check: "Check",
+  show: "Show",
+  find_feedback: "Feedback",
+  web_search: "Web search",
+  web_fetch: "Web page",
+};
+
+export const PROCESS_WORDS = {
+  thinking: "Thinking",
+  input: "Input",
+  output: "Full output",
+  loadingOutput: "Loading the full output…",
+  noOutput: "The full output is not available.",
+  running: "running",
+  next: "Next",
+  more: (n: number) => `and ${n.toLocaleString("en-US")} more`,
+  cost: (spent: string, budget: string) => `${spent} of ${budget}`,
+  examples: (accepted: number, areas: number) => `${count(accepted, "example")} accepted from ${count(areas, "area")}`,
+  round: (n: number, type: string, places: number) => `Round ${n} · ${type} · ${count(places, "place")}`,
+  open: "Show the steps",
+  close: "Hide the steps",
+} as const;
