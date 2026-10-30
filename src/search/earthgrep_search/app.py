@@ -33,6 +33,7 @@ from earthgrep.agent_schemas import LR_EXAMPLE_CELLS
 from earthgrep.runlog import get_logger
 from earthgrep.schemas import SearchRequest, SearchResponse
 from earthgrep.search_v2 import (
+    Cell,
     LrRequest,
     LrResponse,
     SampleRequest,
@@ -40,8 +41,11 @@ from earthgrep.search_v2 import (
     ScopeCreate,
     ScopeInfo,
     SearchV2Request,
+    SearchV2Response,
 )
-from earthgrep_search.index import Build, Scanner, load_build, plan, resolve_build_dir
+from earthgrep_search import sample, scanv2
+from earthgrep_search.cellcache import CellCache
+from earthgrep_search.index import Build, Plan, Scanner, load_build, plan, resolve_build_dir
 from earthgrep_search.remote import LAYER_RE, Mirror, TooMuchData, newest_builds, open_store
 from earthgrep_search.settings import SearchSettings
 from earthgrep_search.sites import make_sites
@@ -139,6 +143,7 @@ class VectorItem(BaseModel):
     n_cells: int
     vector: list[float] | None
     valid: bool
+    cells: list[Cell] | None = None  # v2 return_cells: best first, score = closeness to the item's mean
 
 
 class V1VectorsResponse(BaseModel):
@@ -162,6 +167,7 @@ class State:
         self.readers: dict[str, VectorReader] = {}
         self.readers_lock = threading.Lock()
         self.vectors = self.reader(settings.layer)
+        self.cells = CellCache(settings.cell_cache)  # cell vectors handed out, for LR (earthgrep_search.cellcache)
         self.stop = threading.Event()
 
     def reader(self, layer: str) -> VectorReader:
@@ -306,34 +312,22 @@ def health() -> dict:
 
 
 @app.post("/v1/search", dependencies=[Depends(require_token)])
-def v1_search(req: V1SearchRequest) -> V1SearchResponse:
+def v1_search(req: V1SearchRequest) -> V1SearchResponse | SearchV2Response:
     st = _state()
-    if req.v2:
-        raise HTTPException(
-            501, "scan_rule, scope_id, return_cells and cell_vectors are not built yet (v2 P16/P17/P21)"
-        )
+    if req.scope_id:
+        raise HTTPException(501, "scope_id is not built yet (v2 P21)")
     if st.build is None or st.scanner is None:
         raise HTTPException(503, "index loading")
     layer = req.layer or st.settings.layer
     t0 = time.perf_counter()
-    try:
-        build, scanner, mirror = st.get_layer(layer)
-    except KeyError as e:
-        known = sorted(set(st.layers) | set(st.remote))
-        raise HTTPException(422, f"unknown layer {layer!r}; available: {', '.join(known)}") from e
-    try:
-        regions = build.region_index(req.regions)
-    except KeyError as e:
-        msg = f"unknown region {e.args[0]!r}; use region ids like US-MA, country codes like US, or ALL"
-        raise HTTPException(422, msg) from e
+    build, scanner, mirror = _layer(st, layer)
+    regions = _regions(build, req.regions)
+    if req.v2:
+        return _search_v2(st, req, build, scanner, mirror, regions, t0)
     q = np.asarray(req.vector, np.float32)
     q /= np.linalg.norm(q)
     p = plan(build, q, regions, req.scan_fraction, req.min_cells)
-    try:
-        cap = int(st.settings.max_fetch_gb * 1e9)
-        fetched = mirror.fetch(build, p, max_bytes=cap) if mirror else {"requests": 0, "bytes": 0}
-    except TooMuchData as e:
-        raise HTTPException(422, f"{e}; name fewer regions or lower scan_fraction") from e
+    fetched = _fetch(st, mirror, build, p)
     ((scores, ids, reg),), scan_stats = scanner.run(p, q[None, :], st.settings.top_cells)
     reg_names = [build.regions[r] for r in reg.tolist()]
     sites = make_sites(
@@ -357,11 +351,73 @@ def v1_search(req: V1SearchRequest) -> V1SearchResponse:
     return V1SearchResponse(sites=[Site(**s) for s in sites], stats=stats)
 
 
+def _layer(st: State, layer: str) -> tuple[Build, Scanner, Mirror | None]:
+    try:
+        return st.get_layer(layer)
+    except KeyError as e:
+        known = sorted(set(st.layers) | set(st.remote))
+        raise HTTPException(422, f"unknown layer {layer!r}; available: {', '.join(known)}") from e
+
+
+def _regions(build: Build, names: list[str]) -> list[int]:
+    try:
+        return build.region_index(names)
+    except KeyError as e:
+        msg = f"unknown region {e.args[0]!r}; use region ids like US-MA, country codes like US, or ALL"
+        raise HTTPException(422, msg) from e
+
+
+def _fetch(st: State, mirror: Mirror | None, build: Build, p: Plan) -> dict:
+    try:
+        cap = int(st.settings.max_fetch_gb * 1e9)
+        return mirror.fetch(build, p, max_bytes=cap) if mirror else {"requests": 0, "bytes": 0}
+    except TooMuchData as e:
+        raise HTTPException(422, f"{e}; name fewer regions or lower scan_fraction") from e
+
+
+def v2_top(s: SearchSettings, k_sites: int) -> int:
+    """Best cells a v2 scan keeps: 200 per place asked for (20,000 at the default 100, as MS2), at most the cap."""
+    return min(s.v2_top_cells, max(s.top_cells, 200 * k_sites))
+
+
+def _search_v2(
+    st: State,
+    req: V1SearchRequest,
+    build: Build,
+    scanner: Scanner,
+    mirror: Mirror | None,
+    regions: list[int],
+    t0: float,
+) -> SearchV2Response:
+    """v2 body (P16/P17): the scan rule over the scope, up to 500 places, best <= 10 cells per place."""
+    s = st.settings
+    scope = scanv2.region_scope(build, regions)
+    cells = scanv2.budget(req.scan_rule, scope.cells, s.scan_n_cells, req.scan_fraction, req.min_cells)
+    q = np.asarray(req.vector, np.float32)
+    q /= np.linalg.norm(q)
+    fetched = _fetch(st, mirror, build, scanv2.plan_scope(build, q, scope, cells)) if mirror else {}
+    res = scanv2.find_sites(
+        build, scanner, scope, q, cells=cells, k_sites=req.k_sites, top=v2_top(s, req.k_sites), merge_m=req.merge_m,
+        exclude=req.exclude, exclude_m=EXCLUDE_M, return_cells=req.return_cells, cell_vectors=req.cell_vectors,
+        cache=st.cells,
+    )  # fmt: skip
+    stats = res.stats | {
+        "layer": build.layer,
+        "scan_rule": req.scan_rule,
+        "regions": [build.regions[r] for r in regions],
+        "scope_id": None,
+        "ms": round((time.perf_counter() - t0) * 1e3, 1),
+        "build_id": build.build_id,
+        "s3_requests": fetched.get("requests", 0),
+        "s3_bytes": fetched.get("bytes", 0),
+    }
+    log.info("search v2", extra={k: v for k, v in stats.items() if k != "regions"} | {"sites": len(res.sites)})
+    return SearchV2Response.model_validate({"sites": res.sites, "stats": stats})
+
+
 @app.post("/v1/vectors", dependencies=[Depends(require_token)])
 def v1_vectors(req: V1VectorsRequest) -> V1VectorsResponse:
     st = _state()
-    if req.return_cells:
-        raise HTTPException(501, "return_cells is not built yet (v2 P17)")
     if not req.points and not req.polygons:
         raise HTTPException(422, "give at least one point or polygon")
     t0 = time.perf_counter()
@@ -371,6 +427,14 @@ def v1_vectors(req: V1VectorsRequest) -> V1VectorsResponse:
     items = vectors.vectors(
         [p.model_dump() for p in req.points], [p.model_dump() for p in req.polygons], req.max_cells_per_polygon
     )
+    if req.return_cells:  # v2 (P17): each item's cells closest to its mean, kept on the box for LR
+        per_item = sample.example_cells(
+            vectors, [p.model_dump() for p in req.points], [p.model_dump() for p in req.polygons],
+            req.max_cells_per_polygon, req.cells_per_item,
+        )  # fmt: skip
+        for item, (ids, vecs, close) in zip(items, per_item, strict=True):
+            st.cells.put(layer, ids, vecs)
+            item["cells"] = sample.cell_dicts(ids, vecs, close, with_vectors=False)
     after = vectors.blocks.stats
     stats = {k: round(after[k] - before[k], 3) for k in after} | {"ms": round((time.perf_counter() - t0) * 1e3, 1)}
     log.info("vectors", extra=stats | {"points": len(req.points), "polygons": len(req.polygons)})
@@ -386,7 +450,23 @@ def _not_built(what: str) -> HTTPException:
 
 @app.post("/v1/sample", dependencies=[Depends(require_token)])
 def v1_sample(req: SampleRequest) -> SampleResponse:
-    raise _not_built("/v1/sample (P18)")
+    """P18: random cells of a scope (LR background); the same seed and scope give the same cells."""
+    st = _state()
+    if req.scope_id:
+        raise _not_built("/v1/sample with scope_id (P21)")
+    if st.build is None:
+        raise HTTPException(503, "index loading")
+    t0 = time.perf_counter()
+    build, _, mirror = _layer(st, req.layer or st.settings.layer)
+    scope = scanv2.region_scope(build, _regions(build, req.regions))
+    if mirror:
+        _fetch(st, mirror, build, sample.sample_plan(scope, req.n, req.seed))
+    ids, vecs = sample.read_sample(build, scope, req.n, req.seed, req.exclude, req.exclude_m)
+    st.cells.put(build.layer, ids, vecs)
+    cells = sample.cell_dicts(ids, vecs, None, with_vectors=req.return_vectors)
+    ms = round((time.perf_counter() - t0) * 1e3, 1)
+    log.info("sample", extra={"layer": build.layer, "n": req.n, "cells": len(cells), "ms": ms})
+    return SampleResponse(cells=[Cell(**c) for c in cells], cells_in_scope=scope.cells, ms=ms)
 
 
 @app.post("/v1/scopes", dependencies=[Depends(require_token)])

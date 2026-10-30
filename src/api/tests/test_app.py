@@ -76,6 +76,7 @@ def test_session_flow(env):
         "expires_at": None,
         "user": None,
         "setup_required": False,
+        "features": None,
     }
     assert_error(login(client, "wrong"), 401, "invalid_password")
     assert_error(login(client, email="nobody@example.com"), 401, "invalid_password")
@@ -94,6 +95,10 @@ def test_session_flow(env):
     assert s["user"]["role"] == "admin"
     assert s["user"]["last_login_at"]
     assert "password_hash" not in s["user"]
+    assert s["features"] == {
+        "harness": "ms2", "show_cost": True, "process_detail": "full", "thinking_display": "summarized",
+        "polygons": False, "lr": True,
+    }  # fmt: skip
     assert client.delete("/api/v1/session", headers=H).status_code == 204
     assert client.get("/api/v1/session").json()["authenticated"] is False
 
@@ -367,3 +372,32 @@ def test_openapi_matches_contract_paths():
 
     contract = yaml.safe_load((Path(__file__).parents[3] / "docs/ms2/api/openapi.yaml").read_text())
     assert missing(contract, generated_spec()) == []
+
+
+# ---- v2 stubs (contract P05): logged in only, 501 until P12 / P13 ---------------------------------------------------
+
+
+def test_v2_chat_endpoints_need_session(env):
+    client, _, _ = env
+    cid, v1 = uuid.uuid4(), "/api/v1"
+    calls = [
+        ("GET", "/chats", None),
+        ("GET", f"/chats/{cid}", None),
+        ("PATCH", f"/chats/{cid}", {"title": "Golf"}),
+        ("DELETE", f"/chats/{cid}", None),
+        ("POST", "/jobs/abc/cancel", None),
+        ("GET", f"/steps/{uuid.uuid4()}", None),
+    ]
+    for method, path, body in calls:
+        assert_error(client.request(method, v1 + path, json=body, headers=H), 401, "unauthenticated")
+
+
+def test_session_features_follow_agent_env(tmp_path, monkeypatch, accounts):
+    for k, v in {"AGENT_HARNESS": "v2", "AGENT_SHOW_COST": "false", "AGENT_POLYGONS": "1"}.items():
+        monkeypatch.setenv(k, v)
+    settings = ApiSettings(_env_file=None, session_secret="s", frontend_dist=tmp_path)
+    app = create_app(settings, redis=fakeredis.FakeAsyncRedis(), enqueue=None, accounts=accounts)
+    with TestClient(app, base_url="https://testserver") as client:
+        login(client)
+        f = client.get("/api/v1/session").json()["features"]
+    assert (f["harness"], f["show_cost"], f["polygons"], f["lr"]) == ("v2", False, True, True)

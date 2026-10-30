@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
+from earthgrep.search_v2 import SearchV2Response
 from earthgrep_search.app import app
 
 TOKEN = {"X-Internal-Token": "test-token"}
@@ -151,18 +152,64 @@ def test_other_layers_local_and_remote(monkeypatch, tmp_path, index_writer, load
         assert "l40-2017" in r.text
 
 
-def test_v2_fields_and_endpoints_answer_501_until_built(client):
+def test_v2_search_scan_rule_and_best_cells(client):
+    """P16/P17: scan_rule over the scope (4,500 cells < n: scanned in full), up to 500 places, best <= 10 cells."""
+    body = query(scan_rule="base", k_sites=500, return_cells=True, merge_m=40)
+    r = client.post("/v1/search", json=body, headers=TOKEN)
+    assert r.status_code == 200, r.text
+    body = SearchV2Response.model_validate(r.json())
+    st = body.stats
+    assert (st.scan_rule, st.cells_in_scope, st.cells_scanned, st.mode) == ("base", 4500, 4500, "exact")
+    assert 5 < len(body.sites) <= 500  # 40 m: only edge neighbours merge
+    for s in body.sites:
+        assert s.cells
+        assert len(s.cells) <= 10
+        assert s.cells[0].score == s.similarity
+        assert s.cells[0].vector is None
+    r = client.post("/v1/search", json=query(scan_rule="lr", cell_vectors=True, regions=["US-BB"]), headers=TOKEN)
+    assert r.status_code == 200, r.text
+    assert len(r.json()["sites"][0]["cells"][0]["vector"]) == 64
+    assert r.json()["stats"]["cells_in_scope"] == 1500
+
+
+def test_v2_scan_rule_uses_the_services_n(monkeypatch, synthetic_index, tmp_path, loaded):
+    with client_for(monkeypatch, synthetic_index, tmp_path, EARTHGREP_SCAN_N_CELLS="300") as c:
+        loaded(c)
+        st = c.post("/v1/search", json=query(scan_rule="base"), headers=TOKEN).json()["stats"]
+        assert st["mode"] == "clusters"
+        assert 300 <= st["cells_scanned"] < 4500
+        st = c.post("/v1/search", json=query(scan_rule="lr"), headers=TOKEN).json()["stats"]
+        assert 300 <= st["cells_scanned"] < 4500  # 4 % of 4,500 < n
+
+
+def test_v2_endpoints_answer_501_until_built(client):
     """Contract P07: the models are fixed, the work is agents 3 and 4's. The MS2 body is unchanged."""
-    for extra in ({"scan_rule": "base"}, {"scope_id": "sc1"}, {"return_cells": True}):
-        assert client.post("/v1/search", json=query(**extra), headers=TOKEN).status_code == 501
+    assert client.post("/v1/search", json=query(scope_id="sc1"), headers=TOKEN).status_code == 501
+    assert "cells" not in client.post("/v1/search", json=query(), headers=TOKEN).json()["sites"][0]
     assert client.post("/v1/search", json=query(k_sites=500), headers=TOKEN).status_code == 200
     assert client.post("/v1/search", json=query(k_sites=501), headers=TOKEN).status_code == 422
-    vec = {"points": [{"id": 1, "lon": -71, "lat": 42}], "return_cells": True}
-    assert client.post("/v1/vectors", json=vec, headers=TOKEN).status_code == 501
     poly = {"type": "Polygon", "coordinates": [[[-71, 42], [-70.9, 42], [-70.9, 42.1], [-71, 42]]]}
     assert client.post("/v1/scopes", json={"geometry": poly}, headers=TOKEN).status_code == 501
     assert client.get("/v1/scopes/sc1", headers=TOKEN).status_code == 501
     assert client.post("/v1/sample", json={"scope_id": "sc1"}, headers=TOKEN).status_code == 501
+
+
+def test_v2_sample(client):
+    """P18: seeded random cells of the scope, kept on the box for LR."""
+    body = {"regions": ["US-BB"], "n": 50, "seed": 1, "return_vectors": True}
+    a = client.post("/v1/sample", json=body, headers=TOKEN).json()
+    b = client.post("/v1/sample", json=body, headers=TOKEN).json()
+    assert a["cells"] == b["cells"]
+    assert len(a["cells"]) == 50
+    assert a["cells_in_scope"] == 1500
+    assert len(a["cells"][0]["vector"]) == 64
+    st = client.app.state.search
+    assert st.cells.get("l40-2024", np.array([c["cell_id"] for c in a["cells"]], np.uint64))[1].all()
+    near = [a["cells"][0]["lon"], a["cells"][0]["lat"]]
+    c = client.post("/v1/sample", json=body | {"exclude": [near], "return_vectors": False}, headers=TOKEN).json()
+    assert len(c["cells"]) < 50
+    assert "vector" not in c["cells"][0] or c["cells"][0]["vector"] is None
+    assert client.post("/v1/sample", json={"regions": ["DE"]}, headers=TOKEN).status_code == 422
     lr = {"anchor": [0.1] * 64, "places": [{"cell_ids": [1, 2], "y": 1, "weight": 1}], "regions": ["US-MA"]}
     assert client.post("/v1/lr", json=lr, headers=TOKEN).status_code == 501
     assert client.post("/v1/lr", json=lr, headers={}).status_code == 401

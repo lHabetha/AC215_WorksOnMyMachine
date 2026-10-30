@@ -48,6 +48,7 @@ from earthgrep_api.models import (
     RegionList,
     Session,
     SessionCreate,
+    SessionFeatures,
     SetupCreate,
     StepDetail,
     UserInfo,
@@ -232,11 +233,20 @@ def create_app(
         )
 
     # ---- session ------------------------------------------------------------------------------------------------
+    features = SessionFeatures(
+        harness=settings.agent_harness,
+        show_cost=settings.show_cost,
+        process_detail=settings.process_detail,
+        thinking_display=settings.thinking_display,
+        polygons=settings.polygons,
+        lr=settings.lr,
+    )
+
     @v1.get("/session", operation_id="getSession", openapi_extra={"security": []})
     async def get_session(request: Request) -> Session:
         c = await current_caller(request)
         if c is not None:
-            return Session(authenticated=True, expires_at=c.expires_at, user=user_info(c.user))
+            return Session(authenticated=True, expires_at=c.expires_at, user=user_info(c.user), features=features)
         st = v1.state.accounts
         setup = bool(settings.app_password_hash) and st is not None and await st.count_users() == 0
         return Session(authenticated=False, setup_required=setup)
