@@ -108,3 +108,52 @@ export const PANE_WORDS = {
   resize: (pane: string) => `Resize ${pane.toLowerCase()}`,
   account: "Account",
 } as const;
+
+/** "1 min 12 s", "45 s". */
+export function duration(s: number) {
+  const m = Math.floor(s / 60);
+  return m ? `${m} min ${Math.round(s % 60)} s` : `${Math.round(s)} s`;
+}
+
+/** "$0.21"; under a cent "<$0.01". */
+export const usd = (x: number) => (x > 0 && x < 0.005 ? "<$0.01" : `$${x.toFixed(2)}`);
+
+/** The folded process panel: "Worked 1 min 12 s · 18 steps · 100 checked · $0.21" (cost only where it is shown). */
+export function processLine(p: {
+  seconds: number;
+  steps: number;
+  checked: number;
+  usd: number | null;
+  ended?: string;
+}) {
+  const verb = p.ended === "cancelled" ? "Stopped after" : p.ended === "failed" ? "Failed after" : "Worked";
+  return [
+    `${verb} ${duration(p.seconds)}`,
+    count(p.steps, "step"),
+    p.checked ? `${p.checked.toLocaleString("en-US")} checked` : null,
+    p.usd === null ? null : usd(p.usd),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+export const CHAT_WORDS = {
+  empty: "Ask for a kind of place, e.g. “golf courses in Massachusetts”.",
+  loading: "Loading the chat…",
+  missing: "This chat does not exist, or it was deleted.",
+  placeholder: "Find…",
+  message: "Message",
+  send: "Send",
+  stop: "Stop",
+  sending: "Sending…",
+  working: "Working…",
+  ended: (why: string) =>
+    ({
+      failed: "Something went wrong on our side. Try again.",
+      cancelled: "Stopped.",
+      expired: "This answer is no longer stored.",
+      timeout: "No answer after 22 minutes. Try again.",
+      network: "The connection dropped. Reload to see the answer.",
+      session: "Your session ended. Sign in again.",
+    })[why] ?? "Ended.",
+} as const;

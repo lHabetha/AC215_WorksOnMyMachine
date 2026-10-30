@@ -13,7 +13,7 @@ export const TIMING = {
 export type Timing = typeof TIMING;
 
 /** Why polling stopped: the job ended, or the user has to act (sign in, keep waiting, retry). */
-export type PollEnd = "done" | "failed" | "expired" | "timeout" | "session" | "network" | "stopped";
+export type PollEnd = "done" | "failed" | "cancelled" | "expired" | "timeout" | "session" | "network" | "stopped";
 
 export interface Clock {
   now(): number;
@@ -74,7 +74,7 @@ export async function pollJob(
       failures = 0;
       after = job.last_seq;
       onJob(job);
-      if (job.status === "done" || job.status === "failed") return job.status;
+      if (job.status === "done" || job.status === "failed" || job.status === "cancelled") return job.status;
     } catch (e) {
       if (signal.aborted) break;
       if (e instanceof SessionExpired) return "session";
