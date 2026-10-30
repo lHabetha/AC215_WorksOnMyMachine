@@ -114,10 +114,13 @@ async def test_ambiguous_place_asks() -> None:
 
 
 async def test_unknown_terms_need_a_polygon_or_are_not_supported() -> None:
-    out, res, _ = await _run(["Barnstable County"])
+    out, res, ctx = await _run(["Barnstable County"])
     assert out.status is ToolStatus.needs_polygon
     assert out.unresolved_terms == ["Barnstable County"]
     assert "set_polygon on s1" in out.next
+    s = await ctx.store.get_search(res.search_id)  # type: ignore[attr-defined]
+    assert s.resolution_m is Resolution.m40  # set_polygon builds on it
+    assert s.scope_id is None
     assert not res.reply_now  # type: ignore[attr-defined]
     out, _, _ = await _run(["Barnstable County", "Rhode Island"], polygons=False)
     assert out.status is ToolStatus.not_supported

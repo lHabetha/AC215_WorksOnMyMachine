@@ -125,6 +125,11 @@ class SetScopeTool:
         if not inp.visible:
             why = inp.visible_reason.rstrip(".") + "."
             return await impossible(CantAnswerReason.not_visible, REASONS[CantAnswerReason.not_visible].format(why=why))
+        # set_polygon builds on this search's resolution and result counts, so keep them before asking or polygons
+        await ctx.store.update_search(
+            search.id, resolution_m=inp.resolution_m, potential_results=inp.potential_results,
+            expected_results=inp.expected_results,
+        )  # fmt: skip
         if ambiguous:
             cands = [f"{m.term}: {o.label}" for m in ambiguous for o in m.options]
             return await done(
