@@ -64,7 +64,7 @@ def test_budget_rule():
     assert scanv2.budget(ScanRule.base, 13_000_000, 6_000_000, 0.004, 0) == 6_000_000
     assert scanv2.budget(ScanRule.base, 4_900_000_000, 6_000_000, 0.004, 0) == 29_400_000
     assert scanv2.budget(ScanRule.lr, 430_000_000, 6_000_000, 0.004, 0) == 17_200_000
-    assert scanv2.budget(ScanRule.lr, 27_000_000_000, 6_000_000, 0.004, 0) == 400_000_000
+    assert scanv2.budget(ScanRule.lr, 27_000_000_000, 6_000_000, 0.004, 0) == 200_000_000
     assert scanv2.budget(None, 1_000_000, 6_000_000, 0.01, 1000) == 10_000  # MS2 rule when none is named
 
 

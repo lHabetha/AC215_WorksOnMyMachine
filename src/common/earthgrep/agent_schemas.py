@@ -43,7 +43,9 @@ MAX_EXAMPLES_PER_CALL = 30  # ... and at most
 SCAN_FRACTION = 0.006  # initial: max(0.6 % of the scope's cells, SCAN_N_CELLS)
 SCAN_N_CELLS = 6_000_000  # n = what a 0.5 s query scans; until E1 measures it
 LR_SCAN_FRACTION = 0.04  # refine: max(base, min(4 % of the scope's cells, LR_SCAN_CAP_CELLS))
-LR_SCAN_CAP_CELLS = 400_000_000
+LR_SCAN_CAP_CELLS = 200_000_000  # E1 on the search box: ~10 M cells/s, so 400 M (41 s) could not fit the 45 s limit
+LR_DEADLINE_S = 40.0  # one POST /v1/lr on the search box, waiting for a slot included; the scan shrinks to fit
+LR_CLIENT_TIMEOUT_S = 50.0  # the agent's HTTP timeout for POST /v1/lr: the server deadline plus transfer slack
 LR_MAX_CONCURRENT_SCANS = 2  # LR scans at once on the search box
 
 # LR training set (01-final-proposal "LR: the first version").

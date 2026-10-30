@@ -32,7 +32,7 @@ orchestrator; ask in your checkpoint report. Spec: final proposal > build plan >
 - **Per message (G7)**: wrap up at `WRAP_UP_S` (18 min), stop at `MESSAGE_WALL_S` (20 min) or
   `MESSAGE_BUDGET_USD` ($2). At most `MAX_REFINE_ROUNDS_PER_MESSAGE` = 3 refine rounds.
 - **Scan depth** is owned by the search service: initial `max(0.6 % of cells, n)`, refine
-  `max(base, min(4 % of cells, 400 M))`, `n` = 6,000,000 until E1 (`SCAN_*`, `LR_SCAN_*`).
+  `max(base, min(4 % of cells, 200 M))` (LR call deadline 40 s on the box, agent timeout 50 s: `LR_DEADLINE_S`, `LR_CLIENT_TIMEOUT_S`), `n` = 6,000,000 until E1 (`SCAN_*`, `LR_SCAN_*`).
 - **LR labels**: class = sign of the score, weight = its size, unsure left out; examples up to 20 cells, results best
   ≤ 10 cells, 20,000 background cells (none within 500 m of a yes). Fewer than 5 checked negatives: still runs, warns.
 - **No label sharing**: `labels.search_id NOT NULL`; the store's only label read is `labels_for_search(search_id)`.
