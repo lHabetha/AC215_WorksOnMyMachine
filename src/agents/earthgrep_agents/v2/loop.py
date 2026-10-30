@@ -95,6 +95,7 @@ class Turn:
         self.cant: tuple[CantAnswerReason | None, str | None] | None = None  # from set_scope / set_polygon
         self.question = False  # a tool said: ask the user (ambiguous place)
         self.candidates: list[str] = []  # what an ambiguous place could mean
+        self.shown = False  # show ran in this message (also a show-only follow-up)
         self.calls = 0
         self.thinking_blocks = 0
         self.stopped = ""  # why the loop stopped early (budget, time, cancel)
@@ -204,6 +205,8 @@ class Turn:
             await self.searches_event(opened=res.search_id)
         if out.status is ToolStatus.not_possible:
             self.cant = (getattr(out, "reason_code", None), getattr(out, "reason", None))
+        if name == "show" and out.status is ToolStatus.ok:
+            self.shown = True
         if out.status is ToolStatus.ambiguous_place:
             self.question = True
             self.candidates = list(getattr(out, "candidates", []) or [])
@@ -354,13 +357,14 @@ async def build_final(turn: Turn, elapsed_s: float) -> FinalData:
         for line in (facts.new_search_note, facts.changed):
             if line and line not in text:
                 text = f"{text}\n\n{line}".strip()
+    shown = bool(rounds_now) or turn.shown or bool(facts and facts.auto_shown)
     if ctx.cancel.is_set():
         kind = FinalKind.cancelled
     elif turn.cant is not None:
         kind = FinalKind.cant_answer
-    elif turn.question or (not rounds_now and text.rstrip().endswith("?")):
+    elif turn.question or (not shown and text.rstrip().endswith("?")):
         kind = FinalKind.question
-    elif rounds_now:
+    elif shown:  # a round was shown in this message (also a show-only follow-up, or code's auto-show)
         kind = FinalKind.results
     elif turn.stopped == "budget":
         kind = FinalKind.cant_answer
