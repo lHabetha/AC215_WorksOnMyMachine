@@ -352,3 +352,53 @@ async def test_tools_sources_use_the_multi_country_query(monkeypatch):
     assert seen["countries"] == ["AT", "DE"]
     assert f.exists == 2
     assert len(f.candidates) == 1
+
+
+# ---- small things prefer places with sharp imagery (Linus, 30 Oct) ---------------------------------------------
+
+
+def _pl(lon, lat):
+    from earthgrep.agent_schemas import Place
+
+    return Place(id=new_id(), search_id=new_id(), origin=PlaceOrigin.example, source=ExampleSource.osm, lon=lon,
+                 lat=lat, created_at=datetime.now(UTC))  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("n_sharp", "n_coarse", "limit", "want_sharp", "want_coarse"),
+    [(20, 10, 12, 9, 3), (3, 10, 12, 3, 9), (20, 0, 12, 12, 0), (0, 5, 4, 0, 4), (20, 10, 2, 1, 1)],
+)
+async def test_prefer_sharp(n_sharp, n_coarse, limit, want_sharp, want_coarse):
+    from earthgrep_agents.v2.tools.find_examples import prefer_sharp
+
+    places = [_pl(-116.0, 37.0) for _ in range(n_coarse)] + [_pl(-71.0, 42.3) for _ in range(n_sharp)]  # coarse first
+    picked, note = await prefer_sharp(FakeExampleSources(), places, limit)
+    assert sum(p.lon == -71.0 for p in picked) == want_sharp
+    assert sum(p.lon == -116.0 for p in picked) == want_coarse
+    assert (note is None) == (n_coarse == 0)
+
+
+async def test_small_things_ask_for_more_and_prefer_sharp_places():
+    from earthgrep.agent_schemas import ConceptCard
+
+    class NV(FakeExampleSources):
+        async def osm(self, tags, region, bbox, limit):
+            self.asked = limit
+            return await super().osm(tags, None, [-117.0, 36.0, -115.0, 38.0], limit)  # half inside the test site box
+
+    ctx = await make_context()
+    s = await seed_search(ctx, examples=0, rejected=0)
+    small = ConceptCard(label="Crater", features=["round pit"], typical_size_m=60)
+    await ctx.store.update_search(s.id, concept_card=small)
+    src = NV()
+    out = (await FindExamplesTool(src).run(ctx, FindExamplesIn(**OSM, limit=8))).output
+    assert src.asked == 16
+    assert out.added == 8
+    gsd = [await src.best_gsd(p.lon, p.lat) for p in await ctx.store.get_places(s.id)]
+    assert sum(g >= 5 for g in gsd) == 2  # a quarter stays coarse-only
+    assert any("preferred places with sharp imagery" in w for w in out.warnings)
+    # a large thing: no preference, the source's own sample
+    await ctx.store.update_search(s.id, concept_card=small.model_copy(update={"typical_size_m": 800}))
+    src2 = NV()
+    await FindExamplesTool(src2).run(ctx, FindExamplesIn(**OSM, limit=8))
+    assert src2.asked == 8

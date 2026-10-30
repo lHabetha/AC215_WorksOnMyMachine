@@ -28,6 +28,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
 from earthgrep.agent_schemas import (
+    MAX_EXAMPLES_PER_CALL,
     MIN_EXAMPLES,
     READY_AREAS,
     READY_EXAMPLES,
@@ -86,6 +87,36 @@ class ExampleSources(Protocol):
     async def geocode(
         self, name: str, near: str | None, region: str | None, bbox: list[float] | None
     ) -> Candidate | None: ...
+    async def best_gsd(self, lon: float, lat: float) -> float: ...  # sharpest imagery expected there, m per pixel
+
+
+SMALL_THING_M = 100.0  # a thing (smallest feature, else typical size) under this is < 10 Sentinel-2 pixels
+SHARP_M = 5.0  # imagery sharper than this counts as sharp (NAIP, orthophotos, CBERS)
+COARSE_SHARE = 0.25  # small things: at most this share of a call's candidates from places with only coarse imagery
+
+
+def is_small(card: Any) -> bool:
+    size = card.min_feature_m or card.typical_size_m
+    return bool(size and size < SMALL_THING_M)
+
+
+async def prefer_sharp(src: ExampleSources, places: list[Place], limit: int) -> tuple[list[Place], str | None]:
+    """For small things: places with sharp imagery first. A share of the call (COARSE_SHARE, at least one) stays
+    reserved for places that only have coarse imagery, so coarse-only regions are not dropped, and coarse places fill
+    up when sharp ones run out. Order is kept within each group."""
+    gsd = {p.id: await src.best_gsd(p.lon, p.lat) for p in places}
+    sharp = [p for p in places if gsd[p.id] < SHARP_M]
+    coarse = [p for p in places if gsd[p.id] >= SHARP_M]
+    reserve = min(len(coarse), max(1, int(limit * COARSE_SHARE))) if coarse else 0
+    picked = sharp[: limit - reserve]
+    picked += coarse[: limit - len(picked)]
+    if not coarse:
+        return picked, None
+    kept = sum(1 for p in picked if gsd[p.id] >= SHARP_M)
+    return picked, (
+        f"small thing: preferred places with sharp imagery; {kept} of {len(picked)} candidates only have "
+        f"{max(gsd.values()):g} m imagery ({len(coarse) - kept} such places skipped this call)"
+    )
 
 
 class ToolsExampleSources:
@@ -149,6 +180,11 @@ class ToolsExampleSources:
         if g:
             return Candidate(name, g.osm_id, g.lon, g.lat, region=g.region_id)
         return await self._osm_name(name, region if reg else None, None if reg else bbox)
+
+    async def best_gsd(self, lon: float, lat: float) -> float:
+        import earthgrep_tools.sources as sources
+
+        return await sources.best_gsd_m(lon, lat)
 
     async def _osm_name(self, name: str, region: str | None, bbox: list[float] | None) -> Candidate | None:
         import earthgrep_tools as t
@@ -358,9 +394,15 @@ class FindExamplesTool:
         assert scope is not None
         if search.concept_card is None:
             raise ToolFail(ToolStatus.error, "the search has no concept card", "Call set_scope with a concept_card.")
-        found, in_scope = await self._find(ctx, inp, scope)
+        small = is_small(search.concept_card) and inp.source is not ExampleSource.places
+        ask = inp.model_copy(update={"limit": min(2 * inp.limit, MAX_EXAMPLES_PER_CALL)}) if small else inp
+        found, in_scope = await self._find(ctx, ask, scope)  # small things: twice the candidates to choose from
         old = [p for p in await ctx.store.get_places(search.id) if p.origin is PlaceOrigin.example]
         new = self._new_places(search, inp.source, found.candidates, old)
+        if small and new:
+            new, why = await prefer_sharp(self._sources(ctx), new, inp.limit)
+            if why:
+                found.note = f"{found.note}; {why}" if found.note else why
         await ctx.store.add_places(new)
         verdicts = await check_places(ctx, search.id, search.concept_card, new)
         if note := coarse_note(list(verdicts.values())):
