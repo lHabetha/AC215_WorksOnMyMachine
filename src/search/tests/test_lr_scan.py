@@ -172,3 +172,24 @@ def test_lr_timing_on_ri_sample(ri_build):
     assert len(res.sites) == 100
     assert t.fit_ms < 3000
     assert t.total_ms < 20_000
+
+
+def test_background_read_once_per_search(box, monkeypatch):
+    b, _ = box
+    calls = []
+    real = lr_scan.sample.read_sample
+    monkeypatch.setattr(lr_scan.sample, "read_sample", lambda *a: calls.append(a) or real(*a))
+    monkeypatch.setattr(lr_scan, "_BACKGROUND", lr_scan.OrderedDict())
+    first = b.sample(300, seed=9)
+    again = b.sample(300, seed=9)
+    other = b.sample(300, seed=10)
+    assert len(calls) == 2  # seed 9 read once
+    assert again[0] is first[0]
+    assert not (other[0] == first[0]).all()
+
+
+def test_gather_matches_a_plain_read():
+    rng = np.random.default_rng(0)
+    mm = rng.integers(0, 255, 100_000, dtype=np.uint8)
+    starts = np.sort(rng.integers(0, len(mm) - 64, 1000))
+    assert (lr_scan.sample.gather(mm, starts, 64) == mm[starts[:, None] + np.arange(64)]).all()

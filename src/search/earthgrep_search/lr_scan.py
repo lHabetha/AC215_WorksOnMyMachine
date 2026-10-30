@@ -12,7 +12,9 @@ the v2 scan (scanv2.find_sites). Layers read from S3 fetch the clusters a sample
 
 import threading
 import time
+from collections import OrderedDict
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -31,6 +33,15 @@ log = get_logger("search.lr")
 
 LR_QUEUE_WAIT_S = 30.0  # a third LR call waits this long for a slot, then gets LrBusy (HTTP 503)
 _SLOTS = threading.BoundedSemaphore(LR_MAX_CONCURRENT_SCANS)
+
+
+_READS = ThreadPoolExecutor(LR_MAX_CONCURRENT_SCANS, thread_name_prefix="lr-sample")
+
+
+def _timed_sample(box: LrBox, n: int, seed: int) -> tuple[np.ndarray, np.ndarray, float]:
+    t = time.perf_counter()
+    ids, vecs = box.sample(n, seed)
+    return ids, vecs, time.perf_counter() - t
 
 
 class LrBusy(RuntimeError):
@@ -96,9 +107,15 @@ def run_lr(req: LrRequest, box: LrBox, scan_n: int = SCAN_N_CELLS) -> LrResponse
         raise LrBusy(f"{LR_MAX_CONCURRENT_SCANS} LR scans are running; try again shortly")
     try:
         t0 = time.perf_counter()
-        places, yes_vec = _train_places(req, box)
         bg = req.background
-        bg_ids, bg_raw = box.sample(bg.n, bg.seed) if bg.n else (np.empty(0, np.uint64), np.empty((0, 64), np.int8))
+        # the background sample (random reads over the whole scope) runs while the training cells are looked up
+        bg_future = _READS.submit(_timed_sample, box, bg.n, bg.seed) if bg.n else None
+        places, yes_vec = _train_places(req, box)
+        t_lookup = time.perf_counter()
+        if bg_future is not None:
+            bg_ids, bg_raw, sample_s = bg_future.result()
+        else:
+            bg_ids, bg_raw, sample_s = np.empty(0, np.uint64), np.empty((0, 64), np.int8), 0.0
         ok = bg_raw[:, 0] != MASKED
         bg_lon, bg_lat, _ = cell_centres(bg_ids[ok])
         t_read = time.perf_counter()
@@ -126,6 +143,8 @@ def run_lr(req: LrRequest, box: LrBox, scan_n: int = SCAN_N_CELLS) -> LrResponse
         "fit_ms": (t_fit - t_read) * 1e3,
         "scan_ms": (t_scan - t_fit) * 1e3,
         "total_ms": (t_scan - t_wait) * 1e3,
+        "lookup_ms": (t_lookup - t0) * 1e3,  # training cells (cell cache, then COGs)
+        "sample_ms": sample_s * 1e3,  # background (in parallel with the lookup)
     }
     fit = LrFit(
         gamma=model.gamma,
@@ -156,6 +175,10 @@ def run_lr(req: LrRequest, box: LrBox, scan_n: int = SCAN_N_CELLS) -> LrResponse
 
 # ---- the box adapter over the search service's v2 pieces ----
 
+BACKGROUND_CACHE = 64  # background samples kept (about 1.4 MB each at 20,000 cells): one per recent search
+_BACKGROUND: OrderedDict[tuple, tuple[np.ndarray, np.ndarray]] = OrderedDict()
+_BG_LOCK = threading.Lock()
+
 Lookup = Callable[[np.ndarray], tuple[np.ndarray, np.ndarray]]
 
 
@@ -184,9 +207,21 @@ class BoxAdapter:
         return self.lookup(cell_ids)
 
     def sample(self, n: int, seed: int) -> tuple[np.ndarray, np.ndarray]:
+        """The search's background: the same seed every round, so it is read once and kept (BACKGROUND_CACHE)."""
+        key = (self.build.build_id, tuple(self.scope.regions), self.scope.scope_id, n, seed)
+        with _BG_LOCK:
+            hit = _BACKGROUND.get(key)
+            if hit is not None:
+                _BACKGROUND.move_to_end(key)
+                return hit
         if self.fetch is not None:
             self.fetch(sample.sample_plan(self.scope, n, seed))
-        return sample.read_sample(self.build, self.scope, n, seed, [], 0.0)  # the yes exclusion is earthgrep.lr's
+        got = sample.read_sample(self.build, self.scope, n, seed, [], 0.0)  # the yes exclusion is earthgrep.lr's
+        with _BG_LOCK:
+            _BACKGROUND[key] = got
+            while len(_BACKGROUND) > BACKGROUND_CACHE:
+                _BACKGROUND.popitem(last=False)
+        return got
 
     def find_sites(
         self, q: np.ndarray, *, cells: int, score_offset: float, extra_clusters: np.ndarray, req: LrRequest
