@@ -8,12 +8,21 @@ Contract: docs/ms2/agent-contracts.md (Tools library); usage, limits and measure
 from earthgrep_tools.context import ToolContext, ToolError, default_context
 from earthgrep_tools.geocode import geocode
 from earthgrep_tools.imagery import get_chip, get_chip_png, imagery_chip
-from earthgrep_tools.models import Chip, GeocodeResult, OsmFindResult, Place, WikidataItem, WikidataResult
+from earthgrep_tools.models import (
+    Chip,
+    GeocodeResult,
+    OsmFindResult,
+    Place,
+    WikidataCount,
+    WikidataItem,
+    WikidataPlace,
+    WikidataResult,
+)
 from earthgrep_tools.osm import osm_find
 from earthgrep_tools.overlay import effective_gsd_m, outlined_chip
 from earthgrep_tools.settings import ToolSettings
 from earthgrep_tools.states import Region, country_regions, get_region, region_of, regions
-from earthgrep_tools.wikidata import wikidata_search, wikidata_sparql
+from earthgrep_tools.wikidata import wikidata_count, wikidata_osm, wikidata_search, wikidata_sparql
 
 __all__ = [
     "Chip",
@@ -24,7 +33,9 @@ __all__ = [
     "ToolContext",
     "ToolError",
     "ToolSettings",
+    "WikidataCount",
     "WikidataItem",
+    "WikidataPlace",
     "WikidataResult",
     "country_regions",
     "default_context",
@@ -38,6 +49,8 @@ __all__ = [
     "outlined_chip",
     "region_of",
     "regions",
+    "wikidata_count",
+    "wikidata_osm",
     "wikidata_search",
     "wikidata_sparql",
 ]

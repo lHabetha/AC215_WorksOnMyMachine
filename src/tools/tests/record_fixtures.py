@@ -17,7 +17,15 @@ import httpx
 sys.path.insert(0, str(Path(__file__).parent))
 from conftest import FIXTURES, request_key
 
-from earthgrep_tools import geocode, imagery_chip, osm_find, wikidata_search, wikidata_sparql
+from earthgrep_tools import (
+    geocode,
+    imagery_chip,
+    osm_find,
+    wikidata_count,
+    wikidata_osm,
+    wikidata_search,
+    wikidata_sparql,
+)
 from earthgrep_tools.cache import Cache
 from earthgrep_tools.context import ToolContext
 from earthgrep_tools.settings import ToolSettings
@@ -76,12 +84,23 @@ async def main() -> None:
             ctx=ctx,
         )
 
+    async def wd_counts(ctx):  # recorded 29 Oct 2026
+        await wikidata_count("Q1048525", "US-MA", ctx=ctx)  # golf courses: bbox + outline
+        await wikidata_count("Q1048525", "US", ctx=ctx)  # golf courses: whole country (P17)
+        await wikidata_osm(["Q771", "Q49136", "Q2278251"], ctx=ctx)
+
     async def chips(ctx):
         await imagery_chip(-71.16051, 42.11159, size_m=400, px=64, ctx=ctx)  # inside one item
         await imagery_chip(-71.0625, 42.375, size_m=2000, px=64, ctx=ctx)  # quarter-quad corner: 4 items
         await imagery_chip(-149.9, 61.2, size_m=400, px=64, ctx=ctx)  # Anchorage: no NAIP in the mosaic
 
-    for name, fn in (("osm_ri", osm), ("geocode", geo), ("wikidata", wd), ("naip", chips)):
+    for name, fn in (
+        ("osm_ri", osm),
+        ("geocode", geo),
+        ("wikidata", wd),
+        ("wikidata_counts", wd_counts),
+        ("naip", chips),
+    ):
         if not which or name in which:
             await record(name, fn)
 

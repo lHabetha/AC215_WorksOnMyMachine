@@ -4,7 +4,8 @@ from urllib.parse import parse_qs
 import httpx
 import pytest
 
-from earthgrep_tools import ToolError, wikidata_search, wikidata_sparql
+from earthgrep_tools import ToolError, wikidata_count, wikidata_osm, wikidata_search, wikidata_sparql
+from earthgrep_tools.states import region_of
 from earthgrep_tools.wikidata import parse_point
 
 GOLF = (
@@ -90,3 +91,109 @@ def test_empty_inputs(mock_ctx):
         return r
 
     assert asyncio.run(go()).items == []
+
+
+# ---- wikidata_count and wikidata_osm (recorded 29 Oct 2026) -------------------------------------------------------
+
+
+def test_counts_and_osm_links_from_recording(replay_ctx):
+    async def go():
+        ctx = replay_ctx("wikidata_counts")
+        ma = await wikidata_count("Q1048525", "US-MA", ctx=ctx)
+        us = await wikidata_count("q1048525", "United States", ctx=ctx)
+        links = await wikidata_osm(["Q771", "Q49136", "Q2278251", "Q771"], ctx=ctx)
+        await ctx.aclose()
+        return ma, us, links
+
+    ma, us, links = asyncio.run(go())
+    assert ma.method == "bbox"
+    assert ma.exact
+    assert ma.in_bbox is not None
+    assert ma.count == len(ma.places) <= ma.in_bbox  # the bbox reaches into RI, CT, NY, NH, VT
+    assert ma.count >= 5
+    assert all(region_of(p.lon, p.lat) == "US-MA" for p in ma.places)
+    assert ma.with_osm == sum(p.osm_id is not None for p in ma.places) > 0
+    assert us.method == "country"
+    assert us.region == "US"
+    assert us.country_qid == "Q30"
+    assert us.count >= 400
+    assert len(us.places) <= us.count  # places need coordinates, the count does not
+    assert not us.truncated
+    assert [p.qid for p in links] == ["Q771", "Q49136", "Q2278251"]
+    assert links[0].osm_relation == 61315
+    assert links[0].osm_id == "relation/61315"  # the relation wins over the node
+    assert links[1].lon == pytest.approx(-71.0975, abs=1e-3)
+    assert links[2].osm_id == "way/29870415"
+
+
+def _sparql_handler(count, rows):
+    """A fake query service: COUNT queries get `count`, list queries get `rows`, ISO lookups get Q55."""
+
+    def handler(request):
+        q = parse_qs(request.content.decode())["query"][0]
+        if "P297" in q:
+            b = [{"item": {"type": "uri", "value": "http://www.wikidata.org/entity/Q55"}}]
+            return httpx.Response(200, json={"head": {"vars": ["item"]}, "results": {"bindings": b}})
+        if "COUNT" in q:
+            b = [{"n": {"type": "literal", "value": str(count)}}]
+            return httpx.Response(200, json={"head": {"vars": ["n"]}, "results": {"bindings": b}})
+        return httpx.Response(200, json={"head": {"vars": ["item", "coord", "rel"]}, "results": {"bindings": rows}})
+
+    return handler
+
+
+def _row(qid, lon, lat, rel=None):
+    r = {
+        "item": {"type": "uri", "value": f"http://www.wikidata.org/entity/{qid}"},
+        "coord": {"type": "literal", "datatype": "http://www.opengis.net/ont/geosparql#wktLiteral",
+                  "value": f"Point({lon} {lat})"},
+    }  # fmt: skip
+    if rel:
+        r["rel"] = {"type": "literal", "value": str(rel)}
+    return r
+
+
+def test_count_scales_when_the_bbox_holds_too_many(mock_ctx):
+    # 4 listed (cap 3 + 1): 2 of the first 3 in Massachusetts, 1 in Rhode Island; 300 in the bbox in total
+    rows = [_row("Q1", -71.8, 42.3, 7), _row("Q2", -71.1, 42.4), _row("Q3", -71.5, 41.7), _row("Q4", -71.0, 42.3)]
+
+    async def go():
+        ctx = mock_ctx(_sparql_handler(300, rows), wikidata_count_max_items=3)
+        try:
+            return await wikidata_count("Q12323", "MA", ctx=ctx)
+        finally:
+            await ctx.aclose()
+
+    r = asyncio.run(go())
+    assert r.truncated
+    assert not r.exact
+    assert r.count == 200  # 300 x 2/3
+    assert [p.qid for p in r.places] == ["Q1", "Q2"]
+    assert r.with_osm == 1
+    assert any("scaled" in n for n in r.notes)
+
+
+def test_count_of_a_whole_country_region(mock_ctx):
+    async def go():
+        ctx = mock_ctx(_sparql_handler(12, [_row("Q9", 5.0, 52.0)]))
+        try:
+            return await wikidata_count("Q12323", "NL", subclasses=False, ctx=ctx)
+        finally:
+            await ctx.aclose()
+
+    r = asyncio.run(go())
+    assert (r.method, r.region, r.country_qid, r.count, r.exact) == ("country", "NL", "Q55", 12, True)
+    assert [p.qid for p in r.places] == ["Q9"]
+
+
+@pytest.mark.parametrize(("cls", "region", "match"), [("golf", "US-MA", "item id"), ("Q1", "Atlantis", "unknown")])
+def test_count_rejects_bad_input(mock_ctx, cls, region, match):
+    async def go():
+        ctx = mock_ctx(_sparql_handler(0, []))
+        try:
+            await wikidata_count(cls, region, ctx=ctx)
+        finally:
+            await ctx.aclose()
+
+    with pytest.raises(ToolError, match=match):
+        asyncio.run(go())
