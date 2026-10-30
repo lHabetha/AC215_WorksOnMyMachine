@@ -281,7 +281,10 @@ class ScriptedAnthropic:
         elif state.results and last.get("search_possible") is False and step.tool:
             step = Step("set_scope says the search is not possible; I answer at once.",
                         text=lambda s: s.last("reason") or "I cannot search this.")  # fmt: skip
-        if step.tool and "tools" in params and not params["tools"]:  # "reply now": the loop sent no tools
+        no_tools = ("tools" in params and not params["tools"]) or (params.get("tool_choice") or {}).get(
+            "type"
+        ) == "none"
+        if step.tool and no_tools:  # "reply now": tool_choice none (same tools) or no tools
             step = Step("I must reply now, without tools.", text=lambda s: s.last("reason") or s.last("next") or "")
         content: list[dict[str, Any]] = []
         if params.get("thinking") and params["thinking"].get("type") != "disabled":

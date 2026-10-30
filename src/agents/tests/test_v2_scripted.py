@@ -155,10 +155,13 @@ def test_refusal_ends_script() -> None:
 
 def test_reply_now_and_plain() -> None:
     client = ScriptedAnthropic()
-    m = asyncio.run(
-        client.messages.create(model="m", messages=[{"role": "user", "content": "parks in Georgia"}], tools=[])
-    )
+    msgs = [{"role": "user", "content": "parks in Georgia"}]
+    m = asyncio.run(client.messages.create(model="m", messages=msgs, tools=[]))
     assert m.stop_reason == "end_turn"
+    tc = {"type": "none"}
+    m = asyncio.run(client.messages.create(model="m", messages=msgs, tools=[{"name": "set_scope"}], tool_choice=tc))
+    assert m.stop_reason == "end_turn"
+    assert m.content[-1].type == "text"
     tools, text, _ = converse("hello")
     assert tools == []
     assert "golf courses" in text
