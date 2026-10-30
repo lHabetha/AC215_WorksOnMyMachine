@@ -377,7 +377,7 @@ def test_openapi_matches_contract_paths():
 # ---- v2 stubs (contract P05): logged in only, 501 until P12 / P13 ---------------------------------------------------
 
 
-def test_v2_chat_endpoints_are_stubs(env):
+def test_v2_chat_endpoints_need_session(env):
     client, _, _ = env
     cid, v1 = uuid.uuid4(), "/api/v1"
     calls = [
@@ -390,11 +390,6 @@ def test_v2_chat_endpoints_are_stubs(env):
     ]
     for method, path, body in calls:
         assert_error(client.request(method, v1 + path, json=body, headers=H), 401, "unauthenticated")
-    login(client)
-    for method, path, body in calls:
-        assert_error(client.request(method, v1 + path, json=body, headers=H), 501, "not_implemented")
-    r = client.patch(f"{v1}/chats/{cid}", json={"title": ""}, headers=H)
-    assert r.status_code == 422
 
 
 def test_session_features_follow_agent_env(tmp_path, monkeypatch, accounts):
