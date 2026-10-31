@@ -1,6 +1,8 @@
 // The usage panel, opened from the account menu: every query with its date and cost, newest first, and what they add
-// up to over the last 7 days and in total.
+// up to over the last 7 days and in total. Drawn at the app's root, not in the chats sidebar that opens it: the wheel
+// and touch then have only the panel's own list to scroll, never the sidebar or the map behind it.
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { getUsage, type Schemas } from "../api/client";
 import { usd } from "../lib/words";
 
@@ -46,7 +48,8 @@ export function UsagePanel({ onClose }: { onClose: () => void }) {
       .finally(() => setBusy(false));
   };
 
-  return (
+  const root = document.querySelector(".eg2");
+  const panel = (
     <div className="usage-back" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="usage-panel" role="dialog" aria-modal="true" aria-label="Usage">
         <header className="usage-head">
@@ -102,4 +105,5 @@ export function UsagePanel({ onClose }: { onClose: () => void }) {
       </div>
     </div>
   );
+  return root ? createPortal(panel, root) : panel;
 }
