@@ -1,6 +1,8 @@
 // /app2's frame: chats | chat | map | results. Chats and Results fold to a thin rail with a button to open them again;
 // every border drags (and takes arrow keys; a double click resets it). On phones the panes become bottom tabs: Chat,
-// Map, Results, with the chats list behind a button. One DOM for both, so the map is never rebuilt.
+// Map, Results, with the chats list behind a button. One DOM for both, so the map is never rebuilt. The results stay folded
+// (hover the rail to peek) until pinned: by the rail's button, or when asked (`reveal`: "See all", a picture under the
+// answer).
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { useLocation } from "react-router";
 import { PANE_WORDS } from "../lib/words";
@@ -19,6 +21,7 @@ export interface ShellProps {
   resultsCount?: number; // shown on the folded results rail and the phone tab
   tab?: PhoneTab; // phone: the tab to show (e.g. Map after a place is picked)
   onTab?: (tab: PhoneTab) => void;
+  reveal?: number; // bumped: open the results (on phones the page shows the Results tab)
 }
 
 function useViewport() {
@@ -70,6 +73,13 @@ export default function Shell(props: ShellProps) {
       // Chats opened in a window too narrow for them and the results: the results fold to make room.
       return id === "chats" && next.chatsOpen && !fit(next, viewport).chatsOpen ? toggle(next, "results", false) : next;
     });
+  // Asked to bring the results into view: pin them on wide screens (phones: the page picks the tab).
+  const reveal = props.reveal ?? 0;
+  const [seen, setSeen] = useState(reveal);
+  if (reveal !== seen) {
+    setSeen(reveal);
+    if (!phone && !fit(saved, viewport).resultsOpen) setSaved((s) => toggle(fit(s, viewport), "results", true));
+  }
 
   return (
     <div ref={root} className={`eg2 ${phone ? "phone" : "desk"}`} data-tab={tab}>

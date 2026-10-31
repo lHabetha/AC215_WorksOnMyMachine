@@ -1,10 +1,11 @@
-// One agent turn: the live process panel, then the final message and its footer. It never waits silently: a turn with
-// no news for 45 s offers Retry, an error from the agent is shown in the turn, and a turn ended here (Stop, Retry, a
-// lost connection) stops looking busy at once.
+// One agent turn: the live process panel, then the final message, its footer and what the search found (FindsCard). It
+// never waits silently: a turn with no news for 45 s offers Retry, an error from the agent is shown in the turn, and a
+// turn ended here (Stop, Retry, a lost connection) stops looking busy at once.
 import { useEffect, useMemo, useState } from "react";
 import { CHAT_WORDS } from "../lib/words";
 import { useCostShown } from "./features";
 import FinalMessage, { type ExportFormat } from "./FinalMessage";
+import FindsCard from "./FindsCard";
 import ProcessPanel from "./ProcessPanel";
 import { foldTurn, type JobEvent, type TurnView } from "./turn";
 import { isRunning, isStalled, type Turn } from "./useChat";
@@ -28,12 +29,14 @@ export default function AgentTurn({
   onShow,
   onExport,
   onRetry,
+  onOpenFinds,
 }: {
   turn: Turn;
   shown?: boolean; // its results are on the map
   onShow?: (searchId: string | null) => void;
   onExport?: (view: TurnView, format: ExportFormat) => void;
   onRetry?: () => void; // send the same message again
+  onOpenFinds?: (view: TurnView, placeId: string | null) => void; // a found place's page, or all of them
 }) {
   const folded = useMemo(() => foldTurn(turn.events as JobEvent[]), [turn.events]);
   const running = isRunning(turn);
@@ -72,6 +75,9 @@ export default function AgentTurn({
         onExport={onExport}
         onShow={shown || !onShow ? undefined : () => onShow(view.final?.search_id ?? null)}
       />
+      {view.final && view.final.kind !== "cancelled" && onOpenFinds && (
+        <FindsCard view={view} onOpen={(placeId) => onOpenFinds(view, placeId)} />
+      )}
       {ended && !(view.error && turn.end === "failed") && (
         <p className="agent-error">
           {turn.retried ? CHAT_WORDS.retried : CHAT_WORDS.ended(turn.end!)}{" "}

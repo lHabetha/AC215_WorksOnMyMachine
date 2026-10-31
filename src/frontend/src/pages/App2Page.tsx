@@ -33,6 +33,13 @@ export default function App2Page() {
     if (!chat.busy) queueMicrotask(chatsChanged);
   }
   const listedCount = usePicked().places.length;
+  const reveal = useApp2((s) => s.reveal);
+  // Asked to bring the results into view: on phones that is the Results tab.
+  const [seenReveal, setSeenReveal] = useState(reveal);
+  if (reveal !== seenReveal) {
+    setSeenReveal(reveal);
+    setTab("results");
+  }
   useMarksLoader(chatId);
   // A place picked in the results or on the map is a click on its search: the next message is about that search.
   const selected = useApp2((s) => s.selected);
@@ -43,11 +50,11 @@ export default function App2Page() {
     const searchId = round ? v.rounds[round]?.search_id : undefined;
     if (selected && searchId) pickSearch(searchId);
   }, [selected, pickSearch]);
-  // Escape lets go of the picked place (not while typing).
+  // Escape lets go of the picked place (not while typing, nor when that Esc closed the large image).
   useEffect(() => {
     const esc = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
-      if (e.key === "Escape" && !t?.closest("textarea, input")) setApp2({ selected: null });
+      if (e.key === "Escape" && !t?.closest("textarea, input, dialog")) setApp2({ selected: null });
     };
     document.addEventListener("keydown", esc);
     return () => document.removeEventListener("keydown", esc);
@@ -88,8 +95,9 @@ export default function App2Page() {
           />
         }
         map={<MapPane />}
-        results={<ResultsPane onPick={() => setTab("map")} />}
+        results={<ResultsPane onPick={() => setTab("map")} onDraft={() => setTab("chat")} />}
         resultsCount={listedCount}
+        reveal={reveal}
       />
       <VersionBanner />
     </>

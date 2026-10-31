@@ -24,6 +24,14 @@ export interface App2State {
   /** The user's Yes / No on places, by search (marks.ts). */
   marks: Marks;
   markError: string | null;
+  /** Bumped to bring the results into view (the pane opens; on phones the Results tab). */
+  reveal: number;
+  /** Text a "Dig deeper" button put in the composer; `n` tells two equal drafts apart. */
+  draft: { text: string; n: number } | null;
+  /** Bumped to fly the map to the picked place again ("Show on the map"). */
+  zoom: number;
+  /** Bumped to fit every listed place into the map again ("Show all places"). */
+  fitAll: number;
 }
 
 const COST_KEY = "eg.app2.showCost";
@@ -45,6 +53,10 @@ const INITIAL: App2State = {
   chatsVersion: 0,
   marks: {},
   markError: null,
+  reveal: 0,
+  draft: null,
+  zoom: 0,
+  fitAll: 0,
 };
 let state: App2State = INITIAL;
 const listeners = new Set<() => void>();
@@ -65,6 +77,19 @@ export function setApp2(patch: Partial<App2State> | ((s: App2State) => Partial<A
   }
   for (const l of listeners) l();
 }
+
+/** Bring the results into view, optionally on one place (its own page in the results pane). */
+export const revealResults = (placeId?: string) =>
+  setApp2((s) => ({ reveal: s.reveal + 1, ...(placeId ? { selected: placeId } : {}) }));
+
+/** Put a message in the composer for the user to finish and send. */
+export const draftMessage = (text: string) => setApp2((s) => ({ draft: { text, n: (s.draft?.n ?? 0) + 1 } }));
+
+/** Fit every listed place (or the area, before any) into the map again. */
+export const showAllPlaces = () => setApp2((s) => ({ fitAll: s.fitAll + 1 }));
+
+/** Fly the map to the picked place again. */
+export const zoomToSelected = () => setApp2((s) => ({ zoom: s.zoom + 1 }));
 
 /** Ask the chats sidebar to load the list again. */
 export const chatsChanged = () => setApp2((s) => ({ chatsVersion: s.chatsVersion + 1 }));
