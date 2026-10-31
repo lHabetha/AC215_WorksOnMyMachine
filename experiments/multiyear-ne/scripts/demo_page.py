@@ -24,6 +24,19 @@ DEVELOPED = (22, 23, 24)
 NAIP = {"solar-built": (2018, 2023), "farmland-to-solar": (2018, 2023), "forest-lost": (2018, 2023),
         "became-developed": (2016, 2023), "solar-2019": (2018, 2021)}  # fmt: skip
 FALLBACK = {2016: 2018, 2023: 2021, 2018: 2021, 2021: 2023}
+NOTES = {
+    "solar-built": "The ranking finds new construction of every kind. In the earlier NAIP check of this query (plan "
+    "§6.5), 9 of the top 40 were solar farms; the rest were new warehouses, parking lots, apartments and gravel pits, "
+    "mostly on former forest. The agent's image check is what would remove them.",
+    "farmland-to-solar": "The same query with one condition, farmland in 2018, which drops the forest clearings. In "
+    "the earlier NAIP check (plan §6.10), 22 of the top 40 were solar farms, at least 4 of them missing from USPVDB.",
+    "forest-lost": "Forest loss needs no help: almost every top site lost forest in Hansen. More cells passed the "
+    "2020 forest line than the service compares (6 M), so only the 6 M most forest-like in 2020 were checked for loss. "
+    "Losses in 2024 and 2025 do not show on NAIP 2023 yet.",
+    "became-developed": "New housing, warehouses and roads on former forest and fields, checked against Annual NLCD.",
+    "solar-2019": "One older layer, no change: a plain search of 2019. The examples come from inside Massachusetts, as "
+    "the agent takes them, and are left out of the results.",
+}
 
 
 def verdict(q: dict, s: dict) -> tuple[str, str]:
@@ -133,7 +146,8 @@ def section(q: dict, chips: list) -> str:
     cards = "".join(card(q, s, c) for s, c in zip(q["sites"], chips, strict=False))
     return f"""<section id="{q["id"]}" aria-labelledby="h-{q["id"]}">
 <header class="q"><p class="years">{years}</p><h2 id="h-{q["id"]}">{html.escape(q["question"])}</h2>
-<p class="how">{html.escape(how)} Examples: {html.escape(q["examples"])}.</p></header>
+<p class="how">{html.escape(how)} Examples: {html.escape(q["examples"])}.</p>
+<p class="note">{html.escape(NOTES.get(q["id"], ""))}</p></header>
 <div class="tally"><p class="tl">Top {n} sites against the registry</p><div class="bar">{bar}</div><ul>{keys}</ul></div>
 <div class="grid">{cards}</div></section>"""
 
@@ -200,6 +214,7 @@ section {{ display: grid; gap: 14px; scroll-margin-top: 16px; }}
 .years {{ font: 600 13px var(--mono); color: var(--accent); margin: 0; letter-spacing: .04em; }}
 h2 {{ font: 600 23px/1.2 var(--display); margin: 2px 0 0; text-wrap: balance; }}
 .how {{ color: var(--ink2); font-size: 13px; max-width: 110ch; margin: 6px 0 0; }}
+.note {{ max-width: 80ch; margin: 8px 0 0; }}
 .tally {{ background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; }}
 .tl {{ margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink2); }}
 .bar {{ display: flex; gap: 2px; height: 12px; border-radius: 4px; overflow: hidden; }}

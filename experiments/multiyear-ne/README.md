@@ -206,3 +206,16 @@ Numbers go here and in the plan, each with its `run_id`. All over New England at
   On NAIP, 22 of the p10 top 40 are solar farms (at least 4 not in USPVDB), against 9 of 40 without the condition;
   the rest are new houses, warehouses, parking and gravel pits on former fields. 2020→2025 is weak before any
   condition (5 new farms in the top 100; 2–3 on farmland with it): every window ending in 2025 has been weak [open].
+- **Demo queries through the search service** (`scripts/demo_queries.py` on the VM, `scripts/demo_page.py` for the
+  page; run `20261030T235731Z-c361ed37`, [`results/demo-…json`](results/demo-20261030T235731Z-c361ed37.json); page:
+  [Earthgrep Multiyear Queries](https://claude.ai/artifact/X96witM9WqZtkZNzCT57v3), private). Five questions, each
+  one call to `/v1/change` or `/v1/search` on an older layer, with the examples and p10 lines measured above; top
+  100 sites against the registries, warm time on the VM:
+
+  | Question | Call | Top 100 matching the truth | Warm |
+  |---|---|---|---|
+  | Solar farms built in New England 2018→2023 | change, gained | 18 new USPVDB farms | 3.8 s |
+  | Farmland converted to solar 2018→2023 | change, gained + farmland condition | 28 | 3.7 s |
+  | Forest lost in New England since 2020 | change, lost | 94 with Hansen loss 2021–2025 (6 M candidate cap hit) | 5.0 s |
+  | Areas that became developed since 2017 | change, gained | 83 newly developed in NLCD | 3.9 s |
+  | Solar farms in Massachusetts in 2019 | search on `l40-2019`, in-state examples left out | 60 operating by 2019 | 0.2 s |
