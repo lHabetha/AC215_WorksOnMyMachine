@@ -1,12 +1,19 @@
 // /app2's map, in the middle pane: satellite imagery on a globe. It follows its pane when a border is dragged or a
 // sidebar folds, and keeps the same place in the middle. The map has its own pane, so nothing covers it and fits
-// need only a small margin (MAP_PADDING). The listed places and the scope outline: placesLayer.ts.
+// need only a small margin (MAP_PADDING). The listed places and the search area boxed in: placesLayer.ts; the area's
+// name sits over the map's top left corner (AreaTag).
 import { Component, useEffect, useRef, useState, type ReactNode } from "react";
 import { MapLibreMap, NavigationControl, setWorkerUrl, type LngLatBoundsLike, type PaddingOptions } from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { IMAGERY_CREDIT } from "../lib/imagery";
 import { IMAGERY_FILL_TILES, registerImageryFill } from "../lib/imageryFill";
+import { AREA_WORDS, FINDS_WORDS } from "../lib/words";
+import { shownScope } from "./exportRound";
+import { IconFit } from "./icons";
 import { usePlacesLayer } from "./placesLayer";
+import { usePicked } from "./results";
+import { showAllPlaces, useApp2 } from "./store";
+import { searchArea } from "./turn";
 
 setWorkerUrl(workerUrl);
 // Where Esri has no fine imagery, a coarser tile enlarged instead of its grey "not yet available" tile.
@@ -28,7 +35,35 @@ export default function MapPane({ onMap }: { onMap?: (m: MapLibreMap | null) => 
           onMap?.(m);
         }}
       />
+      <AreaTag />
+      <ShowAll />
     </NoMap>
+  );
+}
+
+/** Back out to every place found (after zooming into one), or to the area before any are listed. */
+function ShowAll() {
+  const n = usePicked().places.length;
+  const hasArea = useApp2((s) => !!(s.view && searchArea(shownScope(s.view))));
+  if (!n && !hasArea) return null;
+  return (
+    <button type="button" className="show-all" onClick={showAllPlaces}>
+      <IconFit />
+      {n ? FINDS_WORDS.showAll(n) : FINDS_WORDS.showArea}
+    </button>
+  );
+}
+
+/** The boxed-in area's name: "Searching Massachusetts · 2025 · 40 m" while the agent works, then "Searched …". */
+function AreaTag() {
+  const view = useApp2((s) => s.view);
+  const scope = view ? shownScope(view) : null;
+  if (!view || !scope?.search_possible) return null;
+  return (
+    <p className="area-tag" title={AREA_WORDS.title} data-running={view.running || undefined}>
+      <span className="area-swatch" aria-hidden="true" />
+      <span className="area-text">{AREA_WORDS.tag(view.running, scope.label, scope.year, scope.resolution_m)}</span>
+    </p>
   );
 }
 

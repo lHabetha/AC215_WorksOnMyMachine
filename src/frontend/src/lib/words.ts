@@ -217,9 +217,10 @@ export const FINAL_WORDS = {
 export const MARK_WORDS = {
   yes: "Yes",
   no: "No",
-  you: (m: "yes" | "no") => `you: ${m === "yes" ? "yes" : "no"}`,
+  you: (m: "yes" | "no") => `you: ${m === "yes" ? "a match" : "not a match"}`,
   button: (m: "yes" | "no", rank: number) => `Mark #${rank} ${m === "yes" ? "yes, a match" : "no, not a match"}`,
-  hint: "Mark results yes or no, then ask me to refine.",
+  title: (m: "yes" | "no") => (m === "yes" ? "It is a match" : "Not a match"),
+  hint: "Thumbs up: it is a match. Thumbs down: it isn't. Ask me to refine and I learn from your marks.",
 } as const;
 
 /** The large view of a checked chip. */
@@ -277,4 +278,60 @@ export const PREVIEW_WORDS = {
   unchecked: "Not checked yet",
   uncheckedWhy: "Haiku hasn't looked at this place's image.",
   coarse: "coarse",
+} as const;
+
+/** The search area boxed in on the map (MapPane's tag): "Searching Massachusetts · 2025 · 40 m". */
+export const AREA_WORDS = {
+  tag: (running: boolean, label: string, year: number, resolutionM: number) =>
+    `${running ? "Searching" : "Searched"} ${label} · ${year} · ${resolutionM} m`,
+  title: "The area this search scans; outside it is dimmed",
+} as const;
+
+/** The places a search found: the summary under the final message, the results pane and a place's own page. */
+export const FINDS_WORDS = {
+  places: (n: number) => count(n, "place"),
+  seeAll: (n: number) => `See all ${count(n, "place")}`,
+  open: (rank: number, where: string) => `Open #${rank}, ${where}`,
+  back: "All places",
+  of: (i: number, n: number) => `${i} of ${n}`,
+  prev: "Previous place",
+  next: "Next place",
+  tierBar: "Places by how sure the check is",
+  where: "Where",
+  coordinates: "Coordinates",
+  size: "Size",
+  rank: "Search rank",
+  rankOf: (rank: number, round: number, type: string) => `#${rank} in round ${round} (${type})`,
+  searchScore: "Search score",
+  checkScore: "Check score",
+  ref: "Reference",
+  image: "Image",
+  noReason: "The check gave no reason.",
+  seen: (s: string) =>
+    ({ clear: "Clearly visible", limited: "Partly visible", not_visible: "Not visible in the image" })[s] ?? s,
+  capped: "The image is too coarse to be sure.",
+  notChecked: "Not checked yet: no one has looked at its image.",
+  copy: "Copy",
+  copied: "Copied",
+  onMap: "Show on the map",
+  showAll: (n: number) => `Show all ${count(n, "place")}`,
+  showArea: "Show the whole area",
+  exportAs: "Export",
+  exportHint: "Every place of this round, with scores, reasons and coordinates",
+  googleMaps: "Google Maps",
+  osm: "OpenStreetMap",
+  yourMark: "Is it a match?",
+  digDeeper: "Dig deeper",
+  whatIs: "What is it?",
+  moreLike: "More like this",
+  ask: "Ask about it",
+  nearby: (km: number) => `Nearby, within ${km} km`,
+  km: (d: number) => (d < 1 ? `${Math.round(d * 1000)} m` : `${d.toFixed(1)} km`),
+} as const;
+
+/** What a "Dig deeper" button puts in the composer (the user can edit it before sending). */
+export const DIG_WORDS = {
+  whatIs: (ref: string, at: string) => `What is ${ref} at ${at}? Look it up and tell me what is there.`,
+  moreLike: (ref: string, at: string) => `Find more places like ${ref} (${at}).`,
+  ask: (ref: string, at: string) => `About ${ref} (${at}): `,
 } as const;

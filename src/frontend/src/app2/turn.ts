@@ -40,6 +40,10 @@ export interface ToolItem {
 }
 export type ProcessItem = ThinkingItem | ToolItem;
 
+/** The area the search scans, as GeoJSON: the scope's polygon (a drawn mask, or a region's outline). */
+export const searchArea = (s: S["Scope"] | null | undefined) =>
+  (s?.polygon ?? null) as { type: string; coordinates: unknown } | null;
+
 export interface TurnView {
   items: ProcessItem[];
   phase: string; // the last status phase: queued, running, done, failed, cancelled

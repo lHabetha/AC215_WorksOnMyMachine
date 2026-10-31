@@ -65,3 +65,10 @@ export const IconThumb = ({ down = false }: { down?: boolean }) => (
     </g>
   </Icon>
 );
+
+/** Four corners pointing out: fit everything into view. */
+export const IconFit = () => (
+  <Icon size={16}>
+    <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+  </Icon>
+);
