@@ -26,7 +26,6 @@ export type ChatSummary = Schemas["ChatSummary"];
 export type ChatDetail = Schemas["ChatDetail"];
 export type ChatMessage = Schemas["Message"];
 export type Step = Schemas["Step"];
-export type PlaceMark = Schemas["PlaceMark"];
 
 // The agent's own events, as docs/ms2/agent-contracts.md ("Events") defines them. openapi.yaml 1.0.0 lets their data
 // be any object; these types stand in until the contract names them (the 1.1.0 proposal adds the same four schemas).
@@ -151,14 +150,6 @@ export function apiClient(baseUrl = BASE, fetch?: ClientOptions["fetch"]) {
     cancelJob: (jobId: string) =>
       call(api.POST("/jobs/{job_id}/cancel", { params: { path: { job_id: jobId }, header: CLIENT } })),
     getStep: (stepId: string) => call(api.GET("/steps/{step_id}", { params: { path: { step_id: stepId } } })),
-    // 1.3.2: the user's Yes / No on a place of a search ("clear" takes it away).
-    markPlace: (searchId: string, placeId: string, mark: "yes" | "no" | "clear") =>
-      call(
-        api.PUT("/searches/{search_id}/places/{place_id}/mark", {
-          body: { mark },
-          params: { path: { search_id: searchId, place_id: placeId }, header: CLIENT },
-        }),
-      ),
   };
 }
 
@@ -186,7 +177,6 @@ export const {
   deleteChat,
   cancelJob,
   getStep,
-  markPlace,
 } = apiClient();
 
 /** The aerial image the agent looked at; an <img> fetches it with the session cookie. */

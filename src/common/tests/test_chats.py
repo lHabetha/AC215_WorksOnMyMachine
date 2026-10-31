@@ -132,9 +132,6 @@ async def test_latest_label_user_wins(store: Any) -> None:
     await store.add_places([p])
     await store.add_labels([label(s.id, p.id, "likely_no", "user"), label(s.id, p.id, "sure_yes", "haiku")])
     assert latest_labels(await store.labels_for_search(s.id))[p.id].label is a.CheckLabel.likely_no
-    assert await store.clear_user_marks(s.id, p.id) == 1  # back to Haiku's label
-    assert latest_labels(await store.labels_for_search(s.id))[p.id].label is a.CheckLabel.sure_yes
-    assert await store.clear_user_marks(s.id, p.id) == 0
 
 
 async def test_steps(store: Any) -> None:

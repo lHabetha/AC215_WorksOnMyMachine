@@ -65,6 +65,18 @@ export function fit(saved: Layout, viewport: number): Layout {
   return l;
 }
 
+/** The layout as drawn while the chat is closed ("See all"): no chat column, the chats sidebar always open (it holds
+ * the way back); the results give way first in a narrow window. The saved layout is not changed. */
+export function fitClosed(saved: Layout, viewport: number): Layout {
+  const l = { ...saved, chat: 0, chatsOpen: true };
+  for (const id of ["results", "chats"] as const) {
+    const short = MAP_MIN - mapWidth(l, viewport);
+    if (short > 0 && (id === "chats" || l.resultsOpen)) l[id] = Math.max(PANES[id].min, l[id] - short);
+  }
+  if (mapWidth(l, viewport) < MAP_MIN) l.resultsOpen = false;
+  return l;
+}
+
 /** A pane dragged to `width`: within its min and max, and never so wide that the map drops under MAP_MIN. */
 export function resize(l: Layout, id: PaneId, width: number, viewport: number): Layout {
   const others = mapWidth(l, viewport) + shown(l, id) - MAP_MIN; // room this pane may take

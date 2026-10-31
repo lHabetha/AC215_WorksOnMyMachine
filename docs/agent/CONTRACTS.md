@@ -117,3 +117,6 @@ G7 per-message time and money.
   removes the user's marks on that place (`ChatStore.clear_user_marks`), so Haiku's label counts again. Other users'
   searches: 404. `SearchDetail.marks` lists the marked places after a reload. Refine (user marks count double) and
   find_feedback read them through `labels_for_search` + `latest_labels` as before.
+- 1.3.5, marks removed (Linus): the endpoint, `PlaceMark`, `SearchDetail.marks` and `ChatStore.clear_user_marks` are
+  gone, and nothing writes `Label(source=user)` any more. Rows already in the DB stay; refine and find_feedback still
+  read them as above.

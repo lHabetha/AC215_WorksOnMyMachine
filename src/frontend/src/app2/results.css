@@ -107,15 +107,7 @@
   }
 }
 
-/* ---------- the user's Yes / No marks ---------- */
-.eg2 .results-hint {
-  margin: 0 2px 6px;
-  font-size: 12px;
-  color: var(--ink-2);
-}
-.eg2 .results-error {
-  color: var(--pin);
-}
+/* ---------- a result's row ---------- */
 .eg2 .result-row {
   display: flex;
   align-items: flex-start;
@@ -127,45 +119,6 @@
 .eg2 .result-row .result {
   flex: 1;
   min-width: 0;
-}
-.eg2 .result-marks {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding-top: 4px;
-}
-.eg2 .mark-btn {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 26px;
-  border-radius: 6px;
-  color: var(--muted);
-}
-@media (hover: hover) {
-  .eg2 .mark-btn:hover {
-    background: var(--hover);
-    color: var(--ink);
-  }
-}
-.eg2 .mark-btn[data-mark="yes"][aria-pressed="true"] {
-  color: var(--phosphor);
-  background: rgb(54 245 108 / 0.12);
-}
-.eg2 .mark-btn[data-mark="no"][aria-pressed="true"] {
-  color: var(--pin);
-  background: rgb(255 74 61 / 0.12);
-}
-.eg2 .result-you {
-  font-size: 12px;
-  color: var(--ink);
-}
-.eg2 .result-row[data-mark="yes"] .result-you {
-  color: var(--phosphor);
-}
-.eg2 .result-row[data-mark="no"] .result-you {
-  color: var(--pin);
 }
 
 /* ---------- the image preview, left of the hovered row ---------- */
@@ -466,14 +419,12 @@
   font-weight: 500;
   color: var(--muted);
 }
-.eg2 .place-marks,
 .eg2 .place-dig,
 .eg2 .place-links {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
-.eg2 .mark-big,
 .eg2 .place-dig button,
 .eg2 .place-links a,
 .eg2 .place-links button {
@@ -489,22 +440,7 @@
   background: var(--raised);
   text-decoration: none;
 }
-.eg2 .mark-big {
-  flex: 1;
-  justify-content: center;
-}
-.eg2 .mark-big[data-mark="yes"][aria-pressed="true"] {
-  color: var(--phosphor);
-  background: rgb(54 245 108 / 0.12);
-  box-shadow: inset 0 0 0 1px rgb(54 245 108 / 0.4);
-}
-.eg2 .mark-big[data-mark="no"][aria-pressed="true"] {
-  color: var(--pin);
-  background: rgb(255 74 61 / 0.12);
-  box-shadow: inset 0 0 0 1px rgb(255 74 61 / 0.4);
-}
 @media (hover: hover) {
-  .eg2 .mark-big:hover,
   .eg2 .place-dig button:hover,
   .eg2 .place-links a:hover,
   .eg2 .place-links button:hover {
@@ -560,7 +496,6 @@
   }
 }
 @media (max-width: 767px) {
-  .eg2 .mark-big,
   .eg2 .place-dig button,
   .eg2 .place-links a,
   .eg2 .place-links button {

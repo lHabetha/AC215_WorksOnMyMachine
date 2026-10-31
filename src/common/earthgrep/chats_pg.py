@@ -362,12 +362,6 @@ class PostgresChatStore:
     async def labels_for_search(self, search_id: UUID) -> list[Label]:
         return await self._many("labels", "search_id = $1 ORDER BY created_at", search_id)
 
-    async def clear_user_marks(self, search_id: UUID, place_id: UUID) -> int:
-        done = await self.pool.execute(
-            "DELETE FROM labels WHERE search_id = $1 AND place_id = $2 AND source = 'user'", search_id, place_id
-        )
-        return int(done.split()[-1])
-
     # ---- agent steps -------------------------------------------------------------------------------------------------
 
     async def add_step(self, step: Step) -> None:

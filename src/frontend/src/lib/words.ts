@@ -103,6 +103,8 @@ export const PANE_WORDS = {
   map: "Map",
   results: "Results",
   newChat: "New chat",
+  chatClosed: "Chat closed while you look at the results.",
+  reopenChat: "Re-open chat",
   fold: (pane: string) => `Fold ${pane.toLowerCase()}`,
   open: (pane: string) => `Open ${pane.toLowerCase()}`,
   resize: (pane: string) => `Resize ${pane.toLowerCase()}`,
@@ -213,16 +215,6 @@ export const FINAL_WORDS = {
     })[reason ?? ""] ?? "Can't answer",
 } as const;
 
-/** The user's own Yes / No on a result (app2/marks.ts). */
-export const MARK_WORDS = {
-  yes: "Yes",
-  no: "No",
-  you: (m: "yes" | "no") => `you: ${m === "yes" ? "a match" : "not a match"}`,
-  button: (m: "yes" | "no", rank: number) => `Mark #${rank} ${m === "yes" ? "yes, a match" : "no, not a match"}`,
-  title: (m: "yes" | "no") => (m === "yes" ? "It is a match" : "Not a match"),
-  hint: "Thumbs up: it is a match. Thumbs down: it isn't. Ask me to refine and I learn from your marks.",
-} as const;
-
 /** The large view of a checked chip. */
 export const VIEWER_WORDS = {
   title: "Checked image",
@@ -320,7 +312,6 @@ export const FINDS_WORDS = {
   exportHint: "Every place of this round, with scores, reasons and coordinates",
   googleMaps: "Google Maps",
   osm: "OpenStreetMap",
-  yourMark: "Is it a match?",
   digDeeper: "Dig deeper",
   whatIs: "What is it?",
   moreLike: "More like this",

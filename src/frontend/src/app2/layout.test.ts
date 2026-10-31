@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { fit, initialLayout, loadLayout, MAP_MIN, mapWidth, PANES, resize, saveLayout, toggle } from "./layout";
+import {
+  fit,
+  fitClosed,
+  initialLayout,
+  loadLayout,
+  MAP_MIN,
+  mapWidth,
+  PANES,
+  resize,
+  saveLayout,
+  toggle,
+} from "./layout";
 
 const openLayout = (w: number) => ({ ...initialLayout(w), resultsOpen: true });
 
@@ -61,5 +72,18 @@ describe("layout", () => {
     store.set("eg.app2.layout.v2", "{not json");
     expect(loadLayout(1000, storage)).toEqual(initialLayout(1000));
     expect(loadLayout(1000, null)).toEqual(initialLayout(1000));
+  });
+});
+
+describe("fitClosed", () => {
+  const saved = { chats: 260, chat: 420, results: 320, chatsOpen: false, resultsOpen: true };
+  it("drops the chat column, keeps the chats sidebar open and leaves the saved layout alone", () => {
+    const l = fitClosed(saved, 1400);
+    expect(l).toMatchObject({ chat: 0, chatsOpen: true, chats: 260, results: 320 });
+    expect(saved).toMatchObject({ chat: 420, chatsOpen: false });
+  });
+  it("in a narrow window the panes shrink, then the results fold, and the sidebar stays", () => {
+    expect(fitClosed(saved, 960)).toMatchObject({ chatsOpen: true, resultsOpen: true, results: 300 });
+    expect(fitClosed(saved, 800)).toMatchObject({ chatsOpen: true, resultsOpen: false });
   });
 });

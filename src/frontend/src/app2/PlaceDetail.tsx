@@ -1,25 +1,14 @@
 // One found place, in the results pane (opened from a row, a dot on the map or a picture under the answer): the image
-// the check saw, large (a click opens it full size), the check's verdict and reason, every number about the place, the
-// user's Yes / No, links out (Google Maps, OpenStreetMap), the other places nearby, and "Dig deeper": messages about
+// the check saw, large (a click opens it full size), the check's verdict and reason, every number about the place,
+// links out (Google Maps, OpenStreetMap), the other places nearby, and "Dig deeper": messages about
 // this place put in the composer for the agent (look it up, more like it, a question). ‹ › and the arrow keys step
 // through the list in its order; Back (or Esc) returns to it.
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { regionName, useRegions } from "../lib/catalog";
-import {
-  DIG_WORDS,
-  FINDS_WORDS,
-  imageLine,
-  isCoarse,
-  MARK_WORDS,
-  PREVIEW_WORDS,
-  TIER_WORDS,
-  type TierId,
-} from "../lib/words";
+import { DIG_WORDS, FINDS_WORDS, imageLine, isCoarse, PREVIEW_WORDS, TIER_WORDS, type TierId } from "../lib/words";
 import ChipViewer from "./ChipViewer";
 import { Thumb } from "./FindsCard";
-import { IconThumb } from "./icons";
 import { imageOf } from "./imageOf";
-import { markPlace, type Marked } from "./marks";
 import { previewOf } from "./preview";
 import { checkScore, coords, nearby, placeLinks, placeRef, signed, sizeWords, TIER_COLOR } from "./results";
 import { draftMessage, setApp2, zoomToSelected } from "./store";
@@ -29,8 +18,6 @@ export default function PlaceDetail({
   p,
   places,
   round,
-  searchId,
-  mark,
   onBack,
   onMap,
   onDraft,
@@ -38,8 +25,6 @@ export default function PlaceDetail({
   p: Listed;
   places: readonly Listed[]; // the list it was opened from, for ‹ › and Nearby
   round: { n: number; type: string } | null;
-  searchId: string | null;
-  mark: Marked | null;
   onBack: () => void;
   onMap?: () => void; // phones: go to the map tab
   onDraft?: () => void; // phones: go to the chat tab
@@ -117,27 +102,6 @@ export default function PlaceDetail({
         </p>
         {p.check?.capped && <p className="place-warn">{FINDS_WORDS.capped}</p>}
       </header>
-
-      {searchId && (
-        <section className="place-block" aria-label={FINDS_WORDS.yourMark}>
-          <h4>{FINDS_WORDS.yourMark}</h4>
-          <div className="place-marks">
-            {(["yes", "no"] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                className="mark-big"
-                data-mark={m}
-                aria-pressed={mark?.mark === m}
-                onClick={() => void markPlace(searchId, p.place_id, mark?.mark === m ? null : m)}
-              >
-                <IconThumb down={m === "no"} />
-                {MARK_WORDS[m]}
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
 
       <section className="place-block" aria-label={FINDS_WORDS.digDeeper}>
         <h4>{FINDS_WORDS.digDeeper}</h4>

@@ -46,8 +46,6 @@ from earthgrep_api.models import (
     JobCreated,
     JobStatus,
     PasswordForgot,
-    PlaceMark,
-    PlaceMarkIn,
     RegionList,
     Session,
     SessionCreate,
@@ -681,14 +679,6 @@ def create_app(
         if old is None:
             raise ApiError(404, "not_found", "This job does not exist or has expired.")
         return JobCancelled(job_id=job_id, status=JobStatus(old["status"]))
-
-    @v1.put("/searches/{search_id}/places/{place_id}/mark", operation_id="markPlace", responses={**v2_err, 422: ERR})
-    async def mark_place(
-        search_id: uuid.UUID, place_id: uuid.UUID, body: PlaceMarkIn, caller: LoggedIn, x_earthgrep_client: ClientHeader
-    ) -> PlaceMark:
-        """The user's own mark on a place: yes (sure yes, +1) or no (sure no, -1) beats Haiku's label in this search
-        (refine counts it double); clear removes it. Other users' searches: 404."""
-        return await ch.set_mark(chats_(), caller.user_id, search_id, place_id, body.mark)
 
     @v1.get("/steps/{step_id}", operation_id="getStep", responses=v2_err)
     async def get_step(step_id: uuid.UUID, caller: LoggedIn) -> StepDetail:

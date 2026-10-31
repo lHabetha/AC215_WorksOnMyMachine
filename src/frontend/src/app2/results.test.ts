@@ -22,17 +22,6 @@ const view = (job: { events: unknown[] }) => foldTurn(job.events as JobEvent[]);
 const tiers = (ps: Listed[]) => new Set(ps.map((p) => p.tier));
 
 describe("pickPlaces", () => {
-  it("moves a marked place into the tier the server returned, and keeps it listed under any filter", () => {
-    const v = view(golf);
-    const first = pickPlaces(v, null).places.find((p) => p.tier === "sure_yes")!;
-    const marks = { [first.place_id]: { mark: "no" as const, tier: "sure_no" as const } };
-    const moved = pickPlaces(v, null, marks).places.find((p) => p.place_id === first.place_id)!;
-    expect(moved.tier).toBe("sure_no"); // under "Sure not", not "Sure"; default would hide sure-not
-    const groups = byTier(pickPlaces(v, null, marks).places);
-    expect(groups.find((g) => g.tier === "sure_yes")!.places.some((p) => p.place_id === first.place_id)).toBe(false);
-    expect(pickPlaces(v, "sure", marks).places.some((p) => p.place_id === first.place_id)).toBe(true);
-  });
-
   it("follows the agent's show by default: its places, sure-not hidden, grouped most sure first", () => {
     const v = view(golf);
     const { places, filter } = pickPlaces(v, null);
