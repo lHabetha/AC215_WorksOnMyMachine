@@ -244,3 +244,50 @@ def test_lean_drops_slivers_and_pinholes():
     assert f.parts == 2
     assert f.dropped_parts == 1
     assert finish(big).dropped_parts == 0  # without a resolution nothing is dropped
+
+
+# ---- whole-region outlines for the map -------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("regions", "km2"), [(["US-TX"], 690_000), (["BE", "NL"], 72_000), (["US-RI"], 2_800), (["CH"], 41_000)]
+)
+def test_outlines_match_the_regions(regions, km2):
+    from shapely.geometry import shape
+
+    from earthgrep_tools.region_outlines import outline
+
+    g = shape(outline(regions))
+    assert g.is_valid
+    assert geodesic_area_km2(g) == pytest.approx(km2, rel=0.12)
+
+
+def test_outline_of_big_scopes_stays_small_and_fast():
+    import json
+    import time
+
+    from shapely.geometry import shape
+
+    from earthgrep_tools import aliases
+    from earthgrep_tools.region_outlines import _outline, outline
+
+    us_eu = aliases.compact(["US", *aliases.resolve("Europe").regions])
+    t = time.perf_counter()
+    g = outline(us_eu)
+    assert time.perf_counter() - t < 1.0
+    assert len(json.dumps(g)) < 200_000
+    assert outline(us_eu) is g  # cached per set of regions
+    assert _outline.cache_info().hits >= 1
+    assert shape(g).is_valid
+
+
+def test_outline_without_an_area_and_across_the_antimeridian():
+    from shapely.geometry import shape
+
+    from earthgrep_tools.region_outlines import outline
+
+    assert outline(["ALL"]) is None
+    assert outline([]) is None
+    w, _, e, _ = shape(outline(["US-AK"])).bounds  # the Near Islands (east of 180) would span the whole world
+    assert w < -150
+    assert e < -120

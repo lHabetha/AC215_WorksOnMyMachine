@@ -1023,7 +1023,7 @@ export interface components {
             [key: string]: unknown;
         };
         /**
-         * @description Where a search looks. kind=regions: whole index regions (no polygon). kind=polygon: a GeoJSON (Multi)Polygon
+         * @description Where a search looks. kind=regions: whole index regions (`polygon` is only their outline for the map). kind=polygon: a GeoJSON (Multi)Polygon
          *     stored as a mask in the search service (`search_scope_id`).
          */
         Scope: {

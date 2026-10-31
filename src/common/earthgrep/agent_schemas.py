@@ -374,7 +374,9 @@ class Scope(Record):
     kind: Literal["regions", "polygon"]
     label: str  # the scope line the final message repeats: "63 US national parks"
     regions: list[str] = Field(default_factory=list)  # index region ids (US-MA, US, ...); for polygons: those touched
-    polygon: dict[str, Any] | None = None  # GeoJSON Polygon / MultiPolygon, WGS84
+    polygon: dict[str, Any] | None = (
+        None  # GeoJSON (Multi)Polygon, WGS84; kind=regions: a display outline, never a mask
+    )
     recipe: dict[str, Any] = Field(default_factory=dict)  # how set_polygon built it (strategy, sources, ops)
     search_scope_id: str | None = None  # POST /v1/scopes id on the search service
     resolution_m: Resolution

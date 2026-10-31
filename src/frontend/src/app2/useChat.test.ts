@@ -63,5 +63,7 @@ describe("useChat helpers", () => {
     expect(shownKeyFor([old, { ...fresh, events: question.events as Turn["events"] }], null, "b")).toBeNull();
     expect(shownKeyFor([old, turn("b", golf.events)], null, "b")).toBe("b"); // its round came in
     expect(shownKeyFor([old, fresh], "a", "b")).toBe("a"); // "Show on the map" on the earlier turn
+    const upToScope = golf.events.slice(0, golf.events.findIndex((e) => e.type === "scope") + 1);
+    expect(shownKeyFor([old, turn("b", upToScope)], null, "b")).toBe("b"); // its outline, before any round
   });
 });

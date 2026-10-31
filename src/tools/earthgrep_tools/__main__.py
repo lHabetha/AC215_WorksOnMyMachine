@@ -6,6 +6,7 @@
     python -m earthgrep_tools build-regions path/to/regions.parquet
     python -m earthgrep_tools build-aliases [--raw wikidata.json]
     python -m earthgrep_tools region "New England" [--resolution 40]
+    python -m earthgrep_tools build-outlines
     python -m earthgrep_tools build-naip-index --out naip-2018-2023-YYYYMMDD.parquet [--since 2018-01-01]
     python -m earthgrep_tools tag-sample BUILD_DIR --out tag-sample.parquet [--per-cluster 40] [--seed 0]
 
@@ -244,6 +245,7 @@ def main(argv: list[str] | None = None) -> int:
     n.add_argument("--download-dir", type=Path, help="where the yearly partitions go (default: a temp folder)")
     al = sub.add_parser("build-aliases", help="rebuild data/region_aliases.json from Wikidata and the regions")
     al.add_argument("--raw", type=Path, help="a saved Wikidata answer (written there when missing)")
+    sub.add_parser("build-outlines", help="rebuild data/region_outlines.json.gz from data/regions.geojson.gz")
     rr = sub.add_parser("region", help="resolve region words with the alias table")
     rr.add_argument("text")
     rr.add_argument("--resolution", type=int, default=40, choices=[40, 320])
@@ -263,6 +265,11 @@ def main(argv: list[str] | None = None) -> int:
             return asyncio.run(_geocode(a.text))
         if a.cmd == "tag-sample":
             return _tag_sample(a.build, a.out, a.per_cluster, a.sharp_gsd, a.seed)
+        if a.cmd == "build-outlines":
+            from earthgrep_tools import region_outlines
+
+            print(json.dumps({"written": str(region_outlines.build())}))
+            return 0
         if a.cmd in ("build-aliases", "region"):
             return _aliases(a)
         if a.cmd == "build-naip-index":

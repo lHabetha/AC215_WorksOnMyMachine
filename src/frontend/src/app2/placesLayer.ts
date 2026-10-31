@@ -4,7 +4,7 @@
 import { useEffect } from "react";
 import type { FeatureCollection, Geometry } from "geojson";
 import type { ExpressionSpecification, GeoJSONSource, MapLibreMap, PaddingOptions } from "maplibre-gl";
-import { shownRound } from "./exportRound";
+import { shownRound, shownScope } from "./exportRound";
 import { TIER_COLOR, usePicked } from "./results";
 import { getApp2, setApp2, useApp2 } from "./store";
 import type { Listed } from "./turn";
@@ -110,7 +110,7 @@ export function usePlacesLayer(map: MapLibreMap | null, padding: PaddingOptions)
   const view = useApp2((s) => s.view);
   const selected = useApp2((s) => s.selected);
   const round = view ? shownRound(view) : null;
-  const scope = round && view ? (view.scopes[round.search_id] ?? null) : null;
+  const scope = view ? shownScope(view) : null;
 
   useEffect(() => {
     if (!map) return;

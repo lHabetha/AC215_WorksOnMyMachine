@@ -90,16 +90,23 @@ export function turnsOf(messages: ChatMessage[]): Turn[] {
     }));
 }
 
-/** The turn the map and the results show by default: the latest one that has a round (shown, or coming in). */
+/** Something for the map: a round, or a scope with an outline (drawn as soon as set_scope answers). */
+const hasMapContent = (t: Turn) =>
+  t.events.some(
+    (e) => e.type === "round" || (e.type === "scope" && !!(e.data as { scope?: { polygon?: unknown } }).scope?.polygon),
+  );
+
+/** The turn the map and the results show by default: the latest with a round (shown, or coming in) or an outline. */
 export function shownTurnKey(turns: Turn[]): string | null {
-  return turns.findLast((t) => t.events.some((e) => e.type === "round"))?.key ?? null;
+  return turns.findLast(hasMapContent)?.key ?? null;
 }
 
-/** The turn the map and results show: the clicked one; else nothing while a just-sent turn (`cleared`) has no round
- * yet; else the latest with a round. */
+/** The turn the map and results show: the clicked one; else nothing while a just-sent turn (`cleared`) has neither a
+ * round nor an outline yet; else the latest that has one. */
 export function shownKeyFor(turns: Turn[], picked: string | null, cleared: string | null): string | null {
   if (picked) return picked;
-  const waiting = cleared && !turns.find((t) => t.key === cleared)?.events.some((e) => e.type === "round");
+  const sent = cleared ? turns.find((t) => t.key === cleared) : undefined;
+  const waiting = cleared && !(sent && hasMapContent(sent));
   return waiting ? null : shownTurnKey(turns);
 }
 

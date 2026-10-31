@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import golf from "../mocks/fixtures/v2/golf-ma.json";
+import { shownScope } from "./exportRound";
 import { placeCamera, placeFeatures, POINT_ZOOM, positions } from "./placesLayer";
 import { pickPlaces } from "./results";
 import { foldTurn, type JobEvent } from "./turn";
@@ -7,6 +8,16 @@ import { foldTurn, type JobEvent } from "./turn";
 const view = (job: { events: unknown[] }) => foldTurn(job.events as JobEvent[]);
 
 describe("map layers", () => {
+  it("outlines a whole-region scope before the first round and with it", () => {
+    const events = golf.events as unknown as JobEvent[];
+    const atScope = events.findIndex((e) => e.type === "scope");
+    const early = foldTurn(events.slice(0, atScope + 1));
+    expect(Object.keys(early.rounds)).toHaveLength(0);
+    expect(shownScope(early)?.polygon).toBeTruthy();
+    expect(shownScope(view(golf))?.label).toBe("Massachusetts");
+    expect(shownScope(foldTurn([]))).toBeNull();
+  });
+
   it("makes a point and an outline per place, and reads nested coordinates", () => {
     const places = pickPlaces(view(golf), null).places;
     const { points, outlines } = placeFeatures(places);

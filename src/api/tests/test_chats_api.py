@@ -256,6 +256,30 @@ def test_job_history_after_redis_forgot_it(env):
     assert client.post(f"{V1}/jobs/{job_id}/cancel", headers=H).json()["status"] == "done"
 
 
+def test_job_history_keeps_the_scope_outline(env):
+    client, _, _ = env
+    login(client)
+    job_id = job_in(client, uuid.uuid4(), text="golf in Texas").json()["job_id"]
+    st = chats(client)
+    agent = call(client, st.message_for_job, job_id)
+    s = call(client, st.open_search, agent.chat_id, "Golf")
+    outline = {"type": "Polygon", "coordinates": [[[-106, 26], [-94, 26], [-94, 36], [-106, 26]]]}
+    scope = a.Scope(
+        id=a.new_id(), search_id=s.id, kind="regions", label="Texas", regions=["US-TX"], polygon=outline,
+        resolution_m=a.Resolution.m40, cells=430, coverage=1.0, search_possible=True, created_at=now(),
+    )  # fmt: skip
+    call(client, st.add_scope, scope)
+    call(client, st.update_search, s.id, scope_id=scope.id)
+    call(client, st.update_message, agent.id, status=a.MessageStatus.done, kind=a.FinalKind.results, text="Done.",
+         search_id=s.id, finished_at=now())  # fmt: skip
+    call(client, store.set_status, client.app.state.redis, job_id, "done")
+    call(client, client.app.state.redis.flushall)
+    g = client.get(f"{V1}/jobs/{job_id}").json()
+    assert [e["type"] for e in g["events"]] == ["status", "scope", "final"]
+    assert [e["seq"] for e in g["events"]] == [1, 2, 3]
+    assert g["events"][1]["data"]["scope"]["polygon"] == outline
+
+
 def test_usage_needs_login_and_gives_one_line_per_query(env):
     client, _, _ = env
     assert client.get(f"{V1}/usage").status_code == 401
