@@ -147,10 +147,15 @@ async def job_from_history(store: ChatStore, job_id: str, user_id: str) -> dict[
     end = agent.finished_at or agent.created_at
     at = end.strftime("%Y-%m-%dT%H:%M:%SZ")
     events: list[dict[str, Any]] = [{"seq": 1, "type": "status", "at": at, "data": {"phase": agent.status.value}}]
+    search = await store.get_search(agent.search_id) if agent.search_id else None
+    scope = await store.get_scope(search.scope_id) if search and search.scope_id else None
+    if search and scope:  # the map keeps the scope's outline
+        data = {"search_id": str(search.id), "scope": scope.model_dump(mode="json")}
+        events.append({"seq": len(events) + 1, "type": "scope", "at": at, "data": data})
     if agent.kind is not None:
         final = {"kind": agent.kind.value, "text": agent.text, "search_id": agent.search_id,
                  "reason_code": agent.reason_code, "cost_usd": agent.cost_usd}  # fmt: skip
-        events.append({"seq": 2, "type": "final", "at": at, "data": final})
+        events.append({"seq": len(events) + 1, "type": "final", "at": at, "data": final})
     return {
         "job_id": job_id,
         "conversation_id": agent.chat_id,

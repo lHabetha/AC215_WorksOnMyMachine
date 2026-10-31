@@ -5,6 +5,7 @@
 import type { components } from "../api/schema";
 import cantAnswer from "./fixtures/v2/cant-answer.json";
 import golf from "./fixtures/v2/golf-ma.json";
+import outlines from "./fixtures/v2/outlines.json";
 import places500 from "./fixtures/v2/places-500.json";
 import question from "./fixtures/v2/question.json";
 import refined from "./fixtures/v2/refined.json";
@@ -70,6 +71,15 @@ function withImagery(type: string, data: Record<string, unknown>) {
 export const SPEED = 3;
 const iso = (ms: number) => new Date(ms).toISOString();
 
+/** Texas and Benelux keep the recorded run but its scope is theirs, outline included (made by region_outlines). */
+function withOutline<E extends { type: string; data: unknown }>(e: E, text: string): E {
+  const t = text.toLowerCase();
+  const over = /texas/.test(t) ? outlines.texas : /benelux/.test(t) ? outlines.benelux : null;
+  if (!over || e.type !== "scope") return e;
+  const d = e.data as { scope: object };
+  return { ...e, data: { ...d, scope: { ...d.scope, ...over } } };
+}
+
 /** A fixture's events with their offsets in ms. Events of the same recorded second spread evenly over it, so thinking
  * streams word by word instead of a second at a time. */
 export function timeline(name: FixtureName) {
@@ -89,7 +99,7 @@ export function timeline(name: FixtureName) {
 /** The job as GET /jobs/{id} shows it `now`: the events played so far after seq `after`. */
 export function jobView(j: MockJob2, now: number, after = 0): S["Job"] {
   const elapsed = Math.min(now - j.created, j.cancelled_at ?? Infinity);
-  const all = timeline(j.fixture);
+  const all = timeline(j.fixture).map((e) => withOutline(e, j.text));
   let shown = all.filter((e) => e.ms <= elapsed);
   if (j.cancelled_at !== undefined && !shown.some((e) => e.type === "final")) {
     // Stopped: the agent ends with kind cancelled (the real one first finishes its current step).
