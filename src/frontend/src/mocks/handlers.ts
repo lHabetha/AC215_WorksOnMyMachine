@@ -306,6 +306,21 @@ export const handlers = [
     }),
   ),
   http.get(
+    `${API}/usage`,
+    guard(() =>
+      HttpResponse.json({
+        total_usd: 7.2,
+        last_7_days_usd: 1.44,
+        next_before: null,
+        queries: Array.from({ length: 48 }, (_, i) => ({
+          query: `made-up query ${i + 1}`,
+          created_at: iso(Date.now() - i * 3_600_000),
+          cost_usd: 0.15,
+        })),
+      }),
+    ),
+  ),
+  http.get(
     `${API}/steps/:stepId`,
     guard(({ params }) => {
       const d = stepDetail(v2State(), String(params.stepId));
