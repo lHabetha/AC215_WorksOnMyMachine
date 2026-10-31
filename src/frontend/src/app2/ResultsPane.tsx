@@ -5,11 +5,9 @@
 // map flies to it; Back returns to the list where it was.
 import { useEffect, useRef, useState } from "react";
 import { regionName, useRegions } from "../lib/catalog";
-import { FILTER_WORDS, FINDS_WORDS, MARK_WORDS, TIER_WORDS, type TierId } from "../lib/words";
+import { FILTER_WORDS, FINDS_WORDS, TIER_WORDS, type TierId } from "../lib/words";
 import { exportRound, shownRound, shownScope } from "./exportRound";
 import { Thumb, TierBar } from "./FindsCard";
-import { IconThumb } from "./icons";
-import { markPlace, type Mark, type Marked } from "./marks";
 import PlaceDetail from "./PlaceDetail";
 import { ResultPreview } from "./ResultPreview";
 import { useResultPreview } from "./usePreview";
@@ -25,8 +23,6 @@ export default function ResultsPane({ onPick, onDraft }: { onPick?: (placeId: st
   const selected = useApp2((s) => s.selected);
   const view = useApp2((s) => s.view);
   const round = view ? shownRound(view) : null;
-  const searchId = round?.search_id ?? null;
-  const marks = useApp2((s) => (searchId ? s.marks[searchId] : undefined));
   const open = selected ? places.find((p) => p.place_id === selected) : undefined;
   // The place last opened: the list scrolls back to it.
   const [last, setLast] = useState<string | null>(null);
@@ -39,34 +35,27 @@ export default function ResultsPane({ onPick, onDraft }: { onPick?: (placeId: st
           p={open}
           places={places}
           round={round && { n: round.n, type: round.type }}
-          searchId={searchId}
-          mark={marks?.[open.place_id] ?? null}
           onBack={() => setApp2({ selected: null })}
           onMap={onPick && (() => onPick(open.place_id))}
           onDraft={onDraft}
         />
       </div>
     );
-  return <List places={places} total={total} filter={filter} marks={marks} searchId={searchId} last={last} />;
+  return <List places={places} total={total} filter={filter} last={last} />;
 }
 
 function List({
   places,
   total,
   filter,
-  marks,
-  searchId,
   last,
 }: {
   places: Listed[];
   total: number;
   filter: Filter;
-  marks: Record<string, Marked> | undefined;
-  searchId: string | null;
   last: string | null;
 }) {
   const view = useApp2((s) => s.view);
-  const markError = useApp2((s) => s.markError);
   const regions = useRegions();
   const list = useRef<HTMLDivElement>(null);
   const preview = useResultPreview();
@@ -79,7 +68,7 @@ function List({
     if (!last) return;
     const row = list.current?.querySelector<HTMLElement>(`[data-place="${CSS.escape(last)}"]`);
     row?.scrollIntoView({ block: "center" });
-    // Only when the list comes back, not when a mark changes it.
+    // Only when the list comes back.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const toTier = (t: TierId) =>
@@ -122,12 +111,6 @@ function List({
             : `${places.length} ${places.length === 1 ? "place" : "places"}`}
         </p>
       )}
-      {!!places.length && searchId && <p className="results-hint">{MARK_WORDS.hint}</p>}
-      {markError && (
-        <p className="results-hint results-error" role="alert">
-          {markError}
-        </p>
-      )}
       {!places.length && (
         <p className="results-empty">
           {view ? "Nothing here with this filter." : "Places the agent finds are listed here, most sure first."}
@@ -146,8 +129,6 @@ function List({
                   key={p.place_id}
                   p={p}
                   where={p.region ? regionName(regions, p.region) : `${p.lat.toFixed(3)}, ${p.lon.toFixed(3)}`}
-                  mark={marks?.[p.place_id] ?? null}
-                  onMark={searchId ? (m) => void markPlace(searchId, p.place_id, m) : undefined}
                   hover={preview.rowProps(p)}
                   describedBy={preview.describedBy(p)}
                 />
@@ -164,18 +145,14 @@ function List({
 function Row(props: {
   p: Listed;
   where: string; // its region's name, or its coordinates
-  mark: Marked | null;
-  onMark?: (mark: Mark | null) => void;
   hover: ReturnType<ReturnType<typeof useResultPreview>["rowProps"]>;
   describedBy?: string;
 }) {
-  const { p, onMark } = props;
-  const mark = props.mark?.mark ?? null;
-  const tier = props.mark?.tier;
+  const { p } = props;
   const score = checkScore(p);
   const reason = p.check?.reason ?? p.reason;
   return (
-    <li className="result-row" data-mark={mark ?? undefined} {...props.hover}>
+    <li className="result-row" {...props.hover}>
       <Thumb p={p} size="sm" decorative onOpen={() => setApp2({ selected: p.place_id })} />
       <button
         type="button"
@@ -193,13 +170,6 @@ function Row(props: {
               {signed(score)}
             </span>
           )}
-          {mark && (
-            <span className="result-you">
-              <span className="sr-only">, </span>
-              {MARK_WORDS.you(mark)}
-              {tier && tier !== p.tier && ` → ${TIER_WORDS[tier as TierId]}`}
-            </span>
-          )}
           <span className="result-score num" title="Search score">
             <span className="sr-only">, search score </span>
             {p.score.toFixed(2)}
@@ -207,24 +177,6 @@ function Row(props: {
         </span>
         {reason && <span className="result-reason">{reason}</span>}
       </button>
-      {onMark && (
-        <span className="result-marks">
-          {(["yes", "no"] as const).map((m) => (
-            <button
-              key={m}
-              type="button"
-              className="mark-btn"
-              data-mark={m}
-              aria-pressed={mark === m}
-              aria-label={MARK_WORDS.button(m, p.rank)}
-              title={MARK_WORDS.title(m)}
-              onClick={() => onMark(mark === m ? null : m)}
-            >
-              <IconThumb down={m === "no"} />
-            </button>
-          ))}
-        </span>
-      )}
     </li>
   );
 }

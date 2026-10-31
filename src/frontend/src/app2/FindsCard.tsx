@@ -2,10 +2,8 @@
 // with counts), the best eight as images, and "See all" into the results pane. A picture opens that place's page in
 // the results pane (and the map goes there); on an earlier turn it first puts that turn's results on the map.
 import { FINDS_WORDS, TIER_ORDER, TIER_WORDS, type TierId } from "../lib/words";
-import { shownRound } from "./exportRound";
 import { previewOf } from "./preview";
 import { pickPlaces, TIER_COLOR, tierCounts } from "./results";
-import { useApp2 } from "./store";
 import type { Listed, TurnView } from "./turn";
 
 const THUMBS = 8;
@@ -17,9 +15,7 @@ export default function FindsCard({
   view: TurnView;
   onOpen: (placeId: string | null) => void; // a place's page, or (null) all of them
 }) {
-  const searchId = shownRound(view)?.search_id ?? null;
-  const marks = useApp2((s) => (searchId ? s.marks[searchId] : undefined));
-  const { places, total } = pickPlaces(view, null, marks);
+  const { places, total } = pickPlaces(view, null);
   if (!total) return null;
   return (
     <section className="finds" aria-label={FINDS_WORDS.places(total)}>

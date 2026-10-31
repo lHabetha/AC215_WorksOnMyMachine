@@ -48,14 +48,9 @@ export interface MockChat {
   deleted?: boolean;
   jobs: string[];
 }
-export interface MockMark {
-  mark: "yes" | "no";
-  at: number;
-}
 export interface MockState {
   chats: Record<string, MockChat>;
   jobs: Record<string, MockJob2>;
-  marks?: Record<string, Record<string, MockMark>>; // search id -> place id -> the user's mark
 }
 
 /** check_result events name the imagery they saw (#178): NAIP mostly, Sentinel-2 for about one place in five. */
@@ -241,51 +236,7 @@ export function chatDetail(st: MockState, id: string, now: number): S["ChatDetai
       }
     }
   }
-  for (const [sid, sd] of searches)
-    sd.marks = Object.keys(st.marks?.[sid] ?? {}).flatMap((pid) => placeMark(st, sid, pid) ?? []);
   return { chat: summary(c, st), messages, searches: [...searches.values()] };
-}
-
-/** PUT /searches/{id}/places/{id}/mark: the user's Yes / No ("clear" takes it away), answered with the place's tier
- * after the mark; null when the search never listed that place. */
-export function setMark(st: MockState, searchId: string, placeId: string, mark: string, now: number) {
-  if (!["yes", "no", "clear"].includes(mark)) return "invalid" as const;
-  if (!haikuOf(st, searchId, placeId)) return null;
-  const m = ((st.marks ??= {})[searchId] ??= {});
-  if (mark === "clear") delete m[placeId];
-  else m[placeId] = { mark: mark as "yes" | "no", at: now };
-  return placeMark(st, searchId, placeId)!;
-}
-
-/** Haiku's tier and score of a place of a search, from the recorded rounds and checks. */
-function haikuOf(st: MockState, searchId: string, placeId: string) {
-  let found: { tier: S["Tier"]; score: number | null } | undefined;
-  for (const j of Object.values(st.jobs))
-    for (const e of FIXTURES[j.fixture]!.events) {
-      if (e.type === "round" && e.data.search_id === searchId) {
-        const r = (e.data.results as S["ResultItem"][]).find((x) => x.place_id === placeId);
-        if (r) found ??= { tier: r.tier, score: r.check_score ?? null };
-      }
-      if (e.type === "check_result" && e.data.search_id === searchId && e.data.place_id === placeId && found)
-        found = { tier: e.data.label as S["Tier"], score: e.data.score as number };
-    }
-  return found;
-}
-
-function placeMark(st: MockState, searchId: string, placeId: string): S["PlaceMark"] | null {
-  const h = haikuOf(st, searchId, placeId);
-  if (!h) return null;
-  const m = st.marks?.[searchId]?.[placeId];
-  const user = m && { tier: m.mark === "yes" ? "sure_yes" : "sure_no", score: m.mark === "yes" ? 1 : -1 };
-  return {
-    search_id: searchId,
-    place_id: placeId,
-    mark: m?.mark ?? null,
-    haiku_tier: h.tier,
-    haiku_score: h.score,
-    tier: (user?.tier ?? h.tier) as S["Tier"],
-    score: user?.score ?? h.score,
-  };
 }
 
 /** GET /steps/{id}: a step's full input and output, from its tool_start / tool_end events. */

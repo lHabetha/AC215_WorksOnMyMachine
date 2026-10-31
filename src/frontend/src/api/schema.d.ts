@@ -319,23 +319,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/searches/{search_id}/places/{place_id}/mark": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** @description The user's own mark on a place: yes (sure yes, +1) or no (sure no, -1) beats Haiku's label in this search (refine counts it double); clear removes it. Other users' searches: 404. */
-        put: operations["markPlace"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/steps/{step_id}": {
         parameters: {
             query?: never;
@@ -1094,27 +1077,6 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
-        PlaceMarkIn: {
-            /**
-             * @description yes = sure_yes (+1), no = sure_no (-1), clear = remove the user's mark
-             * @enum {string}
-             */
-            mark: "yes" | "no" | "clear";
-        };
-        /** @description One place of a search: Haiku's check, the user's mark and the tier that counts (the user's mark wins). */
-        PlaceMark: {
-            /** Format: uuid */
-            search_id: string;
-            /** Format: uuid */
-            place_id: string;
-            /** @enum {string|null} */
-            mark?: "yes" | "no" | null;
-            /** @description unchecked when Haiku has not checked it */
-            haiku_tier: components["schemas"]["Tier"];
-            haiku_score?: number | null;
-            tier: components["schemas"]["Tier"];
-            score?: number | null;
-        };
         /** @description One search of a chat with its current scope, its latest round and that round's results and labels. */
         SearchDetail: {
             search: components["schemas"]["Search"];
@@ -1126,8 +1088,6 @@ export interface components {
             /** @description This search's labels only */
             labels?: components["schemas"]["Label"][];
             shown?: components["schemas"]["ShowData"] | null;
-            /** @description Places the user marked yes or no (1.3.2) */
-            marks?: components["schemas"]["PlaceMark"][];
         } & {
             [key: string]: unknown;
         };
@@ -1874,39 +1834,6 @@ export interface operations {
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
-            501: components["responses"]["Error"];
-        };
-    };
-    markPlace: {
-        parameters: {
-            query?: never;
-            header: {
-                "X-Earthgrep-Client": components["parameters"]["ClientHeader"];
-            };
-            path: {
-                search_id: string;
-                place_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PlaceMarkIn"];
-            };
-        };
-        responses: {
-            /** @description The place's labels after the change */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PlaceMark"];
-                };
-            };
-            401: components["responses"]["Error"];
-            404: components["responses"]["Error"];
-            422: components["responses"]["Error"];
             501: components["responses"]["Error"];
         };
     };

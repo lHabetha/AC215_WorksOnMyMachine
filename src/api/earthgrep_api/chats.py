@@ -16,10 +16,7 @@ from earthgrep.agent_schemas import (
     MAX_SHOWN,
     SHOW_TIERS,
     Chat,
-    CheckLabel,
     FinalKind,
-    Label,
-    LabelSource,
     Message,
     MessageStatus,
     Search,
@@ -31,7 +28,7 @@ from earthgrep.agent_schemas import (
 from earthgrep.chats import ChatStore, InMemoryChatStore, StoreError, latest_labels, utcnow
 from earthgrep.runlog import get_logger
 from earthgrep_api.errors import ApiError
-from earthgrep_api.models import ChatDetail, ChatSummary, PlaceMark, SearchDetail
+from earthgrep_api.models import ChatDetail, ChatSummary, SearchDetail
 
 log = get_logger("api")
 TITLE_CHARS = 60
@@ -128,8 +125,6 @@ async def chat_detail(store: ChatStore, chat: Chat) -> ChatDetail:
         in_round = {r.place_id for r in d.results}
         d.places = [p for p in await store.get_places(s.id) if p.origin == "example" or p.id in in_round]
         d.shown = await shown(store, s, d)
-        users = {x.place_id for x in d.labels if x.source is LabelSource.user}
-        d.marks = [place_mark(s.id, pid, d.labels) for pid in users]
         searches.append(d)
     return ChatDetail(chat=summary(chat), messages=await store.list_messages(chat.id), searches=searches)
 
@@ -168,45 +163,6 @@ async def job_from_history(store: ChatStore, job_id: str, user_id: str) -> dict[
         "events": events,
         "cost_usd": agent.cost_usd,
     }
-
-
-# ---- the user's marks (PUT /searches/{id}/places/{id}/mark): Labels with source user, read like Haiku's -------------
-
-MARKS = {"yes": CheckLabel.sure_yes, "no": CheckLabel.sure_no}
-
-
-def place_mark(search_id: UUID, place_id: UUID, labels: list[Label]) -> PlaceMark:
-    mine = [x for x in labels if x.place_id == place_id]
-    haiku = latest_labels([x for x in mine if x.source is LabelSource.haiku]).get(place_id)
-    user = latest_labels([x for x in mine if x.source is LabelSource.user]).get(place_id)
-    best = user or haiku
-    return PlaceMark(
-        search_id=search_id, place_id=place_id,
-        mark=None if user is None else "yes" if user.score > 0 else "no",
-        haiku_tier=tier_of(haiku.label if haiku else None), haiku_score=haiku.score if haiku else None,
-        tier=tier_of(best.label if best else None), score=best.score if best else None,
-    )  # fmt: skip
-
-
-async def set_mark(store: ChatStore, user_id: str, search_id: UUID, place_id: UUID, mark: str) -> PlaceMark:
-    """The user marks a place of their own search yes or no (a sure label that beats Haiku's), or clears the mark.
-    404 for another user's search or a place outside it."""
-    s = await store.get_search(search_id)
-    if s is None or await store.get_chat(s.chat_id, user_id) is None:
-        raise not_found("This search")
-    places = await store.get_places(search_id, [place_id])
-    if not places:
-        raise not_found("This place")
-    p = places[0]
-    await store.clear_user_marks(search_id, place_id)
-    if mark in MARKS:
-        lab = MARKS[mark]
-        await store.add_labels([Label(
-            id=new_id(), search_id=search_id, place_id=place_id, label=lab, score=lab.score,
-            source=LabelSource.user, lon=p.lon, lat=p.lat, created_at=utcnow(),
-        )])  # fmt: skip
-    log.info("place marked", extra={"search_id": str(search_id), "place_id": str(place_id), "mark": mark})
-    return place_mark(search_id, place_id, await store.labels_for_search(search_id))
 
 
 async def cancel_orphaned(store: ChatStore | None, r: Redis, job_id: str) -> bool:
