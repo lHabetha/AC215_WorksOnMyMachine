@@ -103,6 +103,8 @@ export const PANE_WORDS = {
   map: "Map",
   results: "Results",
   newChat: "New chat",
+  chatClosed: "Chat closed while you look at the results.",
+  reopenChat: "Re-open chat",
   fold: (pane: string) => `Fold ${pane.toLowerCase()}`,
   open: (pane: string) => `Open ${pane.toLowerCase()}`,
   resize: (pane: string) => `Resize ${pane.toLowerCase()}`,

@@ -32,6 +32,8 @@ export default function App2Page() {
     if (!chat.busy) queueMicrotask(chatsChanged);
   }
   const listedCount = usePicked().places.length;
+  // Another chat (or the browser's back button) brings a closed chat column back.
+  useEffect(() => setApp2({ chatClosed: false }), [chatId]);
   const reveal = useApp2((s) => s.reveal);
   // Asked to bring the results into view: on phones that is the Results tab.
   const [seenReveal, setSeenReveal] = useState(reveal);

@@ -20,6 +20,8 @@ export interface App2State {
   showCost: boolean;
   /** Bumped when the chats list should load again (a new chat was written, a title changed). */
   chatsVersion: number;
+  /** "See all" closed the chat column (wide screens); not saved, a reload brings it back. */
+  chatClosed: boolean;
   /** Bumped to bring the results into view (the pane opens; on phones the Results tab). */
   reveal: number;
   /** Text a "Dig deeper" button put in the composer; `n` tells two equal drafts apart. */
@@ -47,6 +49,7 @@ const INITIAL: App2State = {
   features: null,
   showCost: readCost(),
   chatsVersion: 0,
+  chatClosed: false,
   reveal: 0,
   draft: null,
   zoom: 0,
@@ -75,6 +78,12 @@ export function setApp2(patch: Partial<App2State> | ((s: App2State) => Partial<A
 /** Bring the results into view, optionally on one place (its own page in the results pane). */
 export const revealResults = (placeId?: string) =>
   setApp2((s) => ({ reveal: s.reveal + 1, ...(placeId ? { selected: placeId } : {}) }));
+
+/** Close the chat to look at all the results (phones: the Results tab). */
+export const closeChat = () => {
+  setApp2({ chatClosed: true });
+  revealResults();
+};
 
 /** Put a message in the composer for the user to finish and send. */
 export const draftMessage = (text: string) => setApp2((s) => ({ draft: { text, n: (s.draft?.n ?? 0) + 1 } }));

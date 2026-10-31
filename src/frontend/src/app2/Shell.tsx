@@ -6,8 +6,20 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { useLocation } from "react-router";
 import { PANE_WORDS } from "../lib/words";
-import { fit, loadLayout, PANES, PHONE_BELOW, resize, saveLayout, toggle, type Layout, type PaneId } from "./layout";
+import {
+  fit,
+  fitClosed,
+  loadLayout,
+  PANES,
+  PHONE_BELOW,
+  resize,
+  saveLayout,
+  toggle,
+  type Layout,
+  type PaneId,
+} from "./layout";
 import { IconChats, IconFold, IconResults } from "./icons";
+import { setApp2, useApp2 } from "./store";
 import { usePeek } from "./usePeek";
 
 export type PhoneTab = "chats" | "chat" | "map" | "results";
@@ -60,15 +72,27 @@ export default function Shell(props: ShellProps) {
     if (pane && active && active !== document.body && !pane.contains(active) && !active.closest(".tabs"))
       pane.focus({ preventScroll: true });
   }, [phone, tab]);
-  const l = fit(saved, viewport);
+  // "See all" closes the chat column on wide screens (it stays mounted, so a running turn goes on).
+  const closedAsked = useApp2((s) => s.chatClosed);
+  const chatClosed = closedAsked && !phone;
+  useEffect(() => {
+    if (closedAsked && phone) setApp2({ chatClosed: false });
+  }, [closedAsked, phone]);
+  const l = chatClosed ? fitClosed(saved, viewport) : fit(saved, viewport);
   const width = (id: PaneId) => (phone ? undefined : l[id]);
   // The folded results peek as an overlay on hover; the rail keeps its place, so the map does not move.
   const peek = usePeek(!phone && !l.resultsOpen);
   // A drag works on what is drawn, so a pane squeezed by a small window grows from where it is.
   const drag = (id: PaneId, w: number) =>
-    setSaved((s) => ({ ...resize(l, id, w, viewport), chatsOpen: s.chatsOpen, resultsOpen: s.resultsOpen }));
+    setSaved((s) => ({
+      ...resize(l, id, w, viewport),
+      chat: chatClosed ? s.chat : resize(l, id, w, viewport).chat,
+      chatsOpen: s.chatsOpen,
+      resultsOpen: s.resultsOpen,
+    }));
   const fold = (id: "chats" | "results", open?: boolean) =>
     setSaved((s) => {
+      if (chatClosed) return toggle(s, id, open);
       const next = toggle(fit(s, viewport), id, open);
       // Chats opened in a window too narrow for them and the results: the results fold to make room.
       return id === "chats" && next.chatsOpen && !fit(next, viewport).chatsOpen ? toggle(next, "results", false) : next;
@@ -78,7 +102,7 @@ export default function Shell(props: ShellProps) {
   const [seen, setSeen] = useState(reveal);
   if (reveal !== seen) {
     setSeen(reveal);
-    if (!phone && !fit(saved, viewport).resultsOpen) setSaved((s) => toggle(fit(s, viewport), "results", true));
+    if (!phone && !l.resultsOpen) setSaved((s) => toggle(chatClosed ? s : fit(s, viewport), "results", true));
   }
 
   return (
@@ -94,15 +118,18 @@ export default function Shell(props: ShellProps) {
           >
             <header className="pane-head">
               <h2>{PANE_WORDS.chats}</h2>
-              <button
-                type="button"
-                className="icon-btn"
-                title={PANE_WORDS.fold(PANE_WORDS.chats)}
-                aria-label={PANE_WORDS.fold(PANE_WORDS.chats)}
-                onClick={() => (phone ? setTab("chat") : fold("chats", false))}
-              >
-                <IconFold side="left" />
-              </button>
+              {/* Closed chat: this sidebar holds the way back, so it stays open. */}
+              {!chatClosed && (
+                <button
+                  type="button"
+                  className="icon-btn"
+                  title={PANE_WORDS.fold(PANE_WORDS.chats)}
+                  aria-label={PANE_WORDS.fold(PANE_WORDS.chats)}
+                  onClick={() => (phone ? setTab("chat") : fold("chats", false))}
+                >
+                  <IconFold side="left" />
+                </button>
+              )}
             </header>
             <div className="pane-body">{props.chats}</div>
           </aside>
@@ -126,14 +153,16 @@ export default function Shell(props: ShellProps) {
 
         <main
           className="pane chat"
-          style={{ width: width("chat") }}
+          style={{ width: width("chat"), display: chatClosed ? "none" : undefined }}
           aria-label={PANE_WORDS.chat}
           data-pane="chat"
           tabIndex={-1}
         >
           {props.chat}
         </main>
-        {!phone && <Splitter id="chat" width={l.chat} edge="right" onResize={drag} label={PANE_WORDS.chat} />}
+        {!phone && !chatClosed && (
+          <Splitter id="chat" width={l.chat} edge="right" onResize={drag} label={PANE_WORDS.chat} />
+        )}
 
         <section className="pane map" aria-label={PANE_WORDS.map} data-pane="map" tabIndex={-1}>
           {props.map}

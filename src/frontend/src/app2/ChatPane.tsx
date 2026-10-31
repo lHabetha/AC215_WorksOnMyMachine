@@ -8,7 +8,7 @@ import AgentTurn from "./AgentTurn";
 import StatusWord from "./StatusWord";
 import { exportRound } from "./exportRound";
 import { withChatScopes } from "./results";
-import { revealResults, setApp2, useApp2 } from "./store";
+import { closeChat, revealResults, setApp2, useApp2 } from "./store";
 import { shownKeyFor, shownView, type Pick, type Turn } from "./useChat";
 
 interface Props {
@@ -106,10 +106,13 @@ export default function ChatPane({
                   onPickSearch?.(searchId);
                 }}
                 onOpenFinds={(_, placeId) => {
-                  if (t.key === shownKey) return revealResults(placeId ?? undefined);
-                  pendingPlace.current = placeId;
-                  setPicked(t.key);
-                  revealResults();
+                  if (t.key !== shownKey) {
+                    pendingPlace.current = placeId;
+                    setPicked(t.key);
+                  }
+                  // "See all" closes the chat; a picture keeps it open beside that place's page.
+                  if (!placeId) closeChat();
+                  else revealResults(t.key === shownKey ? placeId : undefined);
                 }}
               />
             </div>

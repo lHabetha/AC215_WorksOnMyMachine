@@ -1,7 +1,7 @@
 // The chats sidebar (left) and its folded rail: the user's chats from the server grouped by date, a new chat, rename
 // and delete (with a confirm) on each, the open chat highlighted, and the account wheel's menu at the bottom left.
 // The open chat is the URL (/app2/c/:chatId).
-import { useEffect, useState, type KeyboardEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useNavigate, useParams } from "react-router";
 import { deleteChat, listChats, renameChat, SessionExpired, type ChatSummary } from "../api/client";
 import { PANE_WORDS } from "../lib/words";
@@ -35,8 +35,9 @@ export default function ChatsPane({ onPick }: { onPick?: () => void }) {
     // A new chat (chatId changes) or chatsChanged() loads the list again.
   }, [version, chatId, tries, navigate]);
 
+  const chatClosed = useApp2((s) => s.chatClosed);
   const open = (id: string | null) => {
-    if (id !== (chatId ?? null)) setApp2({ view: null });
+    setApp2(id !== (chatId ?? null) ? { view: null, chatClosed: false } : { chatClosed: false });
     navigate(id ? `/app2/c/${id}` : "/app2");
     onPick?.();
   };
@@ -58,23 +59,26 @@ export default function ChatsPane({ onPick }: { onPick?: () => void }) {
         </p>
       )}
       {load.state === "ok" && !load.chats.length && <p className="chats-note">No chats yet.</p>}
+      {chatClosed && !(load.state === "ok" && load.chats.some((c) => c.id === chatId)) && <ReopenNote as="div" />}
       {load.state === "ok" &&
         groupChats(load.chats).map((g) => (
           <section key={g.group} className="chat-group" aria-label={g.group}>
             <h3>{g.group}</h3>
             <ul className="chat-list">
               {g.chats.map((c) => (
-                <ChatRow
-                  key={c.id}
-                  chat={c}
-                  active={c.id === chatId}
-                  onOpen={() => open(c.id)}
-                  onRenamed={(t) => patch((cs) => cs.map((x) => (x.id === c.id ? { ...x, title: t } : x)))}
-                  onDeleted={() => {
-                    patch((cs) => cs.filter((x) => x.id !== c.id));
-                    if (c.id === chatId) open(null);
-                  }}
-                />
+                <Fragment key={c.id}>
+                  {chatClosed && c.id === chatId && <ReopenNote as="li" />}
+                  <ChatRow
+                    chat={c}
+                    active={c.id === chatId}
+                    onOpen={() => open(c.id)}
+                    onRenamed={(t) => patch((cs) => cs.map((x) => (x.id === c.id ? { ...x, title: t } : x)))}
+                    onDeleted={() => {
+                      patch((cs) => cs.filter((x) => x.id !== c.id));
+                      if (c.id === chatId) open(null);
+                    }}
+                  />
+                </Fragment>
               ))}
             </ul>
           </section>
@@ -83,6 +87,28 @@ export default function ChatsPane({ onPick }: { onPick?: () => void }) {
         <AccountWheel />
       </div>
     </div>
+  );
+}
+
+/** Above the open chat while "See all" has closed it: the way back. Takes the keyboard's focus, since the button that
+ * closed the chat has gone. */
+function ReopenNote({ as: Tag }: { as: "li" | "div" }) {
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => button.current?.focus(), []);
+  return (
+    <Tag className="chat-reopen">
+      <span role="status">{PANE_WORDS.chatClosed}</span>
+      <button
+        ref={button}
+        type="button"
+        onClick={() => {
+          setApp2({ chatClosed: false });
+          requestAnimationFrame(() => document.querySelector<HTMLElement>(".composer textarea")?.focus());
+        }}
+      >
+        {PANE_WORDS.reopenChat}
+      </button>
+    </Tag>
   );
 }
 
