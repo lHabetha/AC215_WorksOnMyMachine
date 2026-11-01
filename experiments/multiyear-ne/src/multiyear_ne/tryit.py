@@ -266,6 +266,24 @@ class QueryIn(BaseModel):
     was: str | None = None  # gained only: a concept the cell must have been in year_from
     was_tag: str | None = None
     k: int = Field(50, ge=5, le=100)
+    storage: Literal["full", "history"] = "full"  # history: the whole-history store (multiyear_ne.historystore)
+
+
+HIST_T = float(os.environ.get("EG_HIST_T", "0.05"))
+_STORE: list = []
+_STORE_LOCK = threading.Lock()
+
+
+def store():  # noqa: ANN201 - multiyear_ne.historystore.HistoryStore, opened on first use (a process pool)
+    from multiyear_ne.historystore import HistoryStore, store_dir
+
+    with _STORE_LOCK:
+        if not _STORE:
+            root = store_dir(HIST_T)
+            if not (root / "manifest.json").is_file():
+                raise HTTPException(503, f"no whole-history store at {root}")
+            _STORE.append(HistoryStore(root))
+        return _STORE[0]
 
 
 def examples_for(name: str, tag: str | None, regions: list[str]) -> Examples:
@@ -307,13 +325,23 @@ def run_query(req: QueryIn) -> dict:
     if exclude:
         body["exclude"] = [list(p) for p in exclude[:500]]
     t1 = time.perf_counter()
-    try:
-        r = httpx.post(SEARCH_URL + path, json=body, headers={"X-Internal-Token": TOKEN}, timeout=180)
-    except httpx.HTTPError as e:
-        raise HTTPException(503, f"search service unreachable: {e}") from e
-    if r.status_code != 200:
-        raise HTTPException(r.status_code, f"search service: {r.text[:300]}")
-    res = r.json()
+    if req.storage == "history":
+        hs, ex_pts = store(), body.get("exclude")
+        if path == "/v1/search":
+            res = hs.year(np.asarray(body["vector"], np.float32), a, regions, req.k, exclude=ex_pts)
+        else:
+            res = hs.change(
+                np.asarray(body["vector"], np.float32), a, b, req.kind, body["line_from"], body["line_to"], regions,
+                body.get("conditions", []), req.k, exclude=ex_pts,
+            )  # fmt: skip
+    else:
+        try:
+            r = httpx.post(SEARCH_URL + path, json=body, headers={"X-Internal-Token": TOKEN}, timeout=180)
+        except httpx.HTTPError as e:
+            raise HTTPException(503, f"search service unreachable: {e}") from e
+        if r.status_code != 200:
+            raise HTTPException(r.status_code, f"search service: {r.text[:300]}")
+        res = r.json()
     years = [a] if req.kind == "year" else [a, b]
     lab = labels()
     sites = []
@@ -380,7 +408,15 @@ def health() -> dict:
         "warm": WARM,
         "search": {k: search.get(k) for k in ("status", "loaded", "layers")},
         "osm": bool(os.environ.get("OSM_DSN")),
+        "history_store": store_dir_for_health(),
     }
+
+
+def store_dir_for_health() -> str | None:
+    from multiyear_ne.historystore import store_dir
+
+    root = store_dir(HIST_T)
+    return str(root) if (root / "manifest.json").is_file() else None
 
 
 @app.post("/api/query")
