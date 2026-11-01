@@ -351,8 +351,10 @@ def warm_up() -> None:
         WARM["steps"].append(f"row index {year}")  # type: ignore[union-attr]
     for y in CAMPAIGNS:
         naip_index(y)
-    for name in PRESETS:
-        cell_vectors(YEARS[-1], preset(name))
+    for year in YEARS:  # the seeds' vectors for every year (row indexes of NY/NJ/PA get built on the way)
+        for name in PRESETS:
+            cell_vectors(year, preset(name))
+        WARM["steps"].append(f"examples {year}")  # type: ignore[union-attr]
     labels()
     WARM["done"] = True
     log.info("tryit warm", extra={"steps": len(WARM["steps"])})  # type: ignore[arg-type]
