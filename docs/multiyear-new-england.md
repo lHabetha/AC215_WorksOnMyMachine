@@ -148,6 +148,17 @@ same way: solar keeps cell recall@1k 0.73–0.99 and site recall@50 0.82–1.00;
 targeted concepts, not as a stand-in for a full older year in broad single-year search [open: team to decide whether
 older years are served from full layers, deltas, or both].
 
+**Whole history per cell instead of per year [decision, 1 Nov 2026 (Linus's proposal, adopted by Anthony)].** A cell
+that changed keeps all nine vectors; a stable cell keeps only 2025, which stands in for every year. Measured on New
+England (run `20261101T010938Z-4cbe0367`, `experiments/multiyear-ne/results/history-…md`): at the same worst-case
+error it stores 1.3–1.7× as much as the per-year keyframe (73 % vs 43 % of the nine years at cos 0.97), but at equal
+storage the two are a tie on every quality number (solar and land-cover recall, quality loss, the T2 and T4 change
+checks). So per gigabyte nothing is lost, and serving gets simpler: one layer with a per-cell flag and exact,
+contiguous histories, which is what `/v1/change` and trajectory queries need, instead of eight year builds with
+stand-ins. The threshold (largest change or spread, and at what level) is set per storage budget; New England fits
+in full (70 GB), so it is served uncompressed until the storage matters. Still to test (Linus's task): the
+Netherlands, a farm-heavy US state, and photo strips per year for a sample of kept cells.
+
 
 | # | Step | Touches | Done when |
 |---|---|---|---|
