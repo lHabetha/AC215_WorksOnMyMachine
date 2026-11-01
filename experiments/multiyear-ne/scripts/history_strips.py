@@ -79,9 +79,10 @@ def main() -> None:
 
 
 def shade(c: float) -> str:
-    """Background strength for a cosine: 1.0 -> none, 0.6 or less -> full."""
+    """Background strength for a cosine: 1.0 -> none, 0.6 or less -> the most (capped so the number stays legible on
+    either theme)."""
     a = min(1.0, max(0.0, (1 - c) / 0.4))
-    return f"color-mix(in srgb, var(--hot) {round(100 * a)}%, transparent)"
+    return f"color-mix(in srgb, var(--hot) {round(55 * a)}%, transparent)"
 
 
 def section(lo: float, hi: float, share: float, cells: list[dict], chips: list) -> str:
