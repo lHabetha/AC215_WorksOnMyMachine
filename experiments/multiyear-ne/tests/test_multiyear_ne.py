@@ -457,3 +457,10 @@ def test_historystore_build_change_and_year(tmp_path, monkeypatch):
         assert best == [int(ids[i]) for i in np.argsort(-s24)]  # stable cells at 2025 = their 2024 vector here
     finally:
         st.close()
+    historystore.add_key(0.05)  # the 2025 vectors as a file: same answer without the row-index join
+    st = historystore.HistoryStore(root, processes=1)
+    try:
+        again = st.change(q, 2024, 2025, "gained", line, line, ["US-RI"], [], k_sites=10, merge_m=0)
+        assert [s["site_id"] for s in again["sites"]] == [s["site_id"] for s in got["sites"]]
+    finally:
+        st.close()

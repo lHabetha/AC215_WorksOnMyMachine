@@ -2,6 +2,7 @@
 year, and search reads that layout directly.
 
     uv run python -m multiyear_ne.historystore build [--t 0.05] [--regions US-RI ...]   # -> $EG_HIST/t<100t>/
+    uv run python -m multiyear_ne.historystore add-key [--t 0.05]    # the history cells' 2025 vectors as a 9th file
 
 Layout ($EG_HIST, default /data/hist; one directory per threshold t, e.g. t05 for 0.05):
   manifest.json            t, years, the 2025 build id it pairs with, per region cells / history cells / bytes
@@ -9,6 +10,8 @@ Layout ($EG_HIST, default /data/hist; one directory per threshold t, e.g. t05 fo
   <REGION>.maxchange.npy   float16 [m]    max over 2017-2024 of 1 - cos(v_Y, v_2025); filter it for a stricter t
   <REGION>.<year>.npy      int8 [m, 64]   their vectors in year Y = 2017-2024, same order (year-major: one year is
                                           one contiguous array, which is what a scan reads)
+  <REGION>.2025.npy        int8 [m, 64]   optional (add-key): their 2025 vectors, copied from the 2025 build so a
+                                          change ending in 2025 reads one more file instead of 37 M random rows
 Stable cells and every cell's 2025 vector are the 2025 index build itself, not copied; a history cell's 2025 vector
 is read from it through the search service's row index (earthgrep_search.change.RowIndex). New England at t = 0.05:
 34 % of the cells have history, 41 % of the nine years' storage (multiyear_ne.history, run 20261101T010938Z-4cbe0367).
@@ -83,6 +86,22 @@ def build_region(region: str, t: float, out: Path) -> dict:
     return {"cells": n, "history_cells": len(keep), "bytes": size}
 
 
+def add_key(t: float) -> None:
+    """Copy each region's history cells' 2025 vectors out of the 2025 build (the same order as <REGION>.ids.npy)."""
+    out = store_dir(t)
+    manifest = json.loads((out / "manifest.json").read_text())
+    for region in manifest["regions"]:
+        hist = np.load(out / f"{region}.ids.npy")
+        ids, key = Shard(KEY, region).sorted()
+        pos = np.searchsorted(ids, hist)
+        if not np.array_equal(ids[pos], hist):
+            raise SystemExit(f"{region}: history cells missing from the 2025 build")
+        np.save(out / f"{region}.{KEY}.npy", np.ascontiguousarray(key[pos]))
+        log.info("history store key", extra={"region": region, "cells": len(hist)})
+    manifest["key_copied"] = True
+    (out / "manifest.json").write_text(json.dumps(manifest, indent=1))
+
+
 def build(t: float, regions: list[str]) -> Path:
     out = store_dir(t)
     out.mkdir(parents=True, exist_ok=True)
@@ -146,7 +165,7 @@ class HistoryStore:
     def scores(self, year: int, Q: np.ndarray, regions: list[str]) -> np.ndarray:
         """Q . v_year [m, k] for the history cells of `regions`, in self.cells(regions) order."""
         Q = np.atleast_2d(Q).astype(np.float32)
-        if year == KEY:
+        if year == KEY and not self.manifest.get("key_copied"):
             ids, names = self.cells(regions)
             s, found = scores_of(self.key, self.rowidx, Q, ids, names, self.pool, self.processes)
             if not found.all():
@@ -235,11 +254,14 @@ class HistoryStore:
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("step", choices=["build"])
+    p.add_argument("step", choices=["build", "add-key"])
     p.add_argument("--t", type=float, default=0.05)
     p.add_argument("--regions", nargs="+", default=list(NE))
     args = p.parse_args()
-    print(build(args.t, args.regions))
+    if args.step == "add-key":
+        add_key(args.t)
+    else:
+        print(build(args.t, args.regions))
 
 
 if __name__ == "__main__":
