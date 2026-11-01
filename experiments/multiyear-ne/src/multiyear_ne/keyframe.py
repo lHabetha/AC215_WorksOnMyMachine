@@ -35,11 +35,13 @@ KS = (100, 1_000, 10_000)
 CHUNK = 1 << 21
 
 
-def pick_queries(score_run: Path, n_centroids: int, seed: int) -> tuple[np.ndarray, list[str]]:
+def pick_queries(
+    score_run: Path, n_centroids: int, seed: int, regions: tuple[str, ...] = NE
+) -> tuple[np.ndarray, list[str]]:
     meta = json.loads((score_run / "seeds.json").read_text())
     d = build_dir(KEY)
     centroids = np.fromfile(d / "centroids.f32", dtype="<f4").reshape(-1, 64)
-    counts = sum(Shard(KEY, r).offsets[:, 1] for r in NE)
+    counts = sum(Shard(KEY, r).offsets[:, 1] for r in regions)
     eligible = np.flatnonzero(counts >= 1_000)
     pick = np.sort(np.random.default_rng(seed).choice(eligible, size=n_centroids, replace=False))
     q = np.vstack([np.asarray(meta["q"], np.float32), centroids[pick]])
@@ -47,9 +49,9 @@ def pick_queries(score_run: Path, n_centroids: int, seed: int) -> tuple[np.ndarr
     return q.astype(np.float32), ["solar", *(f"centroid-{c}" for c in pick)]
 
 
-def load(year: int) -> tuple[np.ndarray, list[np.ndarray]]:
+def load(year: int, regions: tuple[str, ...] = NE) -> tuple[np.ndarray, list[np.ndarray]]:
     """(ids [N] in NE order, sorted within each region; int8 vectors per region in the same order)."""
-    got = [Shard(year, r).sorted() for r in NE]
+    got = [Shard(year, r).sorted() for r in regions]
     return np.concatenate([i for i, _ in got]), [v for _, v in got]
 
 

@@ -119,11 +119,14 @@ def main() -> None:
     p.add_argument("--ts", type=float, nargs="+", default=[0.02, 0.03, 0.05, 0.10])
     p.add_argument("--n-centroids", type=int, default=20)
     p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--regions", nargs="+", default=list(NE), help="T2 and T4 need New England's truth: NE only")
     args = p.parse_args()
+    regions = tuple(args.regions)
+    truth = set(regions) == set(NE)
     with run() as run_id:
         # pass 1: per-cell change
         parts = []
-        for region in NE:
+        for region in regions:
             t0 = time.time()
             parts.append(region_change(region))
             log.info(
@@ -136,6 +139,7 @@ def main() -> None:
         cfgs = configs(cos, spread, args.ts)
         res: dict = {
             "run_id": run_id,
+            "regions": list(regions),
             "score_run": str(args.score_run),
             "cells": n,
             "full_cells": n * len(YEARS),
@@ -152,17 +156,18 @@ def main() -> None:
         log.info("history configs", extra={k: round(v["stored_share"], 3) for k, v in res["configs"].items()})
 
         # pass 2: quality per year, as keyframe.py; the forest query rides along for T4
-        q, names = pick_queries(args.score_run, args.n_centroids, args.seed)
-        cq, clines, _ = change.queries(0)
-        forest_j = len(q)
-        q = np.vstack([q, cq[change.CONCEPTS.index("forest")][None, :]])
-        load_ids, key_vecs = load(KEY)
+        q, names = pick_queries(args.score_run, args.n_centroids, args.seed, regions)
+        if truth:  # the forest query rides along for T4
+            cq, clines, _ = change.queries(0)
+            forest_j = len(q)
+            q = np.vstack([q, cq[change.CONCEPTS.index("forest")][None, :]])
+        load_ids, key_vecs = load(KEY, regions)
         if not np.array_equal(load_ids, ids):
             raise SystemExit("cell order differs between passes")
         key_scores, _ = scores_and_cos(key_vecs, q, None)
 
         order = np.argsort(ids)
-        sites = footprints("uspvdb")
+        sites = footprints("uspvdb") if truth else footprints("uspvdb").iloc[:0]
         rows = []
         for cells in sites["cells"]:
             i = np.minimum(np.searchsorted(ids[order], cells), len(ids) - 1)
@@ -176,12 +181,12 @@ def main() -> None:
                     traj[k][s, -1] = key_scores[r, 0].mean()
 
         t4 = {}
-        lab4 = np.concatenate([change.labels(r, x[0])["T4"] for r, x in zip(NE, parts, strict=True)])
+        lab4 = np.concatenate([change.labels(r, x[0])["T4"] for r, x in zip(NE, parts, strict=True)]) if truth else None
         del parts
         rng = np.random.default_rng(0)
         for y, year in enumerate(OLD):
             t0 = time.time()
-            _, vecs = load(year)
+            _, vecs = load(year, regions)
             ex, _ = scores_and_cos(vecs, q, None)
             del vecs
             yr: dict = {"stored": {}, "queries": {}}
@@ -209,7 +214,7 @@ def main() -> None:
                         if len(r):
                             traj["exact"][s, y] = ex[r, 0].mean()
                 yr["queries"][name] = per
-            if year == change.TASKS["T4"]["a"]:  # T4: forest lost 2020 -> 2025, B = 2025 is exact everywhere
+            if truth and year == change.TASKS["T4"]["a"]:  # T4: forest lost 2020 -> 2025, B = 2025 is exact everywhere
                 line = clines["forest"][year]
                 b_f = key_scores[:, forest_j]
                 for k, m in {"exact": np.ones(n, bool), **masks}.items():
@@ -231,7 +236,7 @@ def main() -> None:
         )
         yrs = sites["year"].to_numpy()
         res["T2"] = {}
-        for k in labels:
+        for k in labels if truth else []:
             out = {}
             for name, (a, b, state) in WINDOWS.items():
                 sel = ok & (sites["state"].to_numpy() == state) if state else ok
@@ -273,11 +278,16 @@ def summary(res: dict, k: str) -> dict[str, float]:
 
 def table(res: dict) -> str:
     lines = [
-        f"# Whole history or nothing vs per-year keyframe, New England, run {res['run_id']}",
+        f"# Whole history or nothing vs per-year keyframe, run {res['run_id']}",
         "",
-        f"{res['cells']:,} cells; full nine years {res['full_cells'] * ROW_BYTES / 1e9:.1f} GB. Exact search: T4 "
-        f"generic P@10k {res['T4']['exact']['generic']['precision']['10000']:.1%}, T2b AUC "
-        f"{res['T2']['exact']['T2b']['auc_delta']:.2f}.",
+        f"{', '.join(res.get('regions', ['New England']))}: {res['cells']:,} cells; full nine years "
+        f"{res['full_cells'] * ROW_BYTES / 1e9:.1f} GB."
+        + (
+            f" Exact search: T4 generic P@10k {res['T4']['exact']['generic']['precision']['10000']:.1%}, T2b AUC "
+            f"{res['T2']['exact']['T2b']['auc_delta']:.2f}."
+            if res.get("T4")
+            else ""
+        ),
         "",
         "| configuration | cells with history | stored, 9 years | GB | solar R@1k mean (min) | land-cover R@1k med "
         "| land-cover quality loss med | T2b AUC | T4 generic P@10k / R@P | T4 delta_gated P@10k |",
@@ -285,14 +295,19 @@ def table(res: dict) -> str:
     ]
     for k, c in res["configs"].items():
         s = summary(res, k)
-        t4, t2 = res["T4"][k], res["T2"][k]["T2b"]
+        t4, t2 = res["T4"].get(k), res["T2"].get(k, {}).get("T2b")
         kept = f"{c['cells_kept']:.1%}" if "cells_kept" in c else "—"
         name = k + (f" (tau {c['tau']})" if c["kind"] == "keyframe" else f" (t {c['t']})")
         lines.append(
             f"| {name} | {kept} | {c['stored_share']:.1%} | {c['gb_9y']:.1f} | {s['solar_mean']:.0%} "
-            f"({s['solar_min']:.0%}) | {s['lc_recall']:.0%} | {s['lc_loss']:.0%} | {t2['auc_delta']:.2f} | "
-            f"{t4['generic']['precision']['10000']:.1%} / {t4['generic']['recall_at_p']:.1%} | "
-            f"{t4['delta_gated']['precision']['10000']:.1%} |"
+            f"({s['solar_min']:.0%}) | {s['lc_recall']:.0%} | {s['lc_loss']:.0%} | "
+            + (f"{t2['auc_delta']:.2f} | " if t2 else "— | ")
+            + (
+                f"{t4['generic']['precision']['10000']:.1%} / {t4['generic']['recall_at_p']:.1%} | "
+                f"{t4['delta_gated']['precision']['10000']:.1%} |"
+                if t4
+                else "— | — |"
+            )
         )
     lines += [
         "",
