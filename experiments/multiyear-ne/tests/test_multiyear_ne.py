@@ -361,3 +361,82 @@ def test_history_configs_storage_and_masks():
     assert cfgs["history-spread-0.03"]["cell"].sum() == 3  # spread keeps as many cells as max change
     assert history.stored(h, cos[0]).tolist() == [False, True, True, True]
     assert history.stored(k, cos[3]).tolist() == [False, True, True, False]
+
+
+def test_tryit_query_flow(monkeypatch):
+    import httpx
+    from fastapi.testclient import TestClient
+
+    monkeypatch.setenv("EG_TRYIT_WARM", "0")
+    from multiyear_ne import tryit
+
+    assert tryit.naip_years("gained", 2018, 2023) == (2018, 2023)
+    assert tryit.naip_years("gained", 2020, 2025) == (2018, 2023)
+    assert tryit.naip_years("year", 2019, 2019) == (2018, 2021)
+    assert tryit.TAG_RE.match("leisure=golf_course")
+    assert not tryit.TAG_RE.match("leisure=x'; drop table")
+
+    rng = np.random.default_rng(0)
+    base = rng.normal(size=(5, 64))
+
+    def fake_vectors(year, ex):  # example 4 changed after 2018: it must be dropped for 2018 vs 2023
+        out = []
+        for i in range(len(ex.cells)):
+            v = base[i] + (5 * rng.normal(size=64) if (i == 4 and year >= 2021) else 0)
+            out.append((v / np.linalg.norm(v))[None, :].repeat(3, axis=0) + 0.01 * rng.normal(size=(3, 64)))
+        return out
+
+    ex = tryit.Examples(key="t", source="five test examples", regions=["US-RI"] * 5, cells=[[i] for i in range(5)])
+    monkeypatch.setattr(tryit, "cell_vectors", fake_vectors)
+    monkeypatch.setattr(tryit, "examples_for", lambda name, tag, regions: ex)
+    sent = {}
+
+    def fake_post(url, json, headers, timeout):
+        sent.update(url=url, body=json)
+        site = {
+            "site_id": "l40-2023:123",
+            "lon": -71.5,
+            "lat": 41.7,
+            "region": "US-RI",
+            "change": 0.4,
+            "score_from": 0.2,
+            "score_to": 0.6,
+            "conditions": [],
+            "cell_count": 3,
+            "area_m2": 4800.0,
+        }
+        return httpx.Response(200, json={"sites": [site], "stats": {"cells_scanned": 10, "candidates": 5, "kept": 2}})
+
+    monkeypatch.setattr(tryit.httpx, "post", fake_post)
+
+    class FakeLabels:
+        def at(self, region, cell, years):
+            return {"uspvdb_year": 2021, "nlcd": [[y, "crops"] for y in years]}
+
+    monkeypatch.setattr(tryit, "labels", lambda: FakeLabels())
+    with TestClient(tryit.app) as c:
+        r = c.post(
+            "/api/query",
+            json={"concept": "solar", "kind": "gained", "year_from": 2018, "year_to": 2023, "regions": ["US-RI", "XX"]},
+        )
+        assert r.status_code == 200, r.text
+        d = r.json()
+        assert d["examples"] == {"source": "five test examples", "kept": 4, "of": 5}
+        assert sent["url"].endswith("/v1/change")
+        b = sent["body"]
+        assert (b["layer_from"], b["layer_to"], b["direction"], b["regions"]) == (
+            "l40-2018",
+            "l40-2023",
+            "gained",
+            ["US-RI"],
+        )
+        assert b["line_from"] == pytest.approx(d["lines"]["2018"], abs=1e-4)
+        assert d["sites"][0]["cell"] == 123
+        assert d["sites"][0]["uspvdb_year"] == 2021
+        assert d["naip"] == [2018, 2023]
+        r = c.post("/api/query", json={"concept": "solar", "kind": "year", "year_from": 2019, "regions": ["US-RI"]})
+        assert sent["url"].endswith("/v1/search")
+        assert sent["body"]["layer"] == "l40-2019"
+        assert c.post("/api/query", json={"concept": "solar", "year_from": 2023, "year_to": 2018}).status_code == 422
+        assert c.post("/api/query", json={"concept": "solar", "regions": ["US-TX"]}).status_code == 422
+        assert "Multiyear try-it" in c.get("/").text
