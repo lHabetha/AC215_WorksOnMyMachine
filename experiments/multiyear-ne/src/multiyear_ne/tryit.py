@@ -347,7 +347,7 @@ def warm_up() -> None:
         b = build(year)
         for region in NE:
             if region in b.regions:
-                ROWIDX.files(b, region)
+                ROWIDX.files(b, b.regions.index(region))
         WARM["steps"].append(f"row index {year}")  # type: ignore[union-attr]
     for y in CAMPAIGNS:
         naip_index(y)
