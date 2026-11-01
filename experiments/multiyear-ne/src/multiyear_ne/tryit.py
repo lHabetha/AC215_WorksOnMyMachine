@@ -384,6 +384,12 @@ def warm_up() -> None:
             cell_vectors(year, preset(name))
         WARM["steps"].append(f"examples {year}")  # type: ignore[union-attr]
     labels()
+    if store_dir_for_health():  # open the whole-history store (its process pool) and read its files once
+        hs = store()
+        q = np.ones(64, np.float32) / 8
+        for year in YEARS:
+            hs.scores(year, q, list(NE))
+        WARM["steps"].append("history store")  # type: ignore[union-attr]
     WARM["done"] = True
     log.info("tryit warm", extra={"steps": len(WARM["steps"])})  # type: ignore[arg-type]
 
