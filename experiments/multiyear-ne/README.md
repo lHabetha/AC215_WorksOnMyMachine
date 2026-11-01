@@ -235,3 +235,21 @@ Numbers go here and in the plan, each with its `run_id`. All over New England at
     at 73 %, largest change for the worst solar year at 41 % and 19 %.
   - So the choice is about serving, not storage: whole history gives one layer with a per-cell flag and exact,
     contiguous histories (simpler `/v1/change`, trajectories); per-year keyframe gives eight year builds and stand-ins.
+- **The same comparison on the Netherlands** (`history --regions NL`, run `20261101T041548Z-a36fadfb`,
+  [`results/history-…md`](results/history-20261101T041548Z-a36fadfb.md); no T2/T4 truth there). Much more changes:
+  at t = 0.05, 42 % of Dutch cells have history (New England 34 %), 49 % of the nine years' storage (41 %). At equal
+  storage it is not a tie everywhere (solar R@1k mean (worst year), land-cover R@1k, quality loss):
+
+  | storage | whole history, largest change | whole history, spread | per-year keyframe |
+  |---|---|---|---|
+  | 83 % | 93 % (86 %), 93 %, 6 % | 97 % (95 %), 99 %, 1 % | 94 % (81 %), 95 %, 2 % |
+  | 69 % | 67 % (60 %), 51 %, 33 % | 65 % (58 %), 52 %, 33 % | 76 % (47 %), 61 %, 25 % |
+  | 49 % | 43 % (31 %), 31 %, 53 % | 39 % (28 %), 30 %, 55 % | 48 % (30 %), 33 %, 51 % |
+  | 35 % | 29 % (19 %), 25 %, 75 % | 28 % (17 %), 26 %, 72 % | 32 % (18 %), 26 %, 72 % |
+
+  - At 69 % the per-year keyframe is about 10 points better; at 49 % and 35 % they are even; at 83 % spread is the
+    best of all. A likely cause is farming: crop rotation makes many cells differ in some years only, which the
+    per-year keyframe stores year by year while whole history pays for all nine. (The "solar" query here is the
+    US solar seed vector, used only as one more query.)
+  - So in farm-heavy regions whole history costs some quality per gigabyte at mid storage; serving simplicity is
+    still its argument, and spread is the better score at high storage.
