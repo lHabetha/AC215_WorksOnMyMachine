@@ -24,6 +24,7 @@ USPVDB: USGS / LBNL (public domain). OSM data © OpenStreetMap contributors (ODb
 | `kfserve` | keyframe as real index builds (`build --tau`: delta shards `$EG_KF/tau97/l40-<year>/`, same format and centroids as the year) and served by `earthgrep_search` plan + scan (`bench`: full vs keyframe, storage, warm latency, cell and site recall) |
 | `gonogo` | plan §6.5 go / no-go: sites grown from cells over all of New England; (b) year-B search, (c) change, (d) (b)'s top 1,000 re-ranked by change; USPVDB labels with the D11 year rule; `--samples` writes NAIP samples of T2b |
 | `tryit` | team web app on the research VM (`tryit.html` its page): any preset concept or OSM tag, gained / lost / one year, an optional "was" condition, labels and NAIP before/after; see "Try it" below |
+| `historystore` | the whole-history store itself (plan §4.1): `build` (history cells' vectors per year, year-major), `add-key` (their 2025 vectors); `HistoryStore.change` and `.year` search it; the try-it app's "whole history" storage option |
 | `roads` | new roads since 2017: OSM road segments (as mapped today) whose 40 m cells changed 2017→2025 (cos < 0.90) and were undeveloped in NLCD 2017; counts per road class, NLCD agreement, TIGER and dated-road controls, NAIP samples |
 
 ## Run (on the VM, as `ubuntu`)
@@ -245,3 +246,21 @@ Numbers go here and in the plan, each with its `run_id`. All over New England at
   | Forest lost in New England since 2020 | change, lost | 94 with Hansen loss 2021–2025 (6 M candidate cap hit) | 5.0 s |
   | Areas that became developed since 2017 | change, gained | 83 newly developed in NLCD | 3.9 s |
   | Solar farms in Massachusetts in 2019 | search on `l40-2019`, in-state examples left out | 60 operating by 2019 | 0.2 s |
+- **Whole-history store, built and searched** (`historystore`; New England at t = 0.05; full vs store comparison run
+  `20261101T041103Z-50a48500`, [`results/history-compare-…md`](results/history-compare-20261101T041103Z-50a48500.md);
+  photo strips: [History Photo Strips](https://claude.ai/artifact/ERRrUtjk5xZdHYkg35THqq), private).
+  - **Size:** 36.6 M of 107.3 M cells (34 %) have history. Their eight older years take 19.1 GB, their 2025 copy
+    2.3 GB, and the 2025 layer 7.7 GB: 29.2 GB in all, 42 % of the full nine years (69.6 GB). Without the 2025 copy
+    it is 26.8 GB (38 %), but then a change ending in 2025 has to join 37 M cells through the row index (17 s).
+  - **Change queries** read the history cells of two years and score them exactly: about 6 s for all of New England,
+    against 3.5–5 s on full layers (which scan 10 % of the clusters and join). One-year searches: 1.4–2 s against
+    0.2 s.
+  - **Same answers where it counts** (ten queries, top 50 sites): every "gained" query has 100 % overlap and the same
+    registry counts; forest lost 72–80 % overlap, with the store finding as many or more Hansen-confirmed sites (49 vs
+    46 since 2020), because it is exact while the full-layer path hits its 6 M candidate cap; OSM golf courses and
+    farmland lost 92–96 %; one-year OSM solar 96 %. Broad land cover in one year differs most (forest in Connecticut
+    in 2017: 14 %), as in the storage comparison: near-ties reshuffle.
+  - **What the store keeps** (strips, 8 random cells per band): 73 % of history cells have a max change of 0.05–0.10,
+    and those show no visible change on NAIP; clear-cuts, construction and crop rotation appear above about 0.2
+    (8 % of history cells). So for change queries a higher threshold would shrink the store a lot without losing
+    visible change, at the price of broad single-year search quality (`history` table above).
