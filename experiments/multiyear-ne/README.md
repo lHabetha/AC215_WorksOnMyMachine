@@ -23,6 +23,7 @@ USPVDB: USGS / LBNL (public domain). OSM data © OpenStreetMap contributors (ODb
 | `keyframe`, `plot_keyframe` | 2025 in full plus, per older year, only cells with cos to 2025 below τ, vs exact per-year search: storage, recall@K, exact-score gap, solar change check |
 | `kfserve` | keyframe as real index builds (`build --tau`: delta shards `$EG_KF/tau97/l40-<year>/`, same format and centroids as the year) and served by `earthgrep_search` plan + scan (`bench`: full vs keyframe, storage, warm latency, cell and site recall) |
 | `gonogo` | plan §6.5 go / no-go: sites grown from cells over all of New England; (b) year-B search, (c) change, (d) (b)'s top 1,000 re-ranked by change; USPVDB labels with the D11 year rule; `--samples` writes NAIP samples of T2b |
+| `history` | whole history or nothing (Linus, 31 Oct): a cell keeps all 9 years if it changed (largest change vs 2025, or spread = 1 − |mean of the 9 vectors|), else only 2025; against the per-year keyframe at the same worst case and at the same storage |
 | `tryit` | team web app on the research VM (`tryit.html` its page): any preset concept or OSM tag, gained / lost / one year, an optional "was" condition, labels and NAIP before/after; see "Try it" below |
 | `roads` | new roads since 2017: OSM road segments (as mapped today) whose 40 m cells changed 2017→2025 (cos < 0.90) and were undeveloped in NLCD 2017; counts per road class, NLCD agreement, TIGER and dated-road controls, NAIP samples |
 
@@ -232,6 +233,52 @@ Numbers go here and in the plan, each with its `run_id`. All over New England at
   On NAIP, 22 of the p10 top 40 are solar farms (at least 4 not in USPVDB), against 9 of 40 without the condition;
   the rest are new houses, warehouses, parking and gravel pits on former fields. 2020→2025 is weak before any
   condition (5 new farms in the top 100; 2–3 on farmland with it): every window ending in 2025 has been weak [open].
+- **Whole history or nothing vs per-year keyframe** (`history`, run `20261101T010938Z-4cbe0367`,
+  [`results/history-…md`](results/history-20261101T010938Z-4cbe0367.md)). Same queries and checks as the keyframe
+  run; storage as a share of the full nine years (69.6 GB):
+
+  | worst-case cos of a stand-in | whole history: cells with history / storage | per-year keyframe: storage |
+  |---|---|---|
+  | 0.98 | 93 % / 94 % | 66 % |
+  | 0.97 | 69 % / 73 % | 43 % |
+  | 0.95 | 34 % / 41 % | 24 % |
+  | 0.90 | 9 % / 19 % | 15 % |
+
+  At equal storage the two are a tie (solar R@1k mean (worst year), land-cover R@1k, land-cover quality loss):
+
+  | storage | whole history, largest change | whole history, spread | per-year keyframe |
+  |---|---|---|---|
+  | 73 % | 100 % (99 %), 54 %, 37 % | 100 % (98 %), 60 %, 30 % | 99 % (98 %), 54 %, 28 % |
+  | 41 % | 93 % (79 %), 27 %, 64 % | 93 % (76 %), 26 %, 63 % | 91 % (76 %), 29 %, 59 % |
+  | 19 % | 53 % (33 %), 19 %, 92 % | 48 % (30 %), 20 %, 88 % | 53 % (27 %), 20 %, 86 % |
+
+  - At the same worst case, whole history stores 1.3–1.7× as much (it always contains the keyframe's set), but it is
+    also more accurate there, because more is exact. Per gigabyte the schemes are the same.
+  - Change checks do not separate them: T2 (solar change at USPVDB sites, AUC 0.94–0.96) and T4 (forest loss,
+    generic P@10k 82.3 %, R@P 39.7 %) are identical to exact search in every configuration, because the cells that
+    carry a change are kept by all of them.
+  - Spread and largest change perform about the same; spread is a little better for land cover
+    at 73 %, largest change for the worst solar year at 41 % and 19 %.
+  - So the choice is about serving, not storage: whole history gives one layer with a per-cell flag and exact,
+    contiguous histories (simpler `/v1/change`, trajectories); per-year keyframe gives eight year builds and stand-ins.
+- **The same comparison on the Netherlands** (`history --regions NL`, run `20261101T041548Z-a36fadfb`,
+  [`results/history-…md`](results/history-20261101T041548Z-a36fadfb.md); no T2/T4 truth there). Much more changes:
+  at t = 0.05, 42 % of Dutch cells have history (New England 34 %), 49 % of the nine years' storage (41 %). At equal
+  storage it is not a tie everywhere (solar R@1k mean (worst year), land-cover R@1k, quality loss):
+
+  | storage | whole history, largest change | whole history, spread | per-year keyframe |
+  |---|---|---|---|
+  | 83 % | 93 % (86 %), 93 %, 6 % | 97 % (95 %), 99 %, 1 % | 94 % (81 %), 95 %, 2 % |
+  | 69 % | 67 % (60 %), 51 %, 33 % | 65 % (58 %), 52 %, 33 % | 76 % (47 %), 61 %, 25 % |
+  | 49 % | 43 % (31 %), 31 %, 53 % | 39 % (28 %), 30 %, 55 % | 48 % (30 %), 33 %, 51 % |
+  | 35 % | 29 % (19 %), 25 %, 75 % | 28 % (17 %), 26 %, 72 % | 32 % (18 %), 26 %, 72 % |
+
+  - At 69 % the per-year keyframe is about 10 points better; at 49 % and 35 % they are even; at 83 % spread is the
+    best of all. A likely cause is farming: crop rotation makes many cells differ in some years only, which the
+    per-year keyframe stores year by year while whole history pays for all nine. (The "solar" query here is the
+    US solar seed vector, used only as one more query.)
+  - So in farm-heavy regions whole history costs some quality per gigabyte at mid storage; serving simplicity is
+    still its argument, and spread is the better score at high storage.
 - **Demo queries through the search service** (`scripts/demo_queries.py` on the VM, `scripts/demo_page.py` for the
   page; run `20261030T235731Z-c361ed37`, [`results/demo-…json`](results/demo-20261030T235731Z-c361ed37.json); page:
   [Earthgrep Multiyear Queries](https://claude.ai/artifact/X96witM9WqZtkZNzCT57v3), private). Five questions, each
