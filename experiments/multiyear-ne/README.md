@@ -23,6 +23,7 @@ USPVDB: USGS / LBNL (public domain). OSM data © OpenStreetMap contributors (ODb
 | `keyframe`, `plot_keyframe` | 2025 in full plus, per older year, only cells with cos to 2025 below τ, vs exact per-year search: storage, recall@K, exact-score gap, solar change check |
 | `kfserve` | keyframe as real index builds (`build --tau`: delta shards `$EG_KF/tau97/l40-<year>/`, same format and centroids as the year) and served by `earthgrep_search` plan + scan (`bench`: full vs keyframe, storage, warm latency, cell and site recall) |
 | `gonogo` | plan §6.5 go / no-go: sites grown from cells over all of New England; (b) year-B search, (c) change, (d) (b)'s top 1,000 re-ranked by change; USPVDB labels with the D11 year rule; `--samples` writes NAIP samples of T2b |
+| `tryit` | team web app on the research VM (`tryit.html` its page): any preset concept or OSM tag, gained / lost / one year, an optional "was" condition, labels and NAIP before/after; see "Try it" below |
 | `roads` | new roads since 2017: OSM road segments (as mapped today) whose 40 m cells changed 2017→2025 (cos < 0.90) and were undeveloped in NLCD 2017; counts per road class, NLCD agreement, TIGER and dated-road controls, NAIP samples |
 
 ## Run (on the VM, as `ubuntu`)
@@ -48,6 +49,31 @@ git bundle create /tmp/wom.bundle exp/multiyear-ne
 aws s3 cp /tmp/wom.bundle s3://earthgrep-data-094028239533-usw2/research/anthony/repo/wom.bundle --profile earthgrep
 # on the VM: first time `git clone -b exp/multiyear-ne <bundle> ~/WorksOnMyMachine`, later `git pull <bundle> exp/multiyear-ne`
 ```
+
+## Try it (team, on the research VM)
+
+Two services on `eg-research-anthony`, both on the VM's localhost only and started at boot: the search service
+(`eg-tryit-search`, port 9200, `/v1/change` on) and the try-it app (`eg-tryit-web`, port 8080; `multiyear_ne.tryit`).
+Installed by `systemd` units that read `/etc/earthgrep-tryit.env`; the app reads the OSM password from Secrets Manager
+at start, never from disk.
+
+```bash
+aws ec2 start-instances --profile earthgrep --region us-west-2 --instance-ids i-08442e83318bf1cc1   # if it stopped
+aws ssm start-session --profile earthgrep --region us-west-2 --target i-08442e83318bf1cc1 \
+  --document-name AWS-StartPortForwardingSession --parameters '{"portNumber":["8080"],"localPortNumber":["8080"]}'
+# then open http://localhost:8080
+```
+
+Needs the AWS CLI with the session-manager plugin and a login allowed to open SSM sessions on the instance. After a
+start the app warms up for a few minutes (`/api/health` says `"done": true`); the first search of a year pair then
+takes 10–20 s while the layers load into memory, repeats ~4 s. The VM stops itself after 12 h idle ($0.53/h while
+on).
+
+What a query does: examples (a measured concept's NY/NJ/PA seeds, or up to 60 OSM polygons with a tag inside the
+chosen states, left out of the results) → keep those that look the same in both years (cos ≥ 0.90) → q and the 10th
+percentile lines → one `/v1/change` or `/v1/search` call → each site labelled with USPVDB, Hansen and NLCD. Checked
+on the VM (1 Nov): the six presets answer; solar 2018→2023 and forest lost since 2020 as in the demo; one-year solar
+in Massachusetts 2019 with OSM `plant:source=solar` examples has 14 USPVDB farms in its top 50 (12 operating by 2019).
 
 ## Results
 

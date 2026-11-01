@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Multiyear Try-it</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600&family=Source+Serif+4:wght@600&display=swap">
+<style>
+/* Team tool on the research VM: a form on the left, ranked sites with NAIP before / after on the right. */
+:root {
+  --bg: #f5f6f2; --panel: #ffffff; --ink: #161a17; --ink2: #545b55; --line: #dde2da; --accent: #1f5f8b;
+  --good: #1e7a46; --warn: #b26a00; --none: #8a918b; --err: #a3271b;
+  --display: "Source Serif 4", Georgia, serif; --body: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --bg: #121513; --panel: #1b1f1c; --ink: #e9ece7; --ink2: #a6ada6; --line: #2c322d; --accent: #7fb6dc;
+  --good: #5cc28a; --warn: #e3a64a; --none: #7d847e; --err: #ef8a7c; color-scheme: dark; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--body); }
+.wrap { display: grid; grid-template-columns: minmax(280px, 340px) 1fr; gap: 24px; max-width: 1400px; margin: 0 auto;
+  padding: 24px 16px 48px; }
+@media (max-width: 860px) { .wrap { grid-template-columns: 1fr; } }
+h1 { font: 600 26px/1.15 var(--display); margin: 0 0 6px; }
+.sub { color: var(--ink2); font-size: 13px; margin: 0 0 16px; }
+form { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; display: grid;
+  gap: 12px; position: sticky; top: 16px; align-self: start; }
+label { display: grid; gap: 4px; font-size: 13px; color: var(--ink2); }
+select, input[type=text], input[type=number] { font: inherit; color: var(--ink); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; width: 100%; }
+.row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.states { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 13px; }
+.states label { display: flex; gap: 4px; align-items: center; color: var(--ink); }
+button { font: 600 14px var(--body); border-radius: 6px; padding: 8px 12px; cursor: pointer; border: 1px solid var(--accent);
+  background: var(--accent); color: var(--panel); }
+button.ghost { background: transparent; color: var(--accent); font-weight: 400; font-size: 12.5px; padding: 4px 8px;
+  text-align: left; }
+.presets { display: grid; gap: 4px; }
+.presets p { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink2); }
+#status { font-size: 13px; color: var(--ink2); min-height: 1.5em; }
+#status.err { color: var(--err); }
+.summary { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px;
+  font-size: 13px; color: var(--ink2); display: grid; gap: 4px; margin-bottom: 14px; }
+.summary b { color: var(--ink); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 12px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; display: grid;
+  gap: 6px; min-width: 0; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+figure { margin: 0; min-width: 0; }
+.ph { width: 100%; aspect-ratio: 1; border-radius: 4px; background: var(--line); display: grid; place-items: center;
+  color: var(--ink2); font-size: 12px; overflow: hidden; }
+.ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
+figcaption { font: 12px var(--mono); color: var(--ink2); margin-top: 3px; }
+.tags { display: flex; flex-wrap: wrap; gap: 4px 6px; }
+.tag { font-size: 12px; border-radius: 999px; padding: 1px 8px; border: 1px solid var(--line); }
+.tag.good { border-color: var(--good); color: var(--good); }
+.tag.warn { border-color: var(--warn); color: var(--warn); }
+.meta { font-size: 12.5px; color: var(--ink2); margin: 0; font-variant-numeric: tabular-nums; }
+.rank { font: 600 12.5px var(--mono); color: var(--ink); }
+a { color: var(--accent); }
+footer { color: var(--ink2); font-size: 12px; margin-top: 24px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<aside>
+  <h1>Multiyear try-it</h1>
+  <p class="sub">New England, AlphaEarth 40 m layers 2017–2025, through the search service on the research VM.
+  Team tool, not the app: the agent does not do years yet.</p>
+  <form id="f">
+    <label>What
+      <select name="concept" id="concept">
+        <option value="solar">Solar farms</option>
+        <option value="forest">Forest</option>
+        <option value="developed">Developed land</option>
+        <option value="farmland">Farmland</option>
+        <option value="osm">OSM tag…</option>
+      </select>
+    </label>
+    <label id="tagrow" hidden>OSM tag (examples come from the chosen states)
+      <input type="text" name="osm_tag" placeholder="leisure=golf_course">
+    </label>
+    <label>Question
+      <select name="kind" id="kind">
+        <option value="gained">appeared between the years (gained)</option>
+        <option value="lost">disappeared between the years (lost)</option>
+        <option value="year">where it was in one year</option>
+      </select>
+    </label>
+    <div class="row">
+      <label id="fromlabel">From <input type="number" name="year_from" min="2017" max="2025" value="2018"></label>
+      <label id="tolabel">To <input type="number" name="year_to" min="2017" max="2025" value="2023"></label>
+    </div>
+    <label id="wasrow">…and was (in the first year)
+      <select name="was" id="was">
+        <option value="">anything</option>
+        <option value="farmland">farmland</option>
+        <option value="forest">forest</option>
+        <option value="developed">developed land</option>
+        <option value="osm">OSM tag…</option>
+      </select>
+    </label>
+    <label id="wastagrow" hidden>"Was" OSM tag <input type="text" name="was_tag" placeholder="landuse=meadow"></label>
+    <div>
+      <div class="states" id="states"></div>
+    </div>
+    <label>Sites <select name="k"><option>25</option><option selected>50</option><option>100</option></select></label>
+    <button type="submit">Search</button>
+    <div id="status" role="status"></div>
+    <div class="presets"><p>Examples</p><div id="presets"></div></div>
+  </form>
+</aside>
+<main>
+  <div id="summary"></div>
+  <div class="grid" id="results"></div>
+  <footer>The AlphaEarth Foundations Satellite Embedding dataset is produced by Google and Google DeepMind (CC-BY 4.0).
+  Photos: USDA NAIP (public domain). Labels: USPVDB v4, Hansen Global Forest Change v1.13 (CC BY 4.0), Annual NLCD 1.2.
+  Examples: © OpenStreetMap contributors (ODbL). NAIP in New England ends in 2023.</footer>
+</main>
+</div>
+<script>
+const NE = ["US-ME", "US-NH", "US-VT", "US-MA", "US-RI", "US-CT"];
+const PRESETS = [
+  ["Solar farms built 2018 → 2023", {concept: "solar", kind: "gained", year_from: 2018, year_to: 2023}],
+  ["Farmland converted to solar 2018 → 2023", {concept: "solar", kind: "gained", year_from: 2018, year_to: 2023, was: "farmland"}],
+  ["Forest lost since 2020", {concept: "forest", kind: "lost", year_from: 2020, year_to: 2025}],
+  ["Became developed since 2017", {concept: "developed", kind: "gained", year_from: 2017, year_to: 2025}],
+  ["Solar farms in Massachusetts in 2019 (OSM examples)", {concept: "osm", osm_tag: "plant:source=solar", kind: "year", year_from: 2019, regions: ["US-MA"]}],
+  ["New golf courses 2017 → 2023 (OSM)", {concept: "osm", osm_tag: "leisure=golf_course", kind: "gained", year_from: 2017, year_to: 2023}],
+];
+const f = document.getElementById("f");
+const states = document.getElementById("states");
+NE.forEach(r => states.insertAdjacentHTML("beforeend",
+  `<label><input type="checkbox" name="regions" value="${r}" checked> ${r.slice(3)}</label>`));
+function sync() {
+  document.getElementById("tagrow").hidden = f.concept.value !== "osm";
+  const one = f.kind.value === "year";
+  document.getElementById("tolabel").hidden = one;
+  document.getElementById("fromlabel").firstChild.textContent = one ? "Year " : "From ";
+  document.getElementById("wasrow").hidden = f.kind.value !== "gained";
+  document.getElementById("wastagrow").hidden = f.kind.value !== "gained" || f.was.value !== "osm";
+}
+["concept", "kind", "was"].forEach(n => f[n].addEventListener("change", sync));
+sync();
+const pre = document.getElementById("presets");
+PRESETS.forEach(([name, q]) => {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "ghost"; b.textContent = name;
+  b.onclick = () => {
+    f.concept.value = q.concept; f.osm_tag.value = q.osm_tag || ""; f.kind.value = q.kind;
+    f.year_from.value = q.year_from; if (q.year_to) f.year_to.value = q.year_to;
+    f.was.value = q.was || ""; f.was_tag.value = "";
+    const regs = q.regions || NE;
+    f.querySelectorAll("input[name=regions]").forEach(c => c.checked = regs.includes(c.value));
+    sync(); f.requestSubmit();
+  };
+  pre.appendChild(b);
+});
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+function tags(s, q) {
+  const out = [];
+  const a = q.year_from, b = q.kind === "year" ? a : q.year_to;
+  if (s.uspvdb_year !== undefined) {
+    const ok = q.kind === "year" ? s.uspvdb_year < a : (s.uspvdb_year > a && s.uspvdb_year < b);
+    out.push([ok ? "good" : "warn", `USPVDB solar farm, ${s.uspvdb_year}`]);
+  }
+  if (s.hansen_loss_year !== undefined) {
+    const ok = q.kind !== "year" && s.hansen_loss_year > a && s.hansen_loss_year <= b;
+    out.push([ok ? "good" : "", `Hansen forest loss ${s.hansen_loss_year}`]);
+  }
+  if (s.nlcd) out.push(["", "NLCD " + s.nlcd.map(([y, c]) => `${y} ${c}`).join(" → ")]);
+  return out.map(([k, t]) => `<span class="tag ${k}">${esc(t)}</span>`).join("");
+}
+const io = new IntersectionObserver(es => es.forEach(e => {
+  if (!e.isIntersecting) return;
+  io.unobserve(e.target);
+  const d = e.target.dataset;
+  fetch(`/api/chip?lon=${d.lon}&lat=${d.lat}&year=${d.year}`).then(r => r.json()).then(c => {
+    e.target.innerHTML = c.src ? `<img src="${c.src}" alt="NAIP ${c.year}">` : esc(c.date);
+    e.target.nextElementSibling.textContent = `NAIP ${c.year} · ${c.date}`;
+  }).catch(() => { e.target.textContent = "photo failed"; });
+}), {rootMargin: "400px"});
+f.addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const fd = new FormData(f);
+  const q = {concept: fd.get("concept"), kind: fd.get("kind"), year_from: +fd.get("year_from"),
+    year_to: +fd.get("year_to"), regions: fd.getAll("regions"), k: +fd.get("k")};
+  if (q.concept === "osm") q.osm_tag = fd.get("osm_tag");
+  if (q.kind === "gained" && fd.get("was")) { q.was = fd.get("was"); if (q.was === "osm") q.was_tag = fd.get("was_tag"); }
+  if (q.kind === "year") q.year_to = q.year_from;
+  const st = document.getElementById("status");
+  st.className = ""; st.textContent = "Searching… (the first query of a year pair can take a minute)";
+  document.getElementById("results").innerHTML = ""; document.getElementById("summary").innerHTML = "";
+  let r;
+  try {
+    r = await fetch("/api/query", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(q)});
+  } catch (e) { st.className = "err"; st.textContent = "The app did not answer: " + e; return; }
+  const d = await r.json();
+  if (!r.ok) { st.className = "err"; st.textContent = d.detail || r.statusText; return; }
+  st.textContent = "";
+  const s = d.stats, lines = Object.entries(d.lines).map(([y, v]) => `${y}: ${v}`).join(", ");
+  const scan = s.cells_scanned ? `${(s.cells_scanned / 1e6).toFixed(1)} M cells scanned` : "";
+  const kept = s.kept !== undefined ? `, ${s.kept.toLocaleString()} cells kept of ${s.candidates.toLocaleString()} above the line` : "";
+  document.getElementById("summary").innerHTML = `<div class="summary">
+    <div><b>${d.sites.length} sites</b> · ${scan}${kept} · ${d.seconds.search} s search, ${d.seconds.examples} s examples</div>
+    <div>Examples: ${esc(d.examples.source)}; ${d.examples.kept} of ${d.examples.of} look the same in both years and were used.</div>
+    ${d.was ? `<div>"Was" condition: ${esc(d.was.source)}; ${d.was.kept} of ${d.was.of} used; line ${d.was.line.toFixed(3)}.</div>` : ""}
+    <div>Lines (10th percentile of the examples): ${lines}. Photos: NAIP ${d.naip[0]} and ${d.naip[1]}.</div></div>`;
+  const grid = document.getElementById("results");
+  d.sites.forEach(x => {
+    const score = x.change !== undefined
+      ? `change ${x.change >= 0 ? "+" : ""}${x.change.toFixed(2)} · ${x.score_from.toFixed(2)} → ${x.score_to.toFixed(2)}`
+      : `similarity ${x.similarity.toFixed(2)}`;
+    const maps = `https://www.google.com/maps/@${x.lat.toFixed(6)},${x.lon.toFixed(6)},400m/data=!3m1!1e3`;
+    grid.insertAdjacentHTML("beforeend", `<article class="card">
+      <div class="pair">${d.naip.map(y => `<figure><div class="ph" data-lon="${x.lon}" data-lat="${x.lat}" data-year="${y}">loading</div><figcaption>NAIP ${y}</figcaption></figure>`).join("")}</div>
+      <div class="tags">${tags(x, d.query)}</div>
+      <p class="meta"><span class="rank">#${x.rank}</span> ${score} · ${x.region.slice(3)} · <a href="${maps}" target="_blank" rel="noopener">${x.lat.toFixed(4)}, ${x.lon.toFixed(4)}</a></p>
+    </article>`);
+  });
+  grid.querySelectorAll(".ph").forEach(el => io.observe(el));
+});
+</script>
+</body>
+</html>
