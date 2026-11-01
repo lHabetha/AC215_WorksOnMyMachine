@@ -13,6 +13,7 @@ is retired.
 | `data.py`, `search.py` | base | data box, search box (added in later PRs) |
 | `app.py` | app/dev | App VMs |
 | `research.py` | research VM | Anthony's research VM, its role `eg-research`, his Identity Center login (`research/README.md`) |
+| `team.py` | monitoring | full-admin logins for teammates (role `eg-admin-<name>` + Identity Center user + entitlement); Nic Bohm |
 | `keys.py` | Cloudflare/keys | Anthropic and Cloudflare secrets (not `secrets.py`: that name hides Python's `secrets`) |
 | `osm.py` | OSM | OSM import VM role + security group, port 5433 on the data box, reader password; runbook `osm/README.md` |
 

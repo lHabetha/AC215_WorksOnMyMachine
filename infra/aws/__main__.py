@@ -10,7 +10,7 @@ import storage
 from common import DATA_IP, SEARCH_IP
 
 # Files owned by the other threads join the program as soon as they exist.
-for _module in ("data", "search", "app", "keys", "research", "osm"):
+for _module in ("data", "search", "app", "keys", "research", "osm", "team"):
     if importlib.util.find_spec(_module):
         importlib.import_module(_module)
 
