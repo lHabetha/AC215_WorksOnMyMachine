@@ -156,8 +156,11 @@ storage the two are a tie on every quality number (solar and land-cover recall, 
 checks). So per gigabyte nothing is lost, and serving gets simpler: one layer with a per-cell flag and exact,
 contiguous histories, which is what `/v1/change` and trajectory queries need, instead of eight year builds with
 stand-ins. The threshold (largest change or spread, and at what level) is set per storage budget; New England fits
-in full (70 GB), so it is served uncompressed until the storage matters. Still to test (Linus's task): the
-Netherlands, a farm-heavy US state, and photo strips per year for a sample of kept cells.
+in full (70 GB), so it is served uncompressed until the storage matters. **Netherlands (run
+`20261101T041548Z-a36fadfb`):** more cells change (42 % with history at t = 0.05), and at 69 % storage the per-year
+keyframe is about 10 points better on recall, even at 49 % and 35 %; crop rotation (cells that differ in some years
+only) is the likely cause, so in farm-heavy regions whole history costs some quality per gigabyte. Still to test: a
+farm-heavy US state (does not fit on the research VM's disk). Photo strips of kept cells: PR #217.
 
 
 | # | Step | Touches | Done when |
