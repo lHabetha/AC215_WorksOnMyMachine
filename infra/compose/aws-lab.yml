@@ -1,0 +1,36 @@
+# Agent lab overlay on docker-compose.yml (infra/aws/lab.py, runbook infra/aws/lab/README.md). One compose project,
+# eg-lab, on the lab VM: api + agents from the deployed branch, with their OWN Postgres and Redis on the same VM (the
+# base file's "data" services), so a lab never touches the accounts, chats or queues of app/dev. Shared with app/dev:
+# only the search box (10.40.1.10:9200, X-Internal-Token) and the read-only OSM database (data box :5433).
+# The api listens on 0.0.0.0:9000; the security group admits only the App VMs, whose cloudflared forwards
+# <name>.earthgrep.com here. .env: written by infra/aws/lab/vm/deploy-lab.sh.
+
+x-lab-env: &lab-env
+  DATABASE_URL: "postgresql://earthgrep:${POSTGRES_PASSWORD:-}@postgres:5432/earthgrep"
+  REDIS_URL: "redis://:${REDIS_PASSWORD:-}@redis:6379/0"
+  EARTHGREP_SEARCH_URL: "http://${EG_SEARCH_HOST:-}:9200"
+  EARTHGREP_STORE: "${EARTHGREP_STORE:-}"
+  EARTHGREP_LAYER: "${EARTHGREP_LAYER:-l40-2025}"
+
+services:
+  api:
+    profiles: [app]
+    restart: unless-stopped
+    depends_on: !override { postgres: { condition: service_healthy }, redis: { condition: service_healthy } }
+    environment: *lab-env
+    ports: !override ["${EG_HTTP_PORT:-9000}:9000"]
+
+  agents:
+    restart: unless-stopped
+    depends_on: { postgres: { condition: service_healthy }, redis: { condition: service_healthy } }
+    environment: *lab-env
+    stop_grace_period: 330s   # the worker drains for up to AGENT_DRAIN_S (300 s), as on the App VMs
+
+  redis: { restart: unless-stopped }
+  postgres: { restart: unless-stopped }
+
+  # Not in a lab: no backups (nothing here is precious), no tunnel of its own, no local search or frontend dev server.
+  pg-backup: { profiles: !override [backup] }
+  cloudflared: { profiles: !override [gcp-tunnel] }
+  search: { profiles: [search] }
+  frontend: { profiles: [frontend] }
