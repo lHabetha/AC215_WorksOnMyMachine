@@ -142,7 +142,6 @@ access_app = aws.accountaccess.get_application(identity_center_instance_arn=SSO_
 
 # The core infrastructure (Pulumi-managed boxes, network, buckets, keys) is off limits: it is read-only for him.
 _CORE = {"aws:ResourceTag/ManagedBy": "pulumi"}
-_NOT_HIS = {"aws:ResourceTag/Owner": "anthony"}
 _NETWORK = [
     *(f"ec2:{verb}{thing}" for verb in ("Create", "Delete") for thing in ("Vpc", "Subnet", "RouteTable", "Route")),
     *("ec2:CreateInternetGateway", "ec2:DeleteInternetGateway", "ec2:AttachInternetGateway"),
@@ -161,8 +160,10 @@ _BOX_CHANGES = [
 _BUCKET_CHANGES = ["s3:DeleteBucket*", "s3:PutBucket*", "s3:PutLifecycleConfiguration", "s3:PutEncryptionConfiguration"]
 
 
-def _team_policy(role_arn: str, data_bucket_name: str) -> str:
+def _team_policy(role_arn: str, data_bucket_name: str, owner: str = "anthony") -> str:
+    """PowerUserAccess minus the core infrastructure; boxes tagged Owner=<owner> stay his (lab.py reuses this)."""
     data = f"arn:aws:s3:::{data_bucket_name}"
+    not_his = {"aws:ResourceTag/Owner": owner}
     return json.dumps(
         {
             "Version": "2012-10-17",
@@ -177,14 +178,14 @@ def _team_policy(role_arn: str, data_bucket_name: str) -> str:
                     "Action": _BOX_CHANGES,
                     "Resource": [f"arn:aws:ec2:*:{ACCOUNT}:{kind}/*" for kind in ("instance", "volume", "snapshot")]
                     + ["arn:aws:ec2:*::snapshot/*"],
-                    "Condition": {"StringEquals": _CORE, "StringNotEquals": _NOT_HIS},
+                    "Condition": {"StringEquals": _CORE, "StringNotEquals": not_his},
                 },
                 {
                     "Sid": "NoShellOnCoreBoxes",
                     "Effect": "Deny",
                     "Action": ["ssm:StartSession", "ssm:SendCommand", "ec2-instance-connect:SendSSHPublicKey"],
                     "Resource": f"arn:aws:ec2:*:{ACCOUNT}:instance/*",
-                    "Condition": {"StringEquals": _CORE, "StringNotEquals": _NOT_HIS},
+                    "Condition": {"StringEquals": _CORE, "StringNotEquals": not_his},
                 },
                 {
                     "Sid": "NoShellOnCoreBoxesSsmKey",
@@ -193,7 +194,7 @@ def _team_policy(role_arn: str, data_bucket_name: str) -> str:
                     "Resource": f"arn:aws:ec2:*:{ACCOUNT}:instance/*",
                     "Condition": {
                         "StringEquals": {"ssm:resourceTag/ManagedBy": "pulumi"},
-                        "StringNotEquals": {"ssm:resourceTag/Owner": "anthony"},
+                        "StringNotEquals": {"ssm:resourceTag/Owner": owner},
                     },
                 },
                 {
