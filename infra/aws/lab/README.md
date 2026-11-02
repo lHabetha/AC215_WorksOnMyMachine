@@ -66,6 +66,23 @@ away for weeks and start it again later (the deployed branch comes back at boot)
 Linus sets a one-time lab password (§5). On https://luka.earthgrep.com the app asks for it and then for your email
 and password: that makes you the admin. Then you can invite others from the app.
 
+## 4b. Benchmark
+
+[`scripts/bench.py`](../../scripts/bench.py) runs the live prompt set (`scripts/live_prompts.py` `PROMPTS`, judged by
+the v2 rules in `src/agents/earthgrep_agents/v2/evals/rules.py`) against your site and keeps every run in its own
+directory, `<Boston time>-<build>[-label]` with `run.json` and `results.jsonl` (pass/fail, time, cost, tools, final
+text and all job events per prompt). The agent is not deterministic, so repeat prompts and compare runs:
+
+```bash
+EG_PASSWORD=... uv run python -u scripts/bench.py run https://luka.earthgrep.com --email you@example.com \
+    --repeat 3 --max-usd 10 --label baseline                 # ~$0.10-0.25 per prompt (rough), on your key
+uv run python scripts/bench.py compare bench-runs/<run A> bench-runs/<run B>   # pass rate, median s and $ per prompt
+aws s3 sync bench-runs/ s3://earthgrep-data-094028239533-usw2/lab/luka/bench/   # from the VM: keep runs
+```
+
+It is a scaffold for your benchmark: add prompts and checks (e.g. result quality against OSM) in your own module and
+pass it with `--prompts`. Run it on the VM (`tmux`, so it survives a closed laptop) or from your laptop.
+
 ## 5. Setup (Linus, once)
 
 1. `infra/aws/lab.py`: Luka's Google email into `LABS`; PR merged.
