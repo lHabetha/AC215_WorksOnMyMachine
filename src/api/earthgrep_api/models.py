@@ -16,6 +16,7 @@ from earthgrep.agent_schemas import (
     CheckResultData,
     CostData,
     ExamplesData,
+    FileData,
     FinalData,
     Label,
     Message,
@@ -342,7 +343,7 @@ class ResultsData(_Open):
 class Event(_Open):
     """Append-only job event. Known types: status, plan, message, results, error (plus tool, seeds, check from the
     agent contract; v2: thinking, tool_start, tool_end, searches, scope, examples, check_result, round, show, cost,
-    final). Clients must ignore unknown types."""
+    file, final). Clients must ignore unknown types."""
 
     seq: int = Field(ge=1)
     type: str
@@ -366,6 +367,7 @@ class Event(_Open):
         | RoundData
         | ShowData
         | CostData
+        | FileData
         | FinalData
         | dict[str, Any]
     )

@@ -10,10 +10,11 @@ from earthgrep.db import MIGRATIONS_DIR, migrate
 
 def test_v2_migrations_present() -> None:
     names = sorted(f.name for f in MIGRATIONS_DIR.glob("*.sql"))
-    assert names[3:8] == [
-        "0004_chats.sql", "0005_agent_steps.sql", "0006_llm_calls.sql", "0007_scopes.sql", "0008_agent_labels.sql",
+    assert names[3:9] == [
+        "0004_chats.sql", "0005_agent_steps.sql", "0006_llm_calls.sql", "0007_scopes.sql",
+        "0008_agent_labels.sql", "0009_chat_files.sql",
     ]  # fmt: skip
-    for name in names[3:8]:
+    for name in names[3:9]:
         sql = (MIGRATIONS_DIR / name).read_text().lower()
         assert "concurrently" not in sql
         assert "create extension" not in sql  # plain postgres:16: no PostGIS, no pgvector
@@ -24,7 +25,8 @@ async def test_migrations_apply_on_postgres16(pg_dsn: str) -> None:
     applied = await migrate(pg_dsn)
     assert applied[:3] == ["0001_query_runs.sql", "0002_agent_traces.sql", "0003_users.sql"]
     assert applied[3:] == [
-        "0004_chats.sql", "0005_agent_steps.sql", "0006_llm_calls.sql", "0007_scopes.sql", "0008_agent_labels.sql",
+        "0004_chats.sql", "0005_agent_steps.sql", "0006_llm_calls.sql", "0007_scopes.sql",
+        "0008_agent_labels.sql", "0009_chat_files.sql",
     ]  # fmt: skip
     assert await migrate(pg_dsn) == []  # idempotent
     conn = await asyncpg.connect(pg_dsn)

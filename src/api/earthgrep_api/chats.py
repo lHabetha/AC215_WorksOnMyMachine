@@ -16,6 +16,7 @@ from earthgrep.agent_schemas import (
     MAX_SHOWN,
     SHOW_TIERS,
     Chat,
+    FileData,
     FinalKind,
     Message,
     MessageStatus,
@@ -131,7 +132,7 @@ async def chat_detail(store: ChatStore, chat: Chat) -> ChatDetail:
 
 async def job_from_history(store: ChatStore, job_id: str, user_id: str) -> dict[str, Any] | None:
     """GET /jobs/{id} after Redis forgot the job (24 h): the job rebuilt from its two messages, with one `status` and
-    one `final` event. None if there is no such job or it is not the caller's."""
+    one `final` event (and its scope and the files it made). None if there is no such job or it is not the caller's."""
     agent = await store.message_for_job(job_id)
     if agent is None or await store.get_chat(agent.chat_id, user_id) is None:
         return None
@@ -147,6 +148,9 @@ async def job_from_history(store: ChatStore, job_id: str, user_id: str) -> dict[
     if search and scope:  # the map keeps the scope's outline
         data = {"search_id": str(search.id), "scope": scope.model_dump(mode="json")}
         events.append({"seq": len(events) + 1, "type": "scope", "at": at, "data": data})
+    for f in await store.files_for_message(agent.id):  # the download cards stay with the answer
+        data = FileData.of(f).model_dump(mode="json")
+        events.append({"seq": len(events) + 1, "type": "file", "at": at, "data": data})
     if agent.kind is not None:
         final = {"kind": agent.kind.value, "text": agent.text, "search_id": agent.search_id,
                  "reason_code": agent.reason_code, "cost_usd": agent.cost_usd}  # fmt: skip

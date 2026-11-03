@@ -40,8 +40,9 @@ from earthgrep_agents.v2.tools.search import accepted_examples, plan_fingerprint
 
 log = get_logger("agents")
 
-NEEDS_SCOPE = {"find_examples", "search", "check", "show"}
-NO_G5 = {"find_feedback", "look"}
+NEEDS_SCOPE = {"find_examples", "search", "check", "show", "make_file"}
+READS_ONLY = {"find_feedback", "look", "make_file"}  # change no search: G5 lets them through on an earlier search
+WRAP_UP_TOOLS = {"show", "make_file"}  # still allowed while wrapping up (G7)
 
 
 class Phase(StrEnum):
@@ -158,7 +159,7 @@ class G5:
     gate = Gate.G5
 
     async def __call__(self, ctx: ToolContext, tool: str, inp: ToolIn) -> GateVerdict | None:
-        if tool in NO_G5 or (search := await _target(ctx, inp)) is None:
+        if tool in READS_ONLY or (search := await _target(ctx, inp)) is None:
             return None
         if not await is_follow_up(ctx, search) or await diagnosis_accepted(ctx.store, ctx.message_id, search.id):
             return None
@@ -190,7 +191,7 @@ class G7:
         p = await phase(ctx)
         if p is Phase.stop:
             return _refuse(Gate.G7, "the message's time or money is used up", "Write the final message now.")
-        if p is Phase.wrap_up and tool != "show":
+        if p is Phase.wrap_up and tool not in WRAP_UP_TOOLS:
             return _refuse(Gate.G7, "wrapping up (18 min)", "Show the results you have, then write the final message.")
         if (
             isinstance(inp, SearchIn)

@@ -1,6 +1,6 @@
 // How answers from the API become values or errors (frontend-contract 4.1, 4.2, 4.7).
 import { describe, expect, it } from "vitest";
-import { ApiError, apiClient, NetworkError, SessionExpired } from "./client";
+import { ApiError, apiClient, fetchFile, NetworkError, SessionExpired } from "./client";
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -85,5 +85,26 @@ describe("api client", () => {
       throw new TypeError("Failed to fetch");
     });
     await expect(api.getHealth()).rejects.toBeInstanceOf(NetworkError);
+  });
+});
+
+describe("fetchFile", () => {
+  const url = "/api/v1/chats/c1/files/f1";
+
+  it("returns the file and sends the client header", async () => {
+    let seen: RequestInit | undefined;
+    const blob = await fetchFile(url, async (_, init) => {
+      seen = init;
+      return new Response("%PDF-1.3", { headers: { "Content-Type": "application/pdf" } });
+    });
+    expect(await blob.text()).toBe("%PDF-1.3");
+    expect(new Headers(seen?.headers).get("X-Earthgrep-Client")).toBe("web/1");
+  });
+
+  it("turns errors into ApiError, SessionExpired or NetworkError", async () => {
+    await expect(fetchFile(url, async () => err(404, "not_found"))).rejects.toMatchObject({ status: 404 });
+    await expect(fetchFile(url, async () => err(401, "unauthenticated"))).rejects.toBeInstanceOf(SessionExpired);
+    await expect(fetchFile(url, async () => Promise.reject(new TypeError("x")))).rejects.toBeInstanceOf(NetworkError);
+    await expect(fetchFile("https://evil.test/x")).rejects.toBeInstanceOf(ApiError);
   });
 });

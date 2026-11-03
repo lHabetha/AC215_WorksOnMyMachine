@@ -58,6 +58,7 @@ export interface TurnView {
   latestRound: Record<string, string>; // search id -> round id
   checks: Record<string, S["CheckResultData"]>; // by place id, the latest
   show: S["ShowData"] | null;
+  files: S["FileData"][]; // what make_file wrote, in order: download cards under the answer
   final: S["FinalData"] | null;
   error: S["ErrorBody"] | null;
   steps: number; // tool calls
@@ -81,6 +82,7 @@ export function foldTurn(events: readonly JobEvent[]): TurnView {
     latestRound: {},
     checks: {},
     show: null,
+    files: [],
     final: null,
     error: null,
     steps: 0,
@@ -172,6 +174,11 @@ export function foldTurn(events: readonly JobEvent[]): TurnView {
       case "cost":
         v.cost = d as S["CostData"];
         break;
+      case "file": {
+        const f = d as S["FileData"];
+        if (!v.files.some((x) => x.file_id === f.file_id)) v.files.push(f);
+        break;
+      }
       case "final":
         v.final = d as S["FinalData"];
         break;

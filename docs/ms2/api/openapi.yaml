@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Earthgrep API
-  version: 1.3.6
+  version: 1.3.7
   description: >
     Contract between the Earthgrep frontend and the API (MS2). Additive changes only within v1.
     Clients must ignore unknown fields, event types and enum values.
@@ -21,6 +21,8 @@ info:
     /app2 was their only client. The one removal within v1.
     1.3.6: LabelSource agent: the v2 agent's own label after it looked at the place's image (tool look); it counts
     over Haiku's label.
+    1.3.7: files the agent writes (make_file): event type `file` (FileData, FileFormat) and
+    GET /chats/{chat_id}/files/{file_id} (the file as an attachment, the chat's owner only).
 servers:
   - url: /api/v1
 security:
@@ -488,6 +490,40 @@ paths:
           $ref: '#/components/responses/Error'
         '501':
           $ref: '#/components/responses/Error'
+  # 1.3.7: a file make_file wrote (PDF report, CSV, GeoJSON); `file` events carry its url.
+  /chats/{chat_id}/files/{file_id}:
+    get:
+      description: >-
+        A file the agent wrote in this chat (make_file: PDF report, CSV, GeoJSON); `file` events carry its url.
+        Always an attachment, never sniffed, sandboxed. Other users' or deleted chats: 404.
+      operationId: getChatFile
+      parameters:
+      - name: chat_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: file_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The file, as an attachment (Content-Disposition carries its name)
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+            text/csv:
+              schema: { type: string, format: binary }
+            application/geo+json:
+              schema: { type: string, format: binary }
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
 components:
   securitySchemes:
     sessionCookie:
@@ -740,7 +776,7 @@ components:
       type: object
       description: >
         Append-only job event. Known types: status, plan, message, results, error, tool, seeds, check; v2 (1.3.0):
-        thinking, tool_start, tool_end, searches, scope, examples, check_result, round, show, cost, final.
+        thinking, tool_start, tool_end, searches, scope, examples, check_result, round, show, cost, final; file (1.3.7).
         Clients must ignore unknown types.
       required: [seq, type, at, data]
       properties:
@@ -767,6 +803,7 @@ components:
             - $ref: "#/components/schemas/RoundData"
             - $ref: "#/components/schemas/ShowData"
             - $ref: "#/components/schemas/CostData"
+            - $ref: "#/components/schemas/FileData"
             - $ref: "#/components/schemas/FinalData"
             - type: object
               additionalProperties: true
@@ -1203,6 +1240,51 @@ components:
       - examples
       - accepted
       - areas
+    FileData:
+      properties:
+        file_id:
+          type: string
+          format: uuid
+        search_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        round:
+          type:
+          - integer
+          - 'null'
+        format:
+          $ref: '#/components/schemas/FileFormat'
+        name:
+          type: string
+        media_type:
+          type: string
+        size:
+          type: integer
+        places:
+          type: integer
+        url:
+          type: string
+          description: /api/v1/chats/{chat_id}/files/{file_id}
+      additionalProperties: true
+      type: object
+      required:
+      - file_id
+      - format
+      - name
+      - media_type
+      - size
+      - places
+      - url
+      description: 'A file make_file wrote: the app shows a download card under the answer.'
+    FileFormat:
+      type: string
+      enum:
+      - pdf
+      - csv
+      - geojson
+      description: 'What make_file writes: a PDF report, or every result as CSV or GeoJSON.'
     FinalData:
       properties:
         kind:

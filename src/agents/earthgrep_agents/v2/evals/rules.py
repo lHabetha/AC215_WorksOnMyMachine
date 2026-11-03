@@ -7,8 +7,8 @@ returns a list of failures (empty = passes) instead of raising, so one run repor
 Rules (docs/agent/README.md "Evals"; final proposal 29 Oct): one final event, last; year always 2025; at most 500
 potential results and 250 shown; "sure no" hidden by default; check scores match their labels; no label crosses
 searches; no search spend after `search_possible=false` or on a can't-answer turn; the final message names scope and
-resolution; the final message claims no file (the agent has no tool that makes one); the turn stays inside its $
-budget; every ledger row is booked to a user and its message.
+resolution; the final message claims no file that make_file did not write (a `file` event); the turn stays inside
+its $ budget; every ledger row is booked to a user and its message.
 """
 
 import re
@@ -33,6 +33,7 @@ from earthgrep.agent_schemas import (
 Event = Mapping[str, Any]
 SPEND_TOOLS = frozenset({"find_examples", "search", "check", "show"})  # tools that cost search or Haiku time
 # A file the agent says it made: a file name ("arizona_solar_farms_report.pdf") or "I wrote/saved/attached ... report".
+# Only make_file makes files: a name must be one of the turn's `file` events, a claim needs at least one.
 _FILE_NAME = re.compile(r"\b[\w-]+\.(?:pdf|xlsx?|docx?|csv|json|geojson|kml|kmz|png|jpe?g|zip|html?|pptx?)\b", re.I)
 _FILE_VERB = re.compile(
     r"\bI(?:'ve| have)?\s+(?:just\s+)?(?:wrote|written|made|created|generated|saved|attached|exported|prepared)\b"
@@ -41,9 +42,12 @@ _FILE_VERB = re.compile(
 )
 
 
-def claimed_files(text: str) -> list[str]:
-    """The phrases of a final message that claim a file was made (file names and "I wrote the PDF report")."""
-    return [m.group(0) for m in (*_FILE_NAME.finditer(text), *_FILE_VERB.finditer(text))]
+def claimed_files(text: str, made: Iterable[str] = ()) -> list[str]:
+    """The phrases of a final message that claim a file no `file` event backs: names not in `made`, and "I wrote the
+    PDF report" when nothing was made."""
+    names = set(made)
+    out = [m.group(0) for m in _FILE_NAME.finditer(text) if m.group(0) not in names]
+    return out + ([] if names else [m.group(0) for m in _FILE_VERB.finditer(text)])
 
 
 @dataclass(frozen=True)
@@ -56,6 +60,7 @@ class Expect:
     polygon: bool | None = None  # the turn's last scope is a polygon
     shown_min: int | None = None  # at least this many places shown
     tiers: frozenset[Tier] = field(default_factory=frozenset)  # these tiers appear among the last round's results
+    files_min: int | None = None  # at least this many files made (file events)
 
 
 def _of(events: Iterable[Event], t: EventType) -> list[Mapping[str, Any]]:
@@ -193,8 +198,11 @@ def check_events(job: Mapping[str, Any], expect: Expect | None = None) -> list[s
             bad.append(f"scope line {line!r} does not name year and resolution")
         if any(r["type"] == "refine" for r in rounds) and not final.get("changed"):
             bad.append("refined round without a 'changed' line in the final message")
-    if claims := claimed_files(final.get("text") or ""):
-        bad.append(f"final message claims a file it cannot make: {claims}")
+    files = _of(events, EventType.file)
+    if claims := claimed_files(final.get("text") or "", (f["name"] for f in files)):
+        bad.append(f"final message claims a file make_file did not write: {claims}")
+    if ex.files_min is not None and len(files) < ex.files_min:
+        bad.append(f"{len(files)} files made, want >= {ex.files_min}")
 
     # cost inside the budget
     for c in _of(events, EventType.cost):

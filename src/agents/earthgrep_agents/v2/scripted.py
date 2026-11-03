@@ -19,7 +19,8 @@ refused or failed tool result ends the script with a plain reply instead of loop
 - in a chat with searches (routing without a click): follow_refine ("refine it": find_feedback twice, refine, check,
   show, on the active search), new_in_chat ("now solar farms in Vermont": a new search), unclear ("what about the
   other ones?": a question back). The script reads the newest <user_message> and "Active search: sN" of the state.
-- file_request ("write a PDF report ..."): no tool makes files, so a plain reply that points to the Export buttons.
+- file_request ("write a PDF report ..."): make_file (PDF and CSV) on the active search, then one line on the files;
+  in a chat without results the tool refuses and the script ends with a plain reply.
 """
 
 import json
@@ -180,9 +181,12 @@ UNCLEAR = [
 ]
 
 FILE_REQUEST = [
-    Step("The user wants a file. I have no tool that makes files; the Export buttons download the results.",
-         text=lambda s: "I can't make files such as PDFs. The Export buttons (JSON, CSV) under the answer download "
-                        "every result of the shown round with its tier, check score and coordinates."),
+    Step("The user wants a report of the results. make_file writes it; the app shows the download cards.", "make_file",
+         _h(formats=["pdf", "csv"], summary="Golf courses found by satellite similarity, each checked on an image. "
+            "Parks and sports fields were the main look-alikes.")),
+    Step("Files written; I say in one line what they hold.",
+         text=lambda s: "The PDF report and a CSV of the " + str(next(
+             (f["places"] for f in s.last("files", [])), 0)) + " places are under this answer."),
 ]  # fmt: skip
 
 PLAIN = [Step("Nothing to search here.", text=lambda s: "Tell me what to look for and where, e.g. golf courses in MA.")]
