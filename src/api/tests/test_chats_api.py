@@ -320,3 +320,55 @@ def test_usage_needs_login_and_gives_one_line_per_query(env):
     assert u["queries"][0]["query"] == "golf courses in MA"
     assert u["queries"][0]["cost_usd"] == 0.12
     assert client.get(f"{V1}/usage?limit=1").json()["next_before"] == u["queries"][0]["created_at"]
+
+
+def _file(chat_id, message_id, content=b"%PDF-1.3 report", name="earthgrep-golf-courses-round-1.pdf"):
+    return a.ChatFile(
+        id=a.new_id(), chat_id=chat_id, message_id=message_id, job_id="j", user_id="u-ada", format=a.FileFormat.pdf,
+        name=name, media_type="application/pdf", size=len(content), round=1, places=12, created_at=now(),
+    )  # fmt: skip
+
+
+def test_chat_files_download_for_their_owner_only(env, accounts):
+    client, _, _ = env
+    login(client)
+    chat_id = uuid.uuid4()
+    job_id = job_in(client, chat_id).json()["job_id"]
+    agent = call(client, chats(client).message_for_job, job_id)
+    f = _file(chat_id, agent.id, name='golf "x"/../report.pdf')
+    call(client, chats(client).add_file, f, b"%PDF-1.3 report")
+    r = client.get(f"{V1}/chats/{chat_id}/files/{f.id}")
+    assert (r.status_code, r.content) == (200, b"%PDF-1.3 report")
+    assert r.headers["content-type"] == "application/pdf"
+    assert r.headers["content-disposition"] == 'attachment; filename="golf__x__.._report.pdf"'
+    assert r.headers["x-content-type-options"] == "nosniff"
+    assert r.headers["content-security-policy"] == "sandbox"
+    assert "no-store" in r.headers["cache-control"]
+    assert_error(client.get(f"{V1}/chats/{uuid.uuid4()}/files/{f.id}"), 404, "not_found")  # another chat's path
+    assert_error(client.get(f"{V1}/chats/{chat_id}/files/{uuid.uuid4()}"), 404, "not_found")
+    client.cookies.clear()
+    assert client.get(f"{V1}/chats/{chat_id}/files/{f.id}").status_code == 401
+    add_bob(client, accounts)
+    login(client, email="bob@example.com")
+    assert_error(client.get(f"{V1}/chats/{chat_id}/files/{f.id}"), 404, "not_found")  # Ada's file
+
+
+def test_job_history_keeps_the_files(env):
+    client, _, _ = env
+    login(client)
+    chat_id = uuid.uuid4()
+    job_id = job_in(client, chat_id, text="a PDF report please").json()["job_id"]
+    st = chats(client)
+    agent = call(client, st.message_for_job, job_id)
+    f = _file(chat_id, agent.id)
+    call(client, st.add_file, f, b"%PDF-1.3 report")
+    call(client, st.update_message, agent.id, status=a.MessageStatus.done, kind=a.FinalKind.reply,
+         text="The PDF report is under this answer.", finished_at=now())  # fmt: skip
+    call(client, store.set_status, client.app.state.redis, job_id, "done")
+    call(client, client.app.state.redis.flushall)
+    g = client.get(f"{V1}/jobs/{job_id}").json()
+    assert [e["type"] for e in g["events"]] == ["status", "file", "final"]
+    d = g["events"][1]["data"]
+    assert (d["file_id"], d["name"], d["places"]) == (str(f.id), f.name, 12)
+    assert d["url"] == f"/api/v1/chats/{chat_id}/files/{f.id}"
+    assert client.get(d["url"]).content == b"%PDF-1.3 report"

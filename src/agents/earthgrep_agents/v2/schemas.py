@@ -1,9 +1,10 @@
 """Inputs and outputs of the v2 agent's tools (contract P02, docs/agent/CONTRACTS.md).
 
-Eight Earthgrep tools: set_scope, set_polygon, find_examples, search, check, look, show, find_feedback. Web search and
-web fetch are Anthropic server tools (`web_search`, `web_fetch`), used freely; they have no models here, the Meter
-counts them. The JSON schema of each `*In` model is the tool's input_schema; its doc (v2/docs/<tool>.md, DRAFT) is
-the description. Every output ends with `status`, `next` (one sentence computed from the data) and `budget`.
+Nine Earthgrep tools: set_scope, set_polygon, find_examples, search, check, look, show, find_feedback, make_file.
+Web search and web fetch are Anthropic server tools (`web_search`, `web_fetch`), used freely; they have no models
+here, the Meter counts them. The JSON schema of each `*In` model is the tool's input_schema; its doc
+(v2/docs/<tool>.md, DRAFT) is the description. Every output ends with `status`, `next` (one sentence computed from
+the data) and `budget`.
 
 The model refers to searches by handle (`s1`) and to places by ref: `e7` = example 7 of the search, `r2.15` = rank
 15 of round 2. Code maps refs to uuids; the model never sees uuids, place names go to Haiku never.
@@ -27,6 +28,7 @@ from earthgrep.agent_schemas import (
     ConceptCard,
     Diagnosis,
     ExampleSource,
+    FileFormat,
     Gate,
     LoopStep,
     Resolution,
@@ -370,6 +372,37 @@ class FindFeedbackOut(ToolOut):
     redo_from: LoopStep | None = None
 
 
+# ---- make_file -------------------------------------------------------------------------------------------------------
+
+
+class MakeFileIn(ToolIn):
+    """Writes files of one round's results; the app shows each as a download card under the answer."""
+
+    search_id: str = Field(pattern=HANDLE)
+    round: int | None = Field(None, ge=1, description="Default: the latest round")
+    formats: list[FileFormat] = Field(
+        default_factory=lambda: [FileFormat.pdf], min_length=1, max_length=3,
+        description="pdf: a report (summary, counts by tier, table of places with coordinates and map links); csv and "
+        "geojson: the same places as data",
+    )  # fmt: skip
+    filter: ShowFilter = Field(ShowFilter.default, description="Which places go in; counts by tier always cover all")
+    title: str | None = Field(None, max_length=80, description="Default: the search's title")
+    summary: str = Field("", max_length=2000, description="The PDF's summary in your words: plain text, no markdown")
+
+
+class MadeFile(BaseModel):
+    name: str  # "earthgrep-golf-courses-round-2.pdf"
+    format: FileFormat
+    size: int  # bytes
+    places: int
+
+
+class MakeFileOut(ToolOut):
+    search_id: SearchHandle
+    round: int | None = None
+    files: list[MadeFile] = Field(default_factory=list)
+
+
 TOOLS: dict[str, tuple[type[ToolIn], type[ToolOut]]] = {
     "set_scope": (SetScopeIn, SetScopeOut),
     "set_polygon": (SetPolygonIn, SetPolygonOut),
@@ -379,4 +412,5 @@ TOOLS: dict[str, tuple[type[ToolIn], type[ToolOut]]] = {
     "look": (LookIn, LookOut),
     "show": (ShowIn, ShowOut),
     "find_feedback": (FindFeedbackIn, FindFeedbackOut),
+    "make_file": (MakeFileIn, MakeFileOut),
 }

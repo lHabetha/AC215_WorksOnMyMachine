@@ -21,7 +21,7 @@ log = get_logger("agents")
 DOCS_DIR = Path(__file__).parent / "docs"
 WEB_SEARCH_TYPE = "web_search_20260318"  # as the MS2 harness (prompts.tools)
 WEB_FETCH_TYPE = "web_fetch_20260318"
-TOOL_ORDER = tuple(TOOLS)  # set_scope, set_polygon, find_examples, search, check, look, show, find_feedback
+TOOL_ORDER = tuple(TOOLS)  # set_scope, set_polygon, find_examples, search, check, look, show, find_feedback, make_file
 
 
 def tool_doc(name: str) -> str:
@@ -92,6 +92,7 @@ def default_registry() -> ToolRegistry:
         ("look", lambda m: m.LookTool()),
         ("show", lambda m: m.ShowTool()),
         ("find_feedback", lambda m: m.FindFeedbackTool()),
+        ("make_file", lambda m: m.MakeFileTool()),
     ]
     reg = ToolRegistry()
     for module, build in builders:

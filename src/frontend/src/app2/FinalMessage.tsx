@@ -1,10 +1,12 @@
 // The end of an agent turn (03-long-version "The app"): the final message as the agent wrote it, marked by its kind
 // (results, a reply, a question, can't answer, an error, stopped), with the scope line, a note when a new search was
-// opened and what changed in a refined round (unless the agent's text already says it); then the footer: the scope line
-// (unless the text has it), export of the round and the turn's cost (unless the process line above already gives it).
+// opened and what changed in a refined round (unless the agent's text already says it); the files the agent wrote
+// (download cards); then the footer: the scope line (unless the text has it), export of the round and the turn's cost
+// (unless the process line above already gives it).
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { FINAL_WORDS, usd } from "../lib/words";
+import FileCards from "./FileCards";
 import { changedLine, type TurnView } from "./turn";
 
 export type ExportFormat = "json" | "csv";
@@ -46,6 +48,7 @@ export default function FinalMessage({
       )}
       <FinalText text={text} />
       {changed && <p className="final-changed">{changed}</p>}
+      <FileCards files={view.files} />
       {(scopeLine || hasRound || cost !== null) && (
         <footer className="final-foot">
           {scopeLine && <span className="scope-line">{scopeLine}</span>}

@@ -9,7 +9,11 @@ Your own copy of the Earthgrep app, for tuning search agent v2 (harness, prompts
 - **What is real and what is yours.** The search (the search box, all 43 countries, 2017–2025) and the OSM database
   are the real, shared ones, read-only. The Postgres and Redis behind your app run on your VM, so accounts, chats,
   job queue, cost ledger (`llm_calls`) and traces are yours alone; real users' data on app/dev is not reachable. The
-  agent uses **your own Anthropic key** (own spending limit), so your test runs never eat into dev's budget.
+  agent uses **your own Anthropic key**, which you set on the VM yourself (§3, `sudo eg-set-key`); everything else
+  (VM, search, imagery) runs on the team's AWS credits.
+- **Satellite imagery** is the same code as dev: the image router (NAIP, national orthophotos, Esri World Imagery,
+  Sentinel-2), the NAIP footprint index (synced at every deploy) and the orthophoto keys. It is whatever your branch
+  contains, so keep your branch up to date with `main`; a deploy says so when your branch lacks commits of main.
 - Your worker runs **2 agent jobs at a time** (`infra/aws/lab/lab.env`), because the search box is shared with the
   live app. Please don't raise that without asking Linus.
 
@@ -51,6 +55,7 @@ back, reset it in a shell on the VM: `cd /opt/earthgrep/lab/repo && sudo docker 
 ```bash
 id=$(aws ec2 describe-instances --filters Name=tag:Name,Values=eg-lab-luka --query 'Reservations[].Instances[].InstanceId' --output text)
 aws ssm start-session --target "$id"
+sudo eg-set-key                                              # once: your Anthropic API key (hidden; never leaves the VM)
 sudo eg-deploy my-branch                                     # the same deploy, from the VM
 cd /opt/earthgrep/lab/repo && sudo docker compose logs -f agents
 sudo docker compose exec postgres psql -U earthgrep          # your database (jobs, messages, llm_calls, query_runs)
@@ -88,9 +93,7 @@ pass it with `--prompts`. Run it on the VM (`tmux`, so it survives a closed lapt
 1. `infra/aws/lab.py`: Luka's Google email into `LABS`; PR merged.
 2. Targeted `pulumi up` (paste command from the lab thread), which creates the VM, its role, the `eg-lab` security
    group, the `eg-lab-luka-user` login and the secrets `earthgrep/lab-luka/*`.
-3. His Anthropic key: Console → **Settings → Workspaces → Create workspace** `luka`, set its monthly limit, then
-   **API keys → Create key** in that workspace, and from the repo:
-   `infra/aws/put-secret.sh lab-luka/ANTHROPIC_API_KEY` (paste, input hidden).
+3. Nothing for the Anthropic key: Luka sets his own on the VM (`sudo eg-set-key`, §3).
 4. Lab password: `infra/aws/app/set-password.sh lab-luka`, then `EG_LAB=luka infra/aws/lab/deploy.sh main`.
 5. Cloudflare: dash.cloudflare.com → **Networking → Tunnels** → **earthgrep-app** → tab **Routes** → **+ Add route**
    → **Published application** → Subdomain `luka`, Domain `earthgrep.com`, Service URL `http://10.40.1.41:9000` →

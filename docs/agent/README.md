@@ -37,14 +37,14 @@ diagnosis form; only then may the search change (G5).
 |---|---|---|
 | Shared enums, constants, records, event payloads | `src/common/earthgrep/agent_schemas.py` | P01 (0) |
 | Tool inputs and outputs; tool docs (DRAFT) | `src/agents/earthgrep_agents/v2/schemas.py`, `v2/docs/<tool>.md` | P02 (0), each tool's owner |
-| Tables: chats, messages, searches, places, rounds, results, labels, agent_steps, llm_calls, scopes | `src/common/earthgrep/migrations/0004`–`0007` | P03 (0) |
+| Tables: chats, messages, searches, places, rounds, results, labels, agent_steps, llm_calls, scopes, chat_files | `src/common/earthgrep/migrations/0004`–`0008` | P03 (0) |
 | Chat store: in memory and Postgres, one shared test suite | `src/common/earthgrep/chats.py`, `chats_pg.py` | P04 (0), P11 (1) |
 | API: chats, cancel, steps, v2 events | `src/api/earthgrep_api/`, `docs/ms2/api/openapi.yaml` | P05 (0), P12–P13 (1) |
 | Search service: scan rule, best cells, background sample, masks, LR | `src/common/earthgrep/search_v2.py`, `src/search/earthgrep_search/` | P07 (0), P16–P21 (3), P35 (4) |
 | LR library: training set, background, anchored fit, calibration | `src/common/earthgrep/lr.py` | P35 (4) |
 | Interfaces (ToolContext, ToolResult, Gate, Checker, Meter, EventSink) and fakes | `src/agents/earthgrep_agents/v2/api.py`, `fakes.py` | P08 (0) |
 | Meter and ledger, step recorder, loop, routing, gates, system prompt, scripted model | `src/agents/earthgrep_agents/v2/` | P14, P15, P27–P29, P39, P40a (2) |
-| Tools | `src/agents/earthgrep_agents/v2/tools/` | set_scope, set_polygon (5); find_examples, check (6); search, show, find_feedback (7); refine (4) |
+| Tools | `src/agents/earthgrep_agents/v2/tools/` | set_scope, set_polygon (5); find_examples, check (6); search, show, find_feedback (7); refine (4); make_file (PDF/CSV/GeoJSON files, `v2/files.py`) |
 | Frontend `/app2` | `src/frontend/src/` | P41–P50 (8) |
 | Dev stack and search box deploys | `infra/aws/` | P51 (9) |
 | Laptop end-to-end test, evals, experiments E2/E3, these docs | `scripts/`, `src/agents/tests/`, `docs/` | P10, P40b, P52, P53 (10) |
