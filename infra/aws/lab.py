@@ -7,9 +7,10 @@ What a lab shares and what it does not:
   read-only). Nothing else on the data box: its Postgres and Redis run on the lab VM, so it never sees the accounts,
   chats or queues of app.earthgrep.com and dev.earthgrep.com;
 - reads the data bucket (NAIP footprint index etc.) and writes only lab/<name>/ in it (benchmark runs);
-- own secrets earthgrep/lab-<name>/*: its Anthropic key (own Console workspace with a spending limit; empty = the agent
-  cannot answer), its password-screen hash, random Postgres/Redis/session passwords. Of the shared secrets only those
-  the stack needs (search token, OSM reader, orthophoto keys, the read-only GitHub deploy key);
+- the Anthropic key is the owner's own, set by him on the VM (`sudo eg-set-key`, lab/vm/set-key.sh), never in AWS
+  (Linus, 3 Nov 2026); everything else runs on the team's AWS credits;
+- own secrets earthgrep/lab-<name>/*: its password-screen hash and random Postgres/Redis/session passwords. Of the
+  shared secrets only those the stack needs (search token, OSM reader, orthophoto keys, the read-only deploy key);
 - web: the App VMs' cloudflared (tunnel earthgrep-app) forwards <name>.earthgrep.com to <lab ip>:9000, the only port
   open on the lab VM, and only to the App VMs. One route in the Cloudflare dashboard (lab/README.md), no new tunnel;
 - login: like Anthony's (research.py), an Identity Center user + Account Access entitlement to eg-lab-<name>-user:
@@ -144,7 +145,6 @@ for lab, (given, family, email, ip) in LABS.items():
     for n in ("POSTGRES_PASSWORD", "REDIS_PASSWORD", "EARTHGREP_SESSION_SECRET"):
         _secret(f"earthgrep/lab-{lab}/{n}", random.RandomPassword(f"lab-{lab}-{n}", length=40, special=False).result)
     _secret(f"earthgrep/lab-{lab}/EARTHGREP_APP_PASSWORD_HASH")  # infra/aws/lab/set-password.sh; unlocks first admin
-    _secret(f"earthgrep/lab-{lab}/ANTHROPIC_API_KEY")  # infra/aws/put-secret.sh lab-<name>/ANTHROPIC_API_KEY
 
     # The VM's role.
     vm_role = aws.iam.Role(name, name=name, assume_role_policy=_EC2_TRUST, tags=tags(name, Owner=lab))
