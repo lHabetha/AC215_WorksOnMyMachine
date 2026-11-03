@@ -41,6 +41,7 @@ echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH
 [ -d "$EG/tools/.git" ] || git clone -q git@github.com:lHabetha/AC215_WorksOnMyMachine.git "$EG/tools"
 install -m 755 "$EG"/tools/infra/aws/lab/vm/*.sh "$EG/bin/"
 ln -sf "$EG/bin/deploy-lab.sh" /usr/local/bin/eg-deploy
+ln -sf "$EG/bin/set-key.sh" /usr/local/bin/eg-set-key
 cat >/etc/systemd/system/earthgrep-boot.service <<UNIT
 [Unit]
 Description=Earthgrep agent lab boot (Docker, the lab stack): infra/aws/lab/vm/boot.sh

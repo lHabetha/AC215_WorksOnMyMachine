@@ -50,6 +50,11 @@ fi
 SHA=$(git -C "$DIR/repo" rev-parse -q --verify "origin/$REF^{commit}" || git -C "$DIR/repo" rev-parse -q --verify "$REF^{commit}") \
   || { log "ERROR: $REF is no branch on GitHub, tag or commit (pushed?)"; exit 2; }
 git -C "$DIR/repo" checkout -q --detach "$SHA"
+# Imagery, checker and agent fixes land on main: say so when the deployed commit does not contain the newest main.
+if ! git -C "$DIR/repo" merge-base --is-ancestor origin/main "$SHA"; then
+  behind=$(git -C "$DIR/repo" rev-list --count "$SHA..origin/main")
+  log "NOTE: $REF lacks $behind commit(s) of main (imagery/agent fixes): merge main into your branch to test against them"
+fi
 
 # --- .env (rewritten on every deploy, so a rotated secret takes effect) ------------------------------------------
 L=earthgrep/lab-$EG_LAB
@@ -57,8 +62,9 @@ S_PG=$(secret "$L/POSTGRES_PASSWORD")
 S_REDIS=$(secret "$L/REDIS_PASSWORD")
 S_SESSION=$(secret "$L/EARTHGREP_SESSION_SECRET")
 S_HASH=$(secret "$L/EARTHGREP_APP_PASSWORD_HASH" "")   # empty: nobody can make the first admin
-S_KEY=$(secret "$L/ANTHROPIC_API_KEY" "")              # empty: the agent cannot answer
-[ -n "$S_KEY" ] || log "WARNING: $L/ANTHROPIC_API_KEY is empty: the agent fails every message until it is set"
+# The owner's own Anthropic key, set on the VM with `sudo eg-set-key` (never in AWS): his spending, his limits.
+S_KEY=$(cat "$DIR/anthropic.key" 2>/dev/null || true)
+[ -n "$S_KEY" ] || log "WARNING: no Anthropic key yet: the agent fails every message until you run  sudo eg-set-key"
 S_SEARCH=$(secret earthgrep/shared/SEARCH_INTERNAL_TOKEN)
 S_DK=$(secret earthgrep/shared/DATAFORSYNINGEN_TOKEN "")
 S_FI=$(secret earthgrep/shared/MML_API_KEY "")
