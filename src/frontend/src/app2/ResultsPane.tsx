@@ -10,7 +10,7 @@ import { Thumb, TierBar } from "./FindsCard";
 import PlaceDetail from "./PlaceDetail";
 import { ResultPreview } from "./ResultPreview";
 import { useResultPreview } from "./usePreview";
-import { byTier, MAX_SHOWN, TIER_COLOR, usePicked } from "./results";
+import { byTier, MAX_SHOWN, tierVar, usePicked } from "./results";
 import { setApp2, useApp2, type Filter } from "./store";
 import { usePlaceWords } from "./towns";
 import type { Listed } from "./turn";
@@ -132,7 +132,7 @@ function List({
         {byTier(places).map((g) => (
           <section key={g.tier} className="tier" data-tier={g.tier} aria-label={TIER_WORDS[g.tier as TierId]}>
             <h3>
-              <span className="tier-dot" style={{ background: TIER_COLOR[g.tier as TierId] }} />
+              <span className="tier-dot" style={{ background: tierVar(g.tier) }} />
               {TIER_WORDS[g.tier as TierId]} <span className="num">{g.places.length}</span>
             </h3>
             <ul>

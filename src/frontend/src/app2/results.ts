@@ -9,7 +9,11 @@ import { listed, type Listed, type TurnView } from "./turn";
 
 export const MAX_SHOWN = 250;
 
-/** One colour per tier, for the map's dots and the sidebar's headings. Probably-not is also faded on the map. */
+/** The tier's colour in the page: its CSS token in app2.css (--t-sure_yes, ...). */
+export const tierVar = (t: string) => `var(--t-${t})`;
+
+/** One colour per tier for the map's dots and outlines: the --t-* tokens of app2.css, which MapLibre cannot read.
+ * Probably-not is also faded on the map. */
 export const TIER_COLOR: Record<TierId, string> = {
   sure_yes: "#36f56c",
   likely_yes: "#9be8a8",

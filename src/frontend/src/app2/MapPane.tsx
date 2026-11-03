@@ -12,7 +12,7 @@ import { shownScope } from "./exportRound";
 import { IconFit } from "./icons";
 import { MAP_PADDING, MapPadding } from "./mapPadding";
 import { usePlacesLayer } from "./placesLayer";
-import { TIER_COLOR, tierCounts, usePicked } from "./results";
+import { tierCounts, tierVar, usePicked } from "./results";
 import { showAllPlaces, useApp2 } from "./store";
 import { searchArea } from "./turn";
 
@@ -53,7 +53,7 @@ function Legend() {
     <ul className="map-legend" aria-label={LEGEND_WORDS.title} title={LEGEND_WORDS.title}>
       {tiers.map((t) => (
         <li key={t} data-tier={t}>
-          <span className="legend-dot" style={{ background: TIER_COLOR[t] }} aria-hidden="true" />
+          <span className="legend-dot" style={{ background: tierVar(t) }} aria-hidden="true" />
           {TIER_WORDS[t]}
         </li>
       ))}

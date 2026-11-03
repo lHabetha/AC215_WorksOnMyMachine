@@ -5,7 +5,7 @@
 import { FINDS_WORDS, TIER_ORDER, TIER_WORDS, type TierId } from "../lib/words";
 import { roundPlaces } from "./exportRound";
 import { previewOf } from "./preview";
-import { pickPlaces, TIER_COLOR, tierCounts } from "./results";
+import { pickPlaces, tierCounts, tierVar } from "./results";
 import type { Listed, TurnView } from "./turn";
 
 const THUMBS = 8;
@@ -61,7 +61,7 @@ export function TierBar({ places, onTier }: { places: readonly Listed[]; onTier?
     <div className="tier-bar" aria-label={FINDS_WORDS.tierBar}>
       <div className="tier-bar-track" aria-hidden="true">
         {tiers.map((t) => (
-          <span key={t} style={{ flexGrow: counts[t]! / n, background: TIER_COLOR[t] }} data-tier={t} />
+          <span key={t} style={{ flexGrow: counts[t]! / n, background: tierVar(t) }} data-tier={t} />
         ))}
       </div>
       <ul className="tier-bar-legend">
@@ -83,7 +83,7 @@ export function TierBar({ places, onTier }: { places: readonly Listed[]; onTier?
 
 const Legend = ({ tier, n }: { tier: TierId; n: number }) => (
   <>
-    <span className="tier-dot" style={{ background: TIER_COLOR[tier] }} aria-hidden="true" />
+    <span className="tier-dot" style={{ background: tierVar(tier) }} aria-hidden="true" />
     <span className="num">{n}</span> {TIER_WORDS[tier]}
   </>
 );
@@ -107,7 +107,7 @@ export function Thumb({
     <button
       type="button"
       className={`thumb thumb-${size}`}
-      style={{ ["--tc" as string]: TIER_COLOR[p.tier as TierId] }}
+      style={{ ["--tc" as string]: tierVar(p.tier) }}
       title={[`#${p.rank} · ${TIER_WORDS[p.tier as TierId]} · ${where}`, p.check?.reason ?? p.reason]
         .filter(Boolean)
         .join("\n")}

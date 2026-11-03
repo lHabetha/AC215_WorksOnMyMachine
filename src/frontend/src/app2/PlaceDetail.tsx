@@ -10,7 +10,7 @@ import ChipViewer from "./ChipViewer";
 import { Thumb } from "./FindsCard";
 import { imageOf } from "./imageOf";
 import { previewOf } from "./preview";
-import { checkScore, coords, nearby, placeLinks, placeRef, signed, sizeWords, TIER_COLOR } from "./results";
+import { checkScore, coords, nearby, placeLinks, placeRef, signed, sizeWords, tierVar } from "./results";
 import { draftMessage, setApp2, zoomToSelected } from "./store";
 import { usePlaceWords } from "./towns";
 import type { Listed } from "./turn";
@@ -91,7 +91,7 @@ export default function PlaceDetail({
 
       <Image p={p} />
 
-      <header className="place-head" style={{ ["--tc" as string]: TIER_COLOR[tier] }}>
+      <header className="place-head" style={{ ["--tc" as string]: tierVar(tier) }}>
         <p className="place-verdict">
           <span className="tier-dot" aria-hidden="true" />
           {TIER_WORDS[tier]}
