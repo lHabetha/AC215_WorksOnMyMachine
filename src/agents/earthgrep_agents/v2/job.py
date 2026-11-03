@@ -20,7 +20,7 @@ from earthgrep.runlog import get_logger
 from earthgrep.search_v2 import SearchV2
 from earthgrep_agents.backends import LLMUnavailable
 from earthgrep_agents.settings import AgentSettings
-from earthgrep_agents.v2.api import Checker, Meter, ToolContext
+from earthgrep_agents.v2.api import Checker, Meter, PlaceImages, ToolContext
 from earthgrep_agents.v2.loop import run_message
 from earthgrep_agents.v2.replay import replay_of, run_replay
 from earthgrep_agents.v2.steps import StepRecorder
@@ -54,7 +54,7 @@ async def fail_job(r: Redis, job_id: str, code: str, message: str) -> str:
 
 async def run_v2_job(
     r: Redis, job_id: str, meta: dict[str, Any], *, store: ChatStore, search: SearchV2, checker: Checker, meter: Meter,
-    settings: AgentSettings, run_message: RunMessage,
+    settings: AgentSettings, run_message: RunMessage, images: PlaceImages | None = None,
 ) -> str:  # fmt: skip
     agent = await store.message_for_job(job_id)
     msgs = await store.list_messages(agent.chat_id) if agent else []
@@ -66,6 +66,7 @@ async def run_v2_job(
         job_id=job_id, user_id=meta.get("user_id") or "", chat_id=agent.chat_id, message_id=agent.id, store=store,
         search=search, checker=checker, meter=meter, events=RedisSink(r, job_id), settings=settings, run_id=job_id,
         search_id=user.search_id, handles={s.handle: s.id for s in await store.list_searches(agent.chat_id)},
+        images=images,
     )  # fmt: skip
     steps = StepRecorder(ctx, cancel_check=lambda: jobs.cancel_requested(r, job_id))
     await jobs.set_status(r, job_id, "running")
@@ -128,6 +129,7 @@ async def startup_v2(ctx: dict[str, Any], s: AgentSettings) -> None:
 
         ctx["v2_search"], ctx["v2_checker"] = FakeSearch(), FakeChecker(chip_store=store_chip)
         ctx["v2_chips"] = FakeChipSource()
+        ctx["v2_images"] = ctx["v2_checker"]
         ctx["v2_meter"] = AnthropicMeter(ScriptedAnthropic().messages, ledger, ctx["redis"], budget)
     else:
         from earthgrep_agents.backends import AnthropicLLM
@@ -140,7 +142,7 @@ async def startup_v2(ctx: dict[str, Any], s: AgentSettings) -> None:
         if os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_API_KEY_FALLBACK"):
             llm = AnthropicLLM(ctx["redis"], s.inflight_limit, fallbacks=False)
             ctx["v2_meter"] = meter = AnthropicMeter(llm, ledger, ctx["redis"], budget)
-            ctx["v2_checker"] = HaikuChecker(meter, ToolsChipSource(), s)
+            ctx["v2_checker"] = ctx["v2_images"] = HaikuChecker(meter, ToolsChipSource(), s)
     ctx["v2_loop"] = run_message
     ready = {k: ctx[f"v2_{k}"] is not None for k in ("checker", "meter")}
     log.info("agent worker ready", extra={"harness": "v2", "fakes": s.fakes, "jobs": s.worker_jobs, **ready})
@@ -157,7 +159,7 @@ async def run_job_v2(ctx: dict[str, Any], job_id: str, meta: dict[str, Any], s: 
         return out
     return await run_v2_job(
         ctx["redis"], job_id, meta, store=ctx["chats"], search=ctx["v2_search"], checker=ctx["v2_checker"],
-        meter=ctx["v2_meter"], settings=s, run_message=ctx["v2_loop"],
+        meter=ctx["v2_meter"], settings=s, run_message=ctx["v2_loop"], images=ctx.get("v2_images"),
     )  # fmt: skip
 
 

@@ -27,6 +27,7 @@ def test_every_tool_has_models_and_a_draft_doc() -> None:
         "find_examples",
         "search",
         "check",
+        "look",
         "show",
         "find_feedback",
     }

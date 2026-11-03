@@ -103,11 +103,9 @@ export const PANE_WORDS = {
   map: "Map",
   results: "Results",
   newChat: "New chat",
-  chatClosed: "Chat closed while you look at the results.",
+  closeChat: "Close chat",
   reopenChat: "Re-open chat",
   fold: (pane: string) => `Fold ${pane.toLowerCase()}`,
-  open: (pane: string) => `Open ${pane.toLowerCase()}`,
-  resize: (pane: string) => `Resize ${pane.toLowerCase()}`,
   account: "Account",
 } as const;
 
@@ -140,7 +138,10 @@ export function processLine(p: {
 }
 
 export const CHAT_WORDS = {
-  empty: "Ask for a kind of place, e.g. “golf courses in Massachusetts”.",
+  empty: "Name a kind of place and where to look.",
+  emptyExamples: "Name a kind of place and where to look, or start with one of these:",
+  examples: "Example searches",
+  sees: "Earthgrep finds places that look alike from space. It sees sites from about half a hectare up: farms, mines, airports, solar plants, not cars or single houses.",
   loading: "Loading the chat…",
   missing: "This chat does not exist, or it was deleted.",
   placeholder: "Find…",
@@ -183,6 +184,7 @@ export const TOOL_WORDS: Record<string, string> = {
 
 export const PROCESS_WORDS = {
   thinking: "Thinking",
+  thinkingMore: "Show all of the thinking",
   input: "Input",
   output: "Full output",
   loadingOutput: "Loading the full output…",
@@ -279,9 +281,20 @@ export const AREA_WORDS = {
   title: "The area this search scans; outside it is dimmed",
 } as const;
 
+/** A found place by its nearest town (app2/towns.ts). */
+export const NEAR_WORDS = {
+  at: (town: string, area: string) => `${town}, ${area}`,
+  near: (km: number, dir: string, town: string, area: string) => `${km} km ${dir} of ${town}, ${area}`,
+} as const;
+
+/** The map's key to its dots: one entry per tier on the map. */
+export const LEGEND_WORDS = { title: "How sure the check is" } as const;
+
 /** The places a search found: the summary under the final message, the results pane and a place's own page. */
 export const FINDS_WORDS = {
   places: (n: number) => count(n, "place"),
+  likely: (n: number) => count(n, "likely match"),
+  ofAll: (n: number) => `of ${count(n, "place")}`,
   seeAll: (n: number) => `See all ${count(n, "place")}`,
   open: (rank: number, where: string) => `Open #${rank}, ${where}`,
   back: "All places",

@@ -1,4 +1,4 @@
-"""Migrations 0001-0007 on a real postgres:16 (docker or $EARTHGREP_TEST_PG_DSN; skipped without either)."""
+"""Migrations 0001-0008 on a real postgres:16 (docker or $EARTHGREP_TEST_PG_DSN; skipped without either)."""
 
 import uuid
 
@@ -10,8 +10,10 @@ from earthgrep.db import MIGRATIONS_DIR, migrate
 
 def test_v2_migrations_present() -> None:
     names = sorted(f.name for f in MIGRATIONS_DIR.glob("*.sql"))
-    assert names[3:7] == ["0004_chats.sql", "0005_agent_steps.sql", "0006_llm_calls.sql", "0007_scopes.sql"]
-    for name in names[3:7]:
+    assert names[3:8] == [
+        "0004_chats.sql", "0005_agent_steps.sql", "0006_llm_calls.sql", "0007_scopes.sql", "0008_agent_labels.sql",
+    ]  # fmt: skip
+    for name in names[3:8]:
         sql = (MIGRATIONS_DIR / name).read_text().lower()
         assert "concurrently" not in sql
         assert "create extension" not in sql  # plain postgres:16: no PostGIS, no pgvector
@@ -21,7 +23,9 @@ def test_v2_migrations_present() -> None:
 async def test_migrations_apply_on_postgres16(pg_dsn: str) -> None:
     applied = await migrate(pg_dsn)
     assert applied[:3] == ["0001_query_runs.sql", "0002_agent_traces.sql", "0003_users.sql"]
-    assert applied[3:] == ["0004_chats.sql", "0005_agent_steps.sql", "0006_llm_calls.sql", "0007_scopes.sql"]
+    assert applied[3:] == [
+        "0004_chats.sql", "0005_agent_steps.sql", "0006_llm_calls.sql", "0007_scopes.sql", "0008_agent_labels.sql",
+    ]  # fmt: skip
     assert await migrate(pg_dsn) == []  # idempotent
     conn = await asyncpg.connect(pg_dsn)
     try:
@@ -38,6 +42,19 @@ async def test_migrations_apply_on_postgres16(pg_dsn: str) -> None:
                 uuid.uuid4(),
                 uuid.uuid4(),
             )
+        place = uuid.uuid4()
+        await conn.execute(
+            "INSERT INTO places (id, search_id, origin, source, lon, lat) VALUES ($1, $2, 'result', 'search', 0, 0)",
+            place,
+            search,
+        )
+        agent_label = (
+            "INSERT INTO labels (id, search_id, place_id, label, score, source, lon, lat) "
+            "VALUES ($1, $2, $3, 'sure_yes', 1, $4, 0, 0)"
+        )
+        await conn.execute(agent_label, uuid.uuid4(), search, place, "agent")  # 0008: the agent's own label
+        with pytest.raises(asyncpg.CheckViolationError):
+            await conn.execute(agent_label, uuid.uuid4(), search, place, "robot")
         with pytest.raises(asyncpg.CheckViolationError):
             await conn.execute(
                 "INSERT INTO searches (id, chat_id, handle, title) VALUES ($1, $2, 'x', 't')", uuid.uuid4(), chat

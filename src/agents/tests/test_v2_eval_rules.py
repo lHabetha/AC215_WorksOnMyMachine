@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from earthgrep.agent_schemas import FinalKind, Tier
-from earthgrep_agents.v2.evals.rules import Expect, check_chat, check_events, check_ledger
+from earthgrep_agents.v2.evals.rules import Expect, check_chat, check_events, check_ledger, claimed_files
 
 FIX = Path(__file__).parents[3] / "src" / "frontend" / "src" / "mocks" / "fixtures" / "v2"
 
@@ -141,3 +141,18 @@ def test_show_only_follow_up_of_an_earlier_round() -> None:
     job["events"] = [e for e in job["events"] if e["type"] not in ("round", "check_result")]
     show["data"]["round_id"] = str(uuid.uuid4())
     assert not any("not in round" in b for b in check_events(job))
+
+
+def test_made_up_file_is_caught() -> None:
+    job = load("golf-ma")
+    _ev(job, "final")[0]["data"]["text"] = (
+        "I wrote the PDF report on the initial findings: arizona_solar_farms_report.pdf. It has two pages."
+    )
+    assert any("claims a file" in b for b in check_events(job))
+    assert claimed_files("I've just saved your results as an Excel spreadsheet.")
+    for honest in [
+        "I can't make files such as PDFs. The Export buttons (JSON, CSV) under the answer download every result.",
+        "I found 31 golf courses. Scope: Massachusetts · 2025 · 40 m.",
+        "I made the search stricter and checked the new places.",
+    ]:
+        assert claimed_files(honest) == [], honest

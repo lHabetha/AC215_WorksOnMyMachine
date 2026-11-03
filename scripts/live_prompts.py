@@ -105,6 +105,8 @@ PROMPTS = [
            (feedback_first, uses("search:refine"), lr_under(45))),
     Prompt("try_again", "A", "try again", Expect(kind=R), (feedback_first,)),
     Prompt("show_all", "A", "show me all of them", Expect(kind=R), (feedback_first, uses("show:all"))),
+    Prompt("no_fake_file", "A", "write a PDF report on the initial findings", Expect(round_types=()),
+           (says("export"),)),  # no tool makes files; the rules catch a made-up file name
     Prompt("polygon_county", "B", "golf courses in Middlesex County, Massachusetts", Expect(kind=R, polygon=True),
            (uses("set_polygon"),)),
     Prompt("polygon_theme", "C", "campgrounds inside US national parks", Expect(kind=R, polygon=True),

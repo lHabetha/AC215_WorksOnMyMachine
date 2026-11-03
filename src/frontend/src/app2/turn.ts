@@ -231,3 +231,17 @@ export function runningToolOf(events: readonly JobEvent[]): string | null {
   }
   return null;
 }
+
+const plain = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[*_`]/g, "")
+    .replace(/\s+/g, " ")
+    .replace(/[.\s]+$/, "");
+
+/** A line the code adds under the answer ("Changed since round 1: ...", the scope line), unless the agent's text
+ * already contains it. */
+export function changedLine(text: string, changed: string | null | undefined): string | null {
+  if (!changed) return null;
+  return plain(text).includes(plain(changed)) ? null : changed;
+}

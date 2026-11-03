@@ -156,7 +156,7 @@ Method C:
 1. Register one mosaic search once: `POST /api/data/v1/mosaic/register` with collection `naip`,
    `datetime >= 2018-01-01`, sorted newest first. The id is a hash of the search (stable across restarts); it is
    cached 24 h and re-registered on a 404.
-2. `GET /mosaic/{search_id}/{lon},{lat}/assets` lists the NAIP items over the centre, newest first. This uses the
+2. `GET /mosaic/{search_id}/point/{lon},{lat}/assets` (until Nov 2026 `/mosaic/{search_id}/{lon},{lat}/assets`) lists the NAIP items over the centre, newest first. This uses the
    registered search, not the STAC API, and was never throttled tonight.
 3. `GET /item/bbox/{minx},{miny},{maxx},{maxy}/{px}x{px}.png?collection=naip&item=…&assets=image&asset_bidx=image|1,2,3&coord_crs=EPSG:3857&dst_crs=EPSG:3857`
    crops the newest item that holds the whole chip, server-side, in Web Mercator (a square there is a square on the

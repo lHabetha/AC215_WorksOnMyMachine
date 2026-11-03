@@ -843,7 +843,7 @@ export interface components {
         };
         /**
          * @description A check verdict. Belongs to exactly one search (no label crosses searches). The latest label of a place wins;
-         *     a user's mark beats Haiku's.
+         *     a user's mark beats the agent's own look, which beats Haiku's.
          */
         Label: {
             /** Format: uuid */
@@ -876,7 +876,7 @@ export interface components {
             created_at: string;
         };
         /** @enum {string} */
-        LabelSource: "haiku" | "user";
+        LabelSource: "haiku" | "user" | "agent";
         /** @description What is kept of a refine round's model after it is deleted (so find_feedback can explain and repeat it). */
         LrInfo: {
             gamma: number;

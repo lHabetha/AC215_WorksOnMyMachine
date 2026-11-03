@@ -1,4 +1,4 @@
-// The rotating status phrase while a turn runs ("Calling Dora the Explorer…"), just above the composer: a new one
+// The rotating status phrase while a turn runs ("Calling Dora the Explorer…"), as the turn's folded process line: a new one
 // every 4.5 s from Linus's 80 phrases, typed in character by character (under 1 s), then "…" (unless the phrase ends in its own punctuation). With reduced motion it
 // shows at once. Not announced (aria-live off): the chat's own live region says when a turn starts and ends.
 import { useEffect, useState } from "react";
@@ -37,9 +37,9 @@ export default function StatusWord() {
   const shown = instant ? phrase.length : typed;
   const done = shown >= phrase.length;
   return (
-    <p className="status-word" aria-live="off">
+    <span className="status-word" aria-live="off">
       {phrase.slice(0, shown)}
       {done && ending(phrase)}
-    </p>
+    </span>
   );
 }

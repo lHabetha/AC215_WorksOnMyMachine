@@ -10,8 +10,9 @@ import ChipViewer from "./ChipViewer";
 import { Thumb } from "./FindsCard";
 import { imageOf } from "./imageOf";
 import { previewOf } from "./preview";
-import { checkScore, coords, nearby, placeLinks, placeRef, signed, sizeWords, TIER_COLOR } from "./results";
+import { checkScore, coords, nearby, placeLinks, placeRef, signed, sizeWords, tierVar } from "./results";
 import { draftMessage, setApp2, zoomToSelected } from "./store";
+import { usePlaceWords } from "./towns";
 import type { Listed } from "./turn";
 
 export default function PlaceDetail({
@@ -48,6 +49,7 @@ export default function PlaceDetail({
     }
   };
   const regions = useRegions();
+  const where = usePlaceWords();
   const tier = p.tier as TierId;
   const score = checkScore(p);
   const reason = p.check?.reason ?? p.reason ?? null;
@@ -89,14 +91,14 @@ export default function PlaceDetail({
 
       <Image p={p} />
 
-      <header className="place-head" style={{ ["--tc" as string]: TIER_COLOR[tier] }}>
+      <header className="place-head" style={{ ["--tc" as string]: tierVar(tier) }}>
         <p className="place-verdict">
           <span className="tier-dot" aria-hidden="true" />
           {TIER_WORDS[tier]}
           {score !== null && <span className="num place-score"> {signed(score)}</span>}
           <span className="place-rank num">#{p.rank}</span>
         </p>
-        <h3 className="place-where">{p.region ? regionName(regions, p.region) : at}</h3>
+        <h3 className="place-where">{where(p)}</h3>
         <p className={reason ? "place-reason" : "place-reason muted"}>
           {reason ?? (p.check ? FINDS_WORDS.noReason : FINDS_WORDS.notChecked)}
         </p>
@@ -119,6 +121,7 @@ export default function PlaceDetail({
       </section>
 
       <dl className="place-facts">
+        {p.region && <Fact label={FINDS_WORDS.where}>{regionName(regions, p.region)}</Fact>}
         <Fact label={FINDS_WORDS.coordinates}>
           <span className="num">{at}</span> <CopyButton text={at} />
         </Fact>

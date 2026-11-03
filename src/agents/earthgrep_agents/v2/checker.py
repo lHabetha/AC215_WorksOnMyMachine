@@ -368,6 +368,17 @@ class HaikuChecker:
         )  # fmt: skip
         return out
 
+    async def chip(self, item: CheckItem, size_m: float, px: int) -> dict[str, Any]:
+        """api.PlaceImages: the place's outlined image for the agent's own look, from the same chip source and
+        rate-limit cooldown as the checks; a coarse source comes back at chip_px (fit_for_haiku)."""
+        chip = await self.fetcher.run(
+            lambda: self.chips.outlined_chip(item.lon, item.lat, item.geometry, size_m, px),
+            time.monotonic() + CHIP_WAIT_S,
+        )
+        if not self.chips.stores_chips and self.chip_store is not None:
+            await self.chip_store(str(chip["chip_id"]), chip["image_bytes"])
+        return fit_for_haiku(chip, size_m, self.s)
+
     async def _ask(self, call: CallContext, system: str, image: bytes, text: str, stats: dict[str, int]) -> Any:
         params: dict[str, Any] = {
             "max_tokens": MAX_TOKENS,

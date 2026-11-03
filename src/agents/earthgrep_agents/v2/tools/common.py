@@ -1,5 +1,5 @@
 """Helpers every v2 tool shares (agents 5, 6, 7): load a search by handle, refuse or fail with the tool's own output
-model, place refs (e7, r2.15), the scope line and the "changed since" line.
+model, place refs (e7, r2.15) and resolving them, the scope line and the "changed since" line.
 
 A tool raises ToolFail anywhere in its run and turns it into its output with `fail_result`, so every answer, also a
 refusal, still ends with status, next and budget.
@@ -73,6 +73,26 @@ def example_refs(places: list[Place]) -> dict[UUID, str]:
 
 def result_ref(round_n: int, rank: int) -> str:
     return f"r{round_n}.{rank}"
+
+
+def resolve_refs(refs: list[str], examples: dict[UUID, str], rounds: dict[int, dict[int, UUID]]) -> list[UUID]:
+    """e7 / r2.15 -> place ids, in order without repeats. `examples`: example_refs(); `rounds`: round n -> rank -> place
+    id. An unknown ref fails the call."""
+    by_ref = {v: k for k, v in examples.items()}
+    out: list[UUID] = []
+    bad: list[str] = []
+    for ref in refs:
+        pid = by_ref.get(ref)
+        if pid is None and ref.startswith("r") and "." in ref:
+            n, rank = ref[1:].split(".", 1)
+            pid = rounds.get(int(n), {}).get(int(rank)) if n.isdigit() and rank.isdigit() else None
+        if pid is None:
+            bad.append(ref)
+        else:
+            out.append(pid)
+    if bad:
+        raise ToolFail(ToolStatus.error, f"unknown refs {bad[:5]}", "Use e7 (example 7) or r2.15 (round 2, rank 15).")
+    return list(dict.fromkeys(out))
 
 
 def scope_line(scope: Scope) -> str:

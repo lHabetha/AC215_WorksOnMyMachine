@@ -61,7 +61,6 @@ export default function AgentTurn({
   return (
     <div className="agent">
       <ProcessPanel view={view} />
-      {view.running && !view.items.length && !stalled && <p className="agent-status">{CHAT_WORDS.working}</p>}
       {stalled && (
         <p className="agent-error" role="status">
           {CHAT_WORDS.stalled} <RetryButton onRetry={onRetry} retried={turn.retried} />
