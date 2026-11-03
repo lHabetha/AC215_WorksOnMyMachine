@@ -65,6 +65,7 @@ from earthgrep_api.settings import ApiSettings
 log = get_logger("api")
 Enqueue = Callable[[str], Awaitable[Any]]
 QUERY_LINE_CHARS = 200  # GET /usage: the screen cuts it shorter
+REPLAYS_PER_HOUR = 120  # POST /jobs/{id}/replay per user: Postgres reads and image fetches, no model calls
 ERR = {"model": ErrorResponse, "description": "Error"}
 ClientHeader = Annotated[str, Header(alias="X-Earthgrep-Client", examples=["web/1"])]
 LoggedIn = Annotated[Caller, Depends(require_session)]
@@ -679,6 +680,38 @@ def create_app(
         if old is None:
             raise ApiError(404, "not_found", "This job does not exist or has expired.")
         return JobCancelled(job_id=job_id, status=JobStatus(old["status"]))
+
+    @v1.post(
+        "/jobs/{job_id}/replay",
+        operation_id="replayJob",
+        status_code=202,
+        responses={202: {"model": JobCreated, "description": "Replay job queued (or the one already made)"}}
+        | {401: ERR, 404: ERR, 429: ERR},
+    )
+    async def replay_job(job_id: str, caller: LoggedIn, x_earthgrep_client: ClientHeader) -> JobCreated:
+        """Show results again: a job that sends an old message's results (round, show, labels, fresh images) as
+        events again, from the saved chat, without the model. Poll it like any job; one replay per job for 24 h."""
+        agent = await chats_().message_for_job(job_id)
+        if agent is None or await chats_().get_chat(agent.chat_id, caller.user_id) is None:
+            raise ApiError(404, "not_found", "This job does not exist or was deleted.")
+        key = f"replay:{job_id}"
+        old = await r.get(key)
+        meta = await store.get_meta(r, old.decode()) if old else None
+        if meta is not None and meta.get("user_id") == caller.user_id and meta["status"] != "failed":
+            return JobCreated.model_validate(_created(meta))
+        wait = await ratelimit.hit(r, f"rl:replay:u:{caller.user_id}", REPLAYS_PER_HOUR, 3600)
+        if wait is not None:
+            raise ApiError(429, "rate_limited", f"Too many reloads. Try again in {wait} s.", retry_after_s=wait)
+        new_id = uuid.uuid4().hex
+        meta = await store.create_job(
+            r, job_id=new_id, session_id=caller.session_id, user_id=caller.user_id,
+            conversation_id=str(agent.chat_id), client_msg_id=str(uuid.uuid4()), text="",
+            options={"replay_of": job_id},
+        )  # fmt: skip
+        await r.set(key, new_id, ex=store.JOB_TTL_S)
+        await do_enqueue(new_id)
+        log.info("replay queued", extra={"job_id": new_id, "of_job": job_id})
+        return JobCreated.model_validate(_created(meta))
 
     @v1.get("/steps/{step_id}", operation_id="getStep", responses=v2_err)
     async def get_step(step_id: uuid.UUID, caller: LoggedIn) -> StepDetail:

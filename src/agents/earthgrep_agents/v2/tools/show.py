@@ -27,13 +27,15 @@ from earthgrep.agent_schemas import (
     ResultItem,
     Round,
     RoundData,
+    Scope,
+    Search,
     Seen,
     ShowData,
     ShowFilter,
     Tier,
     ToolStatus,
 )
-from earthgrep.chats import latest_labels
+from earthgrep.chats import ChatStore, latest_labels
 from earthgrep.runlog import get_logger
 from earthgrep_agents.v2.api import ToolContext, ToolResult
 from earthgrep_agents.v2.schemas import ShowIn, ShowOut
@@ -101,6 +103,47 @@ def example_items(
     return out
 
 
+@dataclass
+class ShownRound:
+    """What `show` sends for one round: the round's items (+ the unsure examples shown with them), the shown places in
+    display order, and the round and show events. Also what a replay of an old message sends (v2/replay.py)."""
+
+    items: list[ResultItem]
+    extra: list[ResultItem]
+    shown: list[ResultItem]
+    round_data: RoundData
+    show: ShowData
+
+
+async def shown_round(
+    store: ChatStore, search: Search, scope: Scope, rnd: Round, filter: ShowFilter, labels: dict[UUID, Label]
+) -> ShownRound:
+    """The round's results with `labels` (latest per place), picked for `filter`, plus the always-shown examples."""
+    rscope = await store.get_scope(rnd.scope_id) or scope
+    results = await store.results_for_round(rnd.id)
+    places = {p.id: p for p in await store.get_places(search.id, [r.place_id for r in results])}
+    items = [result_item(r, places[r.place_id], labels.get(r.place_id)) for r in results]
+    shown, note = pick_shown(items, labels, rnd, filter)
+    in_round = {it.place_id for it in items}
+    all_ex = [p for p in await store.get_places(search.id) if p.origin is PlaceOrigin.example]
+    always = [p for p in unsure_examples(all_ex, labels) if p.id not in in_round]
+    room = min(MAX_SHOWN // 5, MAX_POTENTIAL - len(items))  # examples take at most a fifth of what is shown
+    extra = example_items(always, labels, example_refs(all_ex), rnd, len(items) + 1, room)
+    if extra:
+        shown = shown[: MAX_SHOWN - len(extra)] + extra
+        ex_note = f"{len(extra)} unsure examples shown too"
+        note = f"{note}; {ex_note}" if note else ex_note
+    round_data = RoundData(
+        search_id=search.id, round_id=rnd.id, n=rnd.n, type=rnd.type, resolution_m=rscope.resolution_m,
+        year=rnd.year, results=items + extra, tier_counts=dict(Counter(it.tier for it in items)),
+    )  # fmt: skip
+    show = ShowData(
+        search_id=search.id, round_id=rnd.id, filter=filter, place_ids=[it.place_id for it in shown],
+        total=len(items), note=note, scope_line=scope_line(rscope),
+    )  # fmt: skip
+    return ShownRound(items=items, extra=extra, shown=shown, round_data=round_data, show=show)
+
+
 class ShowTool:
     name = "show"
     input_model = ShowIn
@@ -121,36 +164,12 @@ class ShowTool:
         if rnd is None:
             what = f"no round {inp.round}" if inp.round else "no round yet"
             raise ToolFail(ToolStatus.refused, what, f"Run search on {search.handle} first.")
-        rscope = await ctx.store.get_scope(rnd.scope_id) or scope
-        results = await ctx.store.results_for_round(rnd.id)
-        places = {p.id: p for p in await ctx.store.get_places(search.id, [r.place_id for r in results])}
         labels = latest_labels(await ctx.store.labels_for_search(search.id))
-        items = [result_item(r, places[r.place_id], labels.get(r.place_id)) for r in results]
-        shown, note = pick_shown(items, labels, rnd, inp.filter)
-        line = scope_line(rscope)
-        in_round = {it.place_id for it in items}
-        all_ex = [p for p in await ctx.store.get_places(search.id) if p.origin is PlaceOrigin.example]
-        always = [p for p in unsure_examples(all_ex, labels) if p.id not in in_round]
-        room = min(MAX_SHOWN // 5, MAX_POTENTIAL - len(items))  # examples take at most a fifth of what is shown
-        extra = example_items(always, labels, example_refs(all_ex), rnd, len(items) + 1, room)
-        if extra:
-            shown = shown[: MAX_SHOWN - len(extra)] + extra
-            ex_note = f"{len(extra)} unsure examples shown too"
-            note = f"{note}; {ex_note}" if note else ex_note
-            await ctx.events.emit(  # the app lists only places of the round: send it again with the examples
-                EventType.round,
-                RoundData(
-                    search_id=search.id, round_id=rnd.id, n=rnd.n, type=rnd.type, resolution_m=rscope.resolution_m,
-                    results=items + extra, tier_counts=dict(Counter(it.tier for it in items)),
-                ),
-            )  # fmt: skip
-        await ctx.events.emit(
-            EventType.show,
-            ShowData(
-                search_id=search.id, round_id=rnd.id, filter=inp.filter, place_ids=[it.place_id for it in shown],
-                total=len(items), note=note, scope_line=line,
-            ),
-        )  # fmt: skip
+        view = await shown_round(ctx.store, search, scope, rnd, inp.filter, labels)
+        if view.extra:  # the app lists only places of the round: send it again with the examples
+            await ctx.events.emit(EventType.round, view.round_data)
+        await ctx.events.emit(EventType.show, view.show)
+        shown, items, note, line = view.shown, view.items, view.show.note, view.show.scope_line
         await ctx.store.update_search(search.id, shown=len(shown))
         by_tier: dict[Tier, int] = {}
         for it in shown:
