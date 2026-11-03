@@ -1,6 +1,6 @@
 // /app2's map layers (P47): only the places the results sidebar lists, coloured by tier with probably-not faded, their
 // outlines when zoomed in, and the area the search scans boxed in: its outline (a polygon scope's mask, or the union of
-// the outline of the regions it scans, region_outlines) with everything outside it dimmed. A dot or a row picked selects the place (the
+// the outline of the regions it scans, region_outlines; one US state's own outline from states.ts) with everything outside it dimmed. A dot or a row picked selects the place (the
 // sidebar scrolls to its row) and the map goes there at once. A new round is fitted into view.
 import { useEffect } from "react";
 import type { FeatureCollection, Geometry } from "geojson";
@@ -8,7 +8,8 @@ import type { ExpressionSpecification, GeoJSONSource, MapLibreMap, PaddingOption
 import { shownRound, shownScope } from "./exportRound";
 import { TIER_COLOR, usePicked } from "./results";
 import { getApp2, setApp2, useApp2 } from "./store";
-import { searchArea, type Listed } from "./turn";
+import { areaOf, useStateOutlines } from "./states";
+import { type Listed } from "./turn";
 
 const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
 const on = (key: string): ExpressionSpecification => ["boolean", ["feature-state", key], false];
@@ -18,6 +19,10 @@ const TIER_PAINT: ExpressionSpecification = [
   ...Object.entries(TIER_COLOR).flat(),
   TIER_COLOR.unchecked,
 ] as unknown as ExpressionSpecification;
+// The page's colours (app2.css tokens) for what MapLibre paints: it cannot read CSS tokens.
+const GROUND = "#0a0a0a"; // --ground: the ring around a dot, the casing under the area's edge
+const DEEP = "#050505"; // --deep: the world outside the search area, dimmed
+const INK = "#e3ece7"; // --ink: the area's edge
 const FADED: ExpressionSpecification = ["case", ["==", ["get", "tier"], "likely_no"], 0.4, 1];
 
 /** Map features for the listed places: a point each, and the outline where the place has one. */
@@ -78,19 +83,19 @@ function addLayers(m: MapLibreMap) {
     id: "scope-mask",
     type: "fill",
     source: "scope-mask",
-    paint: { "fill-color": "#05080a", "fill-opacity": 0.45 },
+    paint: { "fill-color": DEEP, "fill-opacity": 0.45 },
   });
   m.addLayer({
     id: "scope-casing",
     type: "line",
     source: "scope",
-    paint: { "line-color": "#0b1014", "line-opacity": 0.6, "line-width": 4.5 },
+    paint: { "line-color": GROUND, "line-opacity": 0.6, "line-width": 4.5 },
   });
   m.addLayer({
     id: "scope-line",
     type: "line",
     source: "scope",
-    paint: { "line-color": "#e3ece7", "line-opacity": 0.95, "line-width": 1.75 },
+    paint: { "line-color": INK, "line-opacity": 0.95, "line-width": 1.75 },
   });
   m.addLayer({
     id: "outline-line",
@@ -107,7 +112,7 @@ function addLayers(m: MapLibreMap) {
       "circle-color": TIER_PAINT,
       "circle-opacity": FADED,
       "circle-radius": ["case", on("selected"), 8, 5],
-      "circle-stroke-color": "#0b1014",
+      "circle-stroke-color": GROUND,
       "circle-stroke-opacity": FADED,
       "circle-stroke-width": ["case", on("selected"), 3, 1.5],
     },
@@ -176,8 +181,10 @@ export function usePlacesLayer(map: MapLibreMap | null, padding: PaddingOptions)
     (map.getSource("outlines") as GeoJSONSource | undefined)?.setData(outlines);
   }, [map, places]);
 
-  const area = searchArea(scope);
-  const areaKey = area ? (scope?.id ?? null) : null;
+  // A one-state search draws the state's own (sharper) outline once it is in; the key changes then, so it is drawn again.
+  const states = useStateOutlines();
+  const area = areaOf(scope, states);
+  const areaKey = area ? `${scope?.id ?? ""}:${states ? "state" : "scope"}` : null;
   useEffect(() => {
     if (!map) return;
     (map.getSource("scope") as GeoJSONSource | undefined)?.setData(

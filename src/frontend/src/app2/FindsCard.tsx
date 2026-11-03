@@ -1,12 +1,15 @@
-// What a search found, right under the agent's answer: how many places, how sure the check is about them (a tier bar
-// with counts), the best eight as images, and "See all" into the results pane. A picture opens that place's page in
-// the results pane (and the map goes there); on an earlier turn it first puts that turn's results on the map.
+// What a search found, right under the agent's answer: how many are likely matches (sure or probably, the number the
+// answer gives) out of all the places listed, how sure the check is about them (a tier bar with counts), the best eight
+// as images, and "See all" into the results pane. A picture opens that place's page in the results pane (and the map
+// goes there); on an earlier turn it first puts that turn's results on the map.
 import { FINDS_WORDS, TIER_ORDER, TIER_WORDS, type TierId } from "../lib/words";
+import { roundPlaces } from "./exportRound";
 import { previewOf } from "./preview";
-import { pickPlaces, TIER_COLOR, tierCounts } from "./results";
+import { pickPlaces, tierCounts, tierVar } from "./results";
 import type { Listed, TurnView } from "./turn";
 
 const THUMBS = 8;
+const LIKELY: readonly string[] = ["sure_yes", "likely_yes"];
 
 export default function FindsCard({
   view,
@@ -17,10 +20,21 @@ export default function FindsCard({
 }) {
   const { places, total } = pickPlaces(view, null);
   if (!total) return null;
+  // From the whole round: the list stops at 250, and sure or probably passes every filter.
+  const likely = roundPlaces(view).filter((p) => LIKELY.includes(p.tier)).length;
+  // Before the check (no tiers yet) or when every place is likely, the plain count says it all.
+  const split = likely > 0 && likely < total;
   return (
     <section className="finds" aria-label={FINDS_WORDS.places(total)}>
       <header className="finds-head">
-        <strong className="num">{FINDS_WORDS.places(total)}</strong>
+        {split ? (
+          <span>
+            <strong className="num">{FINDS_WORDS.likely(likely)}</strong>{" "}
+            <span className="finds-of num">{FINDS_WORDS.ofAll(total)}</span>
+          </span>
+        ) : (
+          <strong className="num">{FINDS_WORDS.places(total)}</strong>
+        )}
         <button type="button" className="finds-all" onClick={() => onOpen(null)}>
           {FINDS_WORDS.seeAll(total)}
           <span aria-hidden="true"> →</span>
@@ -47,7 +61,7 @@ export function TierBar({ places, onTier }: { places: readonly Listed[]; onTier?
     <div className="tier-bar" aria-label={FINDS_WORDS.tierBar}>
       <div className="tier-bar-track" aria-hidden="true">
         {tiers.map((t) => (
-          <span key={t} style={{ flexGrow: counts[t]! / n, background: TIER_COLOR[t] }} data-tier={t} />
+          <span key={t} style={{ flexGrow: counts[t]! / n, background: tierVar(t) }} data-tier={t} />
         ))}
       </div>
       <ul className="tier-bar-legend">
@@ -69,7 +83,7 @@ export function TierBar({ places, onTier }: { places: readonly Listed[]; onTier?
 
 const Legend = ({ tier, n }: { tier: TierId; n: number }) => (
   <>
-    <span className="tier-dot" style={{ background: TIER_COLOR[tier] }} aria-hidden="true" />
+    <span className="tier-dot" style={{ background: tierVar(tier) }} aria-hidden="true" />
     <span className="num">{n}</span> {TIER_WORDS[tier]}
   </>
 );
@@ -77,22 +91,23 @@ const Legend = ({ tier, n }: { tier: TierId; n: number }) => (
 /** A place as its checked image (or a "not checked" tile), its rank in the corner and its tier as the frame. */
 export function Thumb({
   p,
+  where = p.region ?? `${p.lat.toFixed(3)}, ${p.lon.toFixed(3)}`,
   onOpen,
   size = "md",
   decorative = false,
 }: {
   p: Listed;
+  where?: string; // the place in words (towns.ts); its region id or coordinates without
   onOpen: () => void;
   size?: "sm" | "md";
   decorative?: boolean; // beside a row that opens the same place: a click target, not a stop for the keyboard
 }) {
   const c = previewOf(p);
-  const where = p.region ?? `${p.lat.toFixed(3)}, ${p.lon.toFixed(3)}`;
   return (
     <button
       type="button"
       className={`thumb thumb-${size}`}
-      style={{ ["--tc" as string]: TIER_COLOR[p.tier as TierId] }}
+      style={{ ["--tc" as string]: tierVar(p.tier) }}
       title={[`#${p.rank} · ${TIER_WORDS[p.tier as TierId]} · ${where}`, p.check?.reason ?? p.reason]
         .filter(Boolean)
         .join("\n")}

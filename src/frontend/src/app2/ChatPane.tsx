@@ -1,14 +1,16 @@
-// The chat (middle left), like ChatGPT: the user's messages, each agent turn (process panel, final message, footer,
-// what it found), and the composer, whose Send turns into Stop while the agent works, with the status words above it;
-// a "Dig deeper" button on a place can put a message in it.
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+// The chat (middle left), like ChatGPT: the user's messages, each agent turn (process panel, whose folded line shows
+// the status words while it runs, final message, footer, what it found), and the composer, whose Send turns into Stop
+// while the agent works; a "Dig deeper" button on a place can put a message in it. Its header's Close button closes
+// the chat card on wide screens (Shell's "Re-open chat" brings it back).
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Wordmark } from "../components/Bits";
-import { CHAT_WORDS } from "../lib/words";
+import { useExamplePrompts } from "../lib/catalog";
+import { capitalise, CHAT_WORDS, PANE_WORDS } from "../lib/words";
 import AgentTurn from "./AgentTurn";
-import StatusWord from "./StatusWord";
 import { exportRound } from "./exportRound";
 import { withChatScopes } from "./results";
-import { closeChat, revealResults, setApp2, useApp2 } from "./store";
+import { IconFold } from "./icons";
+import { foldChat, revealResults, setApp2, useApp2 } from "./store";
 import { shownKeyFor, shownView, type Pick, type Turn } from "./useChat";
 
 interface Props {
@@ -77,6 +79,15 @@ export default function ChatPane({
     <div className="chat-body">
       <header className="chat-head">
         <Wordmark />
+        <button
+          type="button"
+          className="icon-btn chat-fold"
+          title={PANE_WORDS.closeChat}
+          aria-label={PANE_WORDS.closeChat}
+          onClick={foldChat}
+        >
+          <IconFold side="left" />
+        </button>
       </header>
       <div
         ref={scroller}
@@ -91,7 +102,7 @@ export default function ChatPane({
         ) : loading ? (
           <p className="placeholder">{CHAT_WORDS.loading}</p>
         ) : turns.length === 0 ? (
-          <p className="placeholder">{CHAT_WORDS.empty}</p>
+          <Start onSend={onSend} disabled={busy} />
         ) : (
           turns.map((t) => (
             <div key={t.key} className="turn">
@@ -110,9 +121,8 @@ export default function ChatPane({
                     pendingPlace.current = placeId;
                     setPicked(t.key);
                   }
-                  // "See all" closes the chat; a picture keeps it open beside that place's page.
-                  if (!placeId) closeChat();
-                  else revealResults(t.key === shownKey ? placeId : undefined);
+                  // "See all" or a picture: the results come into view (phones: the Results tab), the chat stays.
+                  revealResults(placeId && t.key === shownKey ? placeId : undefined);
                 }}
               />
             </div>
@@ -129,9 +139,28 @@ export default function ChatPane({
         onStop={onStop}
         about={about ?? null}
         onClearAbout={() => onPickSearch?.(null)}
-        status={busy ? <StatusWord /> : null}
       />
     </div>
+  );
+}
+
+/** A new chat: what to ask, the backend's example searches (they send at a click), and what Earthgrep can see. */
+function Start({ onSend, disabled }: { onSend: (text: string) => void; disabled: boolean }) {
+  const prompts = useExamplePrompts().slice(0, 6);
+  return (
+    <section className="start">
+      <p className="placeholder">{prompts.length ? CHAT_WORDS.emptyExamples : CHAT_WORDS.empty}</p>
+      {prompts.length > 0 && (
+        <div className="start-chips" aria-label={CHAT_WORDS.examples}>
+          {prompts.map((p) => (
+            <button key={p} type="button" disabled={disabled} onClick={() => onSend(p)}>
+              {capitalise(p)}
+            </button>
+          ))}
+        </div>
+      )}
+      <p className="start-about">{CHAT_WORDS.sees}</p>
+    </section>
   );
 }
 
@@ -151,7 +180,6 @@ function Composer({
   onStop,
   about,
   onClearAbout,
-  status,
 }: {
   busy: boolean;
   disabled: boolean;
@@ -159,7 +187,6 @@ function Composer({
   onStop: () => void;
   about: Pick | null;
   onClearAbout: () => void;
-  status: ReactNode; // the status word while a turn runs
 }) {
   const [text, setText] = useState("");
   const box = useRef<HTMLTextAreaElement>(null);
@@ -204,22 +231,19 @@ function Composer({
         submit();
       }}
     >
-      {(status || about) && (
+      {about && (
         <div className="composer-top">
-          {status}
-          {about && (
-            <p className="about-chip">
-              <span>{CHAT_WORDS.about(about.handle, about.title)}</span>
-              <button
-                type="button"
-                aria-label={CHAT_WORDS.aboutClear}
-                title={CHAT_WORDS.aboutClear}
-                onClick={onClearAbout}
-              >
-                ×
-              </button>
-            </p>
-          )}
+          <p className="about-chip">
+            <span>{CHAT_WORDS.about(about.handle, about.title)}</span>
+            <button
+              type="button"
+              aria-label={CHAT_WORDS.aboutClear}
+              title={CHAT_WORDS.aboutClear}
+              onClick={onClearAbout}
+            >
+              ×
+            </button>
+          </p>
         </div>
       )}
       <div className="composer-box">
