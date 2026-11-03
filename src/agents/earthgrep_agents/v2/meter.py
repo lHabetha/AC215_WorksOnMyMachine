@@ -155,14 +155,27 @@ def _get(obj: Any, key: str, default: Any = None) -> Any:
     return obj.get(key, default) if isinstance(obj, dict) else getattr(obj, key, default)
 
 
+def _no_image_data(obj: Any) -> Any:
+    """`obj` with the base64 payload of every image source emptied (look puts images into the conversation)."""
+    if isinstance(obj, dict):
+        if obj.get("type") == "base64" and "data" in obj:
+            return {**obj, "data": ""}
+        return {k: _no_image_data(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_no_image_data(v) for v in obj]
+    return obj
+
+
 def estimate_usd(params: dict[str, Any]) -> float:
     """A rough upper estimate of one call: the prompt's characters at the input rate (a cache read is cheaper, so
-    this overestimates) plus a quarter of max_tokens at the output rate."""
+    this overestimates) plus a quarter of max_tokens at the output rate. An image counts 1500 tokens, never its base64
+    characters: four look images as text came to ~$1 and stopped the turn at the message budget."""
     r = rates(str(params.get("model", "")))
-    chars = len(json.dumps(params.get("messages", []), default=str)) + len(json.dumps(params.get("system", "")))
+    messages = json.dumps(_no_image_data(params.get("messages", [])), default=str)
+    chars = len(messages) + len(json.dumps(params.get("system", "")))
     chars += sum(len(json.dumps(t, default=str)) for t in params.get("tools", []))
-    images = json.dumps(params.get("messages", []), default=str).count('"type": "image"')
-    tokens_in = chars / CHARS_PER_TOKEN + 1500 * images  # base64 images are billed by size, not by characters
+    images = messages.count('"type": "image"')
+    tokens_in = chars / CHARS_PER_TOKEN + 1500 * images  # images are billed by pixels, not by base64 characters
     return (tokens_in * r["input"] + 0.25 * int(params.get("max_tokens", 4096)) * r["output"]) / 1e6
 
 
