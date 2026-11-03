@@ -4,7 +4,7 @@
 // the chat column on wide screens ("Re-open chat" in the chats sidebar brings it back).
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Wordmark } from "../components/Bits";
-import { useConcepts } from "../lib/catalog";
+import { useExamplePrompts } from "../lib/catalog";
 import { capitalise, CHAT_WORDS, PANE_WORDS } from "../lib/words";
 import AgentTurn from "./AgentTurn";
 import { exportRound } from "./exportRound";
@@ -145,15 +145,12 @@ export default function ChatPane({
   );
 }
 
-/** A new chat: what to ask, example searches (each concept's first, as on /app) that send at a click, and what
- * Earthgrep can see. */
+/** A new chat: what to ask, the backend's example searches (they send at a click), and what Earthgrep can see. */
 function Start({ onSend, disabled }: { onSend: (text: string) => void; disabled: boolean }) {
-  const prompts = useConcepts()
-    .flatMap((c) => c.example_prompts.slice(0, 1))
-    .slice(0, 6);
+  const prompts = useExamplePrompts().slice(0, 6);
   return (
     <section className="start">
-      <p className="placeholder">{CHAT_WORDS.empty}</p>
+      <p className="placeholder">{prompts.length ? CHAT_WORDS.emptyExamples : CHAT_WORDS.empty}</p>
       {prompts.length > 0 && (
         <div className="start-chips" aria-label={CHAT_WORDS.examples}>
           {prompts.map((p) => (

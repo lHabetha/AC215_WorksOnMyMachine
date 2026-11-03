@@ -13,6 +13,15 @@ function once<T>(load: () => Promise<T>) {
 }
 
 const concepts = once(() => listConcepts().then((r) => r.concepts));
+// The start screen's example searches. The live API sends them as `example_prompts` beside an empty `concepts` (an
+// additive field the contract does not list yet); older backends and the mocks have them on each concept.
+const prompts = once(() =>
+  listConcepts().then((r) => {
+    const extra = (r as { example_prompts?: unknown }).example_prompts;
+    const top = Array.isArray(extra) ? extra.filter((x): x is string => typeof x === "string") : [];
+    return top.length ? top : r.concepts.flatMap((c) => c.example_prompts.slice(0, 1));
+  }),
+);
 const regions = once(() => listRegions().then((r) => r.regions));
 
 function useLoaded<T>(load: () => Promise<T[]>): T[] {
@@ -30,6 +39,7 @@ function useLoaded<T>(load: () => Promise<T[]>): T[] {
 }
 
 export const useConcepts = (): Concept[] => useLoaded(concepts);
+export const useExamplePrompts = (): string[] => useLoaded(prompts);
 export const useRegions = (): Region[] => useLoaded(regions);
 
 export const regionName = (list: Region[], id: string) => list.find((r) => r.id === id)?.name ?? id;

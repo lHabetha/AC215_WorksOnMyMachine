@@ -142,7 +142,8 @@ export function processLine(p: {
 }
 
 export const CHAT_WORDS = {
-  empty: "Ask for a kind of place, e.g. “golf courses in Massachusetts”.",
+  empty: "Name a kind of place and where to look.",
+  emptyExamples: "Name a kind of place and where to look, or start with one of these:",
   examples: "Example searches",
   sees: "Earthgrep finds places that look alike from space. It sees sites from about half a hectare up: farms, mines, airports, solar plants, not cars or single houses.",
   loading: "Loading the chat…",
