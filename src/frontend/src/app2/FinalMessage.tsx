@@ -1,7 +1,7 @@
 // The end of an agent turn (03-long-version "The app"): the final message as the agent wrote it, marked by its kind
 // (results, a reply, a question, can't answer, an error, stopped), with the scope line, a note when a new search was
-// opened and what changed in a refined round (unless the agent's text already says it); then the footer: export of
-// the round and the turn's cost (unless the process line above already gives it).
+// opened and what changed in a refined round (unless the agent's text already says it); then the footer: the scope line
+// (unless the text has it), export of the round and the turn's cost (unless the process line above already gives it).
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { FINAL_WORDS, usd } from "../lib/words";
@@ -31,6 +31,8 @@ export default function FinalMessage({
   const inProcessLine = view.items.length > 0 && !!view.cost;
   const cost = showCost && !inProcessLine ? (f?.cost_usd ?? view.cost?.message_usd ?? null) : null;
   const changed = changedLine(text, f?.changed);
+  // The agent is told to repeat the scope line in its text; the footer then leaves it out.
+  const scopeLine = changedLine(text, f?.scope_line);
   return (
     <div className={`final-wrap k-${kind}`}>
       {(f?.new_search || kind === "question" || kind === "cant_answer") && (
@@ -44,9 +46,9 @@ export default function FinalMessage({
       )}
       <FinalText text={text} />
       {changed && <p className="final-changed">{changed}</p>}
-      {(f?.scope_line || hasRound || cost !== null) && (
+      {(scopeLine || hasRound || cost !== null) && (
         <footer className="final-foot">
-          {f?.scope_line && <span className="scope-line">{f.scope_line}</span>}
+          {scopeLine && <span className="scope-line">{scopeLine}</span>}
           {hasRound && onShow && (
             <button type="button" className="show-again" onClick={onShow}>
               {FINAL_WORDS.showAgain}

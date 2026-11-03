@@ -239,7 +239,8 @@ const plain = (s: string) =>
     .replace(/\s+/g, " ")
     .replace(/[.\s]+$/, "");
 
-/** The code's "Changed since round 1: ..." line, unless the agent's text already contains it. */
+/** A line the code adds under the answer ("Changed since round 1: ...", the scope line), unless the agent's text
+ * already contains it. */
 export function changedLine(text: string, changed: string | null | undefined): string | null {
   if (!changed) return null;
   return plain(text).includes(plain(changed)) ? null : changed;

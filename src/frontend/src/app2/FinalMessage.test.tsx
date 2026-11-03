@@ -25,6 +25,21 @@ describe("FinalMessage", () => {
     expect(html(golf, false)).not.toContain("CSV");
   });
 
+  it("the scope line: in the footer, unless the agent's text has it", () => {
+    expect(html(golf)).toContain('scope-line">Massachusetts · 2025 · 40 m'); // its text says "(2025, 40 m)"
+    const said = {
+      events: [
+        {
+          seq: 1,
+          type: "final",
+          at: "",
+          data: { kind: "results", text: "Done.\n\n**Arizona · 2025 · 40 m**", scope_line: "Arizona · 2025 · 40 m" },
+        },
+      ],
+    };
+    expect(html(said)).not.toContain("scope-line");
+  });
+
   it("refined round: says what changed, once", () => {
     expect(html(refined)).toMatch(/final-changed">Changed since round 1/);
     expect(html(golf)).not.toContain("final-changed"); // the agent's text already says it
