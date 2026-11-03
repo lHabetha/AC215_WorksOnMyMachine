@@ -1,6 +1,6 @@
 // /app2's map layers (P47): only the places the results sidebar lists, coloured by tier with probably-not faded, their
 // outlines when zoomed in, and the area the search scans boxed in: its outline (a polygon scope's mask, or the union of
-// the outline of the regions it scans, region_outlines) with everything outside it dimmed. A dot or a row picked selects the place (the
+// the outline of the regions it scans, region_outlines; one US state's own outline from states.ts) with everything outside it dimmed. A dot or a row picked selects the place (the
 // sidebar scrolls to its row) and the map goes there at once. A new round is fitted into view.
 import { useEffect } from "react";
 import type { FeatureCollection, Geometry } from "geojson";
@@ -8,7 +8,8 @@ import type { ExpressionSpecification, GeoJSONSource, MapLibreMap, PaddingOption
 import { shownRound, shownScope } from "./exportRound";
 import { TIER_COLOR, usePicked } from "./results";
 import { getApp2, setApp2, useApp2 } from "./store";
-import { searchArea, type Listed } from "./turn";
+import { areaOf, useStateOutlines } from "./states";
+import { type Listed } from "./turn";
 
 const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
 const on = (key: string): ExpressionSpecification => ["boolean", ["feature-state", key], false];
@@ -176,8 +177,10 @@ export function usePlacesLayer(map: MapLibreMap | null, padding: PaddingOptions)
     (map.getSource("outlines") as GeoJSONSource | undefined)?.setData(outlines);
   }, [map, places]);
 
-  const area = searchArea(scope);
-  const areaKey = area ? (scope?.id ?? null) : null;
+  // A one-state search draws the state's own (sharper) outline once it is in; the key changes then, so it is drawn again.
+  const states = useStateOutlines();
+  const area = areaOf(scope, states);
+  const areaKey = area ? `${scope?.id ?? ""}:${states ? "state" : "scope"}` : null;
   useEffect(() => {
     if (!map) return;
     (map.getSource("scope") as GeoJSONSource | undefined)?.setData(
