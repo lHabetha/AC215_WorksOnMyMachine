@@ -251,6 +251,7 @@ def test_job_history_after_redis_forgot_it(env):
     assert (g["status"], g["text"], g["cost_usd"]) == ("done", "golf in Ohio", 0.42)
     assert (g["conversation_id"], g["client_msg_id"]) == (str(chat_id), job["client_msg_id"])
     assert [e["type"] for e in g["events"]] == ["status", "final"]
+    assert g["events"][0]["data"]["detail"] == "history"  # the app offers "Show results again"
     assert g["events"][1]["data"]["text"] == "Found 40."
     assert client.get(f"{V1}/jobs/{job_id}?after=1").json()["events"][0]["type"] == "final"
     assert client.post(f"{V1}/jobs/{job_id}/cancel", headers=H).json()["status"] == "done"
@@ -278,6 +279,29 @@ def test_job_history_keeps_the_scope_outline(env):
     assert [e["type"] for e in g["events"]] == ["status", "scope", "final"]
     assert [e["seq"] for e in g["events"]] == [1, 2, 3]
     assert g["events"][1]["data"]["scope"]["polygon"] == outline
+
+
+def test_replay_queues_one_job_per_old_job_for_its_owner(env, accounts):
+    client, state, _ = env
+    login(client)
+    job_id = job_in(client, uuid.uuid4(), text="golf in Utah").json()["job_id"]
+    call(client, client.app.state.redis.flushall)  # 24 h later
+    r = client.post(f"{V1}/jobs/{job_id}/replay", headers=H)
+    assert r.status_code == 202
+    rp = r.json()
+    assert rp["job_id"] != job_id
+    assert rp["status"] == "queued"
+    assert state["enqueued"][-1] == rp["job_id"]
+    meta = call(client, store.get_meta, client.app.state.redis, rp["job_id"])
+    assert meta["options"] == {"replay_of": job_id}
+    assert client.get(f"{V1}/jobs/{rp['job_id']}").json()["status"] == "queued"  # polled like any job
+    assert client.post(f"{V1}/jobs/{job_id}/replay", headers=H).json()["job_id"] == rp["job_id"]  # no second one
+    assert len(state["enqueued"]) == 2
+    assert_error(client.post(f"{V1}/jobs/nope/replay", headers=H), 404, "not_found")
+    client.cookies.clear()
+    add_bob(client, accounts)
+    login(client, email="bob@example.com")
+    assert_error(client.post(f"{V1}/jobs/{job_id}/replay", headers=H), 404, "not_found")
 
 
 def test_usage_needs_login_and_gives_one_line_per_query(env):

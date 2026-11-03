@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Earthgrep API
-  version: 1.3.7
+  version: 1.3.8
   description: >
     Contract between the Earthgrep frontend and the API (MS2). Additive changes only within v1.
     Clients must ignore unknown fields, event types and enum values.
@@ -23,6 +23,8 @@ info:
     over Haiku's label.
     1.3.7: files the agent writes (make_file): event type `file` (FileData, FileFormat) and
     GET /chats/{chat_id}/files/{file_id} (the file as an attachment, the chat's owner only).
+    1.3.8: POST /jobs/{job_id}/replay ("Show results again" for messages older than 24 h); an old job's history
+    status event has detail "history".
 servers:
   - url: /api/v1
 security:
@@ -465,6 +467,32 @@ paths:
         '501':
           $ref: '#/components/responses/Error'
         '409':
+          $ref: '#/components/responses/Error'
+  /jobs/{job_id}/replay:
+    post:
+      description: >-
+        Show results again: a job that sends an old message's results (round, show, labels, fresh images) as events
+        again, from the saved chat, without the model. Poll it like any job; one replay per job for 24 h.
+      operationId: replayJob
+      parameters:
+      - name: job_id
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/ClientHeader'
+      responses:
+        '202':
+          description: Replay job queued (or the one already made)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobCreated'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
           $ref: '#/components/responses/Error'
   /steps/{step_id}:
     get:

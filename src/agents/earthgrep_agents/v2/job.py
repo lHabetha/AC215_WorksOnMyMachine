@@ -22,6 +22,7 @@ from earthgrep_agents.backends import LLMUnavailable
 from earthgrep_agents.settings import AgentSettings
 from earthgrep_agents.v2.api import Checker, Meter, PlaceImages, ToolContext
 from earthgrep_agents.v2.loop import run_message
+from earthgrep_agents.v2.replay import replay_of, run_replay
 from earthgrep_agents.v2.steps import StepRecorder
 
 log = get_logger("agents")
@@ -118,7 +119,7 @@ async def startup_v2(ctx: dict[str, Any], s: AgentSettings) -> None:
     ledger = ctx.get("ledger") or Ledger(s.database_url)
     budget = getattr(s, "message_budget_usd", None)
     if s.fakes:  # scripted model behind the real Meter: llm_calls rows reach Postgres offline too
-        from earthgrep_agents.v2.fakes import FakeChecker, FakeSearch
+        from earthgrep_agents.v2.fakes import FakeChecker, FakeChipSource, FakeSearch
         from earthgrep_agents.v2.scripted import ScriptedAnthropic
 
         r = ctx["redis"]
@@ -127,6 +128,7 @@ async def startup_v2(ctx: dict[str, Any], s: AgentSettings) -> None:
             await jobs.store_chip(r, chip_id, data)
 
         ctx["v2_search"], ctx["v2_checker"] = FakeSearch(), FakeChecker(chip_store=store_chip)
+        ctx["v2_chips"] = FakeChipSource()
         ctx["v2_images"] = ctx["v2_checker"]
         ctx["v2_meter"] = AnthropicMeter(ScriptedAnthropic().messages, ledger, ctx["redis"], budget)
     else:
@@ -136,6 +138,7 @@ async def startup_v2(ctx: dict[str, Any], s: AgentSettings) -> None:
 
         ctx["v2_search"] = HttpSearchV2(s.search_url, s.search_internal_token, lr_timeout_s=s.lr_timeout_s)
         ctx["v2_meter"] = ctx["v2_checker"] = None
+        ctx["v2_chips"] = ToolsChipSource()  # replays fetch images again without a model key
         if os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_API_KEY_FALLBACK"):
             llm = AnthropicLLM(ctx["redis"], s.inflight_limit, fallbacks=False)
             ctx["v2_meter"] = meter = AnthropicMeter(llm, ledger, ctx["redis"], budget)
@@ -146,6 +149,8 @@ async def startup_v2(ctx: dict[str, Any], s: AgentSettings) -> None:
 
 
 async def run_job_v2(ctx: dict[str, Any], job_id: str, meta: dict[str, Any], s: AgentSettings) -> str:
+    if of_job := replay_of(meta):  # "Show results again": no model, only the store and the images
+        return await run_replay(ctx["redis"], job_id, of_job, store=ctx["chats"], chips=ctx.get("v2_chips"), settings=s)
     missing = [k for k in ("v2_loop", "v2_checker", "v2_meter") if ctx.get(k) is None]
     if missing:
         log.error("v2 agent incomplete", extra={"job_id": job_id, "run_id": job_id, "missing": missing})

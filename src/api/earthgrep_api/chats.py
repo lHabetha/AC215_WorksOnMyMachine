@@ -142,7 +142,9 @@ async def job_from_history(store: ChatStore, job_id: str, user_id: str) -> dict[
         return None
     end = agent.finished_at or agent.created_at
     at = end.strftime("%Y-%m-%dT%H:%M:%SZ")
-    events: list[dict[str, Any]] = [{"seq": 1, "type": "status", "at": at, "data": {"phase": agent.status.value}}]
+    # detail "history": the app offers "Show results again" (POST /jobs/{id}/replay) for the rest
+    status = {"phase": agent.status.value, "detail": "history"}
+    events: list[dict[str, Any]] = [{"seq": 1, "type": "status", "at": at, "data": status}]
     search = await store.get_search(agent.search_id) if agent.search_id else None
     scope = await store.get_scope(search.scope_id) if search and search.scope_id else None
     if search and scope:  # the map keeps the scope's outline
