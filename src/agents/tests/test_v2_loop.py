@@ -308,6 +308,12 @@ def test_every_prompt_is_a_draft_file() -> None:
     assert "DRAFT" not in system_prompt()  # the banner is an HTML comment: never sent
 
 
+def test_system_prompt_says_no_files() -> None:
+    p = system_prompt()
+    assert "no tool that makes files" in p
+    assert "Export buttons (JSON, CSV)" in p
+
+
 async def test_cp2_script_with_polygon_runs_to_results() -> None:
     from earthgrep_agents.v2.scripted import ScriptedAnthropic
     from earthgrep_agents.v2.tools.set_polygon import SetPolygonTool
