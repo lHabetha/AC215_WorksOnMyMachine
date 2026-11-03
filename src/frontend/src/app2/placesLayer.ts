@@ -78,19 +78,19 @@ function addLayers(m: MapLibreMap) {
     id: "scope-mask",
     type: "fill",
     source: "scope-mask",
-    paint: { "fill-color": "#05080a", "fill-opacity": 0.45 },
+    paint: { "fill-color": "#0a0a09", "fill-opacity": 0.45 },
   });
   m.addLayer({
     id: "scope-casing",
     type: "line",
     source: "scope",
-    paint: { "line-color": "#0b1014", "line-opacity": 0.6, "line-width": 4.5 },
+    paint: { "line-color": "#12110f", "line-opacity": 0.6, "line-width": 4.5 },
   });
   m.addLayer({
     id: "scope-line",
     type: "line",
     source: "scope",
-    paint: { "line-color": "#e3ece7", "line-opacity": 0.95, "line-width": 1.75 },
+    paint: { "line-color": "#ece6d8", "line-opacity": 0.95, "line-width": 1.75 },
   });
   m.addLayer({
     id: "outline-line",
@@ -107,7 +107,7 @@ function addLayers(m: MapLibreMap) {
       "circle-color": TIER_PAINT,
       "circle-opacity": FADED,
       "circle-radius": ["case", on("selected"), 8, 5],
-      "circle-stroke-color": "#0b1014",
+      "circle-stroke-color": "#12110f",
       "circle-stroke-opacity": FADED,
       "circle-stroke-width": ["case", on("selected"), 3, 1.5],
     },

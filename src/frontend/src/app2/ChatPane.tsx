@@ -78,7 +78,9 @@ export default function ChatPane({
   return (
     <div className="chat-body">
       <header className="chat-head">
-        <Wordmark />
+        <span className="chat-mark">
+          <Wordmark />
+        </span>
         <button
           type="button"
           className="icon-btn chat-fold"

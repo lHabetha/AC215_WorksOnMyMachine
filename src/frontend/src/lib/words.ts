@@ -157,7 +157,7 @@ export const CHAT_WORDS = {
     `About ${[handle, title].filter(Boolean).join(" · ") || "these results"}`,
   aboutClear: "Not about this search",
   working: "Working…",
-  stalled: "This is taking longer than usual — the server may have restarted.",
+  stalled: "This is taking longer than usual. The server may have restarted.",
   retry: "Retry",
   retried: "Sent again below.",
   newVersion: "A new version of Earthgrep is available.",

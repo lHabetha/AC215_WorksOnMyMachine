@@ -37,7 +37,6 @@ export default function FindsCard({
         )}
         <button type="button" className="finds-all" onClick={() => onOpen(null)}>
           {FINDS_WORDS.seeAll(total)}
-          <span aria-hidden="true"> →</span>
         </button>
       </header>
       <TierBar places={places} />

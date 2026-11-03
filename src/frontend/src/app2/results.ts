@@ -11,12 +11,12 @@ export const MAX_SHOWN = 250;
 
 /** One colour per tier, for the map's dots and the sidebar's headings. Probably-not is also faded on the map. */
 export const TIER_COLOR: Record<TierId, string> = {
-  sure_yes: "#36f56c",
-  likely_yes: "#9be8a8",
-  unsure: "#f2c14e",
-  unchecked: "#e3ece7",
-  likely_no: "#ff8a7a",
-  sure_no: "#ff4a3d",
+  sure_yes: "#9fcf8c",
+  likely_yes: "#c6ddb4",
+  unsure: "#e0a84c",
+  unchecked: "#ece6d8",
+  likely_no: "#d98468",
+  sure_no: "#c4503a",
 };
 
 export function keeps(filter: Filter, p: Listed) {

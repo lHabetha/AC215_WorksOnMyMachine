@@ -1,17 +1,18 @@
-/* /app2: chats | chat | map | results, in earthgrep.com's colours and type (the same tokens as app.css's .eg). Calm:
-   flat panels on the ground colour, hairline borders, phosphor only for focus and the one thing that matters. */
+/* /app2: chats | chat | map | results, in earthgrep.com's type with a quieter, printed-map palette: paper ink on a warm
+   near-black, flat panels, hairline borders; a soft phosphor green only for focus and the one thing that matters, ochre
+   and brick for warnings. The tier colours (results.ts TIER_COLOR) are the same family, so the map's dots stay calm. */
 .eg2 {
-  --ground: #0b1014;
-  --panel: #10171c;
-  --raised: #1b252c;
-  --hover: rgb(227 236 231 / 0.05);
-  --line: rgb(227 236 231 / 0.09);
-  --phosphor: #36f56c;
-  --ink: #e3ece7;
-  --ink-2: #a3b3ab;
-  --muted: #7d8c85;
-  --pin: #ff4a3d;
-  --amber: #f2c14e;
+  --ground: #12110f;
+  --panel: #171613;
+  --raised: #23211d;
+  --hover: rgb(236 230 216 / 0.05);
+  --line: rgb(236 230 216 / 0.1);
+  --phosphor: #9fcf8c;
+  --ink: #ece6d8;
+  --ink-2: #b9b1a0;
+  --muted: #8c8574;
+  --pin: #d4573d;
+  --amber: #e0a84c;
   --sans: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -62,7 +63,7 @@
 .eg2 .pane.map {
   flex: 1 1 0;
   min-width: 0;
-  background: #05080a;
+  background: #0a0a09;
 }
 .eg2 .pane.chats,
 .eg2 .pane.results,
@@ -198,7 +199,7 @@ body.eg2-dragging .eg2 .pane {
   border-top-color: var(--line);
 }
 .eg2 .maplibregl-ctrl-attrib {
-  background: rgb(11 16 20 / 0.75) !important;
+  background: rgb(18 17 15 / 0.75) !important;
   color: var(--ink-2);
   font-size: 11px;
 }
@@ -262,6 +263,20 @@ body.eg2-dragging .eg2 .pane {
   justify-content: space-between;
   height: 48px;
   padding: 0 20px;
+}
+/* The shared wordmark (components/Bits) draws in the brand's bright green; here it takes the softer phosphor. */
+.eg2 .chat-mark {
+  display: flex;
+}
+.eg2 .chat-mark svg polyline {
+  stroke: var(--phosphor);
+}
+.eg2 .chat-mark svg path,
+.eg2 .chat-mark svg rect {
+  fill: var(--phosphor);
+}
+.eg2 .chat-mark .text-phosphor {
+  color: var(--phosphor);
 }
 /* Phones show the chat as a tab: nothing to fold. */
 .eg2.phone .chat-fold {
@@ -393,7 +408,7 @@ body.eg2-dragging .eg2 .pane {
   transition: border-color 150ms var(--ease-out);
 }
 .eg2 .composer-box:focus-within {
-  border-color: rgb(227 236 231 / 0.22);
+  border-color: rgb(236 230 216 / 0.22);
 }
 .eg2 .composer .composer-box textarea {
   flex: 1;
@@ -426,15 +441,15 @@ body.eg2-dragging .eg2 .pane {
 .eg2 .send.stop {
   background: transparent;
   color: var(--ink);
-  box-shadow: inset 0 0 0 1px rgb(227 236 231 / 0.3);
+  box-shadow: inset 0 0 0 1px rgb(236 230 216 / 0.3);
 }
 
 /* ---------- process panel ---------- */
 .eg2 .process {
   --t-sure_yes: var(--phosphor);
-  --t-likely_yes: #9be3b0;
+  --t-likely_yes: #c6ddb4;
   --t-unsure: var(--amber);
-  --t-likely_no: #c98a6b;
+  --t-likely_no: #d98468;
   --t-sure_no: var(--pin);
   border-left: 1px solid var(--line);
   padding-left: 12px;
@@ -637,10 +652,8 @@ body.eg2-dragging .eg2 .pane {
   white-space: nowrap;
   text-overflow: ellipsis;
   font-size: 13px;
-  font-weight: 600;
-  color: #ffffff;
-  /* readable on the dark ground and over any light content behind it */
-  text-shadow: 0 1px 2px rgb(0 0 0 / 0.6);
+  font-weight: 500;
+  color: var(--ink);
 }
 .eg2 .process-cost {
   color: var(--muted);
@@ -656,7 +669,7 @@ body.eg2-dragging .eg2 .pane {
 .eg2 .final-tag {
   align-self: flex-start;
   padding: 1px 8px;
-  border-radius: 999px;
+  border-radius: 6px;
   font-size: 12px;
   color: var(--ink-2);
   box-shadow: inset 0 0 0 1px var(--line);
@@ -664,7 +677,7 @@ body.eg2-dragging .eg2 .pane {
 .eg2 .k-cant_answer .final-tag,
 .eg2 .k-error .final-tag {
   color: var(--amber);
-  box-shadow: inset 0 0 0 1px rgb(242 193 78 / 0.35);
+  box-shadow: inset 0 0 0 1px rgb(224 168 76 / 0.35);
 }
 .eg2 .k-cancelled .final,
 .eg2 .k-error .final {
@@ -773,7 +786,7 @@ body.eg2-dragging .eg2 .pane {
   overflow: visible;
 }
 .eg2 .chip-viewer::backdrop {
-  background: rgb(5 8 10 / 0.86);
+  background: rgb(10 10 9 / 0.86);
 }
 .eg2 .viewer-frame {
   display: flex;
@@ -836,7 +849,7 @@ body.eg2-dragging .eg2 .pane {
   padding: 0 12px;
   border-radius: 10px;
   color: var(--ink);
-  box-shadow: inset 0 0 0 1px rgb(227 236 231 / 0.2);
+  box-shadow: inset 0 0 0 1px rgb(236 230 216 / 0.2);
   font-size: 18px;
 }
 .eg2 .viewer-bar button:disabled {
@@ -852,7 +865,7 @@ body.eg2-dragging .eg2 .pane {
   max-width: 100%;
   margin: 0 0 0 auto;
   padding: 1px 4px 1px 10px;
-  border-radius: 999px;
+  border-radius: 6px;
   font-size: 12px;
   color: var(--ink-2);
   box-shadow: inset 0 0 0 1px var(--line);
@@ -888,7 +901,7 @@ body.eg2-dragging .eg2 .pane {
   top: 2px;
   padding: 0 3px;
   border-radius: 3px;
-  background: rgb(11 16 20 / 0.8);
+  background: rgb(18 17 15 / 0.8);
   color: var(--amber);
   font-size: 9px;
   line-height: 13px;
@@ -907,7 +920,7 @@ body.eg2-dragging .eg2 .pane {
   padding: 1px 10px;
   border-radius: 8px;
   color: var(--ink);
-  box-shadow: inset 0 0 0 1px rgb(227 236 231 / 0.3);
+  box-shadow: inset 0 0 0 1px rgb(236 230 216 / 0.3);
 }
 .eg2-banner {
   position: fixed;
@@ -920,22 +933,22 @@ body.eg2-dragging .eg2 .pane {
   gap: 10px;
   max-width: calc(100vw - 32px);
   padding: 6px 8px 6px 14px;
-  border-radius: 999px;
-  background: #1b252c;
-  color: #e3ece7;
+  border-radius: 6px;
+  background: #23211d;
+  color: #ece6d8;
   font:
     500 13px/1.4 "IBM Plex Sans",
     system-ui,
     sans-serif;
   box-shadow:
-    0 0 0 1px rgb(227 236 231 / 0.12),
+    0 0 0 1px rgb(236 230 216 / 0.12),
     0 8px 24px rgb(0 0 0 / 0.4);
 }
 .eg2-banner button {
   padding: 2px 12px;
-  border-radius: 999px;
-  background: #e3ece7;
-  color: #0b1014;
+  border-radius: 6px;
+  background: #ece6d8;
+  color: #12110f;
 }
 
 /* ---------- the search area's name over the map ---------- */
@@ -950,7 +963,7 @@ body.eg2-dragging .eg2 .pane {
   max-width: calc(100% - 24px);
   padding: 5px 10px 5px 8px;
   border-radius: 8px;
-  background: rgb(11 16 20 / 0.82);
+  background: rgb(18 17 15 / 0.82);
   box-shadow: inset 0 0 0 1px var(--line);
   font-size: 12px;
   color: var(--ink);
@@ -1024,7 +1037,7 @@ body.eg2-dragging .eg2 .pane {
   height: 30px;
   padding: 0 10px;
   border-radius: 8px;
-  background: rgb(11 16 20 / 0.82);
+  background: rgb(18 17 15 / 0.82);
   box-shadow: inset 0 0 0 1px var(--line);
   font-size: 12px;
   color: var(--ink);
@@ -1032,7 +1045,7 @@ body.eg2-dragging .eg2 .pane {
 @media (hover: hover) {
   .eg2 .show-all:hover {
     background: var(--raised);
-    box-shadow: inset 0 0 0 1px rgb(227 236 231 / 0.22);
+    box-shadow: inset 0 0 0 1px rgb(236 230 216 / 0.22);
   }
 }
 /* The area's name leaves room for the button. */
@@ -1052,7 +1065,7 @@ body.eg2-dragging .eg2 .pane {
   max-width: calc(100% - 96px);
   padding: 5px 10px;
   border-radius: 8px;
-  background: rgb(11 16 20 / 0.82);
+  background: rgb(18 17 15 / 0.82);
   box-shadow: inset 0 0 0 1px var(--line);
   font-size: 12px;
   color: var(--ink);
@@ -1084,7 +1097,7 @@ body.eg2-dragging .eg2 .pane {
 }
 .eg2 .start-chips button {
   padding: 7px 12px;
-  border-radius: 999px;
+  border-radius: 6px;
   background: var(--raised);
   box-shadow: inset 0 0 0 1px var(--line);
   color: var(--ink);
@@ -1096,7 +1109,7 @@ body.eg2-dragging .eg2 .pane {
 }
 @media (hover: hover) {
   .eg2 .start-chips button:not(:disabled):hover {
-    box-shadow: inset 0 0 0 1px rgb(227 236 231 / 0.32);
+    box-shadow: inset 0 0 0 1px rgb(236 230 216 / 0.32);
   }
 }
 .eg2 .start-about {
