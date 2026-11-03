@@ -902,6 +902,24 @@
 }
 
 /* ---------- retry and new-version banner ---------- */
+.eg2 .reload-row {
+  margin: 8px 0 0;
+}
+.eg2 .reload-results {
+  padding: 5px 12px;
+  border-radius: 8px;
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.45);
+}
+@media (hover: hover) {
+  .eg2 .reload-results:hover {
+    background: rgb(var(--accent-rgb) / 0.08);
+  }
+}
+.eg2 .agent-note {
+  margin: 8px 0 0;
+  color: var(--muted);
+}
 .eg2 .retry {
   margin-left: 6px;
   padding: 1px 10px;

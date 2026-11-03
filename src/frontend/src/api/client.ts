@@ -149,6 +149,9 @@ export function apiClient(baseUrl = BASE, fetch?: ClientOptions["fetch"]) {
       call(api.DELETE("/chats/{chat_id}", { params: { path: { chat_id: chatId }, header: CLIENT } })),
     cancelJob: (jobId: string) =>
       call(api.POST("/jobs/{job_id}/cancel", { params: { path: { job_id: jobId }, header: CLIENT } })),
+    // "Show results again" (API 1.3.8): a job that sends an old message's results as events again.
+    replayJob: (jobId: string) =>
+      call(api.POST("/jobs/{job_id}/replay", { params: { path: { job_id: jobId }, header: CLIENT } })),
     getStep: (stepId: string) => call(api.GET("/steps/{step_id}", { params: { path: { step_id: stepId } } })),
   };
 }
@@ -176,6 +179,7 @@ export const {
   renameChat,
   deleteChat,
   cancelJob,
+  replayJob,
   getStep,
 } = apiClient();
 

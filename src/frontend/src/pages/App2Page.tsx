@@ -91,6 +91,7 @@ export default function App2Page() {
             onStop={chat.stop}
             onPickSearch={chat.pickSearch}
             onRetry={chat.retry}
+            onReload={chat.reload}
             about={chat.picked}
           />
         }
