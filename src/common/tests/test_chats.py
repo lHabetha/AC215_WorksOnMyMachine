@@ -134,6 +134,18 @@ async def test_latest_label_user_wins(store: Any) -> None:
     assert latest_labels(await store.labels_for_search(s.id))[p.id].label is a.CheckLabel.likely_no
 
 
+async def test_agent_label_beats_haiku_not_the_user(store: Any) -> None:
+    """The agent's own label after it looked (tool look, migration 0008) counts over a newer Haiku label."""
+    _, s = await chat_with_search(store)
+    p, q = place(s.id), place(s.id)
+    await store.add_places([p, q])
+    await store.add_labels([label(s.id, p.id, "sure_yes", "agent"), label(s.id, p.id, "likely_no", "haiku")])
+    await store.add_labels([label(s.id, q.id, "sure_yes", "agent"), label(s.id, q.id, "sure_no", "user")])
+    latest = latest_labels(await store.labels_for_search(s.id))
+    assert (latest[p.id].label, latest[p.id].source) == (a.CheckLabel.sure_yes, a.LabelSource.agent)
+    assert latest[q.id].label is a.CheckLabel.sure_no
+
+
 async def test_steps(store: Any) -> None:
     chat, s = await chat_with_search(store)
     msg = a.new_id()

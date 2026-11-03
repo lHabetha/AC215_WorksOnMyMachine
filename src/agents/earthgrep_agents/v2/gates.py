@@ -8,7 +8,8 @@ status=refused, the gate, the reason and what to do instead) or a warning (the t
     G2  an initial search needs >= 3 accepted examples
     G3  refine needs >= 3 positives (accepted examples + yes results); fewer than 5 checked negatives only warns
     G4  no round identical to an earlier one (search.plan_fingerprint)
-    G5  a follow-up on an earlier search runs find_feedback (record, then an accepted diagnosis) before any change
+    G5  a follow-up on an earlier search runs find_feedback (record, then an accepted diagnosis) before any change;
+        look needs none (it reads, and its relabel rests on the agent's own image of the place from this message)
     G6  warning only: 3 example rounds or 45 s before the first search
     G7  per message: at most 3 refine rounds; from 18 min only show; at 20 min or $2 nothing. A check that already
         started always finishes: gates only run before a call.
@@ -40,6 +41,7 @@ from earthgrep_agents.v2.tools.search import accepted_examples, plan_fingerprint
 log = get_logger("agents")
 
 NEEDS_SCOPE = {"find_examples", "search", "check", "show"}
+NO_G5 = {"find_feedback", "look"}
 
 
 class Phase(StrEnum):
@@ -156,7 +158,7 @@ class G5:
     gate = Gate.G5
 
     async def __call__(self, ctx: ToolContext, tool: str, inp: ToolIn) -> GateVerdict | None:
-        if tool == "find_feedback" or (search := await _target(ctx, inp)) is None:
+        if tool in NO_G5 or (search := await _target(ctx, inp)) is None:
             return None
         if not await is_follow_up(ctx, search) or await diagnosis_accepted(ctx.store, ctx.message_id, search.id):
             return None

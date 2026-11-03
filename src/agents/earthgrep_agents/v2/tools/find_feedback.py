@@ -107,8 +107,10 @@ async def record_lines(store: ChatStore, search: Search) -> tuple[list[str], lis
 
     tiers = Counter(tier_of(lab.label).value for lab in latest.values())
     marks = sum(lab.source == "user" for lab in latest.values())
+    looks = sum(lab.source == "agent" for lab in latest.values())
     L += ["", "## Labels by tier", ", ".join(f"{t} {n}" for t, n in sorted(tiers.items())) or "none"]
     L += [f"({marks} from the user's own marks)"] if marks else []
+    L += [f"({looks} set by the agent after looking at the image itself, over Haiku's)"] if looks else []
 
     rounds = await store.list_rounds(search.id)
     for i, r in enumerate(rounds):
@@ -124,6 +126,7 @@ async def record_lines(store: ChatStore, search: Search) -> tuple[list[str], lis
             lab = latest.get(res.place_id)
             L.append(
                 f"- {result_ref(r.n, res.rank)} {res.score:.4f} {tier_of(lab.label if lab else None).value}"
+                + (" (agent's look)" if lab and lab.source == "agent" else "")
                 + (f" — {lab.reason}" if lab and lab.reason else "")
                 + (f" (instead: {lab.instead})" if lab and lab.instead else "")
             )

@@ -39,8 +39,8 @@ def coarse_note(verdicts: list[CheckVerdict]) -> str | None:
     gsd = max(v.image_gsd_m or 0 for v in coarse)
     return (
         f"{len(coarse)} of {len(seen)} images were {SOURCE_LABELS.get(src, src)} at {gsd:g} m per pixel: no sharper "
-        "open imagery covers those places (e.g. NAIP skips restricted federal land), so small features cannot be "
-        "seen there; tell the user if it matters"
+        "image came for those places (none covers them, e.g. NAIP skips restricted federal land, or a sharper source "
+        "failed), so small features cannot be seen there; look at one yourself if a label matters, and tell the user"
     )
 
 

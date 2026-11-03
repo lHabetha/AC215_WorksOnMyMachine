@@ -19,6 +19,7 @@ several files). Changing an approved file puts the banner back.
 | `v2/docs/find_examples.md` | Sonnet, tool description | Sources (OSM, Wikidata, web places) and which is best for what |
 | `v2/docs/search.md` | Sonnet, tool description | initial vs refine |
 | `v2/docs/check.md` | Sonnet, tool description | The label rubric, diagnosis, re-check with a bias |
+| `v2/docs/look.md` | Sonnet, tool description | Seeing a place's image itself, relabelling over Haiku |
 | `v2/docs/show.md` | Sonnet, tool description | Filters and caps |
 | `v2/docs/find_feedback.md` | Sonnet, tool description | The record and the diagnosis form |
 | `v2/prompts/check_system.md` | Haiku, every check | How to judge one outlined place against the concept card |

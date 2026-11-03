@@ -3,7 +3,8 @@
 Targets: `results` (every potential result of a round, default the latest), `examples` (the search's examples;
 accepted = sure or likely yes) or `places` (refs e7 / r2.15). A place this search already checked keeps its label,
 unless `recheck` or a bias other than the one it was checked with (a bias change re-checks the labels that feed LR,
-so LR never mixes answers to different questions). `features` rewrites the card's features for this check only.
+so LR never mixes answers to different questions). A label the agent set itself after looking (tool look) is always
+kept: it counts over Haiku's anyway. `features` rewrites the card's features for this check only.
 
 For results, code then reports found (sure + likely yes) against the expected count, the yes-rate by rank band and
 the most common "instead" answers, and picks a diagnosis with a suggested next step (`diagnose`, thresholds from
@@ -22,6 +23,7 @@ from earthgrep.agent_schemas import (
     Diagnosis,
     EventType,
     Label,
+    LabelSource,
     Place,
     PlaceOrigin,
     Round,
@@ -36,7 +38,7 @@ from earthgrep.runlog import get_logger
 from earthgrep_agents.v2.api import ToolContext, ToolResult
 from earthgrep_agents.v2.schemas import CheckIn, CheckOut, Instead, RankBand
 from earthgrep_agents.v2.tools.checking import check_places, coarse_note
-from earthgrep_agents.v2.tools.common import ToolFail, example_refs, fail_result, load_search
+from earthgrep_agents.v2.tools.common import ToolFail, example_refs, fail_result, load_search, resolve_refs
 from earthgrep_agents.v2.tools.search import result_item
 
 log = get_logger("agents")
@@ -101,24 +103,6 @@ def diagnose(ranked: list[tuple[int, Label | None]], expected: int | None) -> tu
     return Diagnosis.ranking, top
 
 
-def _resolve(refs: list[str], examples: dict[UUID, str], rounds: dict[int, dict[int, UUID]]) -> list[UUID]:
-    by_ref = {v: k for k, v in examples.items()}
-    out: list[UUID] = []
-    bad: list[str] = []
-    for ref in refs:
-        pid = by_ref.get(ref)
-        if pid is None and ref.startswith("r") and "." in ref:
-            n, rank = ref[1:].split(".", 1)
-            pid = rounds.get(int(n), {}).get(int(rank)) if n.isdigit() and rank.isdigit() else None
-        if pid is None:
-            bad.append(ref)
-        else:
-            out.append(pid)
-    if bad:
-        raise ToolFail(ToolStatus.error, f"unknown refs {bad[:5]}", "Use e7 (example 7) or r2.15 (round 2, rank 15).")
-    return list(dict.fromkeys(out))
-
-
 class CheckTool:
     name = "check"
     input_model = CheckIn
@@ -142,7 +126,7 @@ class CheckTool:
             if not inp.places:
                 raise ToolFail(ToolStatus.error, "no places given", "Give refs like e7 or r2.15 in `places`.")
             ranks = {r.n: {x.rank: x.place_id for x in await ctx.store.results_for_round(r.id)} for r in rounds}
-            ids = set(_resolve(inp.places, example_refs(places), ranks))
+            ids = set(resolve_refs(inp.places, example_refs(places), ranks))
             return [p for p in places if p.id in ids], None
         rnd = next((r for r in rounds if r.n == inp.round), None) if inp.round else (rounds[-1] if rounds else None)
         if rnd is None:
@@ -166,8 +150,10 @@ class CheckTool:
         targets, rnd = await self._targets(ctx, search, inp)
         before = latest_labels(await ctx.store.labels_for_search(search.id))
 
-        def keep(p: Place) -> bool:
+        def keep(p: Place) -> bool:  # the agent's own label (tool look) counts over any new Haiku label: no re-check
             lab = before.get(p.id)
+            if lab is not None and lab.source is LabelSource.agent:
+                return True
             return lab is not None and not inp.recheck and (inp.bias is CheckBias.none or lab.bias is inp.bias)
 
         todo = [p for p in targets if not keep(p)]
