@@ -59,8 +59,24 @@ export default function ProcessPanel({ view }: { view: TurnView }) {
 }
 
 function Item({ item, detail }: { item: ProcessItem; detail: boolean }) {
-  if (item.kind === "thinking") return <p className="think">{item.text.trim()}</p>;
+  if (item.kind === "thinking") return <Thinking text={item.text.trim()} />;
   return <Tool item={item} detail={detail} />;
+}
+
+/** The model's thinking, two lines of it; a click shows all of it. */
+function Thinking({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <button
+      type="button"
+      className={`think ${open ? "open" : ""}`}
+      aria-expanded={open}
+      title={open ? undefined : PROCESS_WORDS.thinkingMore}
+      onClick={() => setOpen(!open)}
+    >
+      {text}
+    </button>
+  );
 }
 
 function Tool({ item, detail }: { item: ToolItem; detail: boolean }) {
@@ -91,7 +107,7 @@ function Tool({ item, detail }: { item: ToolItem; detail: boolean }) {
   );
 }
 
-/** The grid of checked chips, each with its label as a coloured edge and its score. */
+/** The grid of checked chips, each with its label as a coloured edge (the score is in its title and the large view). */
 function Chips({ checks }: { checks: ToolItem["checks"] }) {
   const [open, setOpen] = useState<number | null>(null); // the chip shown large
   const shown = checks.slice(0, CHIPS_SHOWN);
@@ -105,13 +121,12 @@ function Chips({ checks }: { checks: ToolItem["checks"] }) {
             key={c.place_id}
             type="button"
             className={`chip t-${c.label}${isCoarse(img.gsd) ? " coarse" : ""}`}
-            title={[`${TIER_WORDS[c.label]}: ${c.reason ?? ""}`, line].filter(Boolean).join("\n")}
+            title={[`${TIER_WORDS[c.label]} ${signed(c.score)}: ${c.reason ?? ""}`, line].filter(Boolean).join("\n")}
             aria-label={VIEWER_WORDS.open(TIER_WORDS[c.label], signed(c.score), line)}
             onClick={() => setOpen(i)}
           >
             {/* The same URL as the large view: the bytes Haiku was sent. */}
             {c.chip_url ? <img src={c.chip_url} alt="" loading="lazy" decoding="async" /> : <span className="no-img" />}
-            <span className="chip-score num">{signed(c.score)}</span>
             {isCoarse(img.gsd) && <span className="chip-gsd num">{imageLine(null, img.gsd)}</span>}
           </button>
         );

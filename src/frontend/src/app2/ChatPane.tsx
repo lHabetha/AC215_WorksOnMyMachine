@@ -3,7 +3,8 @@
 // a "Dig deeper" button on a place can put a message in it.
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Wordmark } from "../components/Bits";
-import { CHAT_WORDS } from "../lib/words";
+import { useConcepts } from "../lib/catalog";
+import { capitalise, CHAT_WORDS } from "../lib/words";
 import AgentTurn from "./AgentTurn";
 import StatusWord from "./StatusWord";
 import { exportRound } from "./exportRound";
@@ -91,7 +92,7 @@ export default function ChatPane({
         ) : loading ? (
           <p className="placeholder">{CHAT_WORDS.loading}</p>
         ) : turns.length === 0 ? (
-          <p className="placeholder">{CHAT_WORDS.empty}</p>
+          <Start onSend={onSend} disabled={busy} />
         ) : (
           turns.map((t) => (
             <div key={t.key} className="turn">
@@ -132,6 +133,29 @@ export default function ChatPane({
         status={busy ? <StatusWord /> : null}
       />
     </div>
+  );
+}
+
+/** A new chat: what to ask, example searches (each concept's first, as on /app) that send at a click, and what
+ * Earthgrep can see. */
+function Start({ onSend, disabled }: { onSend: (text: string) => void; disabled: boolean }) {
+  const prompts = useConcepts()
+    .flatMap((c) => c.example_prompts.slice(0, 1))
+    .slice(0, 6);
+  return (
+    <section className="start">
+      <p className="placeholder">{CHAT_WORDS.empty}</p>
+      {prompts.length > 0 && (
+        <div className="start-chips" aria-label={CHAT_WORDS.examples}>
+          {prompts.map((p) => (
+            <button key={p} type="button" disabled={disabled} onClick={() => onSend(p)}>
+              {capitalise(p)}
+            </button>
+          ))}
+        </div>
+      )}
+      <p className="start-about">{CHAT_WORDS.sees}</p>
+    </section>
   );
 }
 

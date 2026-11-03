@@ -1,17 +1,17 @@
 // /app2's map, in the middle pane: satellite imagery on a globe. It follows its pane when a border is dragged or a
 // sidebar folds, and keeps the same place in the middle. The map has its own pane, so nothing covers it and fits
 // need only a small margin (MAP_PADDING). The listed places and the search area boxed in: placesLayer.ts; the area's
-// name sits over the map's top left corner (AreaTag).
+// name sits over the map's top left corner (AreaTag), what the dots' colours mean over its bottom left (Legend).
 import { Component, useEffect, useRef, useState, type ReactNode } from "react";
 import { MapLibreMap, NavigationControl, setWorkerUrl, type LngLatBoundsLike, type PaddingOptions } from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { IMAGERY_CREDIT } from "../lib/imagery";
 import { IMAGERY_FILL_TILES, registerImageryFill } from "../lib/imageryFill";
-import { AREA_WORDS, FINDS_WORDS } from "../lib/words";
+import { AREA_WORDS, FINDS_WORDS, LEGEND_WORDS, TIER_ORDER, TIER_WORDS } from "../lib/words";
 import { shownScope } from "./exportRound";
 import { IconFit } from "./icons";
 import { usePlacesLayer } from "./placesLayer";
-import { usePicked } from "./results";
+import { TIER_COLOR, tierCounts, usePicked } from "./results";
 import { showAllPlaces, useApp2 } from "./store";
 import { searchArea } from "./turn";
 
@@ -22,6 +22,7 @@ registerImageryFill();
 const MAP_PADDING: PaddingOptions = { top: 48, bottom: 48, left: 48, right: 48 };
 const START: LngLatBoundsLike = [-125, 24.4, -66.9, 49.4];
 const AEF = "The AlphaEarth Foundations Satellite Embedding dataset is produced by Google and Google DeepMind.";
+const TOWNS = "Town names: GeoNames (CC BY 4.0)."; // the results' "6 km NW of Amherst, MA" (towns.ts)
 
 /** Without WebGL MapLibre cannot start; the chat and the results still work. */
 export default function MapPane({ onMap }: { onMap?: (m: MapLibreMap | null) => void }) {
@@ -37,7 +38,26 @@ export default function MapPane({ onMap }: { onMap?: (m: MapLibreMap | null) => 
       />
       <AreaTag />
       <ShowAll />
+      <Legend />
     </NoMap>
+  );
+}
+
+/** What the dots' colours mean: one entry per tier on the map, probably-not faded as its dots are. */
+function Legend() {
+  const { places } = usePicked();
+  const counts = tierCounts(places);
+  const tiers = TIER_ORDER.filter((t) => counts[t]);
+  if (!tiers.length) return null;
+  return (
+    <ul className="map-legend" aria-label={LEGEND_WORDS.title} title={LEGEND_WORDS.title}>
+      {tiers.map((t) => (
+        <li key={t} data-tier={t}>
+          <span className="legend-dot" style={{ background: TIER_COLOR[t] }} aria-hidden="true" />
+          {TIER_WORDS[t]}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -110,7 +130,7 @@ function Canvas({ onMap }: { onMap?: (m: MapLibreMap | null) => void }) {
       },
       bounds: START,
       fitBoundsOptions: { padding: MAP_PADDING },
-      attributionControl: { compact: true, customAttribution: AEF },
+      attributionControl: { compact: true, customAttribution: [AEF, TOWNS] },
       renderWorldCopies: false,
       maxPitch: 0,
     });

@@ -473,9 +473,19 @@ body.eg2-dragging .eg2 .pane {
   margin-top: 10px;
 }
 .eg2 .think {
+  display: -webkit-box;
+  width: 100%;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   color: var(--muted);
-  white-space: pre-wrap;
   font-style: italic;
+  text-align: left;
+  white-space: pre-wrap;
+}
+.eg2 .think.open {
+  display: block;
 }
 .eg2 .tool-line {
   display: flex;
@@ -578,17 +588,6 @@ body.eg2-dragging .eg2 .pane {
   width: 100%;
   height: 100%;
   object-fit: cover;
-}
-.eg2 .chip-score {
-  position: absolute;
-  right: 2px;
-  bottom: 3px;
-  padding: 0 3px;
-  border-radius: 3px;
-  background: rgb(11 16 20 / 0.75);
-  color: var(--tc);
-  font-size: 10px;
-  line-height: 14px;
 }
 .eg2 .t-sure_yes {
   --tc: var(--t-sure_yes);
@@ -983,6 +982,9 @@ body.eg2-dragging .eg2 .pane {
 .eg2 .finds-head strong {
   font-weight: 500;
 }
+.eg2 .finds-of {
+  color: var(--muted);
+}
 .eg2 .finds-all {
   color: var(--phosphor);
   font-size: 13px;
@@ -1026,4 +1028,69 @@ body.eg2-dragging .eg2 .pane {
 /* The area's name leaves room for the button. */
 .eg2 .area-tag {
   max-width: calc(100% - 200px);
+}
+
+/* ---------- the map's key to its dots ---------- */
+.eg2 .map-legend {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  max-width: calc(100% - 96px);
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: rgb(11 16 20 / 0.82);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: 12px;
+  color: var(--ink);
+  pointer-events: none;
+}
+.eg2 .map-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.eg2 .legend-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.eg2 .map-legend [data-tier="likely_no"] .legend-dot {
+  opacity: 0.4;
+}
+
+/* ---------- a new chat ---------- */
+.eg2 .start {
+  display: grid;
+  gap: 16px;
+}
+.eg2 .start-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.eg2 .start-chips button {
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink);
+  font-size: 13px;
+}
+.eg2 .start-chips button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+@media (hover: hover) {
+  .eg2 .start-chips button:not(:disabled):hover {
+    box-shadow: inset 0 0 0 1px rgb(227 236 231 / 0.32);
+  }
+}
+.eg2 .start-about {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
 }

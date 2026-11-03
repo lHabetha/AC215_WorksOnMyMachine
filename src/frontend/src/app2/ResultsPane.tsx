@@ -1,20 +1,30 @@
 // The results sidebar (right): what the shown search found. On top, the search and the area it scanned, how sure the
 // check is about the places (a tier bar whose counts jump to their group) and a Default / All / Sure filter; then the
-// places grouped by Haiku's tier, most to least sure, each with its image, check score and search score; at most 250
-// rows. A row (or a dot on the map, or a picture under the answer) opens the place's own page (PlaceDetail) and the
-// map flies to it; Back returns to the list where it was.
+// places grouped by Haiku's tier, most to least sure, each with its image, nearest town and the check's reason (the
+// scores are on the place's page); at most 250 rows. A row (or a dot on the map, or a picture under the answer) opens
+// the place's own page (PlaceDetail) and the map flies to it; Back returns to the list where it was.
 import { useEffect, useRef, useState } from "react";
-import { regionName, useRegions } from "../lib/catalog";
 import { FILTER_WORDS, FINDS_WORDS, TIER_WORDS, type TierId } from "../lib/words";
 import { exportRound, shownRound, shownScope } from "./exportRound";
 import { Thumb, TierBar } from "./FindsCard";
 import PlaceDetail from "./PlaceDetail";
 import { ResultPreview } from "./ResultPreview";
 import { useResultPreview } from "./usePreview";
-import { byTier, checkScore, MAX_SHOWN, signed, TIER_COLOR, usePicked } from "./results";
+import { byTier, MAX_SHOWN, TIER_COLOR, usePicked } from "./results";
 import { setApp2, useApp2, type Filter } from "./store";
+import { usePlaceWords } from "./towns";
 import type { Listed } from "./turn";
 import "./results.css";
+
+/** Scrolls `el` into view inside its pane only, below the sticky filter. scrollIntoView also scrolls every ancestor,
+ * the app's own root (overflow hidden) included, which shifted the whole app up and left an empty band at the bottom. */
+function scrollInPane(el: HTMLElement, block: "start" | "center") {
+  const pane = el.closest<HTMLElement>(".pane-body");
+  if (!pane) return;
+  const sticky = pane.querySelector<HTMLElement>(".results-filter")?.offsetHeight ?? 0;
+  const top = el.getBoundingClientRect().top - pane.getBoundingClientRect().top + pane.scrollTop - sticky;
+  pane.scrollTop = block === "start" ? top - 8 : top - (pane.clientHeight - sticky - el.offsetHeight) / 2;
+}
 
 const FILTERS = Object.keys(FILTER_WORDS) as Filter[];
 
@@ -56,7 +66,7 @@ function List({
   last: string | null;
 }) {
   const view = useApp2((s) => s.view);
-  const regions = useRegions();
+  const where = usePlaceWords();
   const list = useRef<HTMLDivElement>(null);
   const preview = useResultPreview();
   const scope = view ? shownScope(view) : null;
@@ -67,12 +77,14 @@ function List({
   useEffect(() => {
     if (!last) return;
     const row = list.current?.querySelector<HTMLElement>(`[data-place="${CSS.escape(last)}"]`);
-    row?.scrollIntoView({ block: "center" });
+    if (row) scrollInPane(row, "center");
     // Only when the list comes back.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const toTier = (t: TierId) =>
-    list.current?.querySelector<HTMLElement>(`section[data-tier="${t}"]`)?.scrollIntoView({ block: "start" });
+  const toTier = (t: TierId) => {
+    const section = list.current?.querySelector<HTMLElement>(`section[data-tier="${t}"]`);
+    if (section) scrollInPane(section, "start");
+  };
 
   return (
     <div className="results-body">
@@ -128,7 +140,7 @@ function List({
                 <Row
                   key={p.place_id}
                   p={p}
-                  where={p.region ? regionName(regions, p.region) : `${p.lat.toFixed(3)}, ${p.lon.toFixed(3)}`}
+                  where={where(p)}
                   hover={preview.rowProps(p)}
                   describedBy={preview.describedBy(p)}
                 />
@@ -144,16 +156,15 @@ function List({
 
 function Row(props: {
   p: Listed;
-  where: string; // its region's name, or its coordinates
+  where: string; // its nearest town, else its region's name, else its coordinates
   hover: ReturnType<ReturnType<typeof useResultPreview>["rowProps"]>;
   describedBy?: string;
 }) {
   const { p } = props;
-  const score = checkScore(p);
   const reason = p.check?.reason ?? p.reason;
   return (
     <li className="result-row" {...props.hover}>
-      <Thumb p={p} size="sm" decorative onOpen={() => setApp2({ selected: p.place_id })} />
+      <Thumb p={p} where={props.where} size="sm" decorative onOpen={() => setApp2({ selected: p.place_id })} />
       <button
         type="button"
         className="result"
@@ -164,16 +175,6 @@ function Row(props: {
         <span className="result-head">
           <span className="result-rank num">#{p.rank}</span>
           <span className="result-where">{props.where}</span>
-          {score !== null && (
-            <span className="result-check num" title="Check score, −1 to +1">
-              <span className="sr-only">, check </span>
-              {signed(score)}
-            </span>
-          )}
-          <span className="result-score num" title="Search score">
-            <span className="sr-only">, search score </span>
-            {p.score.toFixed(2)}
-          </span>
         </span>
         {reason && <span className="result-reason">{reason}</span>}
       </button>
