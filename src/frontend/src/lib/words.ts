@@ -216,6 +216,10 @@ export const fileSize = (bytes: number) =>
 export const FINAL_WORDS = {
   newSearch: "New search",
   showAgain: "Show on the map",
+  reload: "Show results again",
+  reloading: "Loading the results…",
+  reloadFailed: "The results did not load.",
+  reloadEmpty: "No results were saved for this answer.",
   question: "Question",
   export: "Export",
   cantAnswer: (reason: string | null) =>

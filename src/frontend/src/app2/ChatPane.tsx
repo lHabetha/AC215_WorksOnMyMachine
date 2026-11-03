@@ -22,6 +22,7 @@ interface Props {
   onStop: () => void;
   onPickSearch?: (searchId: string | null) => void;
   onRetry?: (key: string) => void;
+  onReload?: (key: string) => void; // "Show results again" on an old answer
   about?: Pick | null; // the clicked search the next message is about
 }
 
@@ -34,6 +35,7 @@ export default function ChatPane({
   onStop,
   onPickSearch,
   onRetry,
+  onReload,
   about,
 }: Props) {
   // The map and the results show the latest turn with a round, or the one whose "Show" the user clicked. A message
@@ -112,6 +114,13 @@ export default function ChatPane({
                 shown={t.key === shownKey}
                 onExport={exportRound}
                 onRetry={onRetry && (() => onRetry(t.key))}
+                onReload={
+                  onReload &&
+                  (() => {
+                    setPicked(t.key); // its results go on the map and into the list as they come
+                    onReload(t.key);
+                  })
+                }
                 onShow={(searchId) => {
                   setPicked(t.key);
                   onPickSearch?.(searchId);

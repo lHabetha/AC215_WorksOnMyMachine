@@ -2,13 +2,13 @@
 // never waits silently: a turn with no news for 45 s offers Retry, an error from the agent is shown in the turn, and a
 // turn ended here (Stop, Retry, a lost connection) stops looking busy at once.
 import { useEffect, useMemo, useState } from "react";
-import { CHAT_WORDS } from "../lib/words";
+import { CHAT_WORDS, FINAL_WORDS } from "../lib/words";
 import { useCostShown } from "./features";
 import FinalMessage, { type ExportFormat } from "./FinalMessage";
 import FindsCard from "./FindsCard";
 import ProcessPanel from "./ProcessPanel";
 import { foldTurn, type JobEvent, type TurnView } from "./turn";
-import { isRunning, isStalled, type Turn } from "./useChat";
+import { isHistory, isRunning, isStalled, type Turn } from "./useChat";
 
 /** The current time, ticking every `ms` while `on`. */
 function useNow(on: boolean, ms = 5000) {
@@ -29,6 +29,7 @@ export default function AgentTurn({
   onShow,
   onExport,
   onRetry,
+  onReload,
   onOpenFinds,
 }: {
   turn: Turn;
@@ -36,6 +37,7 @@ export default function AgentTurn({
   onShow?: (searchId: string | null) => void;
   onExport?: (view: TurnView, format: ExportFormat) => void;
   onRetry?: () => void; // send the same message again
+  onReload?: () => void; // "Show results again": an old answer's results from the saved chat
   onOpenFinds?: (view: TurnView, placeId: string | null) => void; // a found place's page, or all of them
 }) {
   const folded = useMemo(() => foldTurn(turn.events as JobEvent[]), [turn.events]);
@@ -74,6 +76,7 @@ export default function AgentTurn({
         onExport={onExport}
         onShow={shown || !onShow ? undefined : () => onShow(view.final?.search_id ?? null)}
       />
+      {onReload && <Reload turn={turn} view={view} onReload={onReload} />}
       {view.final && view.final.kind !== "cancelled" && onOpenFinds && (
         <FindsCard view={view} onOpen={(placeId) => onOpenFinds(view, placeId)} />
       )}
@@ -84,6 +87,27 @@ export default function AgentTurn({
         </p>
       )}
     </div>
+  );
+}
+
+/** An answer older than 24 h comes back as text only: one click loads its results again (map, list, images). */
+export function Reload({ turn, view, onReload }: { turn: Turn; view: TurnView; onReload: () => void }) {
+  if (turn.replay === "empty") return <p className="agent-note">{FINAL_WORDS.reloadEmpty}</p>;
+  const old = isHistory(turn) && !!view.final?.search_id && Object.keys(view.rounds).length === 0;
+  if (!old) return null;
+  if (turn.replay === "loading")
+    return (
+      <p className="agent-status" role="status">
+        {FINAL_WORDS.reloading}
+      </p>
+    );
+  return (
+    <p className="reload-row">
+      {turn.replay === "failed" && <span className="agent-error">{FINAL_WORDS.reloadFailed} </span>}
+      <button type="button" className="reload-results" onClick={onReload}>
+        {FINAL_WORDS.reload}
+      </button>
+    </p>
   );
 }
 
