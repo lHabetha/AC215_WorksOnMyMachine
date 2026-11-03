@@ -104,10 +104,14 @@ class ChatStore(Protocol):
     async def steps_for_message(self, message_id: UUID) -> list[Step]: ...
 
 
+SOURCE_RANK = {"haiku": 0, "agent": 1, "user": 2}  # which label counts: user over the agent's own look over Haiku
+
+
 def latest_labels(labels: list[Label]) -> dict[UUID, Label]:
-    """The label that counts per place: a user's mark beats Haiku's, then the newest wins."""
+    """The label that counts per place: a user's mark beats the agent's (it looked at the image itself, tool `look`),
+    which beats Haiku's; then the newest wins."""
     best: dict[UUID, Label] = {}
-    for lab in sorted(labels, key=lambda x: (x.source == "user", x.created_at)):
+    for lab in sorted(labels, key=lambda x: (SOURCE_RANK.get(x.source, 0), x.created_at)):
         best[lab.place_id] = lab
     return best
 

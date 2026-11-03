@@ -3,7 +3,8 @@ model (P40a) and `make up` with EARTHGREP_FAKES=1.
 
 - FakeSearch: earthgrep.search_v2.SearchV2 over random places in the bbox of the scope's US states;
 - FakeChecker: labels by a hash of the place id (about a third yes), streams verdicts; with `chip_store` it also
-  stores a synthetic outlined chip per place (so /api/v1/chips/{id} serves an image on the laptop stack);
+  stores a synthetic outlined chip per place (so /api/v1/chips/{id} serves an image on the laptop stack); it is
+  the PlaceImages of `look` too (synthetic chips);
 - FakeChipSource: checker.ChipSource with synthetic outlined JPEG chips (for HaikuChecker tests);
 - FakeMeter: books fixed costs per call into `calls` (LlmCall rows), no Anthropic;
 - ListSink: keeps emitted events in a list;
@@ -50,7 +51,15 @@ from earthgrep.search_v2 import (
     scan_cells,
 )
 from earthgrep_agents.settings import AgentSettings
-from earthgrep_agents.v2.api import CallContext, CheckRequest, CheckVerdict, OnVerdict, Reservation, ToolContext
+from earthgrep_agents.v2.api import (
+    CallContext,
+    CheckItem,
+    CheckRequest,
+    CheckVerdict,
+    OnVerdict,
+    Reservation,
+    ToolContext,
+)
 
 STATES = {s["id"]: s for s in us_states()}
 FAKE_BUILD = "fake-v2"
@@ -261,6 +270,17 @@ class FakeChecker:
             out.append(v)
         return out
 
+    async def chip(self, item: CheckItem, size_m: float, px: int) -> dict[str, Any]:
+        """api.PlaceImages: a synthetic outlined chip (no imagery where `fail_every` makes the check fail)."""
+        from earthgrep_agents.backends import ChipUnavailable
+
+        if self.fail_every and _h(round(item.lon, 6), round(item.lat, 6)) % self.fail_every == 0:
+            raise ChipUnavailable("no image here (fake)")
+        chip = fake_chip(item.lon, item.lat, item.geometry, size_m, px)
+        if self.chip_store is not None:
+            await self.chip_store(str(chip["chip_id"]), chip["image_bytes"])
+        return chip
+
 
 class FakeMeter:
     """Implements Meter without Anthropic: every call costs `usd_per_call` and books an LlmCall row in `calls`.
@@ -318,8 +338,9 @@ async def make_context(
     """A ToolContext on fakes with a fresh chat (no search yet)."""
     store = store or InMemoryChatStore()
     chat = await store.create_chat(user_id, title="test")
+    checker = FakeChecker()
     return ToolContext(
         job_id=uuid.uuid4().hex, user_id=user_id, chat_id=chat.id, message_id=uuid.uuid4(), store=store,
-        search=FakeSearch(), checker=FakeChecker(), meter=FakeMeter(), events=ListSink(),
-        settings=settings or AgentSettings(_env_file=None), run_id="test-run",
+        search=FakeSearch(), checker=checker, meter=FakeMeter(), events=ListSink(),
+        settings=settings or AgentSettings(_env_file=None), run_id="test-run", images=checker,
     )  # fmt: skip

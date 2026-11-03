@@ -14,8 +14,10 @@ Both return the same Chip for the same square (Web Mercator, north up, px x px) 
 pc_tiler method (chosen 20 Oct 2026 after measuring three; numbers in docs/ms2/tools.md):
   1. Register ONE mosaic search once (`POST /mosaic/register`: collection naip, datetime >= naip_since, newest
      first). Its id is a hash of the search, so it is stable; it is cached 24 h and re-registered on a 404.
-  2. Per chip, `GET /mosaic/{id}/{lon},{lat}/assets` lists the NAIP items over the centre (~0.2 s, served from the
-     registered search: no STAC /search call, which is what throttled the atlas run on 17 Oct).
+  2. Per chip, `GET /mosaic/{id}/point/{lon},{lat}/assets` lists the NAIP items over the centre (~0.2 s, served from
+     the registered search: no STAC /search call, which is what throttled the atlas run on 17 Oct). Planetary
+     Computer dropped the older `/mosaic/{id}/{lon},{lat}/assets` route (404 for every point, seen 2 Nov 2026), so
+     with that route every chip on this backend failed and the router fell through to Esri or Sentinel-2.
   3. `GET /item/bbox/...png` crops the chosen item server-side to the chip square in Web Mercator (~0.9 s for 512 px
      at any size from 200 m to 2 km). Planetary Computer reads the COG next to the data, so nothing large crosses
      the Atlantic (the NAIP blobs are in West Europe; direct COG reads from here took 1-10 s per 400 m chip and
@@ -116,7 +118,7 @@ async def _assets(ctx: ToolContext, sid: str, lon: float, lat: float) -> list[di
         return hit
     async with ctx.semaphore("pc", s.pc_max_concurrency):
         r = await ctx.request(
-            "pc", "GET", f"{s.pc_data_url}/mosaic/{sid}/{lon:.6f},{lat:.6f}/assets", timeout_s=s.pc_timeout_s
+            "pc", "GET", f"{s.pc_data_url}/mosaic/{sid}/point/{lon:.6f},{lat:.6f}/assets", timeout_s=s.pc_timeout_s
         )
     items = [{"id": i["id"], "bbox": i.get("bbox")} for i in r.json()]
     await ctx.cache.set_json("naip", key, items)

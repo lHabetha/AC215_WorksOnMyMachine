@@ -1,6 +1,7 @@
 """Interfaces of the v2 agent (contract P08, docs/agent/CONTRACTS.md): what a tool gets (ToolContext), what it
 returns (ToolResult), and the parts it talks to: Gate, Checker (Haiku), Meter (the only Anthropic client), EventSink,
-the search service (earthgrep.search_v2.SearchV2) and the chat store (earthgrep.chats.ChatStore).
+the search service (earthgrep.search_v2.SearchV2), the chat store (earthgrep.chats.ChatStore) and PlaceImages (what
+the tool `look` shows the agent).
 Fakes for each: earthgrep_agents.v2.fakes.
 
 Owners: the loop, gates, meter, step recorder (agent 2); checker (agent 6); tools (agents 5, 6, 7).
@@ -120,6 +121,16 @@ class CheckRequest(BaseModel):
 OnVerdict = Callable[[CheckVerdict], Awaitable[None]]
 
 
+class PlaceImages(Protocol):
+    """One place's outlined image for the agent's own look (tool `look`), from the same imagery router and rate-limit
+    cooldown as the checks (sharpest source first). Implemented by the checkers (HaikuChecker, FakeChecker)."""
+
+    async def chip(self, item: CheckItem, size_m: float, px: int) -> dict[str, Any]:
+        """chip_id, image_bytes, source, native_gsd_m, effective_gsd_m, captured, coverage. Raises ChipUnavailable
+        (no imagery) or ToolError."""
+        ...
+
+
 class Checker(Protocol):
     """Checks every item (settings.haiku_concurrency at once), calling on_verdict as each answer arrives (the app's
     check_result events). Always finishes a started check, also past G7 and after cancel."""
@@ -158,6 +169,7 @@ class ToolResult:
     full: dict[str, Any] | None = None  # the full output for agent_steps.output ("one click away"); default output
     reply_now: bool = False  # the next model call gets no tools (not_possible, a question to the user)
     search_id: UUID | None = None  # the search this call opened or worked on (becomes the active one)
+    blocks: list[dict[str, Any]] = field(default_factory=list)  # tool_result content after the output (look's images)
 
 
 class Tool(Protocol):
@@ -166,6 +178,15 @@ class Tool(Protocol):
     output_model: type[ToolOut]
 
     async def run(self, ctx: ToolContext, inp: Any) -> ToolResult: ...
+
+
+@dataclass(frozen=True)
+class Sight:
+    """A place the agent saw with `look` in this message: a relabel must point at one."""
+
+    chip_id: str | None
+    source: str | None
+    m_per_px: float | None
 
 
 @dataclass
@@ -189,6 +210,9 @@ class ToolContext:
     started: float = field(default_factory=time.monotonic)
     refine_rounds: int = 0  # refine rounds run in this message
     handles: dict[str, UUID] = field(default_factory=dict)  # "s1" -> search id, filled from the store
+    images: PlaceImages | None = None  # the tool `look` answers "not available" without
+    seen: dict[UUID, Sight] = field(default_factory=dict)  # places `look` showed the agent in this message
+    look_images: int = 0  # images `look` sent the agent in this message
 
     def call(self, purpose: LlmPurpose) -> CallContext:
         return CallContext(

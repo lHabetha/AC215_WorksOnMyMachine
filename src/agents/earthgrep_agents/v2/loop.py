@@ -201,7 +201,11 @@ class Turn:
                 return _error(call_id, f"{name} failed: {type(e).__name__}. Try again or change course.")
             res.output.warnings += [f"{w.gate.value}: {w.message}. {w.next}" for w in warnings]
             await self.after_tool(name, inp, res)
-        return {"type": "tool_result", "tool_use_id": call_id, "content": res.output.model_dump_json()}
+        out = res.output.model_dump_json()
+        if res.blocks:  # look's images follow the output JSON in the same tool_result
+            content = [{"type": "text", "text": out}, *res.blocks]
+            return {"type": "tool_result", "tool_use_id": call_id, "content": content}
+        return {"type": "tool_result", "tool_use_id": call_id, "content": out}
 
     def watch_scope(self, name: str, inp: ToolIn, res: ToolResult) -> None:
         """Never narrow or change the user's area silently: after a set_scope that failed, a set_scope that succeeds

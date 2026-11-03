@@ -234,6 +234,7 @@ class ExampleSource(StrEnum):
 class LabelSource(StrEnum):
     haiku = "haiku"
     user = "user"
+    agent = "agent"  # the v2 agent's own label after it looked at the place's image (tool `look`)
 
 
 class PlaceOrigin(StrEnum):
@@ -469,7 +470,7 @@ class Result(Record):
 
 class Label(Record):
     """A check verdict. Belongs to exactly one search (no label crosses searches). The latest label of a place wins;
-    a user's mark beats Haiku's."""
+    a user's mark beats the agent's own look, which beats Haiku's."""
 
     id: UUID
     search_id: UUID

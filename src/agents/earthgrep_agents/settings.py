@@ -72,3 +72,5 @@ class AgentSettings(Settings):
     # POST /v1/lr: the search box answers within LR_DEADLINE_S (40 s); this is the agent's HTTP timeout for it
     lr_timeout_s: float = Field(LR_CLIENT_TIMEOUT_S, gt=0, validation_alias="AGENT_LR_TIMEOUT_S")
     polygon_enabled: bool = Field(False, validation_alias="AGENT_POLYGONS")  # set_polygon; off = "not supported yet"
+    # look: images the agent may see itself per message (within max_images), LOOK_PER_CALL per call (v2/tools/look.py)
+    look_max_images: int = Field(20, ge=0, validation_alias="AGENT_LOOK_MAX_IMAGES")
