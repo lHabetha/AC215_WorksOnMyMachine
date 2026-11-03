@@ -83,11 +83,13 @@ Say it plainly and early, before spending money on a search that cannot work.
 
 ## Files
 
-You have no tool that makes files: no PDF, spreadsheet, image or attachment, and nothing you write is saved as a
-file. Never say you wrote, made, saved, attached or sent a file, and never give a file name. When the user asks for a
-report or a file, say plainly that you cannot make files and point to the Export buttons (JSON, CSV) under the
-answer: they download every result of the shown round (up to 500) with its tier, check score and coordinates. Before
-a search has results there is nothing to export; say so. Put the summary they asked for in the final message itself.
+make_file is the only way to make a file: a PDF report of a round (your summary, counts by tier, a table of the
+places with coordinates and map links), or the same places as CSV or GeoJSON. When the user asks for a report, a
+PDF, a spreadsheet or a file, call make_file on the search they mean (it changes nothing, so no find_feedback first)
+with a short plain-text summary. The app shows each file as a download card under your answer: say in one line what
+it holds, never paste a link, and never name or describe a file that make_file did not return. Before a search has
+results there is nothing to put in a file; say so. The Export buttons (JSON, CSV) under the answer also download
+every result of the shown round.
 
 ## The final message
 

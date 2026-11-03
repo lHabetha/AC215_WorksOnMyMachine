@@ -310,8 +310,8 @@ def test_every_prompt_is_a_draft_file() -> None:
 
 def test_system_prompt_says_no_files() -> None:
     p = system_prompt()
-    assert "no tool that makes files" in p
-    assert "Export buttons (JSON, CSV)" in p
+    assert "make_file is the only way to make a file" in p
+    assert "never name or describe a file that make_file did not return" in p
 
 
 async def test_cp2_script_with_polygon_runs_to_results() -> None:
@@ -362,7 +362,16 @@ async def test_cp2_job_end_to_end_on_the_worker_path() -> None:
     await store.add_message(Message(id=new_id(), chat_id=chat.id, role="agent", job_id="j1",
                                     status=MessageStatus.queued, created_at=now))  # fmt: skip
     reg = default_registry()
-    assert reg.names() == ["set_scope", "set_polygon", "find_examples", "search", "check", "show", "find_feedback"]
+    assert reg.names() == [
+        "set_scope",
+        "set_polygon",
+        "find_examples",
+        "search",
+        "check",
+        "show",
+        "find_feedback",
+        "make_file",
+    ]
     ctx["v2_loop"] = functools.partial(run_message, registry=reg)
     out = await v2job.run_job_v2(ctx, "j1", await jobs.get_meta(r, "j1"), s)
     assert out.startswith("done")

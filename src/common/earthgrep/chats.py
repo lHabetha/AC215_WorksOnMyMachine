@@ -1,8 +1,8 @@
 """Chat store of the search agent v2 (contract P04, docs/agent/CONTRACTS.md): chats, messages, searches, scopes,
-places, rounds, results, labels and agent steps, as earthgrep.agent_schemas records.
+places, rounds, results, labels, agent steps and the files make_file wrote, as earthgrep.agent_schemas records.
 
 `ChatStore` is the interface; `InMemoryChatStore` backs tests, fakes and `make up`; the Postgres store (P11,
-migrations 0004-0007) passes the same test suite (src/common/tests/test_chats.py, fixture `store`).
+migrations 0004-0008) passes the same test suite (src/common/tests/test_chats.py, fixture `store`).
 
 Rules every implementation keeps:
 - Ownership: chat reads take the caller's user_id; another user's or a deleted chat reads as None (the API's 404).
@@ -10,6 +10,7 @@ Rules every implementation keeps:
   place belongs to another search.
 - Handles: `open_search` gives the chat's next handle (s1, s2, ...) and makes the search active.
 - Records are returned as copies; change them through the store's methods.
+- Files: `get_file` takes the caller's user id like a chat read; another user's file, or one of a deleted chat, is None.
 The cost ledger (llm_calls) is written by the Meter (earthgrep_agents.v2.api.Meter), not through this store; `usage`
 only reads it.
 """
@@ -21,6 +22,7 @@ from uuid import UUID
 
 from earthgrep.agent_schemas import (
     Chat,
+    ChatFile,
     ConceptCard,
     Label,
     Message,
@@ -103,6 +105,11 @@ class ChatStore(Protocol):
     async def steps_for_search(self, search_id: UUID) -> list[Step]: ...
     async def steps_for_message(self, message_id: UUID) -> list[Step]: ...
 
+    # files make_file wrote (metadata + bytes); reads by the owner only
+    async def add_file(self, file: ChatFile, content: bytes) -> ChatFile: ...
+    async def get_file(self, file_id: UUID, user_id: str) -> tuple[ChatFile, bytes] | None: ...
+    async def files_for_message(self, message_id: UUID) -> list[ChatFile]: ...
+
 
 def latest_labels(labels: list[Label]) -> dict[UUID, Label]:
     """The label that counts per place: a user's mark beats Haiku's, then the newest wins."""
@@ -129,6 +136,7 @@ class InMemoryChatStore:
         self.results: dict[UUID, list[Result]] = {}
         self.labels: list[Label] = []
         self.steps: dict[UUID, Step] = {}
+        self.files: dict[UUID, tuple[ChatFile, bytes]] = {}
 
     @staticmethod
     def _copy[T: Any](rec: T) -> T:
@@ -336,3 +344,23 @@ class InMemoryChatStore:
     async def steps_for_message(self, message_id: UUID) -> list[Step]:
         ss = sorted((s for s in self.steps.values() if s.message_id == message_id), key=lambda s: s.seq)
         return [self._copy(s) for s in ss]
+
+    # files
+    async def add_file(self, file: ChatFile, content: bytes) -> ChatFile:
+        self._need(self.chats, file.chat_id, "chat")
+        if file.size != len(content):
+            raise StoreError(f"file {file.id}: size {file.size} != {len(content)} bytes")
+        if file.id in self.files:
+            raise StoreError(f"file {file.id} exists")
+        self.files[file.id] = (self._copy(file), bytes(content))
+        return self._copy(file)
+
+    async def get_file(self, file_id: UUID, user_id: str) -> tuple[ChatFile, bytes] | None:
+        found = self.files.get(file_id)
+        if found is None or self._own(found[0].chat_id, user_id) is None:
+            return None
+        return self._copy(found[0]), found[1]
+
+    async def files_for_message(self, message_id: UUID) -> list[ChatFile]:
+        fs = sorted((f for f, _ in self.files.values() if f.message_id == message_id), key=lambda f: f.created_at)
+        return [self._copy(f) for f in fs]

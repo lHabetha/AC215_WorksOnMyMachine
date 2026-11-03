@@ -336,6 +336,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chats/{chat_id}/files/{file_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description A file the agent wrote in this chat (make_file: PDF report, CSV, GeoJSON); `file` events carry its url. Always an attachment, never sniffed, sandboxed. Other users' or deleted chats: 404. */
+        get: operations["getChatFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -546,13 +563,13 @@ export interface components {
             /** @description v2: Anthropic cost of this job so far (from the ledger) */
             cost_usd?: number | null;
         };
-        /** @description Append-only job event. Known types: status, plan, message, results, error, tool, seeds, check; v2 (1.3.0): thinking, tool_start, tool_end, searches, scope, examples, check_result, round, show, cost, final. Clients must ignore unknown types. */
+        /** @description Append-only job event. Known types: status, plan, message, results, error, tool, seeds, check; v2 (1.3.0): thinking, tool_start, tool_end, searches, scope, examples, check_result, round, show, cost, final; file (1.3.6). Clients must ignore unknown types. */
         Event: {
             seq: number;
             type: string;
             /** Format: date-time */
             at: string;
-            data: components["schemas"]["StatusData"] | components["schemas"]["PlanData"] | components["schemas"]["MessageData"] | components["schemas"]["ResultsData"] | components["schemas"]["ErrorBody"] | components["schemas"]["ToolData"] | components["schemas"]["SeedsData"] | components["schemas"]["CheckData"] | components["schemas"]["ThinkingDelta"] | components["schemas"]["ToolStart"] | components["schemas"]["ToolEnd"] | components["schemas"]["SearchesData"] | components["schemas"]["ScopeData"] | components["schemas"]["ExamplesData"] | components["schemas"]["CheckResultData"] | components["schemas"]["RoundData"] | components["schemas"]["ShowData"] | components["schemas"]["CostData"] | components["schemas"]["FinalData"] | {
+            data: components["schemas"]["StatusData"] | components["schemas"]["PlanData"] | components["schemas"]["MessageData"] | components["schemas"]["ResultsData"] | components["schemas"]["ErrorBody"] | components["schemas"]["ToolData"] | components["schemas"]["SeedsData"] | components["schemas"]["CheckData"] | components["schemas"]["ThinkingDelta"] | components["schemas"]["ToolStart"] | components["schemas"]["ToolEnd"] | components["schemas"]["SearchesData"] | components["schemas"]["ScopeData"] | components["schemas"]["ExamplesData"] | components["schemas"]["CheckResultData"] | components["schemas"]["RoundData"] | components["schemas"]["ShowData"] | components["schemas"]["CostData"] | components["schemas"]["FileData"] | components["schemas"]["FinalData"] | {
                 [key: string]: unknown;
             };
         };
@@ -798,6 +815,28 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** @description A file make_file wrote: the app shows a download card under the answer. */
+        FileData: {
+            /** Format: uuid */
+            file_id: string;
+            /** Format: uuid */
+            search_id?: string | null;
+            round?: number | null;
+            format: components["schemas"]["FileFormat"];
+            name: string;
+            media_type: string;
+            size: number;
+            places: number;
+            /** @description /api/v1/chats/{chat_id}/files/{file_id} */
+            url: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * @description What make_file writes: a PDF report, or every result as CSV or GeoJSON.
+         * @enum {string}
+         */
+        FileFormat: "pdf" | "csv" | "geojson";
         FinalData: {
             kind: components["schemas"]["FinalKind"];
             text: string;
@@ -1860,6 +1899,33 @@ export interface operations {
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
             501: components["responses"]["Error"];
+        };
+    };
+    getChatFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: string;
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file, as an attachment (Content-Disposition carries its name) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                    "text/csv": string;
+                    "application/geo+json": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
 }

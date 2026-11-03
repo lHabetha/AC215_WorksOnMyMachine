@@ -5,6 +5,7 @@ events, the browser polls GET /jobs/{id}?after=. Also serves the built frontend 
 Layout: `app` (root) = /health for the compose healthcheck + the SPA; `v1` (mounted at /api/v1) = the contract."""
 
 import asyncio
+import re
 import time
 import uuid
 from collections.abc import AsyncGenerator, Awaitable, Callable
@@ -687,6 +688,34 @@ def create_app(
         if step is None or step.user_id != caller.user_id:
             raise ApiError(404, "not_found", "This step does not exist.")
         return StepDetail(step=step)
+
+    file_headers = {"X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox",
+                    "Cache-Control": "private, no-store"}  # fmt: skip
+    binary = {"schema": {"type": "string", "format": "binary"}}
+
+    @v1.get(
+        "/chats/{chat_id}/files/{file_id}",
+        operation_id="getChatFile",
+        response_class=Response,
+        responses={
+            200: {
+                "description": "The file, as an attachment (Content-Disposition carries its name)",
+                "content": {"application/pdf": binary, "text/csv": binary, "application/geo+json": binary},
+            },
+            401: ERR,
+            404: ERR,
+        },
+    )
+    async def get_chat_file(chat_id: uuid.UUID, file_id: uuid.UUID, caller: LoggedIn) -> Response:
+        """A file the agent wrote in this chat (make_file: PDF report, CSV, GeoJSON); `file` events carry its url.
+        Always an attachment, never sniffed, sandboxed. Other users' or deleted chats: 404."""
+        found = await chats_().get_file(file_id, caller.user_id)
+        if found is None or found[0].chat_id != chat_id:
+            raise ch.not_found("This file")
+        f, content = found
+        name = re.sub(r"[^A-Za-z0-9._-]", "_", f.name)[:120] or "earthgrep"
+        headers = file_headers | {"Content-Disposition": f'attachment; filename="{name}"'}
+        return Response(content, media_type=f.media_type, headers=headers)
 
     @v1.api_route("/{path:path}", methods=["GET", "POST", "DELETE", "PUT", "PATCH"], include_in_schema=False)
     async def unknown(path: str) -> Response:
