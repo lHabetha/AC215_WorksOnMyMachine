@@ -20,9 +20,8 @@ export interface App2State {
   showCost: boolean;
   /** Bumped when the chats list should load again (a new chat was written, a title changed). */
   chatsVersion: number;
-  /** The chat column is closed (wide screens), by "See all" or by its own fold button; not saved, a reload brings it
-   * back. */
-  chatClosed: false | "results" | "user";
+  /** The chat card is closed by its own Close button (wide screens); not saved, a reload brings it back. */
+  chatClosed: boolean;
   /** Bumped to bring the results into view (the pane opens; on phones the Results tab). */
   reveal: number;
   /** Text a "Dig deeper" button put in the composer; `n` tells two equal drafts apart. */
@@ -80,14 +79,8 @@ export function setApp2(patch: Partial<App2State> | ((s: App2State) => Partial<A
 export const revealResults = (placeId?: string) =>
   setApp2((s) => ({ reveal: s.reveal + 1, ...(placeId ? { selected: placeId } : {}) }));
 
-/** Close the chat to look at all the results (phones: the Results tab). */
-export const closeChat = () => {
-  setApp2({ chatClosed: "results" });
-  revealResults();
-};
-
-/** The chat's own fold button: close the chat column, the map takes the room (wide screens). */
-export const foldChat = () => setApp2({ chatClosed: "user" });
+/** The chat's own Close button: the chat card folds, the map takes the room (wide screens). */
+export const foldChat = () => setApp2({ chatClosed: true });
 
 /** Put a message in the composer for the user to finish and send. */
 export const draftMessage = (text: string) => setApp2((s) => ({ draft: { text, n: (s.draft?.n ?? 0) + 1 } }));

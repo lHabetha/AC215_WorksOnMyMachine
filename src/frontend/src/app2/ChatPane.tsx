@@ -1,7 +1,7 @@
 // The chat (middle left), like ChatGPT: the user's messages, each agent turn (process panel, whose folded line shows
 // the status words while it runs, final message, footer, what it found), and the composer, whose Send turns into Stop
 // while the agent works; a "Dig deeper" button on a place can put a message in it. Its header's Close button closes
-// the chat column on wide screens ("Re-open chat" in the chats sidebar brings it back).
+// the chat card on wide screens (Shell's "Re-open chat" brings it back).
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Wordmark } from "../components/Bits";
 import { useExamplePrompts } from "../lib/catalog";
@@ -10,7 +10,7 @@ import AgentTurn from "./AgentTurn";
 import { exportRound } from "./exportRound";
 import { withChatScopes } from "./results";
 import { IconFold } from "./icons";
-import { closeChat, foldChat, revealResults, setApp2, useApp2 } from "./store";
+import { foldChat, revealResults, setApp2, useApp2 } from "./store";
 import { shownKeyFor, shownView, type Pick, type Turn } from "./useChat";
 
 interface Props {
@@ -121,9 +121,8 @@ export default function ChatPane({
                     pendingPlace.current = placeId;
                     setPicked(t.key);
                   }
-                  // "See all" closes the chat; a picture keeps it open beside that place's page.
-                  if (!placeId) closeChat();
-                  else revealResults(t.key === shownKey ? placeId : undefined);
+                  // "See all" or a picture: the results come into view (phones: the Results tab), the chat stays.
+                  revealResults(placeId && t.key === shownKey ? placeId : undefined);
                 }}
               />
             </div>
