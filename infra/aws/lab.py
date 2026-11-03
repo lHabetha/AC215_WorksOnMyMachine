@@ -15,7 +15,7 @@ What a lab shares and what it does not:
   open on the lab VM, and only to the App VMs. One route in the Cloudflare dashboard (lab/README.md), no new tunnel;
 - login: like Anthony's (research.py), an Identity Center user + Account Access entitlement to eg-lab-<name>-user:
   PowerUserAccess minus the core infrastructure, with his own VM (tag Owner=<name>) excepted, so he can open a shell
-  on it, deploy to it, stop, start and resize it. Created only once his email is filled in below.
+  on it, deploy to it, stop, start and resize it. Created only once the email is filled in below.
 
 Luka Grossmann, approved by Linus on 2 Nov 2026 (thread "Set up Luka's agent testing environment").
 """
@@ -40,7 +40,7 @@ OSM_PORT = 5433
 
 # name -> (given name, family name, Google sign-in email or None until known, fixed private IP)
 LABS = {
-    "luka": ("Luka", "Grossmann", None, "10.40.1.41"),
+    "luka": ("Luka", "Grossmann", "lucagrossmann@g.harvard.edu", "10.40.1.41"),
 }
 assert not {ip for *_, ip in LABS.values()} & {SEARCH_IP, DATA_IP, *APP_IPS}
 
