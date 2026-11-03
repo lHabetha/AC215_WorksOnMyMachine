@@ -139,6 +139,21 @@ def test_estimate_counts_images_and_output() -> None:
     assert estimate_usd(PARAMS | {"max_tokens": 16000}) > small
 
 
+def test_estimate_ignores_base64_image_data() -> None:
+    """Four look images (~130 kB base64 each) inside a tool result cost ~4 x 1500 tokens, not their characters."""
+
+    def look_result(data: str) -> dict:
+        img = {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": data}}
+        return {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": [img] * 4}]}
+
+    big, tiny = (
+        estimate_usd(PARAMS | {"messages": [look_result("A" * 130_000)]}),
+        estimate_usd(PARAMS | {"messages": [look_result("A")]}),
+    )
+    assert big == pytest.approx(tiny)
+    assert big < 0.2  # sonnet: 6000 image tokens + 250 output tokens
+
+
 @pytest.fixture(scope="module")
 def pg() -> Any:
     with postgres_server() as dsn:
