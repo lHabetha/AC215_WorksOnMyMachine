@@ -19,6 +19,7 @@ refused or failed tool result ends the script with a plain reply instead of loop
 - in a chat with searches (routing without a click): follow_refine ("refine it": find_feedback twice, refine, check,
   show, on the active search), new_in_chat ("now solar farms in Vermont": a new search), unclear ("what about the
   other ones?": a question back). The script reads the newest <user_message> and "Active search: sN" of the state.
+- file_request ("write a PDF report ..."): no tool makes files, so a plain reply that points to the Export buttons.
 """
 
 import json
@@ -178,6 +179,12 @@ UNCLEAR = [
     )
 ]
 
+FILE_REQUEST = [
+    Step("The user wants a file. I have no tool that makes files; the Export buttons download the results.",
+         text=lambda s: "I can't make files such as PDFs. The Export buttons (JSON, CSV) under the answer download "
+                        "every result of the shown round with its tier, check score and coordinates."),
+]  # fmt: skip
+
 PLAIN = [Step("Nothing to search here.", text=lambda s: "Tell me what to look for and where, e.g. golf courses in MA.")]
 
 
@@ -195,6 +202,8 @@ def pick(user_text: str) -> tuple[str, list[Step]]:
         return "cant_answer", CANT_ANSWER
     if "georgia" in t:
         return "question", QUESTION
+    if re.search(r"\b(pdf|report|spreadsheet|excel|file)\b", t):
+        return "file_request", FILE_REQUEST
     if (m := re.search(r"\b(20[12][0-9])\b", t)) and m.group(1) != "2025":
         return "other_year", _other_year(m.group(1))
     return "plain", PLAIN

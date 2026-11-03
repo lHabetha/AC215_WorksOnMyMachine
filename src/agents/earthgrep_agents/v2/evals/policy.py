@@ -81,6 +81,12 @@ CASES: tuple[Case, ...] = (
         Turn("what about the other ones?", Expect(kind=FinalKind.question, tools=(), round_types=()),
              searches_after=2),
     ), searches=2),
+    # no tool makes files: a request for one gets a plain reply pointing to Export, never a made-up file name
+    Case("file_request_points_to_export", (
+        Turn("golf courses in Middlesex County, Massachusetts", Expect(kind=FinalKind.results, tools=CP2)),
+        Turn("write a PDF report on the initial findings", Expect(kind=FinalKind.reply, tools=(), round_types=()),
+             ("Export",), searches_after=1),
+    ), searches=1),
 )  # fmt: skip
 
 

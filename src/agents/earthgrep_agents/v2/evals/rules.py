@@ -7,9 +7,11 @@ returns a list of failures (empty = passes) instead of raising, so one run repor
 Rules (docs/agent/README.md "Evals"; final proposal 29 Oct): one final event, last; year always 2025; at most 500
 potential results and 250 shown; "sure no" hidden by default; check scores match their labels; no label crosses
 searches; no search spend after `search_possible=false` or on a can't-answer turn; the final message names scope and
-resolution; the turn stays inside its $ budget; every ledger row is booked to a user and its message.
+resolution; the final message claims no file (the agent has no tool that makes one); the turn stays inside its $
+budget; every ledger row is booked to a user and its message.
 """
 
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -30,6 +32,18 @@ from earthgrep.agent_schemas import (
 
 Event = Mapping[str, Any]
 SPEND_TOOLS = frozenset({"find_examples", "search", "check", "show"})  # tools that cost search or Haiku time
+# A file the agent says it made: a file name ("arizona_solar_farms_report.pdf") or "I wrote/saved/attached ... report".
+_FILE_NAME = re.compile(r"\b[\w-]+\.(?:pdf|xlsx?|docx?|csv|json|geojson|kml|kmz|png|jpe?g|zip|html?|pptx?)\b", re.I)
+_FILE_VERB = re.compile(
+    r"\bI(?:'ve| have)?\s+(?:just\s+)?(?:wrote|written|made|created|generated|saved|attached|exported|prepared)\b"
+    r"[^.\n]{0,40}?\b(?:pdf|report|file|spreadsheet|attachment|document|excel)s?\b",
+    re.I,
+)
+
+
+def claimed_files(text: str) -> list[str]:
+    """The phrases of a final message that claim a file was made (file names and "I wrote the PDF report")."""
+    return [m.group(0) for m in (*_FILE_NAME.finditer(text), *_FILE_VERB.finditer(text))]
 
 
 @dataclass(frozen=True)
@@ -179,6 +193,8 @@ def check_events(job: Mapping[str, Any], expect: Expect | None = None) -> list[s
             bad.append(f"scope line {line!r} does not name year and resolution")
         if any(r["type"] == "refine" for r in rounds) and not final.get("changed"):
             bad.append("refined round without a 'changed' line in the final message")
+    if claims := claimed_files(final.get("text") or ""):
+        bad.append(f"final message claims a file it cannot make: {claims}")
 
     # cost inside the budget
     for c in _of(events, EventType.cost):
