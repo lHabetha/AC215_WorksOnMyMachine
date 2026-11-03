@@ -20,13 +20,14 @@
   --deep-rgb: 5 5 5;
   --amber-rgb: 242 193 78;
   --accent-rgb: 54 245 108;
-  /* the check's tiers (results.ts TIER_COLOR has the same values for the map) */
+  /* the check's tiers: the one green for sure, a soft green for probably, greys for the rest (results.ts TIER_COLOR
+     has the same values for the map) */
   --t-sure_yes: #36f56c;
-  --t-likely_yes: #9be8a8;
-  --t-unsure: #f2c14e;
+  --t-likely_yes: #9fc7aa;
+  --t-unsure: #8f9893;
   --t-unchecked: #e3ece7;
-  --t-likely_no: #ff8a7a;
-  --t-sure_no: #ff4a3d;
+  --t-likely_no: #5a605d;
+  --t-sure_no: #40453f;
   --sans: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);

@@ -16,11 +16,11 @@ export const tierVar = (t: string) => `var(--t-${t})`;
  * Probably-not is also faded on the map. */
 export const TIER_COLOR: Record<TierId, string> = {
   sure_yes: "#36f56c",
-  likely_yes: "#9be8a8",
-  unsure: "#f2c14e",
+  likely_yes: "#9fc7aa",
+  unsure: "#8f9893",
   unchecked: "#e3ece7",
-  likely_no: "#ff8a7a",
-  sure_no: "#ff4a3d",
+  likely_no: "#5a605d",
+  sure_no: "#40453f",
 };
 
 export function keeps(filter: Filter, p: Listed) {
