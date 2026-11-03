@@ -72,8 +72,9 @@ export default function Shell(props: ShellProps) {
     if (pane && active && active !== document.body && !pane.contains(active) && !active.closest(".tabs"))
       pane.focus({ preventScroll: true });
   }, [phone, tab]);
-  // "See all" closes the chat column on wide screens (it stays mounted, so a running turn goes on).
-  const closedAsked = useApp2((s) => s.chatClosed);
+  // "See all" or the chat's fold button closes the chat column on wide screens (it stays mounted, so a running turn
+  // goes on).
+  const closedAsked = useApp2((s) => !!s.chatClosed);
   const chatClosed = closedAsked && !phone;
   useEffect(() => {
     if (closedAsked && phone) setApp2({ chatClosed: false });

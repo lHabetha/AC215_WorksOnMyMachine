@@ -1,14 +1,16 @@
 // The chat (middle left), like ChatGPT: the user's messages, each agent turn (process panel, whose folded line shows
 // the status words while it runs, final message, footer, what it found), and the composer, whose Send turns into Stop
-// while the agent works; a "Dig deeper" button on a place can put a message in it.
+// while the agent works; a "Dig deeper" button on a place can put a message in it. Its header's Close button closes
+// the chat column on wide screens ("Re-open chat" in the chats sidebar brings it back).
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Wordmark } from "../components/Bits";
 import { useConcepts } from "../lib/catalog";
-import { capitalise, CHAT_WORDS } from "../lib/words";
+import { capitalise, CHAT_WORDS, PANE_WORDS } from "../lib/words";
 import AgentTurn from "./AgentTurn";
 import { exportRound } from "./exportRound";
 import { withChatScopes } from "./results";
-import { closeChat, revealResults, setApp2, useApp2 } from "./store";
+import { IconFold } from "./icons";
+import { closeChat, foldChat, revealResults, setApp2, useApp2 } from "./store";
 import { shownKeyFor, shownView, type Pick, type Turn } from "./useChat";
 
 interface Props {
@@ -77,6 +79,15 @@ export default function ChatPane({
     <div className="chat-body">
       <header className="chat-head">
         <Wordmark />
+        <button
+          type="button"
+          className="icon-btn chat-fold"
+          title={PANE_WORDS.closeChat}
+          aria-label={PANE_WORDS.closeChat}
+          onClick={foldChat}
+        >
+          <IconFold side="left" />
+        </button>
       </header>
       <div
         ref={scroller}

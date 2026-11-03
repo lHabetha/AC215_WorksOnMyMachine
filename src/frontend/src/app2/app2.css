@@ -259,8 +259,13 @@ body.eg2-dragging .eg2 .pane {
   flex: none;
   display: flex;
   align-items: center;
+  justify-content: space-between;
   height: 48px;
   padding: 0 20px;
+}
+/* Phones show the chat as a tab: nothing to fold. */
+.eg2.phone .chat-fold {
+  display: none;
 }
 .eg2 .chat-scroll {
   flex: 1;

@@ -90,14 +90,15 @@ export default function ChatsPane({ onPick }: { onPick?: () => void }) {
   );
 }
 
-/** Above the open chat while "See all" has closed it: the way back. Takes the keyboard's focus, since the button that
- * closed the chat has gone. */
+/** Above the open chat while "See all" or the chat's fold button has closed it: the way back. Takes the keyboard's
+ * focus, since the button that closed the chat has gone. */
 function ReopenNote({ as: Tag }: { as: "li" | "div" }) {
   const button = useRef<HTMLButtonElement>(null);
+  const why = useApp2((s) => s.chatClosed);
   useEffect(() => button.current?.focus(), []);
   return (
     <Tag className="chat-reopen">
-      <span role="status">{PANE_WORDS.chatClosed}</span>
+      <span role="status">{why === "user" ? PANE_WORDS.chatFolded : PANE_WORDS.chatClosed}</span>
       <button
         ref={button}
         type="button"
