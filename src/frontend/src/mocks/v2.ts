@@ -9,6 +9,9 @@ import outlines from "./fixtures/v2/outlines.json";
 import places500 from "./fixtures/v2/places-500.json";
 import question from "./fixtures/v2/question.json";
 import refined from "./fixtures/v2/refined.json";
+import report from "./fixtures/v2/report.json";
+import reportCsv from "./fixtures/v2/files/earthgrep-golf-courses-round-1.csv?raw";
+import reportPdf from "./fixtures/v2/files/earthgrep-golf-courses-round-1.pdf?inline";
 
 type S = components["schemas"];
 type Fixture = { text: string; events: { seq: number; type: string; at: string; data: Record<string, unknown> }[] };
@@ -18,6 +21,7 @@ export const FIXTURES = {
   question,
   "cant-answer": cantAnswer,
   "places-500": places500,
+  report,
 } as unknown as Record<string, Fixture>;
 export type FixtureName = keyof typeof FIXTURES;
 
@@ -27,6 +31,7 @@ export function pickFixture(text: string, followUp: boolean): FixtureName {
   if (/\bgeorgia\b/.test(t)) return "question";
   if (/kenya|africa|moon|antarctica/.test(t)) return "cant-answer";
   if (/\b500\b|show (me )?(all|everything)/.test(t)) return "places-500";
+  if (/\b(pdf|report|file|spreadsheet|csv|download)s?\b/.test(t)) return "report";
   if (followUp || /again|refine|parks/.test(t)) return "refined";
   return "golf";
 }
@@ -291,4 +296,28 @@ export function seedState(now: number): MockState {
   seed("4e2d1c0b-7a6f-4e5d-8c3b-2a1f0e9d8c02", "golf courses in Georgia", 3 * 86_400_000);
   seed("9b8a7f6e-5d4c-4b3a-9291-807f6e5d4c03", "solar farms in Kenya", 9 * 86_400_000);
   return st;
+}
+
+/** The files the report fixture wrote (made by the real builders, scripts/gen_v2_fixtures.py), by name. */
+const FILE_BYTES: Record<string, () => Uint8Array<ArrayBuffer>> = {
+  "earthgrep-golf-courses-round-1.pdf": () => dataUrlBytes(reportPdf),
+  "earthgrep-golf-courses-round-1.csv": () => new TextEncoder().encode(reportCsv) as Uint8Array<ArrayBuffer>,
+};
+
+/** A PDF imported with ?inline arrives as a base64 data URL. */
+function dataUrlBytes(url: string): Uint8Array<ArrayBuffer> {
+  const [head = "", body = ""] = url.split(",", 2);
+  const text = head.endsWith(";base64") ? atob(body) : decodeURIComponent(body);
+  return Uint8Array.from(text, (c) => c.charCodeAt(0));
+}
+
+/** GET /chats/{id}/files/{file_id}: a file a recorded job announced (any chat: the fixtures are separate recordings). */
+export function fileDownload(fileId: string): { name: string; type: string; bytes: Uint8Array<ArrayBuffer> } | null {
+  for (const fx of Object.values(FIXTURES)) {
+    const e = fx.events.find((x) => x.type === "file" && x.data.file_id === fileId);
+    const name = e && String(e.data.name);
+    const bytes = name ? FILE_BYTES[name] : undefined;
+    if (name && bytes) return { name, type: String(e.data.media_type), bytes: bytes() };
+  }
+  return null;
 }

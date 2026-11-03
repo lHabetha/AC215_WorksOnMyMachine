@@ -178,6 +178,7 @@ export const TOOL_WORDS: Record<string, string> = {
   check: "Check",
   show: "Show",
   find_feedback: "Feedback",
+  make_file: "File",
   web_search: "Web search",
   web_fetch: "Web page",
 };
@@ -200,6 +201,18 @@ export const PROCESS_WORDS = {
 } as const;
 
 /** Above and under the final message. */
+/** The download cards of the files the agent wrote (make_file). */
+export const FILE_WORDS = {
+  kind: { pdf: "PDF report", csv: "CSV", geojson: "GeoJSON" } as Record<string, string>,
+  download: "Download",
+  downloading: "Downloading…",
+  failed: "The download did not work. Try again.",
+};
+
+/** "27 kB", "1.4 MB" */
+export const fileSize = (bytes: number) =>
+  bytes < 1_000_000 ? `${Math.max(1, Math.round(bytes / 1000))} kB` : `${(bytes / 1_000_000).toFixed(1)} MB`;
+
 export const FINAL_WORDS = {
   newSearch: "New search",
   showAgain: "Show on the map",

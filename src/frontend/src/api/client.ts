@@ -181,3 +181,19 @@ export const {
 
 /** The aerial image the agent looked at; an <img> fetches it with the session cookie. */
 export const chipUrl = (chipId: string) => `${BASE}/chips/${encodeURIComponent(chipId)}`;
+
+/** A file the agent wrote (GET /chats/{chat_id}/files/{file_id}: the `file` event's url), fetched with the session
+ * so the card can say what went wrong. Not through openapi-fetch: the reply is the file, not JSON. */
+export async function fetchFile(url: string, fetchFn: typeof fetch = fetch): Promise<Blob> {
+  if (!url.startsWith(`${BASE}/chats/`)) throw new ApiError(400, "bad_request", "Not a file of this app.");
+  let r: Response;
+  try {
+    r = await fetchFn(url, { credentials: "same-origin", redirect: "manual", headers: CLIENT });
+  } catch (e) {
+    throw new NetworkError(e instanceof Error ? e.message : String(e));
+  }
+  if (r.type === "opaqueredirect" || r.status === 0 || r.status === 401) throw new SessionExpired();
+  if (r.ok) return r.blob();
+  const body = ((await r.json().catch(() => null)) as { error?: ErrorBody } | null)?.error;
+  throw new ApiError(r.status, body?.code ?? "internal", body?.message ?? `The server answered ${r.status}.`);
+}

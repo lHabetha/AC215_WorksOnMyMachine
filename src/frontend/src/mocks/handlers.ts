@@ -5,7 +5,17 @@ import concepts from "./fixtures/concepts.json";
 import health from "./fixtures/health.json";
 import regions from "./fixtures/regions.json";
 import { outcome, type Outcome } from "./scenarios";
-import { cancel, chatDetail, jobView, listChats, seedState, startJob, stepDetail, type MockState } from "./v2";
+import {
+  cancel,
+  chatDetail,
+  fileDownload,
+  jobView,
+  listChats,
+  seedState,
+  startJob,
+  stepDetail,
+  type MockState,
+} from "./v2";
 
 const API = "/api/v1";
 const store = {
@@ -325,6 +335,15 @@ export const handlers = [
     guard(({ params }) => {
       const d = stepDetail(v2State(), String(params.stepId));
       return d ? HttpResponse.json(d) : err(404, "not_found", "There is no such step.");
+    }),
+  ),
+  http.get(
+    `${API}/chats/:chatId/files/:fileId`,
+    guard(({ params }) => {
+      const f = fileDownload(String(params.fileId));
+      if (!f) return err(404, "not_found", "This file does not exist or was deleted.");
+      const headers = { "Content-Type": f.type, "Content-Disposition": `attachment; filename="${f.name}"` };
+      return new HttpResponse(f.bytes, { headers });
     }),
   ),
   http.get(
