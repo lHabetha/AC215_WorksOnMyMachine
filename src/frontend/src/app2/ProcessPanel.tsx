@@ -1,7 +1,8 @@
 // The live process panel of an agent turn (03-long-version "The app"): the model's thinking as it streams, every tool
 // call as one line with its full input and output one click away, the examples and checked chips with their scores,
-// each search round and the cost (the status words sit above the composer). When the turn ends it folds into one line ("Worked
-// 1 min 12 s · 18 steps · 100 checked · $0.21") that opens again on a click.
+// each search round and the cost. Folded into one line, as Claude folds its thinking: while the turn runs that line is
+// the status words ("Calling Dora the Explorer…"), after it "Worked 1 min 12 s · 18 steps · 100 checked · $0.21"; a
+// click on either opens the steps.
 import { useEffect, useState } from "react";
 import { getStep, type Step } from "../api/client";
 import {
@@ -17,6 +18,7 @@ import {
 import ChipViewer from "./ChipViewer";
 import { imageOf } from "./imageOf";
 import { signed } from "./results";
+import StatusWord from "./StatusWord";
 import { useCostShown, useFeatures } from "./features";
 import { elapsedS, type ProcessItem, type ToolItem, type TurnView } from "./turn";
 
@@ -25,8 +27,8 @@ const CHIPS_SHOWN = 28; // checked chips drawn per tool call; the rest are count
 export default function ProcessPanel({ view }: { view: TurnView }) {
   const features = useFeatures();
   const showCost = useCostShown();
-  const [open, setOpen] = useState<boolean | null>(null); // null: follow the turn (open while it runs)
-  const shown = open ?? view.running;
+  const [open, setOpen] = useState(false); // folded until opened, while it runs too
+  const shown = open && view.items.length > 0;
   const cost = showCost && view.cost ? view.cost.message_usd : null;
   const line = processLine({
     seconds: elapsedS(view),
@@ -35,15 +37,19 @@ export default function ProcessPanel({ view }: { view: TurnView }) {
     usd: cost,
     ended: view.phase,
   });
-  if (!view.items.length) return null; // nothing yet: the turn says "Working…" instead
+  if (!view.running && !view.items.length) return null; // a reply without steps
   return (
     <section className={`process ${shown ? "open" : "folded"}`} aria-label="Process">
-      {!view.running && (
-        <button type="button" className="process-line" aria-expanded={shown} onClick={() => setOpen(!shown)}>
-          <span>{line}</span>
-          <span className="chev" aria-hidden="true" />
-        </button>
-      )}
+      <button
+        type="button"
+        className="process-line"
+        aria-expanded={shown}
+        disabled={!view.items.length}
+        onClick={() => setOpen(!shown)}
+      >
+        {view.running ? <StatusWord /> : <span>{line}</span>}
+        {view.items.length > 0 && <span className="chev" aria-hidden="true" />}
+      </button>
       {shown && (
         <div className="process-body">
           {view.items.map((it) => (

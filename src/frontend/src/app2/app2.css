@@ -442,13 +442,17 @@ body.eg2-dragging .eg2 .pane {
 }
 .eg2 .process-line {
   display: inline-flex;
+  max-width: 100%;
   align-items: center;
   gap: 8px;
   color: var(--muted);
   font-size: 13px;
 }
+.eg2 .process-line:disabled {
+  cursor: default;
+}
 @media (hover: hover) {
-  .eg2 .process-line:hover {
+  .eg2 .process-line:not(:disabled):hover {
     color: var(--ink-2);
   }
 }
@@ -610,8 +614,7 @@ body.eg2-dragging .eg2 .pane {
   color: var(--muted);
   font-size: 12px;
 }
-/* Above the composer: the status word while a turn runs (left), the "About s1 ×" chip (right); one row, wrapping
-   on narrow panes. */
+/* Above the composer: the "About s1 ×" chip. */
 .eg2 .composer-top {
   display: flex;
   flex-wrap: wrap;
@@ -621,7 +624,9 @@ body.eg2-dragging .eg2 .pane {
   min-height: 24px;
   margin: 0 4px 6px;
 }
+/* The folded process line of a running turn: the status words, then the chevron that opens the steps. */
 .eg2 .status-word {
+  display: block;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;

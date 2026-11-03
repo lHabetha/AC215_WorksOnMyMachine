@@ -1,12 +1,11 @@
-// The chat (middle left), like ChatGPT: the user's messages, each agent turn (process panel, final message, footer,
-// what it found), and the composer, whose Send turns into Stop while the agent works, with the status words above it;
-// a "Dig deeper" button on a place can put a message in it.
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+// The chat (middle left), like ChatGPT: the user's messages, each agent turn (process panel, whose folded line shows
+// the status words while it runs, final message, footer, what it found), and the composer, whose Send turns into Stop
+// while the agent works; a "Dig deeper" button on a place can put a message in it.
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Wordmark } from "../components/Bits";
 import { useConcepts } from "../lib/catalog";
 import { capitalise, CHAT_WORDS } from "../lib/words";
 import AgentTurn from "./AgentTurn";
-import StatusWord from "./StatusWord";
 import { exportRound } from "./exportRound";
 import { withChatScopes } from "./results";
 import { closeChat, revealResults, setApp2, useApp2 } from "./store";
@@ -130,7 +129,6 @@ export default function ChatPane({
         onStop={onStop}
         about={about ?? null}
         onClearAbout={() => onPickSearch?.(null)}
-        status={busy ? <StatusWord /> : null}
       />
     </div>
   );
@@ -175,7 +173,6 @@ function Composer({
   onStop,
   about,
   onClearAbout,
-  status,
 }: {
   busy: boolean;
   disabled: boolean;
@@ -183,7 +180,6 @@ function Composer({
   onStop: () => void;
   about: Pick | null;
   onClearAbout: () => void;
-  status: ReactNode; // the status word while a turn runs
 }) {
   const [text, setText] = useState("");
   const box = useRef<HTMLTextAreaElement>(null);
@@ -228,22 +224,19 @@ function Composer({
         submit();
       }}
     >
-      {(status || about) && (
+      {about && (
         <div className="composer-top">
-          {status}
-          {about && (
-            <p className="about-chip">
-              <span>{CHAT_WORDS.about(about.handle, about.title)}</span>
-              <button
-                type="button"
-                aria-label={CHAT_WORDS.aboutClear}
-                title={CHAT_WORDS.aboutClear}
-                onClick={onClearAbout}
-              >
-                ×
-              </button>
-            </p>
-          )}
+          <p className="about-chip">
+            <span>{CHAT_WORDS.about(about.handle, about.title)}</span>
+            <button
+              type="button"
+              aria-label={CHAT_WORDS.aboutClear}
+              title={CHAT_WORDS.aboutClear}
+              onClick={onClearAbout}
+            >
+              ×
+            </button>
+          </p>
         </div>
       )}
       <div className="composer-box">
