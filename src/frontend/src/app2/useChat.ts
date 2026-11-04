@@ -118,12 +118,17 @@ export function shownTurnKey(turns: Turn[]): string | null {
   return turns.findLast(hasMapContent)?.key ?? null;
 }
 
+/** A turn that ended without opening a search of its own (a file, a reply about the results): the earlier results stay
+ * on the map. A question back to the user keeps them cleared, since the answer usually starts a new search. */
+const endedOnEarlierResults = (t: Turn) =>
+  t.events.some((e) => e.type === "final" && (e.data as { kind?: string }).kind !== "question");
+
 /** The turn the map and results show: the clicked one; else nothing while a just-sent turn (`cleared`) has neither a
- * round nor an outline yet; else the latest that has one. */
+ * round nor an outline yet (unless it ended without one, see above); else the latest that has one. */
 export function shownKeyFor(turns: Turn[], picked: string | null, cleared: string | null): string | null {
   if (picked) return picked;
   const sent = cleared ? turns.find((t) => t.key === cleared) : undefined;
-  const waiting = cleared && !(sent && hasMapContent(sent));
+  const waiting = cleared && !(sent && (hasMapContent(sent) || endedOnEarlierResults(sent)));
   return waiting ? null : shownTurnKey(turns);
 }
 

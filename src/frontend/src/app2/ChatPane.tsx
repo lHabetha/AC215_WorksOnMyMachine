@@ -39,7 +39,8 @@ export default function ChatPane({
   about,
 }: Props) {
   // The map and the results show the latest turn with a round, or the one whose "Show" the user clicked. A message
-  // just sent clears them until its own turn has a round (earlier rounds stay one click away: "Show on the map").
+  // just sent clears them until its own turn has a round, or ends without one (a file): then the earlier results come
+  // back. Earlier rounds stay one click away: "Show on the map".
   const [picked, setPicked] = useState<string | null>(null);
   const [count, setCount] = useState(turns.length);
   const [cleared, setCleared] = useState<string | null>(null); // the sent turn the panes wait for
