@@ -20,10 +20,12 @@ from uuid import UUID
 import numpy as np
 
 from earthgrep.agent_schemas import (
+    MAX_BEST_CELLS,
     MIN_EXAMPLES,
     BestCell,
     CheckBias,
     EventType,
+    ExampleSource,
     Gate,
     Label,
     LrInfo,
@@ -81,19 +83,65 @@ def accepted_examples(places: list[Place]) -> list[Place]:
     return [p for p in places if p.origin is PlaceOrigin.example and p.accepted]
 
 
+RESULT_REF = "result/"  # Place.ref of an example taken from an earlier result: "result/<that place's id>"
+MAX_POINTS = 500  # POST /v1/vectors takes at most this many points
+MAX_POLYGONS = 50  # ... and outlines
+
+
+def copied_from(p: Place) -> UUID | None:
+    """The result place an example was taken from (find_examples source=results), else None."""
+    if p.source is not ExampleSource.results or not p.ref or not p.ref.startswith(RESULT_REF):
+        return None
+    try:
+        return UUID(p.ref.removeprefix(RESULT_REF))
+    except ValueError:
+        return None
+
+
+def example_items(examples: list[Place]) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
+    """Points and outlines for POST /v1/vectors. Outlines (the first MAX_POLYGONS) give their own cells; an example
+    taken from an earlier result gives its best cells as points (ids "<place id>#<i>"), because its outline is only the
+    result's bounding box, which holds other land too; any other example the cell under its point. Points stay within
+    MAX_POINTS: result examples share what the others leave, at least one cell each."""
+    from_results = [p for p in examples if p.source is ExampleSource.results and p.best_cells]
+    res_ids = {p.id for p in from_results}
+    polys = [
+        p for p in examples
+        if p.id not in res_ids and p.geometry and p.geometry.get("type") in ("Polygon", "MultiPolygon")
+    ][:MAX_POLYGONS]  # fmt: skip
+    poly_ids = {p.id for p in polys}
+    points: list[dict[str, object]] = [
+        {"id": str(p.id), "lon": p.lon, "lat": p.lat} for p in examples if p.id not in poly_ids | res_ids
+    ]
+    if from_results:
+        per = max(1, min(MAX_BEST_CELLS, (MAX_POINTS - len(points)) // len(from_results)))
+        points += [
+            {"id": f"{p.id}#{i}", "lon": c.lon, "lat": c.lat}
+            for p in from_results
+            for i, c in enumerate(sorted(p.best_cells, key=lambda c: -c.score)[:per])
+        ]
+    return points[:MAX_POINTS], [{"id": str(p.id), "geometry": p.geometry} for p in polys]
+
+
+def item_place(item_id: str) -> str:
+    """The place id of a /v1/vectors item ("<place id>#<i>" for a result example's cell)."""
+    return item_id.split("#", 1)[0]
+
+
 async def example_mean(ctx: ToolContext, scope: Scope, examples: list[Place]) -> list[float]:
     """The initial direction (and LR's anchor m): the normalized mean of the examples' vectors at the scope's
-    resolution, 2025. Outlines give their mean, points the cell under them (POST /v1/vectors)."""
-    polys = [p for p in examples if p.geometry and p.geometry.get("type") in ("Polygon", "MultiPolygon")][:50]
-    poly_ids = {p.id for p in polys}
+    resolution, 2025 (POST /v1/vectors, see example_items). Each example counts once: a result example's cells are
+    averaged first."""
+    points, polygons = example_items(examples)
     req = VectorsCellsRequest(
-        points=[{"id": str(p.id), "lon": p.lon, "lat": p.lat} for p in examples if p.id not in poly_ids],
-        polygons=[{"id": str(p.id), "geometry": p.geometry} for p in polys],
-        layer=layer_name(scope.resolution_m, scope.year),
-        return_cells=False,
+        points=points, polygons=polygons, layer=layer_name(scope.resolution_m, scope.year), return_cells=False
     )
     resp = await ctx.search.vector_cells(req)
-    vecs = [it["vector"] for it in resp.get("items", []) if it.get("valid") and it.get("vector")]
+    per_place: dict[str, list[list[float]]] = {}
+    for it in resp.get("items", []):
+        if it.get("valid") and it.get("vector"):
+            per_place.setdefault(item_place(str(it["id"])), []).append(it["vector"])
+    vecs = [np.mean(np.asarray(v, dtype=np.float64), axis=0) for v in per_place.values()]
     if len(vecs) < MIN_EXAMPLES:
         raise ToolFail(
             ToolStatus.error, f"only {len(vecs)} of {len(examples)} examples have vectors in our data",

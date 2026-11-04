@@ -16,6 +16,13 @@ regions expanded (a country code stands for all its index regions). A scope of s
 Europe") is never one bbox: Wikidata counts all its countries in one query (P17), places are geocoded restricted to
 its countries, OSM samples a few of its countries. Wikidata gets WIKIDATA_TIMEOUT_S; any failure is status=error
 with a next step, never a crash.
+
+source=results takes the checked yes results (sure or likely yes, the label that counts) of a search in this chat,
+`from_search` or this one, as examples: sure before likely, newest round first, spread over areas. Their labels are
+copied into this search (the label stays one search's: a copy, never a shared row), so no image is checked again
+and nothing is paid; `recheck` checks them with Haiku against this search's description instead (for a narrower or
+different thing). Such an example points at its result in `ref` ("result/<id>") and keeps its best cells, which
+seed the direction (search.example_items).
 """
 
 import asyncio
@@ -26,6 +33,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
+from uuid import UUID
 
 from earthgrep.agent_schemas import (
     MAX_EXAMPLES_PER_CALL,
@@ -33,9 +41,11 @@ from earthgrep.agent_schemas import (
     READY_AREAS,
     READY_EXAMPLES,
     CheckLabel,
+    CheckResultData,
     EventType,
     ExamplesData,
     ExampleSource,
+    Label,
     Place,
     PlaceOrigin,
     Scope,
@@ -47,8 +57,9 @@ from earthgrep.chats import latest_labels
 from earthgrep.runlog import get_logger
 from earthgrep_agents.v2.api import ToolContext, ToolResult
 from earthgrep_agents.v2.schemas import ExampleBrief, FindExamplesIn, FindExamplesOut, WebPlace
-from earthgrep_agents.v2.tools.checking import check_places, coarse_note
-from earthgrep_agents.v2.tools.common import ToolFail, example_refs, fail_result, load_search
+from earthgrep_agents.v2.tools.checking import check_places, chip_url, coarse_note
+from earthgrep_agents.v2.tools.common import ToolFail, example_refs, fail_result, load_search, result_ref
+from earthgrep_agents.v2.tools.search import RESULT_REF
 
 log = get_logger("agents")
 DUPLICATE_M = 200.0
@@ -363,7 +374,8 @@ def _next(status: ToolStatus, accepted: int, n_areas: int, source: ExampleSource
     if status is ToolStatus.can_search:
         more = "from other areas" if accepted >= READY_EXAMPLES else "more"
         return f"You may search now, or add {more} examples first (another tag, region or source)."
-    other = {"osm": "other OSM tags or Wikidata", "wikidata": "OSM or web search + places", "places": "OSM tags"}
+    other = {"osm": "other OSM tags or Wikidata", "wikidata": "OSM or web search + places", "places": "OSM tags",
+             "results": "OSM tags or Wikidata"}  # fmt: skip
     return f"Too few accepted ({accepted}): try {other[source.value]}; examples may come from outside the scope."
 
 
@@ -428,6 +440,49 @@ def _where(scope: Scope, region: str | None) -> Where:
     boxes = [r.bbox for r in regs]
     bb = [min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes)]
     return Where(bbox=bb)
+
+
+@dataclass
+class Earlier:
+    """A checked yes result of an earlier search: the place, the label that counts, its newest ref (r2.5)."""
+
+    place: Place
+    label: Label
+    ref: str
+    order: tuple[float, int, int]  # sure first, newest round first, then rank
+
+
+async def earlier_results(ctx: ToolContext, source: Search) -> list[Earlier]:
+    """The search's result places whose label that counts is sure or likely yes, best first."""
+    places = {p.id: p for p in await ctx.store.get_places(source.id) if p.origin is PlaceOrigin.result}
+    labels = latest_labels(await ctx.store.labels_for_search(source.id))
+    seen: dict[UUID, tuple[int, int]] = {}
+    for rnd in sorted(await ctx.store.list_rounds(source.id), key=lambda r: r.n):
+        for r in await ctx.store.results_for_round(rnd.id):
+            seen[r.place_id] = (rnd.n, r.rank)  # a later round overwrites: the newest ref
+    out = []
+    for pid, (n, rank) in seen.items():
+        lab, p = labels.get(pid), places.get(pid)
+        if p is not None and lab is not None and lab.label in ACCEPT:
+            out.append(Earlier(p, lab, result_ref(n, rank), (-lab.score, -n, rank)))
+    return sorted(out, key=lambda e: e.order)
+
+
+def spread(items: list[Earlier], limit: int) -> list[Earlier]:
+    """Up to `limit` items, taken in turn from each area (as `areas` counts them), best first within an area, so a
+    call's examples come from as many areas as the results cover."""
+    many = len({e.place.region for e in items if e.place.region}) > 1
+    groups: dict[object, list[Earlier]] = {}
+    for e in items:
+        p = e.place
+        key = p.region if many else (math.floor(p.lon / AREA_DEG), math.floor(p.lat / AREA_DEG))
+        groups.setdefault(key, []).append(e)
+    queues, out = list(groups.values()), []
+    while len(out) < limit and any(queues):
+        for q in queues:
+            if q and len(out) < limit:
+                out.append(q.pop(0))
+    return out
 
 
 class FindExamplesTool:
@@ -545,6 +600,8 @@ class FindExamplesTool:
         assert scope is not None
         if search.concept_card is None:
             raise ToolFail(ToolStatus.error, "the search has no concept card", "Call set_scope with a concept_card.")
+        if inp.source is ExampleSource.results:
+            return await self._from_results(ctx, inp, search, scope, t0)
         small = is_small(search.concept_card) and inp.source is not ExampleSource.places
         ask = inp.model_copy(update={"limit": min(2 * inp.limit, MAX_EXAMPLES_PER_CALL)}) if small else inp
         found, in_scope = await self._find(ctx, ask, scope)  # small things: twice the candidates to choose from
@@ -575,6 +632,94 @@ class FindExamplesTool:
             f"({out.total_accepted} in total from {out.areas} areas)"
         )
         return ToolResult(output=out, summary=summary, search_id=search.id)
+
+    async def _from_results(
+        self, ctx: ToolContext, inp: FindExamplesIn, search: Search, scope: Scope, t0: float
+    ) -> ToolResult:
+        """source=results: see the module doc."""
+        src = (await load_search(ctx, inp.from_search, need_scope=False)).search if inp.from_search else search
+        earlier = await earlier_results(ctx, src)
+        if not earlier:
+            had = await ctx.store.list_rounds(src.id)
+            why = "no checked yes results" if had else "no results yet"
+            raise ToolFail(ToolStatus.error, f"{src.handle} has {why}", "Use osm, wikidata or places instead.")
+        old = [p for p in await ctx.store.get_places(search.id) if p.origin is PlaceOrigin.example]
+        refs = {p.ref for p in old if p.ref}
+        pts = [(p.lon, p.lat) for p in old]
+        fresh = [
+            e for e in earlier
+            if f"{RESULT_REF}{e.place.id}" not in refs
+            and all(_metres((e.place.lon, e.place.lat), q) >= DUPLICATE_M for q in pts)
+        ]  # fmt: skip
+        picked = spread(fresh, inp.limit)
+        now = datetime.now(UTC)
+        new = [
+            Place(
+                id=new_id(), search_id=search.id, origin=PlaceOrigin.example, source=ExampleSource.results,
+                name=f"{src.handle} {e.ref}", ref=f"{RESULT_REF}{e.place.id}", lon=e.place.lon, lat=e.place.lat,
+                geometry=e.place.geometry, area_m2=e.place.area_m2, region=e.place.region,
+                best_cells=e.place.best_cells, created_at=now + timedelta(microseconds=i),
+            )
+            for i, e in enumerate(picked)
+        ]  # fmt: skip
+        await ctx.store.add_places(new)
+        recheck = inp.recheck and src.id != search.id
+        left = len(fresh) - len(picked)
+        notes = [f"{left} more checked yes results of {src.handle} left (call again for more)"] if left else []
+        if recheck and search.concept_card is not None:  # _run refuses a search without one
+            verdicts = await check_places(ctx, search.id, search.concept_card, new)
+            if note := coarse_note(list(verdicts.values())):
+                notes.append(note)
+            for p in new:
+                v = verdicts.get(p.id)
+                p.accepted = bool(v and v.label in ACCEPT)
+                await ctx.store.update_place(p.id, accepted=p.accepted)
+        else:
+            await self._copy_labels(ctx, search, src, picked, new)
+            for p in new:
+                p.accepted = True
+                await ctx.store.update_place(p.id, accepted=True)
+        found = Found([], None, "; ".join(notes) or None)
+        out = await self._summarize(ctx, search, scope, inp, new, found, in_scope=False)
+        log.info(
+            "v2 find_examples",
+            extra={"run_id": ctx.run_id, "job_id": ctx.job_id, "search": str(search.id), "source": inp.source.value,
+                   "from": src.handle, "recheck": recheck, "candidates": len(earlier), "added": out.added,
+                   "accepted": out.accepted, "total_accepted": out.total_accepted, "areas": out.areas,
+                   "status": out.status.value, "ms": int((time.monotonic() - t0) * 1000)},
+        )  # fmt: skip
+        summary = (
+            f"{search.handle}: {out.added} examples from {src.handle}'s results, {out.accepted} accepted "
+            f"({out.total_accepted} in total from {out.areas} areas)"
+        )
+        return ToolResult(output=out, summary=summary, search_id=search.id)
+
+    @staticmethod
+    async def _copy_labels(
+        ctx: ToolContext, search: Search, src: Search, picked: list[Earlier], new: list[Place]
+    ) -> None:
+        """Each new example gets a copy of its result's label in this search, and the app a check_result for it."""
+        now = datetime.now(UTC)
+        labels = []
+        for e, p in zip(picked, new, strict=True):
+            old = e.label
+            reason = f"checked in {src.handle} ({e.ref}): {old.reason or old.label.value}"[:300]
+            labels.append(
+                old.model_copy(
+                    update={"id": new_id(), "search_id": search.id, "place_id": p.id, "reason": reason,
+                            "round_id": None, "message_id": ctx.message_id, "created_at": now}
+                )
+            )  # fmt: skip
+        await ctx.store.add_labels(labels)
+        for lab in labels:
+            await ctx.events.emit(
+                EventType.check_result,
+                CheckResultData(
+                    search_id=search.id, place_id=lab.place_id, label=lab.label, score=lab.score, reason=lab.reason,
+                    chip_id=lab.chip_id, chip_url=chip_url(lab.chip_id), seen=lab.seen,
+                    capped=lab.cap_reason is not None,
+                ),
+            )  # fmt: skip
 
     @staticmethod
     def _new_places(search: Search, source: ExampleSource, cands: list[Candidate], old: list[Place]) -> list[Place]:

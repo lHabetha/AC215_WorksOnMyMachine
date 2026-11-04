@@ -5,16 +5,19 @@
 
 Adds example places to a search and has Haiku check each one on an outlined image in the same call. Accepted
 examples (sure or likely yes) shape the initial search. Examples may come from outside the scope: a thing looks the
-same elsewhere.
+same elsewhere. Source `results` takes places this chat has already found and checked, at no cost.
 
 ## Inputs
 
 - `search_id`: the search (`s1`).
-- `source`: `osm`, `wikidata` or `places`.
+- `source`: `osm`, `wikidata`, `places` or `results`.
 - `osm_tags` (osm): e.g. `["leisure=golf_course"]`; several tags = any of them.
 - `wikidata_class` (wikidata): the class QID, e.g. `Q1048525` (golf course); subclasses are included.
 - `places` (places): named places you found with web search, `{name, near, url}`. They are geocoded; never give
   coordinates you did not find, and every place is checked.
+- `from_search` (results): the search whose checked results to take, e.g. `s1`; default `search_id` itself.
+- `recheck` (results): `true` checks them again with Haiku against this search's description (costs checks);
+  default `false` keeps their labels.
 - `region`: where to look (an index region like `US-MA`, or a country); default the search's scope.
 - `limit`: candidates this call (default 15, at most 30).
 
@@ -39,9 +42,27 @@ Status: `ready` (at least 8 accepted from at least 3 areas: search now), `can_se
 | Named, notable things with a class: dams, power stations by fuel, ski resorts, race tracks, mines; "largest", operator or brand | `wikidata` | Points only |
 | Recent builds newer than OSM, company or brand lists, things nobody tags | web search, then `places` | Names are geocoded |
 | Rare things, fewer than 8 known anywhere | any source, anywhere | 3 to 5 accepted examples are enough |
+| The same kind of thing this chat already found | `results` | Verified on images already, free, and they look like our data |
+
+## Earlier results as examples (`results`)
+
+Takes the sure and likely yes results of a search in this chat (`from_search`, default this search) as accepted
+examples: sure ones first, the newest round first, spread over areas, `limit` per call (call again for more; the
+answer says how many are left). Their labels come along as copies in this search, so nothing is checked again.
+Each example's name says where it came from (`s1 r1.5`). The source search is not changed.
+
+Use it when the user builds on what this chat already found, for example:
+- more of the same: "now give me 500" after 100 golf courses (raise the potential results with set_scope first);
+- the same thing somewhere else, or a wider area, in a new search ("now the same in Rhode Island");
+- a narrower follow-up on the found places ("only the ones next to water"), with `recheck=true`.
+
+Set `recheck=true` when the new search asks for something narrower or different from the source search ("only the
+ones with a lake"), so every place is judged against the new description. Results of a different kind of thing are
+no examples; use another source.
 
 ## How to use it
 
+0. If this chat already found and checked the same kind of thing, start with `results`.
 1. OSM with the best tag, then look at what was accepted.
 2. Not happy (few accepted, or the wrong kind): other OSM tags, or Wikidata.
 3. Still not happy: web search for named places, then `source=places`.

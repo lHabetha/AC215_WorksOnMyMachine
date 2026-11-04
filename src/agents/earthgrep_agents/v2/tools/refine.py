@@ -42,7 +42,7 @@ from earthgrep.search_v2 import (
 )
 from earthgrep_agents.v2.api import ToolContext
 from earthgrep_agents.v2.tools.common import ToolFail, scan_in_scope
-from earthgrep_agents.v2.tools.search import RoundScan, example_mean
+from earthgrep_agents.v2.tools.search import RoundScan, copied_from, example_items, example_mean, item_place
 
 log = get_logger("agents")
 
@@ -50,28 +50,34 @@ USER_MARK_WEIGHT = 2.0  # same as earthgrep.lr (03-long-version: user marks coun
 
 
 async def example_places(ctx: ToolContext, scope: Scope, examples: list[Place]) -> list[LabelledPlace]:
-    """Each accepted example's training cells: outlines up to 20 closest to their mean, points the cell under them."""
-    polys = [p for p in examples if p.geometry and p.geometry.get("type") in ("Polygon", "MultiPolygon")][:50]
-    poly_ids = {p.id for p in polys}
+    """Each accepted example's training cells: outlines up to 20 closest to their mean, points the cell under them,
+    an example taken from an earlier result the cells under its best cells (example_items)."""
+    points, polygons = example_items(examples)
     req = VectorsCellsRequest(
-        points=[{"id": str(p.id), "lon": p.lon, "lat": p.lat} for p in examples if p.id not in poly_ids][:500],
-        polygons=[{"id": str(p.id), "geometry": p.geometry} for p in polys],
+        points=points,
+        polygons=polygons,
         layer=layer_name(scope.resolution_m, scope.year),
         return_cells=True,
         cells_per_item=LR_EXAMPLE_CELLS,
     )
     resp = await ctx.search.vector_cells(req)
-    out = []
+    cells: dict[str, list[int]] = {}
     for it in resp.get("items", []):
-        ids = [int(c["cell_id"]) for c in it.get("cells") or []][:LR_EXAMPLE_CELLS]
-        if it.get("valid") and ids:
-            out.append(LabelledPlace(cell_ids=ids, y=1, weight=1.0, place_id=str(it["id"])))
-    return out
+        if it.get("valid"):
+            ids = cells.setdefault(item_place(str(it["id"])), [])
+            ids += [int(c["cell_id"]) for c in it.get("cells") or [] if int(c["cell_id"]) not in ids]
+    return [
+        LabelledPlace(cell_ids=ids[:LR_EXAMPLE_CELLS], y=1, weight=1.0, place_id=pid)
+        for pid, ids in cells.items()
+        if ids
+    ]
 
 
 def checked_places(places: list[Place], labels: list[Label]) -> list[LabelledPlace]:
-    """Result places with a yes or no label (unsure and unchecked left out), with their best cells."""
-    by_id = {p.id: p for p in places if p.origin is PlaceOrigin.result}
+    """Result places with a yes or no label (unsure and unchecked left out), with their best cells. A result that is
+    already an example (taken from this search's results) counts once, as the example."""
+    copied = {c for p in places if (c := copied_from(p)) is not None}
+    by_id = {p.id: p for p in places if p.origin is PlaceOrigin.result and p.id not in copied}
     out = []
     for pid, lab in latest_labels(labels).items():
         p = by_id.get(pid)

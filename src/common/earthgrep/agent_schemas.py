@@ -230,6 +230,7 @@ class ExampleSource(StrEnum):
     osm = "osm"
     wikidata = "wikidata"
     places = "places"  # named places found on the web, geocoded
+    results = "results"  # checked yes results of a search in the same chat; their labels come along (migration 0010)
 
 
 class LabelSource(StrEnum):

@@ -38,6 +38,7 @@ orchestrator; ask in your checkpoint report. Spec: final proposal > build plan >
 - **LR labels**: class = sign of the score, weight = its size, unsure left out; examples up to 20 cells, results best
   ≤ 10 cells, 20,000 background cells (none within 500 m of a yes). Fewer than 5 checked negatives: still runs, warns.
 - **No label sharing**: `labels.search_id NOT NULL`; the store's only label read is `labels_for_search(search_id)`.
+  Reusing an earlier search's results (1.3.9) copies its labels into the new search as new rows; no row is shared.
 - **Scope outlines**: GeoJSON in `jsonb`, no PostGIS (plain postgres:16 in laptop/CI).
 - **Chat history**: each user message is a fresh model conversation (earlier turns as text + the search index lines,
   `search_line()`); tool history only through `find_feedback`.
@@ -144,3 +145,11 @@ while wrapping up).
   as an attachment (nosniff, CSP sandbox, no-store) to the chat's owner only; a job rebuilt from history (after Redis
   forgot it) carries its `file` events. The eval rules fail a final message that names or claims a file no `file`
   event backs. Fixture `report.json` + `fixtures/v2/files/` (the real builders' output) feed the mock route.
+- 1.3.9, earlier results as examples (Linus, 4 Nov): `ExampleSource` gains `results` (migration 0010).
+  `find_examples(source="results", from_search?, recheck?)` takes the checked yes results (sure or likely yes, the
+  label that counts) of a search in the same chat, default the search itself, as accepted examples: sure first, newest
+  round first, spread over areas, `limit` per call. Each gets `ref` "result/<place id>", the result's outline and best
+  cells, and a copy of its label in this search (`round_id` None, reason "checked in s1 (r1.5): ..."), streamed as a
+  `check_result`; no image is checked again. `recheck` checks them with Haiku against this search's concept card
+  instead. The direction (initial mean, LR examples) uses a result example's best cells, not its bounding box, and LR
+  counts a result that is also an example once (`search.example_items`, `search.copied_from`).

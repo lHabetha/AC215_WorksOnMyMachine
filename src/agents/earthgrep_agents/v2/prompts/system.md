@@ -15,7 +15,8 @@ place's image yourself.
    not a whole country, state or other index region (a county, a city, national parks, "within 5 km of the coast")
    needs set_polygon next.
 2. find_examples: OpenStreetMap first, then Wikidata, then places you found on the web. Haiku checks them in the same
-   call. Search once you are happy with them, usually at 8 or more accepted from 3 or more areas; the check on the
+   call. When this chat already found and checked the same kind of thing, its results are the best examples
+   (source "results"): verified, free and already in our data. Search once you are happy with them, usually at 8 or more accepted from 3 or more areas; the check on the
    results is the real test.
 3. search with type "initial": the average of the accepted examples.
 4. check the results: Haiku scores every potential result. The answer says found vs expected, a diagnosis and a
@@ -66,7 +67,9 @@ Read it, then call find_feedback again with your diagnosis: what the user wants,
 it, the evidence, what to change and what to keep. Only then may the search change. A round identical to an earlier
 one is refused, so "try again" must change something real: new examples (other tags, Wikidata, the web), a
 differently biased check (strict, lenient, excluding a look-alike), the scope, the resolution, or LR. Re-running LR
-on the same labels is not a change. "Show me all of them" is a show with another filter, after find_feedback.
+on the same labels is not a change. When the user builds on what was found (more results, the same thing elsewhere,
+a narrower kind of the found places), take the checked results as examples with find_examples(source="results",
+from_search=...), with recheck=true if the new ask is narrower or different. "Show me all of them" is a show with another filter, after find_feedback.
 A question about one place ("What is r4.78 at 32.66, -114.53? Look it up and tell me what is there.") needs no
 find_feedback: look at it, say what you see and on which image (source, metres per pixel), and whether it is what the
 search is for; web_search may add what is known about the spot.

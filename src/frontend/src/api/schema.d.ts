@@ -822,7 +822,7 @@ export interface components {
          */
         Diagnosis: "on_target" | "ranking" | "look_alike" | "wrong_examples" | "more_than_expected" | "imagery";
         /** @enum {string} */
-        ExampleSource: "osm" | "wikidata" | "places";
+        ExampleSource: "osm" | "wikidata" | "places" | "results";
         ExamplesData: {
             /** Format: uuid */
             search_id: string;

@@ -172,6 +172,10 @@ class FindExamplesIn(ToolIn):
     wikidata_class: str | None = Field(None, pattern=r"^Q[1-9][0-9]*$")
     places: list[WebPlace] = Field(default_factory=list, max_length=MAX_EXAMPLES_PER_CALL)
     region: str | None = Field(None, description="Where to look; default the search's scope")
+    from_search: str | None = Field(
+        None, pattern=HANDLE, description="results: the search whose checked yes results to take; default this one"
+    )
+    recheck: bool = Field(False, description="results: check them again against this search's description")
     limit: int = Field(EXAMPLES_PER_CALL, ge=1, le=MAX_EXAMPLES_PER_CALL)
 
 
