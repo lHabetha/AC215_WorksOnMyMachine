@@ -17,7 +17,10 @@ from typing import Any, Protocol
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
+from asyncpg.exceptions import InterfaceError, PostgresConnectionError
 
+# A pooled connection that died under us (e.g. ConnectionDoesNotExistError): worth one retry on a fresh one.
+DB_CONNECTION_ERRORS: tuple[type[Exception], ...] = (PostgresConnectionError, InterfaceError)
 INVITE_TTL = timedelta(days=7)
 RESET_TTL = timedelta(hours=2)  # a mailed reset link (mail.py says the same)
 _hasher = PasswordHasher()
@@ -122,7 +125,11 @@ class PgAccounts:
     async def open(self) -> None:
         import asyncpg
 
-        self._pool = await asyncpg.create_pool(self.dsn, min_size=1, max_size=5, timeout=10)
+        # command_timeout: a pooled connection that died without a reset (4 Nov 2026 on dev) otherwise hangs a query
+        # ~15 min until TCP gives up. max_inactive_connection_lifetime: close idle connections before they go stale.
+        self._pool = await asyncpg.create_pool(
+            self.dsn, min_size=1, max_size=5, timeout=10, command_timeout=10, max_inactive_connection_lifetime=60
+        )
 
     async def close(self) -> None:
         if self._pool is not None:

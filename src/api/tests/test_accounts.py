@@ -301,3 +301,24 @@ def test_forgot_limits_mails_per_address_and_survives_a_failing_mailer(tmp_path,
             assert forgot(c, "ada@example.com").status_code == 204
         time.sleep(0.1)
         assert len(mailer.sent) == 2
+
+
+def test_forgot_retries_once_when_a_pooled_db_connection_died(tmp_path, accounts):
+    """4 Nov 2026 on dev: by_email hit a dead pooled connection and the reset mail was lost."""
+    from asyncpg.exceptions import ConnectionDoesNotExistError
+
+    real, calls = accounts.by_email, []
+
+    async def flaky(email):
+        calls.append(email)
+        if len(calls) == 1:
+            raise ConnectionDoesNotExistError("connection was closed in the middle of operation")
+        return await real(email)
+
+    accounts.by_email = flaky
+    mailer = FakeMailer()
+    with make_client(tmp_path, accounts, mailer) as c:
+        assert forgot(c, "ada@example.com").status_code == 204
+        wait_for(lambda: mailer.sent)
+    assert len(calls) == 2
+    assert mailer.sent[0][0] == "ada@example.com"

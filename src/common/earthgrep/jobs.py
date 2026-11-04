@@ -32,12 +32,14 @@ def connection_options() -> dict[str, Any]:
     """Options for every Redis client on the App VMs (pass to `from_url`). Pooled connections to eg-core that sat idle
     for hours come back as "Connection reset by peer" on first use (21 Oct 2026: every result thumbnail 404'd after a
     quiet morning). PING a connection before reusing it after 30 s idle, and on a connection error reconnect and retry
-    the command (twice) instead of failing the request."""
+    the command (twice) instead of failing the request. Under uvloop a connection whose socket was closed raises a
+    plain RuntimeError ("the handler is closed", 4 Nov 2026: /health 500s on dev) instead of a ConnectionError, so
+    that counts as a connection error too."""
     return {
         "health_check_interval": 30,
         "socket_keepalive": True,
         "retry": Retry(ExponentialBackoff(cap=0.5, base=0.05), 2),
-        "retry_on_error": [RedisConnectionError, RedisTimeoutError],
+        "retry_on_error": [RedisConnectionError, RedisTimeoutError, RuntimeError],
     }
 
 
