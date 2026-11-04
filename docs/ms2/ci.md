@@ -5,6 +5,24 @@ squash merge. CI is one GitHub Actions workflow, [`.github/workflows/ci.yml`](..
 on every pull request and on every push to `main` and `milestone*`. Deploys to the VMs are not automated yet (see
 [What is not CI yet](#what-is-not-ci-yet)).
 
+## Since 4 Nov 2026: CI on a minutes budget
+
+The MS2 layout below cost about 33 billed minutes per run (18 jobs, each rounded up to the minute) and ran twice per
+PR (on the PR and again on the merge to `main`). GitHub Free gives this private repo 2,000 minutes a month, which that
+spent in a few days. CI is now four workflows (decision D34 in `docs/decisions.md`):
+
+| Workflow | When | Jobs | Billed minutes |
+|---|---|---|---|
+| `ci.yml` | every PR push except docs-only and frontend-only; `milestone*` pushes; manual | one job: lock, ruff, ty, API contract, gitleaks over the PR's commits, unit tests + coverage floor (drafts: no tests; experiments/infra-only PRs: no tests) | ~3 |
+| `frontend.yml` | PRs touching `src/frontend/`, the API contract or `scripts/ci/` | one job: gitleaks, schema diff, types, lint, Vitest and build (drafts: no Vitest, no build) | ~2 |
+| `docs.yml` | PRs touching `docs/` or `*.md` | one job: ruff format (Markdown), gitleaks over the PR's commits | ~1 |
+| `full.yml` | nightly 3 AM Boston on what `main` changed that day; PRs touching compose, Dockerfiles, `uv.lock`, `pyproject.toml`, `infra/compose`, `infra/geo` or the stack scripts; manual run on any branch; `milestone*` pushes | `postgis` (~4), `stack` = e2e then smoke in one job (~6), `images` = all 10 Dockerfiles in one job (~5), each only when its files changed | 1–16 |
+
+Pushes to `main` no longer run CI: every merge already passed its PR run, and `full.yml` re-checks `main` overnight.
+To run the slow suites on a risky PR by hand: Actions, Full, Run workflow, pick the PR's branch (or `workflow_dispatch`
+through the API). Every job has a `timeout-minutes`, so a hung compose stack cannot burn hours. The tables below
+describe the MS2 layout as submitted.
+
 ## The development loop
 
 ```

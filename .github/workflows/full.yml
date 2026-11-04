@@ -1,0 +1,114 @@
+name: Full
+
+# The slow suites, kept out of the per-PR check to save Actions minutes (see ci.yml):
+#   postgis  osm_find against a local PostGIS built from the Geofabrik Rhode Island extract (~4 min)
+#   stack    compose e2e with the fake agent, then the compose smoke test, in one job so images build once (~6 min)
+#   images   docker build of all 10 Dockerfiles in one job, sharing BuildKit's layer and uv caches (~5 min)
+# When it runs, and which suites (scope job, from the changed files):
+#   nightly at 08:00 UTC = 3 AM Boston (EST; 4 AM during EDT): only the suites whatever main changed in the last day
+#     touches; a day without merges costs one 1-minute scope job.
+#   pull requests that touch build or stack files (paths below): the suites their diff touches.
+#   manual ("Run workflow" on any branch, or the API) and milestone pushes: everything.
+on:
+  schedule:
+    - cron: "0 8 * * *"
+  workflow_dispatch:
+  push:
+    branches: ["milestone*"]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - docker-compose.yml
+      - infra/compose/**
+      - infra/geo/**
+      - "**/Dockerfile"
+      - .dockerignore
+      - pyproject.toml
+      - uv.lock
+      - "src/*/pyproject.toml"
+      - "src/frontend/package*.json"
+      - src/frontend/nginx.conf
+      - scripts/smoke.sh
+      - scripts/e2e_laptop.sh
+      - scripts/e2e_query.py
+      - scripts/ci/**
+      - src/tools/tests/postgis_ri.sh
+      - .github/workflows/full.yml
+
+concurrency:
+  group: full-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scope:
+    name: which suites
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    outputs:
+      postgis: ${{ steps.scope.outputs.postgis }}
+      stack: ${{ steps.scope.outputs.stack }}
+      images: ${{ steps.scope.outputs.images }}
+    env:
+      EVENT: ${{ github.event_name }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - id: scope
+        run: |
+          files=$(scripts/ci/changed.sh | grep -v '\.md$' || true)
+          echo "$files"
+          # The stack images leave tests out (.dockerignore), so test-only changes do not need the stack.
+          app=$(grep -v '/tests/' <<<"$files" || true)
+          hit() { grep -qE "$1" <<<"$2" && echo true || echo false; }
+          {
+            echo "postgis=$(hit '^(ALL$|src/(tools|common)/|infra/geo/|docker-compose\.yml$|pyproject\.toml$|uv\.lock$|scripts/ci/|\.github/workflows/full\.yml$)' "$files")"
+            echo "stack=$(hit '^(ALL$|src/(common|api|agents|search|tools|frontend)/|docker-compose\.yml$|infra/compose/|scripts/(smoke\.sh|e2e_laptop\.sh|e2e_query\.py|ci/)|pyproject\.toml$|uv\.lock$|\.dockerignore$|\.github/workflows/full\.yml$)' "$app")"
+            echo "images=$(hit '^(ALL$|.*Dockerfile$|\.dockerignore$|pyproject\.toml$|uv\.lock$|src/[^/]+/pyproject\.toml$|src/frontend/(package(-lock)?\.json|nginx\.conf)$|scripts/ci/|\.github/workflows/full\.yml$)' "$files")"
+          } | tee -a "$GITHUB_OUTPUT"
+
+  postgis:
+    name: osm_find on PostGIS (Rhode Island)
+    needs: scope
+    if: needs.scope.outputs.postgis == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with: { version: "0.12.24", enable-cache: true }
+      - run: uv sync --all-packages --frozen
+      # Local PostGIS built like the Geo VM (docs/ms2/geo.md) from the Geofabrik Rhode Island extract.
+      - run: src/tools/tests/postgis_ri.sh
+      - run: uv run pytest src/tools -m postgis
+        env: { EARTHGREP_TEST_OSM_DSN: "postgresql://osm_reader:dev-only-reader@127.0.0.1:5433/osm" }
+
+  stack:
+    name: end-to-end (fake agent) + compose smoke test
+    needs: scope
+    if: needs.scope.outputs.stack == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/e2e_laptop.sh
+      # Same images, already built by the e2e step.
+      - run: scripts/smoke.sh
+
+  images:
+    name: build all 10 images
+    needs: scope
+    if: needs.scope.outputs.images == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: docker build (one runner, shared layer cache)
+        run: |
+          for c in ingest labels index search api agents mcp probes eval frontend; do
+            echo "::group::$c"
+            docker build -f "src/$c/Dockerfile" -t "earthgrep-$c:ci" .
+            echo "::endgroup::"
+          done
