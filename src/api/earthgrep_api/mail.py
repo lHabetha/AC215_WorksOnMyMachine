@@ -27,7 +27,11 @@ class SesMailer:
         import boto3
 
         if self._client is None:
-            self._client = boto3.client("sesv2", region_name=self.region)
+            from botocore.config import Config
+
+            # Short timeouts: the send runs after the answer, and a hung call would leave no log line at all.
+            cfg = Config(connect_timeout=5, read_timeout=15, retries={"max_attempts": 3, "mode": "standard"})
+            self._client = boto3.client("sesv2", region_name=self.region, config=cfg)
         self._client.send_email(
             FromEmailAddress=self.sender,
             Destination={"ToAddresses": [to]},

@@ -203,7 +203,7 @@ def create_app(
     async def rate_limit(key: str, limit: int, window_s: int) -> None:
         try:
             wait = await ratelimit.hit(r, key, limit, window_s)
-        except RedisError, OSError:
+        except RedisError, OSError, RuntimeError:
             wait = None  # fail open: Redis down must not lock everyone out (argon2 still slows guessing)
             log.warning("rate limit unavailable (redis)", extra={"key": key.split(":")[1]})
         if wait is not None:
@@ -234,7 +234,7 @@ def create_app(
         try:
             await r.ping()
             redis_ok = True
-        except RedisError, OSError:
+        except RedisError, OSError, RuntimeError:  # RuntimeError: uvloop on a closed socket (jobs.connection_options)
             redis_ok = False
         status = "down" if not redis_ok else ("ok" if s["search"] == "up" else "degraded")
         return Health(
@@ -347,7 +347,14 @@ def create_app(
             if await ratelimit.hit(r, key, s.resets_per_email_hour, 3600) is not None:
                 return
             st = store_()
-            user = await st.by_email(email)
+            for attempt in (1, 2):  # once more on a fresh connection if a pooled one turned out dead
+                try:
+                    user = await st.by_email(email)
+                    break
+                except (TimeoutError, OSError, *acc.DB_CONNECTION_ERRORS) as e:
+                    if attempt == 2:
+                        raise
+                    log.warning("reset mail: database retry", extra={"error": repr(e)})
             if user is None or user.status != "active":
                 return
             token, th = acc.new_token()
