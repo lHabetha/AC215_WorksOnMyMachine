@@ -56,7 +56,9 @@ from earthgrep_search.remote import open_store
 
 log = get_logger("history")
 CHUNK = 1 << 18  # rows per decode chunk in assign/finish (Y x 64 float32 = 2.3 KiB a row)
-SELECT_ROW_COST = 1000  # RAM bytes per cell while a region is joined: 9 aligned years, newest decoded, one year read
+# RAM bytes per cell while a region is joined (newest decoded + one year read); the 9 aligned years (576 B a cell) are
+# a memory-mapped file on scratch, because the biggest regions (BR-AM, CA-NU) hold several hundred million cells.
+SELECT_ROW_COST = 360
 ASSIGN_ROW_COST = 64  # per kept row in assign (ids, cluster, order); the trajectories are memory-mapped
 
 
@@ -75,7 +77,8 @@ def select_region(store_url: str, keys: dict[int, str], region: str, tau: float,
     order = np.argsort(ids, kind="stable")
     ids = ids[order]
     n = len(ids)
-    traj = np.empty((n, len(years), DIM), np.int8)
+    full = sel / f".{region}.full"
+    traj = np.lib.format.open_memmap(full, mode="w+", dtype=np.int8, shape=(n, len(years), DIM))
     traj[:, yn] = vecs[order]
     del vecs, order
     key = np.empty((n, DIM), np.float16)
@@ -113,6 +116,8 @@ def select_region(store_url: str, keys: dict[int, str], region: str, tau: float,
     ids[keep].astype("<u8").tofile(sel / f"{region}.ids")
     mincos[keep].astype("<f2").tofile(sel / f"{region}.mincos")
     tmp.rename(sel / f"{region}.traj")  # last: a .traj file means the region is finished
+    del traj
+    full.unlink()
     return {
         "region": region,
         "cells": n,
