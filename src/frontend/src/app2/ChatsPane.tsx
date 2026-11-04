@@ -36,7 +36,7 @@ export default function ChatsPane({ onPick }: { onPick?: () => void }) {
   }, [version, chatId, tries, navigate]);
 
   const open = (id: string | null) => {
-    if (id !== (chatId ?? null)) setApp2({ view: null });
+    setApp2(id !== (chatId ?? null) ? { view: null, chatClosed: false } : { chatClosed: false });
     navigate(id ? `/app2/c/${id}` : "/app2");
     onPick?.();
   };
@@ -196,29 +196,5 @@ function ChatRow(props: {
         </p>
       )}
     </li>
-  );
-}
-
-/** What the folded chats rail shows under its open button. */
-export function ChatsRail({ onNew }: { onNew?: () => void }) {
-  const navigate = useNavigate();
-  return (
-    <>
-      <button
-        type="button"
-        className="icon-btn"
-        title={PANE_WORDS.newChat}
-        aria-label={PANE_WORDS.newChat}
-        onClick={() => {
-          setApp2({ view: null });
-          navigate("/app2");
-          onNew?.();
-        }}
-      >
-        <IconNew />
-      </button>
-      <span className="rail-fill" />
-      <AccountWheel />
-    </>
   );
 }

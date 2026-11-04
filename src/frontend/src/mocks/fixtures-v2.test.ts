@@ -11,6 +11,7 @@ import golf from "./fixtures/v2/golf-ma.json";
 import places500 from "./fixtures/v2/places-500.json";
 import question from "./fixtures/v2/question.json";
 import refined from "./fixtures/v2/refined.json";
+import report from "./fixtures/v2/report.json";
 
 const spec = parse(
   readFileSync(fileURLToPath(new URL("../../../../docs/ms2/api/openapi.yaml", import.meta.url)), "utf8"),
@@ -32,6 +33,7 @@ const DATA: Record<string, string> = {
   round: "RoundData",
   show: "ShowData",
   cost: "CostData",
+  file: "FileData",
   final: "FinalData",
 };
 
@@ -48,6 +50,7 @@ const FIXTURES: [string, { status: string; events: Ev[] }][] = [
   ["question", question],
   ["refined", refined],
   ["places-500", places500],
+  ["report", report],
 ];
 const final = (job: { events: Ev[] }) => job.events.find((e) => e.type === "final")!.data;
 
@@ -64,6 +67,7 @@ describe("v2 fixtures", () => {
     expect(final(cantAnswer)).toMatchObject({ kind: "cant_answer", reason_code: "outside_coverage" });
     expect(final(question).kind).toBe("question");
     expect(final(refined).changed).toMatch(/^Changed since round 1/);
+    expect(report.events.filter((e) => e.type === "file")).toHaveLength(2); // make_file: the download cards
   });
 
   it("caps: 500 potential results, at most 250 shown", () => {

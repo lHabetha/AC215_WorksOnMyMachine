@@ -5,7 +5,17 @@ import concepts from "./fixtures/concepts.json";
 import health from "./fixtures/health.json";
 import regions from "./fixtures/regions.json";
 import { outcome, type Outcome } from "./scenarios";
-import { cancel, chatDetail, jobView, listChats, seedState, setMark, startJob, stepDetail, type MockState } from "./v2";
+import {
+  cancel,
+  chatDetail,
+  fileDownload,
+  jobView,
+  listChats,
+  seedState,
+  startJob,
+  stepDetail,
+  type MockState,
+} from "./v2";
 
 const API = "/api/v1";
 const store = {
@@ -305,23 +315,35 @@ export const handlers = [
       return new HttpResponse(null, { status: 204 });
     }),
   ),
-  http.put(
-    `${API}/searches/:searchId/places/:placeId/mark`,
-    guard(async ({ params, request }) => {
-      const mark = String(((await request.json()) as { mark?: unknown }).mark ?? "");
-      const st = v2State(); // read after the body: marks sent close together must not overwrite each other
-      const r = setMark(st, String(params.searchId), String(params.placeId), mark, Date.now());
-      if (r === "invalid") return err(422, "validation_error", "A mark is yes, no or clear.");
-      if (!r) return err(404, "not_found", "That search has no such place.");
-      saveV2(st);
-      return HttpResponse.json(r);
-    }),
+  http.get(
+    `${API}/usage`,
+    guard(() =>
+      HttpResponse.json({
+        total_usd: 7.2,
+        last_7_days_usd: 1.44,
+        next_before: null,
+        queries: Array.from({ length: 48 }, (_, i) => ({
+          query: `made-up query ${i + 1}`,
+          created_at: iso(Date.now() - i * 3_600_000),
+          cost_usd: 0.15,
+        })),
+      }),
+    ),
   ),
   http.get(
     `${API}/steps/:stepId`,
     guard(({ params }) => {
       const d = stepDetail(v2State(), String(params.stepId));
       return d ? HttpResponse.json(d) : err(404, "not_found", "There is no such step.");
+    }),
+  ),
+  http.get(
+    `${API}/chats/:chatId/files/:fileId`,
+    guard(({ params }) => {
+      const f = fileDownload(String(params.fileId));
+      if (!f) return err(404, "not_found", "This file does not exist or was deleted.");
+      const headers = { "Content-Type": f.type, "Content-Disposition": `attachment; filename="${f.name}"` };
+      return new HttpResponse(f.bytes, { headers });
     }),
   ),
   http.get(

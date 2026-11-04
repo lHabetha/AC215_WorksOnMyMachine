@@ -308,6 +308,12 @@ def test_every_prompt_is_a_draft_file() -> None:
     assert "DRAFT" not in system_prompt()  # the banner is an HTML comment: never sent
 
 
+def test_system_prompt_says_no_files() -> None:
+    p = system_prompt()
+    assert "make_file is the only way to make a file" in p
+    assert "never name or describe a file that make_file did not return" in p
+
+
 async def test_cp2_script_with_polygon_runs_to_results() -> None:
     from earthgrep_agents.v2.scripted import ScriptedAnthropic
     from earthgrep_agents.v2.tools.set_polygon import SetPolygonTool
@@ -356,7 +362,9 @@ async def test_cp2_job_end_to_end_on_the_worker_path() -> None:
     await store.add_message(Message(id=new_id(), chat_id=chat.id, role="agent", job_id="j1",
                                     status=MessageStatus.queued, created_at=now))  # fmt: skip
     reg = default_registry()
-    assert reg.names() == ["set_scope", "set_polygon", "find_examples", "search", "check", "show", "find_feedback"]
+    assert reg.names() == [
+        "set_scope", "set_polygon", "find_examples", "search", "check", "look", "show", "find_feedback", "make_file"
+    ]  # fmt: skip
     ctx["v2_loop"] = functools.partial(run_message, registry=reg)
     out = await v2job.run_job_v2(ctx, "j1", await jobs.get_meta(r, "j1"), s)
     assert out.startswith("done")
@@ -394,6 +402,27 @@ async def test_show_only_follow_up_ends_as_results() -> None:
     final = await run_message(ctx, Recorder(ctx), "show me all of them", [], reg)
     assert final.kind is FinalKind.results
     assert len(_events(ctx, EventType.show)) == 2
+
+
+async def test_loop_sends_look_images_to_the_model():
+    from earthgrep_agents.v2.tools.look import LookTool
+    from earthgrep_agents.v2.tools.testing import seed_search
+
+    ctx = await make_context()
+    await seed_search(ctx)
+    model = Turns([("look", {"search_id": "s1", "places": ["e1"]}), "It is a golf course: fairways and greens."])
+    ctx.meter = StreamMeter(model)
+    now = utcnow()
+    for role, mid in (("user", new_id()), ("agent", ctx.message_id)):
+        await ctx.store.add_message(Message(id=mid, chat_id=ctx.chat_id, role=role, text="x", created_at=now))
+    final = await run_message(ctx, Recorder(ctx), "What is e1? Look it up.", [], ToolRegistry([LookTool()]))
+    assert "golf course" in final.text
+    assert "look" in [d["name"] for d in model.params[0]["tools"]]
+    result = model.params[1]["messages"][-1]["content"][0]
+    assert result["type"] == "tool_result"
+    kinds = [b["type"] for b in result["content"]]
+    assert kinds == ["text", "text", "image"]  # the output JSON, the caption, the image
+    assert '"looked"' in result["content"][0]["text"]
 
 
 GEORGIA = """"Georgia" could mean two different places. Which one do you mean?

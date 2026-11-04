@@ -338,6 +338,31 @@ def test_gonogo_sites_and_labels():
     assert m["stable_share_50"] == pytest.approx(1 / 3)
 
 
+def test_history_configs_storage_and_masks():
+    from multiyear_ne import history
+
+    # 4 cells x 8 old years: cell 0 never moves, cell 1 moves once (a clear-cut), cell 2 moves in every year,
+    # cell 3 moves a little in one year
+    cos = np.full((8, 4), 0.995, np.float16)
+    cos[3, 1] = 0.5
+    cos[:, 2] = 0.8
+    cos[5, 3] = 0.96
+    spread = np.array([0.0, 0.05, 0.2, 0.01], np.float32)
+    cfgs = history.configs(cos, spread, [0.03])
+    h = cfgs["history-max-0.03"]
+    assert h["cell"].tolist() == [False, True, True, True]
+    assert h["cells"] == 4 + 8 * 3  # three cells keep all nine years
+    k = cfgs["keyframe-0.97"]
+    assert k["cells"] == 4 + 1 + 8 + 1 == history.keyframe_cells(cos, 0.97)  # only the moved (cell, year) pairs
+    assert k["cells"] < h["cells"]  # same worst case, the per-cell rule always stores at least as much
+    eq = cfgs["keyframe-eqstore-0.03"]
+    assert eq["cells"] >= h["cells"]  # the smallest tau that stores as much as the history scheme
+    assert history.keyframe_cells(cos, eq["tau"] - 1e-3) < h["cells"]
+    assert cfgs["history-spread-0.03"]["cell"].sum() == 3  # spread keeps as many cells as max change
+    assert history.stored(h, cos[0]).tolist() == [False, True, True, True]
+    assert history.stored(k, cos[3]).tolist() == [False, True, True, False]
+
+
 def test_tryit_query_flow(monkeypatch):
     import httpx
     from fastapi.testclient import TestClient

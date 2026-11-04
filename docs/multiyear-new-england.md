@@ -148,6 +148,20 @@ same way: solar keeps cell recall@1k 0.73–0.99 and site recall@50 0.82–1.00;
 targeted concepts, not as a stand-in for a full older year in broad single-year search [open: team to decide whether
 older years are served from full layers, deltas, or both].
 
+**Whole history per cell instead of per year [decision, 1 Nov 2026 (Linus's proposal, adopted by Anthony)].** A cell
+that changed keeps all nine vectors; a stable cell keeps only 2025, which stands in for every year. Measured on New
+England (run `20261101T010938Z-4cbe0367`, `experiments/multiyear-ne/results/history-…md`): at the same worst-case
+error it stores 1.3–1.7× as much as the per-year keyframe (73 % vs 43 % of the nine years at cos 0.97), but at equal
+storage the two are a tie on every quality number (solar and land-cover recall, quality loss, the T2 and T4 change
+checks). So per gigabyte nothing is lost, and serving gets simpler: one layer with a per-cell flag and exact,
+contiguous histories, which is what `/v1/change` and trajectory queries need, instead of eight year builds with
+stand-ins. The threshold (largest change or spread, and at what level) is set per storage budget; New England fits
+in full (70 GB), so it is served uncompressed until the storage matters. **Netherlands (run
+`20261101T041548Z-a36fadfb`):** more cells change (42 % with history at t = 0.05), and at 69 % storage the per-year
+keyframe is about 10 points better on recall, even at 49 % and 35 %; crop rotation (cells that differ in some years
+only) is the likely cause, so in farm-heavy regions whole history costs some quality per gigabyte. Still to test: a
+farm-heavy US state (does not fit on the research VM's disk). Photo strips of kept cells: PR #217.
+
 
 | # | Step | Touches | Done when |
 |---|---|---|---|
@@ -156,7 +170,7 @@ older years are served from full layers, deltas, or both].
 | 2a | **Keyframe dataset and comparison** (§4.1). ~~Pick τ from the 0.90–0.98 sweep; write delta shards for 2017–2024; run `src/search` on the VM against full and keyframe layers~~ (done 29 Oct at τ = 0.97, §4.1) | `experiments/multiyear-ne/`, research VM | table of storage, latency and quality for both, with `run_id`s |
 | 2b | **Forest loss** (§6.6). Hansen truth per 40 m cell, OSM forest seeds, task T4 with the §4 method reversed (X in A, not in B) | `experiments/multiyear-ne/forest.py`, research VM | T4 metrics for full and keyframe layers |
 | 3 | **Change search in the service.** `POST /v1/change` with the method and variant chosen in step 2 (§4 "Where it runs"); New England years on the search box's disk | `src/search`, `infra/aws` (Linus deploys) | tests on the RI sample equal the step 2 code on the same cells; latency for all New England logged |
-| 4 | **Year plumbing in the agent.** Layer per call instead of per worker (`HttpSearch(..., s.layer)` in `worker.py`); `set_plan` takes a year or a year pair; the system prompt drops "year 2024"; a `change_search` tool; events and results carry the layer | `src/agents`, `src/common/earthgrep/schemas.py` (`QueryPlan.years` exists), `src/api` models, `openapi.yaml` | fake-agent e2e passes with a year and with a change query |
+| 4 | **Years and change queries in the agent.** The MS2 version of this step (`set_plan`, `HttpSearch`) is superseded by the v2 agent (D23–D33, which fixes the year at 2025 in D25). Proposal for v2, to agree with Linus: [`agent/multiyear.md`](agent/multiyear.md) (years on the scope, examples that existed in the year, a `change` round on `/v1/change`, lines from the examples, contract changes and order) | `src/agents/earthgrep_agents/v2`, `src/common/earthgrep/agent_schemas.py`, `search_v2.py`, API and fixtures | a single older year and a one-concept change query run end to end on dev in New England |
 | 5 | **Year-matched imagery.** A NAIP footprint index that keeps every campaign since 2016, not only the newest per footprint (`naip.build_index`; the index file grows from 5.8 MB to a few times that); NAIP chip for the campaign nearest the layer year (today: newest campaign, `naip.py`); before/after pair for change results; the check prompt for a change asks whether the object is in the later image and absent from the earlier one; the `check` event records both capture dates | `src/tools`, `src/agents` | 20 hand-checked change results show the right years |
 | 6 | **Frontend.** Year selector or year badge on results, before/after view of a change site (Alvin's call, MS2 decision 23) | `src/frontend` | visible on `dev.earthgrep.com` |
 | 7 | **Live queries and write-up.** 5–10 agent queries (§6.4), logged in `query_runs`; results section in this doc and `docs/experiments.md` | docs | numbers cite a `run_id` |

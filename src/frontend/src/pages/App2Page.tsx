@@ -1,15 +1,15 @@
 // "/app2": the search agent v2 app, like ChatGPT with the map in the middle (01-final-proposal "The app").
-// The frame (Shell) holds four panes, each its own component: ChatsPane, ChatPane, MapPane, ResultsPane.
+// The frame (Shell: the map with chat and results cards over it; tabs on phones) holds four panes, each its own
+// component: ChatsPane, ChatPane, MapPane, ResultsPane.
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { getSession, SessionExpired } from "../api/client";
 import ChatPane from "../app2/ChatPane";
-import ChatsPane, { ChatsRail } from "../app2/ChatsPane";
+import ChatsPane from "../app2/ChatsPane";
 import MapPane from "../app2/MapPane";
 import ResultsPane from "../app2/ResultsPane";
 import Shell, { type PhoneTab } from "../app2/Shell";
 import VersionBanner from "../app2/VersionBanner";
-import { useMarksLoader } from "../app2/marks";
 import { usePicked } from "../app2/results";
 import { chatsChanged, getApp2, setApp2, useApp2 } from "../app2/store";
 import { useChat } from "../app2/useChat";
@@ -33,7 +33,15 @@ export default function App2Page() {
     if (!chat.busy) queueMicrotask(chatsChanged);
   }
   const listedCount = usePicked().places.length;
-  useMarksLoader(chatId);
+  // Another chat (or the browser's back button) brings a closed chat card back.
+  useEffect(() => setApp2({ chatClosed: false }), [chatId]);
+  const reveal = useApp2((s) => s.reveal);
+  // Asked to bring the results into view: on phones that is the Results tab.
+  const [seenReveal, setSeenReveal] = useState(reveal);
+  if (reveal !== seenReveal) {
+    setSeenReveal(reveal);
+    setTab("results");
+  }
   // A place picked in the results or on the map is a click on its search: the next message is about that search.
   const selected = useApp2((s) => s.selected);
   const { pickSearch } = chat;
@@ -43,11 +51,11 @@ export default function App2Page() {
     const searchId = round ? v.rounds[round]?.search_id : undefined;
     if (selected && searchId) pickSearch(searchId);
   }, [selected, pickSearch]);
-  // Escape lets go of the picked place (not while typing).
+  // Escape lets go of the picked place (not while typing, nor when that Esc closed the large image).
   useEffect(() => {
     const esc = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
-      if (e.key === "Escape" && !t?.closest("textarea, input")) setApp2({ selected: null });
+      if (e.key === "Escape" && !t?.closest("textarea, input, dialog")) setApp2({ selected: null });
     };
     document.addEventListener("keydown", esc);
     return () => document.removeEventListener("keydown", esc);
@@ -73,7 +81,6 @@ export default function App2Page() {
         tab={tab}
         onTab={setTab}
         chats={<ChatsPane onPick={() => setTab("chat")} />}
-        chatsRail={<ChatsRail />}
         chat={
           <ChatPane
             turns={chat.turns}
@@ -84,12 +91,14 @@ export default function App2Page() {
             onStop={chat.stop}
             onPickSearch={chat.pickSearch}
             onRetry={chat.retry}
+            onReload={chat.reload}
             about={chat.picked}
           />
         }
         map={<MapPane />}
-        results={<ResultsPane onPick={() => setTab("map")} />}
+        results={<ResultsPane onPick={() => setTab("map")} onDraft={() => setTab("chat")} />}
         resultsCount={listedCount}
+        reveal={reveal}
       />
       <VersionBanner />
     </>

@@ -103,9 +103,9 @@ export const PANE_WORDS = {
   map: "Map",
   results: "Results",
   newChat: "New chat",
+  closeChat: "Close chat",
+  reopenChat: "Re-open chat",
   fold: (pane: string) => `Fold ${pane.toLowerCase()}`,
-  open: (pane: string) => `Open ${pane.toLowerCase()}`,
-  resize: (pane: string) => `Resize ${pane.toLowerCase()}`,
   account: "Account",
 } as const;
 
@@ -138,7 +138,10 @@ export function processLine(p: {
 }
 
 export const CHAT_WORDS = {
-  empty: "Ask for a kind of place, e.g. “golf courses in Massachusetts”.",
+  empty: "Name a kind of place and where to look.",
+  emptyExamples: "Name a kind of place and where to look, or start with one of these:",
+  examples: "Example searches",
+  sees: "Earthgrep finds places that look alike from space. It sees sites from about half a hectare up: farms, mines, airports, solar plants, not cars or single houses.",
   loading: "Loading the chat…",
   missing: "This chat does not exist, or it was deleted.",
   placeholder: "Find…",
@@ -175,12 +178,14 @@ export const TOOL_WORDS: Record<string, string> = {
   check: "Check",
   show: "Show",
   find_feedback: "Feedback",
+  make_file: "File",
   web_search: "Web search",
   web_fetch: "Web page",
 };
 
 export const PROCESS_WORDS = {
   thinking: "Thinking",
+  thinkingMore: "Show all of the thinking",
   input: "Input",
   output: "Full output",
   loadingOutput: "Loading the full output…",
@@ -196,9 +201,25 @@ export const PROCESS_WORDS = {
 } as const;
 
 /** Above and under the final message. */
+/** The download cards of the files the agent wrote (make_file). */
+export const FILE_WORDS = {
+  kind: { pdf: "PDF report", csv: "CSV", geojson: "GeoJSON" } as Record<string, string>,
+  download: "Download",
+  downloading: "Downloading…",
+  failed: "The download did not work. Try again.",
+};
+
+/** "27 kB", "1.4 MB" */
+export const fileSize = (bytes: number) =>
+  bytes < 1_000_000 ? `${Math.max(1, Math.round(bytes / 1000))} kB` : `${(bytes / 1_000_000).toFixed(1)} MB`;
+
 export const FINAL_WORDS = {
   newSearch: "New search",
   showAgain: "Show on the map",
+  reload: "Show results again",
+  reloading: "Loading the results…",
+  reloadFailed: "The results did not load.",
+  reloadEmpty: "No results were saved for this answer.",
   question: "Question",
   export: "Export",
   cantAnswer: (reason: string | null) =>
@@ -211,15 +232,6 @@ export const FINAL_WORDS = {
       nothing_reliable: "Nothing reliable found",
       budget: "Stopped at the limit",
     })[reason ?? ""] ?? "Can't answer",
-} as const;
-
-/** The user's own Yes / No on a result (app2/marks.ts). */
-export const MARK_WORDS = {
-  yes: "Yes",
-  no: "No",
-  you: (m: "yes" | "no") => `you: ${m === "yes" ? "yes" : "no"}`,
-  button: (m: "yes" | "no", rank: number) => `Mark #${rank} ${m === "yes" ? "yes, a match" : "no, not a match"}`,
-  hint: "Mark results yes or no, then ask me to refine.",
 } as const;
 
 /** The large view of a checked chip. */
@@ -277,4 +289,70 @@ export const PREVIEW_WORDS = {
   unchecked: "Not checked yet",
   uncheckedWhy: "Haiku hasn't looked at this place's image.",
   coarse: "coarse",
+} as const;
+
+/** The search area boxed in on the map (MapPane's tag): "Searching Massachusetts · 2025 · 40 m". */
+export const AREA_WORDS = {
+  tag: (running: boolean, label: string, year: number, resolutionM: number) =>
+    `${running ? "Searching" : "Searched"} ${label} · ${year} · ${resolutionM} m`,
+  title: "The area this search scans; outside it is dimmed",
+} as const;
+
+/** A found place by its nearest town (app2/towns.ts). */
+export const NEAR_WORDS = {
+  at: (town: string, area: string) => `${town}, ${area}`,
+  near: (km: number, dir: string, town: string, area: string) => `${km} km ${dir} of ${town}, ${area}`,
+} as const;
+
+/** The map's key to its dots: one entry per tier on the map. */
+export const LEGEND_WORDS = { title: "How sure the check is" } as const;
+
+/** The places a search found: the summary under the final message, the results pane and a place's own page. */
+export const FINDS_WORDS = {
+  places: (n: number) => count(n, "place"),
+  likely: (n: number) => count(n, "likely match"),
+  ofAll: (n: number) => `of ${count(n, "place")}`,
+  seeAll: (n: number) => `See all ${count(n, "place")}`,
+  open: (rank: number, where: string) => `Open #${rank}, ${where}`,
+  back: "All places",
+  of: (i: number, n: number) => `${i} of ${n}`,
+  prev: "Previous place",
+  next: "Next place",
+  tierBar: "Places by how sure the check is",
+  where: "Where",
+  coordinates: "Coordinates",
+  size: "Size",
+  rank: "Search rank",
+  rankOf: (rank: number, round: number, type: string) => `#${rank} in round ${round} (${type})`,
+  searchScore: "Search score",
+  checkScore: "Check score",
+  ref: "Reference",
+  image: "Image",
+  noReason: "The check gave no reason.",
+  seen: (s: string) =>
+    ({ clear: "Clearly visible", limited: "Partly visible", not_visible: "Not visible in the image" })[s] ?? s,
+  capped: "The image is too coarse to be sure.",
+  notChecked: "Not checked yet: no one has looked at its image.",
+  copy: "Copy",
+  copied: "Copied",
+  onMap: "Show on the map",
+  showAll: (n: number) => `Show all ${count(n, "place")}`,
+  showArea: "Show the whole area",
+  exportAs: "Export",
+  exportHint: "Every place of this round, with scores, reasons and coordinates",
+  googleMaps: "Google Maps",
+  osm: "OpenStreetMap",
+  digDeeper: "Dig deeper",
+  whatIs: "What is it?",
+  moreLike: "More like this",
+  ask: "Ask about it",
+  nearby: (km: number) => `Nearby, within ${km} km`,
+  km: (d: number) => (d < 1 ? `${Math.round(d * 1000)} m` : `${d.toFixed(1)} km`),
+} as const;
+
+/** What a "Dig deeper" button puts in the composer (the user can edit it before sending). */
+export const DIG_WORDS = {
+  whatIs: (ref: string, at: string) => `What is ${ref} at ${at}? Look it up and tell me what is there.`,
+  moreLike: (ref: string, at: string) => `Find more places like ${ref} (${at}).`,
+  ask: (ref: string, at: string) => `About ${ref} (${at}): `,
 } as const;

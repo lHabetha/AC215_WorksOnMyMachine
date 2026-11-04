@@ -319,7 +319,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/searches/{search_id}/places/{place_id}/mark": {
+    "/jobs/{job_id}/replay": {
         parameters: {
             query?: never;
             header?: never;
@@ -327,9 +327,9 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** @description The user's own mark on a place: yes (sure yes, +1) or no (sure no, -1) beats Haiku's label in this search (refine counts it double); clear removes it. Other users' searches: 404. */
-        put: operations["markPlace"];
-        post?: never;
+        put?: never;
+        /** @description Show results again: a job that sends an old message's results (round, show, labels, fresh images) as events again, from the saved chat, without the model. Poll it like any job; one replay per job for 24 h. */
+        post: operations["replayJob"];
         delete?: never;
         options?: never;
         head?: never;
@@ -345,6 +345,23 @@ export interface paths {
         };
         /** @description The full input and output of one process step (tool_start / tool_end events carry its step_id). */
         get: operations["getStep"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chats/{chat_id}/files/{file_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description A file the agent wrote in this chat (make_file: PDF report, CSV, GeoJSON); `file` events carry its url. Always an attachment, never sniffed, sandboxed. Other users' or deleted chats: 404. */
+        get: operations["getChatFile"];
         put?: never;
         post?: never;
         delete?: never;
@@ -563,13 +580,13 @@ export interface components {
             /** @description v2: Anthropic cost of this job so far (from the ledger) */
             cost_usd?: number | null;
         };
-        /** @description Append-only job event. Known types: status, plan, message, results, error, tool, seeds, check; v2 (1.3.0): thinking, tool_start, tool_end, searches, scope, examples, check_result, round, show, cost, final. Clients must ignore unknown types. */
+        /** @description Append-only job event. Known types: status, plan, message, results, error, tool, seeds, check; v2 (1.3.0): thinking, tool_start, tool_end, searches, scope, examples, check_result, round, show, cost, final; file (1.3.7). Clients must ignore unknown types. */
         Event: {
             seq: number;
             type: string;
             /** Format: date-time */
             at: string;
-            data: components["schemas"]["StatusData"] | components["schemas"]["PlanData"] | components["schemas"]["MessageData"] | components["schemas"]["ResultsData"] | components["schemas"]["ErrorBody"] | components["schemas"]["ToolData"] | components["schemas"]["SeedsData"] | components["schemas"]["CheckData"] | components["schemas"]["ThinkingDelta"] | components["schemas"]["ToolStart"] | components["schemas"]["ToolEnd"] | components["schemas"]["SearchesData"] | components["schemas"]["ScopeData"] | components["schemas"]["ExamplesData"] | components["schemas"]["CheckResultData"] | components["schemas"]["RoundData"] | components["schemas"]["ShowData"] | components["schemas"]["CostData"] | components["schemas"]["FinalData"] | {
+            data: components["schemas"]["StatusData"] | components["schemas"]["PlanData"] | components["schemas"]["MessageData"] | components["schemas"]["ResultsData"] | components["schemas"]["ErrorBody"] | components["schemas"]["ToolData"] | components["schemas"]["SeedsData"] | components["schemas"]["CheckData"] | components["schemas"]["ThinkingDelta"] | components["schemas"]["ToolStart"] | components["schemas"]["ToolEnd"] | components["schemas"]["SearchesData"] | components["schemas"]["ScopeData"] | components["schemas"]["ExamplesData"] | components["schemas"]["CheckResultData"] | components["schemas"]["RoundData"] | components["schemas"]["ShowData"] | components["schemas"]["CostData"] | components["schemas"]["FileData"] | components["schemas"]["FinalData"] | {
                 [key: string]: unknown;
             };
         };
@@ -815,6 +832,28 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** @description A file make_file wrote: the app shows a download card under the answer. */
+        FileData: {
+            /** Format: uuid */
+            file_id: string;
+            /** Format: uuid */
+            search_id?: string | null;
+            round?: number | null;
+            format: components["schemas"]["FileFormat"];
+            name: string;
+            media_type: string;
+            size: number;
+            places: number;
+            /** @description /api/v1/chats/{chat_id}/files/{file_id} */
+            url: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * @description What make_file writes: a PDF report, or every result as CSV or GeoJSON.
+         * @enum {string}
+         */
+        FileFormat: "pdf" | "csv" | "geojson";
         FinalData: {
             kind: components["schemas"]["FinalKind"];
             text: string;
@@ -843,7 +882,7 @@ export interface components {
         };
         /**
          * @description A check verdict. Belongs to exactly one search (no label crosses searches). The latest label of a place wins;
-         *     a user's mark beats Haiku's.
+         *     a user's mark beats the agent's own look, which beats Haiku's.
          */
         Label: {
             /** Format: uuid */
@@ -876,7 +915,7 @@ export interface components {
             created_at: string;
         };
         /** @enum {string} */
-        LabelSource: "haiku" | "user";
+        LabelSource: "haiku" | "user" | "agent";
         /** @description What is kept of a refine round's model after it is deleted (so find_feedback can explain and repeat it). */
         LrInfo: {
             gamma: number;
@@ -1023,7 +1062,7 @@ export interface components {
             [key: string]: unknown;
         };
         /**
-         * @description Where a search looks. kind=regions: whole index regions (no polygon). kind=polygon: a GeoJSON (Multi)Polygon
+         * @description Where a search looks. kind=regions: whole index regions (`polygon` is only their outline for the map). kind=polygon: a GeoJSON (Multi)Polygon
          *     stored as a mask in the search service (`search_scope_id`).
          */
         Scope: {
@@ -1094,27 +1133,6 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
-        PlaceMarkIn: {
-            /**
-             * @description yes = sure_yes (+1), no = sure_no (-1), clear = remove the user's mark
-             * @enum {string}
-             */
-            mark: "yes" | "no" | "clear";
-        };
-        /** @description One place of a search: Haiku's check, the user's mark and the tier that counts (the user's mark wins). */
-        PlaceMark: {
-            /** Format: uuid */
-            search_id: string;
-            /** Format: uuid */
-            place_id: string;
-            /** @enum {string|null} */
-            mark?: "yes" | "no" | null;
-            /** @description unchecked when Haiku has not checked it */
-            haiku_tier: components["schemas"]["Tier"];
-            haiku_score?: number | null;
-            tier: components["schemas"]["Tier"];
-            score?: number | null;
-        };
         /** @description One search of a chat with its current scope, its latest round and that round's results and labels. */
         SearchDetail: {
             search: components["schemas"]["Search"];
@@ -1126,8 +1144,6 @@ export interface components {
             /** @description This search's labels only */
             labels?: components["schemas"]["Label"][];
             shown?: components["schemas"]["ShowData"] | null;
-            /** @description Places the user marked yes or no (1.3.2) */
-            marks?: components["schemas"]["PlaceMark"][];
         } & {
             [key: string]: unknown;
         };
@@ -1877,37 +1893,31 @@ export interface operations {
             501: components["responses"]["Error"];
         };
     };
-    markPlace: {
+    replayJob: {
         parameters: {
             query?: never;
             header: {
                 "X-Earthgrep-Client": components["parameters"]["ClientHeader"];
             };
             path: {
-                search_id: string;
-                place_id: string;
+                job_id: string;
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PlaceMarkIn"];
-            };
-        };
+        requestBody?: never;
         responses: {
-            /** @description The place's labels after the change */
-            200: {
+            /** @description Replay job queued (or the one already made) */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PlaceMark"];
+                    "application/json": components["schemas"]["JobCreated"];
                 };
             };
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
-            422: components["responses"]["Error"];
-            501: components["responses"]["Error"];
+            429: components["responses"]["Error"];
         };
     };
     getStep: {
@@ -1933,6 +1943,33 @@ export interface operations {
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
             501: components["responses"]["Error"];
+        };
+    };
+    getChatFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: string;
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file, as an attachment (Content-Disposition carries its name) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                    "text/csv": string;
+                    "application/geo+json": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
 }

@@ -26,7 +26,6 @@ export type ChatSummary = Schemas["ChatSummary"];
 export type ChatDetail = Schemas["ChatDetail"];
 export type ChatMessage = Schemas["Message"];
 export type Step = Schemas["Step"];
-export type PlaceMark = Schemas["PlaceMark"];
 
 // The agent's own events, as docs/ms2/agent-contracts.md ("Events") defines them. openapi.yaml 1.0.0 lets their data
 // be any object; these types stand in until the contract names them (the 1.1.0 proposal adds the same four schemas).
@@ -150,15 +149,10 @@ export function apiClient(baseUrl = BASE, fetch?: ClientOptions["fetch"]) {
       call(api.DELETE("/chats/{chat_id}", { params: { path: { chat_id: chatId }, header: CLIENT } })),
     cancelJob: (jobId: string) =>
       call(api.POST("/jobs/{job_id}/cancel", { params: { path: { job_id: jobId }, header: CLIENT } })),
+    // "Show results again" (API 1.3.8): a job that sends an old message's results as events again.
+    replayJob: (jobId: string) =>
+      call(api.POST("/jobs/{job_id}/replay", { params: { path: { job_id: jobId }, header: CLIENT } })),
     getStep: (stepId: string) => call(api.GET("/steps/{step_id}", { params: { path: { step_id: stepId } } })),
-    // 1.3.2: the user's Yes / No on a place of a search ("clear" takes it away).
-    markPlace: (searchId: string, placeId: string, mark: "yes" | "no" | "clear") =>
-      call(
-        api.PUT("/searches/{search_id}/places/{place_id}/mark", {
-          body: { mark },
-          params: { path: { search_id: searchId, place_id: placeId }, header: CLIENT },
-        }),
-      ),
   };
 }
 
@@ -185,9 +179,25 @@ export const {
   renameChat,
   deleteChat,
   cancelJob,
+  replayJob,
   getStep,
-  markPlace,
 } = apiClient();
 
 /** The aerial image the agent looked at; an <img> fetches it with the session cookie. */
 export const chipUrl = (chipId: string) => `${BASE}/chips/${encodeURIComponent(chipId)}`;
+
+/** A file the agent wrote (GET /chats/{chat_id}/files/{file_id}: the `file` event's url), fetched with the session
+ * so the card can say what went wrong. Not through openapi-fetch: the reply is the file, not JSON. */
+export async function fetchFile(url: string, fetchFn: typeof fetch = fetch): Promise<Blob> {
+  if (!url.startsWith(`${BASE}/chats/`)) throw new ApiError(400, "bad_request", "Not a file of this app.");
+  let r: Response;
+  try {
+    r = await fetchFn(url, { credentials: "same-origin", redirect: "manual", headers: CLIENT });
+  } catch (e) {
+    throw new NetworkError(e instanceof Error ? e.message : String(e));
+  }
+  if (r.type === "opaqueredirect" || r.status === 0 || r.status === 401) throw new SessionExpired();
+  if (r.ok) return r.blob();
+  const body = ((await r.json().catch(() => null)) as { error?: ErrorBody } | null)?.error;
+  throw new ApiError(r.status, body?.code ?? "internal", body?.message ?? `The server answered ${r.status}.`);
+}

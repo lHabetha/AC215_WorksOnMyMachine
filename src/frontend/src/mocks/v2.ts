@@ -5,9 +5,13 @@
 import type { components } from "../api/schema";
 import cantAnswer from "./fixtures/v2/cant-answer.json";
 import golf from "./fixtures/v2/golf-ma.json";
+import outlines from "./fixtures/v2/outlines.json";
 import places500 from "./fixtures/v2/places-500.json";
 import question from "./fixtures/v2/question.json";
 import refined from "./fixtures/v2/refined.json";
+import report from "./fixtures/v2/report.json";
+import reportCsv from "./fixtures/v2/files/earthgrep-golf-courses-round-1.csv?raw";
+import reportPdf from "./fixtures/v2/files/earthgrep-golf-courses-round-1.pdf?inline";
 
 type S = components["schemas"];
 type Fixture = { text: string; events: { seq: number; type: string; at: string; data: Record<string, unknown> }[] };
@@ -17,6 +21,7 @@ export const FIXTURES = {
   question,
   "cant-answer": cantAnswer,
   "places-500": places500,
+  report,
 } as unknown as Record<string, Fixture>;
 export type FixtureName = keyof typeof FIXTURES;
 
@@ -26,6 +31,7 @@ export function pickFixture(text: string, followUp: boolean): FixtureName {
   if (/\bgeorgia\b/.test(t)) return "question";
   if (/kenya|africa|moon|antarctica/.test(t)) return "cant-answer";
   if (/\b500\b|show (me )?(all|everything)/.test(t)) return "places-500";
+  if (/\b(pdf|report|file|spreadsheet|csv|download)s?\b/.test(t)) return "report";
   if (followUp || /again|refine|parks/.test(t)) return "refined";
   return "golf";
 }
@@ -47,14 +53,9 @@ export interface MockChat {
   deleted?: boolean;
   jobs: string[];
 }
-export interface MockMark {
-  mark: "yes" | "no";
-  at: number;
-}
 export interface MockState {
   chats: Record<string, MockChat>;
   jobs: Record<string, MockJob2>;
-  marks?: Record<string, Record<string, MockMark>>; // search id -> place id -> the user's mark
 }
 
 /** check_result events name the imagery they saw (#178): NAIP mostly, Sentinel-2 for about one place in five. */
@@ -69,6 +70,15 @@ function withImagery(type: string, data: Record<string, unknown>) {
 /** Mock seconds per recorded second: a recorded 83 s search plays in ~28 s. */
 export const SPEED = 3;
 const iso = (ms: number) => new Date(ms).toISOString();
+
+/** Texas and Benelux keep the recorded run but its scope is theirs, outline included (made by region_outlines). */
+function withOutline<E extends { type: string; data: unknown }>(e: E, text: string): E {
+  const t = text.toLowerCase();
+  const over = /texas/.test(t) ? outlines.texas : /benelux/.test(t) ? outlines.benelux : null;
+  if (!over || e.type !== "scope") return e;
+  const d = e.data as { scope: object };
+  return { ...e, data: { ...d, scope: { ...d.scope, ...over } } };
+}
 
 /** A fixture's events with their offsets in ms. Events of the same recorded second spread evenly over it, so thinking
  * streams word by word instead of a second at a time. */
@@ -89,7 +99,7 @@ export function timeline(name: FixtureName) {
 /** The job as GET /jobs/{id} shows it `now`: the events played so far after seq `after`. */
 export function jobView(j: MockJob2, now: number, after = 0): S["Job"] {
   const elapsed = Math.min(now - j.created, j.cancelled_at ?? Infinity);
-  const all = timeline(j.fixture);
+  const all = timeline(j.fixture).map((e) => withOutline(e, j.text));
   let shown = all.filter((e) => e.ms <= elapsed);
   if (j.cancelled_at !== undefined && !shown.some((e) => e.type === "final")) {
     // Stopped: the agent ends with kind cancelled (the real one first finishes its current step).
@@ -231,51 +241,7 @@ export function chatDetail(st: MockState, id: string, now: number): S["ChatDetai
       }
     }
   }
-  for (const [sid, sd] of searches)
-    sd.marks = Object.keys(st.marks?.[sid] ?? {}).flatMap((pid) => placeMark(st, sid, pid) ?? []);
   return { chat: summary(c, st), messages, searches: [...searches.values()] };
-}
-
-/** PUT /searches/{id}/places/{id}/mark: the user's Yes / No ("clear" takes it away), answered with the place's tier
- * after the mark; null when the search never listed that place. */
-export function setMark(st: MockState, searchId: string, placeId: string, mark: string, now: number) {
-  if (!["yes", "no", "clear"].includes(mark)) return "invalid" as const;
-  if (!haikuOf(st, searchId, placeId)) return null;
-  const m = ((st.marks ??= {})[searchId] ??= {});
-  if (mark === "clear") delete m[placeId];
-  else m[placeId] = { mark: mark as "yes" | "no", at: now };
-  return placeMark(st, searchId, placeId)!;
-}
-
-/** Haiku's tier and score of a place of a search, from the recorded rounds and checks. */
-function haikuOf(st: MockState, searchId: string, placeId: string) {
-  let found: { tier: S["Tier"]; score: number | null } | undefined;
-  for (const j of Object.values(st.jobs))
-    for (const e of FIXTURES[j.fixture]!.events) {
-      if (e.type === "round" && e.data.search_id === searchId) {
-        const r = (e.data.results as S["ResultItem"][]).find((x) => x.place_id === placeId);
-        if (r) found ??= { tier: r.tier, score: r.check_score ?? null };
-      }
-      if (e.type === "check_result" && e.data.search_id === searchId && e.data.place_id === placeId && found)
-        found = { tier: e.data.label as S["Tier"], score: e.data.score as number };
-    }
-  return found;
-}
-
-function placeMark(st: MockState, searchId: string, placeId: string): S["PlaceMark"] | null {
-  const h = haikuOf(st, searchId, placeId);
-  if (!h) return null;
-  const m = st.marks?.[searchId]?.[placeId];
-  const user = m && { tier: m.mark === "yes" ? "sure_yes" : "sure_no", score: m.mark === "yes" ? 1 : -1 };
-  return {
-    search_id: searchId,
-    place_id: placeId,
-    mark: m?.mark ?? null,
-    haiku_tier: h.tier,
-    haiku_score: h.score,
-    tier: (user?.tier ?? h.tier) as S["Tier"],
-    score: user?.score ?? h.score,
-  };
 }
 
 /** GET /steps/{id}: a step's full input and output, from its tool_start / tool_end events. */
@@ -330,4 +296,28 @@ export function seedState(now: number): MockState {
   seed("4e2d1c0b-7a6f-4e5d-8c3b-2a1f0e9d8c02", "golf courses in Georgia", 3 * 86_400_000);
   seed("9b8a7f6e-5d4c-4b3a-9291-807f6e5d4c03", "solar farms in Kenya", 9 * 86_400_000);
   return st;
+}
+
+/** The files the report fixture wrote (made by the real builders, scripts/gen_v2_fixtures.py), by name. */
+const FILE_BYTES: Record<string, () => Uint8Array<ArrayBuffer>> = {
+  "earthgrep-golf-courses-round-1.pdf": () => dataUrlBytes(reportPdf),
+  "earthgrep-golf-courses-round-1.csv": () => new TextEncoder().encode(reportCsv) as Uint8Array<ArrayBuffer>,
+};
+
+/** A PDF imported with ?inline arrives as a base64 data URL. */
+function dataUrlBytes(url: string): Uint8Array<ArrayBuffer> {
+  const [head = "", body = ""] = url.split(",", 2);
+  const text = head.endsWith(";base64") ? atob(body) : decodeURIComponent(body);
+  return Uint8Array.from(text, (c) => c.charCodeAt(0));
+}
+
+/** GET /chats/{id}/files/{file_id}: a file a recorded job announced (any chat: the fixtures are separate recordings). */
+export function fileDownload(fileId: string): { name: string; type: string; bytes: Uint8Array<ArrayBuffer> } | null {
+  for (const fx of Object.values(FIXTURES)) {
+    const e = fx.events.find((x) => x.type === "file" && x.data.file_id === fileId);
+    const name = e && String(e.data.name);
+    const bytes = name ? FILE_BYTES[name] : undefined;
+    if (name && bytes) return { name, type: String(e.data.media_type), bytes: bytes() };
+  }
+  return null;
 }

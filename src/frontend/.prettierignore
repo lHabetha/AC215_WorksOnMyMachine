@@ -3,4 +3,5 @@ node_modules
 src/api/schema.d.ts
 package-lock.json
 public/us-states.json
+public/towns.json
 src/mocks/fixtures/v2/*.json

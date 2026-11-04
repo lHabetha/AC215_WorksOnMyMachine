@@ -9,11 +9,14 @@ Code decides, not the model's memory (03-long-version "When to say I can't answe
 - partly outside ("Europe", "Kenya and Brazil"): the covered part is searched and the missing part is named.
 - the year is always 2025; if the user's words name another year, a warning tells the agent to say so.
 - expected results come from the model (find_examples updates them later); potential results default to 100, max 500.
+- whole-region scopes carry a simplified outline in `polygon` for the map (earthgrep_tools.region_outlines).
 - a security slot exists and stays empty (flags [], action none).
 """
 
+import asyncio
 import re
 from datetime import UTC, datetime
+from typing import Any
 
 from earthgrep.agent_schemas import (
     MIN_SCOPE_CELLS,
@@ -31,7 +34,7 @@ from earthgrep.search_v2 import ScanRule, scan_cells
 from earthgrep_agents.v2.api import ToolContext, ToolResult
 from earthgrep_agents.v2.schemas import Security, SetScopeIn, SetScopeOut
 from earthgrep_agents.v2.tools.common import ToolFail, fail_result, load_search, scope_line
-from earthgrep_tools import aliases
+from earthgrep_tools import aliases, region_outlines
 
 log = get_logger("agents")
 _YEAR = re.compile(r"\b(19[5-9]\d|20[0-4]\d)\b")
@@ -162,7 +165,9 @@ class SetScopeTool:
         if missing:
             warnings.append(f"not covered, say so in the final message: {', '.join(dict.fromkeys(missing))}")
         scan = scan_cells(ScanRule.base, cells)  # the search service's rule; n until E1 measures it
-        scope = await self._save(ctx, search, inp, label, regions, cells, 1.0, None, None, scan, missing)
+        scope = await self._save(
+            ctx, search, inp, label, regions, cells, 1.0, None, None, scan, missing, await self._outline(ctx, regions)
+        )
         nxt = "Find examples next (find_examples, OSM first)."
         if inp.expected_results is None:
             nxt = "Find examples next (find_examples, OSM first); their count in the scope sets the expected results."
@@ -171,14 +176,22 @@ class SetScopeTool:
             scan_cells=scan, coverage=1.0, expected_results=inp.expected_results,
         )  # fmt: skip
 
+    async def _outline(self, ctx: ToolContext, regions: list[str]) -> dict[str, Any] | None:
+        """The map's dashed line. Only for drawing: a scope without one still searches."""
+        try:
+            return await asyncio.to_thread(region_outlines.outline, regions)
+        except Exception as e:
+            log.warning("v2 scope outline failed", extra={"run_id": ctx.run_id, "error": str(e)[:200]})
+            return None
+
     async def _save(
         self, ctx: ToolContext, search: Search, inp: SetScopeIn, label: str, regions: list[str], cells: int,
         coverage: float, code: CantAnswerReason | None, reason: str | None, scan: int | None = None,
-        missing: list[str] | None = None,
+        missing: list[str] | None = None, outline: dict[str, Any] | None = None,
     ) -> Scope:  # fmt: skip
         possible = code is None
         scope = Scope(
-            id=new_id(), search_id=search.id, kind="regions", label=label, regions=regions,
+            id=new_id(), search_id=search.id, kind="regions", label=label, regions=regions, polygon=outline,
             recipe={"strategy": "aliases", "terms": inp.regions, "missing": missing or []},
             resolution_m=inp.resolution_m, cells=cells, scan_cells=scan, coverage=coverage,
             expected_results=inp.expected_results, potential_results=inp.potential_results,

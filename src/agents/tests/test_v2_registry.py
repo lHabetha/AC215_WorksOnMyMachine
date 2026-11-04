@@ -8,9 +8,11 @@ from earthgrep_agents.v2.tools.show import ShowTool
 def test_default_registry_has_merged_tools_in_contract_order() -> None:
     reg = default_registry()
     names = reg.names()
-    for n in ("set_scope", "set_polygon", "search", "show", "find_feedback"):
+    for n in ("set_scope", "set_polygon", "search", "look", "show", "find_feedback"):
         assert n in names
-    order = ["set_scope", "set_polygon", "find_examples", "search", "check", "show", "find_feedback"]
+    order = [
+        "set_scope", "set_polygon", "find_examples", "search", "check", "look", "show", "find_feedback", "make_file"
+    ]  # fmt: skip
     assert names == [n for n in order if n in names]
     assert reg.get("search").directions
 

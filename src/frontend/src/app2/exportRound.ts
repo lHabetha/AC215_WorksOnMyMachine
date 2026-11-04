@@ -11,6 +11,12 @@ export function shownRound(v: TurnView) {
   return (id && v.rounds[id]) || Object.values(v.rounds).at(-1) || null;
 }
 
+/** The scope the map outlines: the shown round's search, else (no round yet) the scope set last. */
+export function shownScope(v: TurnView) {
+  const round = shownRound(v);
+  return (round ? v.scopes[round.search_id] : Object.values(v.scopes).at(-1)) ?? null;
+}
+
 /** Every place of the shown round, tiers as the latest checks left them, in search order. */
 export function roundPlaces(v: TurnView): Listed[] {
   const round = shownRound(v);

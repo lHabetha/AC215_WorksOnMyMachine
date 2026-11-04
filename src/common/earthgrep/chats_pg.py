@@ -1,4 +1,4 @@
-"""Postgres ChatStore (P11): the earthgrep.chats.ChatStore protocol on migrations 0004-0007 (asyncpg pool).
+"""Postgres ChatStore (P11): the earthgrep.chats.ChatStore protocol on migrations 0004-0009 (asyncpg pool).
 
 It passes the same suite as InMemoryChatStore (src/common/tests/test_chats.py) and keeps the same rules: chat reads
 take the caller's user id, the only label read is by search, a label must belong to its place's search, handles are
@@ -22,6 +22,7 @@ from pydantic import BaseModel
 
 from earthgrep.agent_schemas import (
     Chat,
+    ChatFile,
     ConceptCard,
     Label,
     Message,
@@ -49,6 +50,7 @@ _TABLES: dict[str, tuple[type[BaseModel], frozenset[str], frozenset[str]]] = {
     "results": (Result, frozenset(), frozenset()),
     "labels": (Label, frozenset(), frozenset({"score"})),
     "agent_steps": (Step, frozenset({"input", "output"}), frozenset()),
+    "chat_files": (ChatFile, frozenset(), frozenset()),  # + content bytea, written and read by the file methods only
 }
 _RECORD_TABLE: dict[type[BaseModel], str] = {t[0]: name for name, t in _TABLES.items()}
 _CONSTRAINT_ERRORS = (
@@ -362,12 +364,6 @@ class PostgresChatStore:
     async def labels_for_search(self, search_id: UUID) -> list[Label]:
         return await self._many("labels", "search_id = $1 ORDER BY created_at", search_id)
 
-    async def clear_user_marks(self, search_id: UUID, place_id: UUID) -> int:
-        done = await self.pool.execute(
-            "DELETE FROM labels WHERE search_id = $1 AND place_id = $2 AND source = 'user'", search_id, place_id
-        )
-        return int(done.split()[-1])
-
     # ---- agent steps -------------------------------------------------------------------------------------------------
 
     async def add_step(self, step: Step) -> None:
@@ -385,3 +381,36 @@ class PostgresChatStore:
 
     async def steps_for_message(self, message_id: UUID) -> list[Step]:
         return await self._many("agent_steps", "message_id = $1 ORDER BY seq", message_id)
+
+    # ---- files -------------------------------------------------------------------------------------------------------
+
+    async def add_file(self, file: ChatFile, content: bytes) -> ChatFile:
+        if file.size != len(content):
+            raise StoreError(f"file {file.id}: size {file.size} != {len(content)} bytes")
+        cols = _columns("chat_files")
+        sql = (
+            f"INSERT INTO chat_files ({', '.join(cols)}, content) "
+            f"VALUES ({', '.join(f'${i + 1}' for i in range(len(cols) + 1))})"
+        )
+        async with self._tx() as conn:  # FK: unknown chat -> StoreError
+            await conn.execute(sql, *_row_values(file, cols), content)
+        return file
+
+    async def get_file(self, file_id: UUID, user_id: str) -> tuple[ChatFile, bytes] | None:
+        row = await self.pool.fetchrow(
+            "SELECT f.* FROM chat_files f JOIN chats c ON c.id = f.chat_id "
+            "WHERE f.id = $1 AND c.user_id = $2 AND c.deleted_at IS NULL",
+            file_id, user_id,
+        )  # fmt: skip
+        if row is None:
+            return None
+        data = dict(row)
+        content = bytes(data.pop("content"))
+        return ChatFile.model_validate(data), content
+
+    async def files_for_message(self, message_id: UUID) -> list[ChatFile]:
+        cols = ", ".join(_columns("chat_files"))
+        rows = await self.pool.fetch(
+            f"SELECT {cols} FROM chat_files WHERE message_id = $1 ORDER BY created_at", message_id
+        )
+        return [_record("chat_files", r) for r in rows]

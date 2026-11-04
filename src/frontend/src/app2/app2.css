@@ -1,17 +1,33 @@
-/* /app2: chats | chat | map | results, in earthgrep.com's colours and type (the same tokens as app.css's .eg). Calm:
-   flat panels on the ground colour, hairline borders, phosphor only for focus and the one thing that matters. */
+/* /app2: the map with the chat and results cards over it, in earthgrep.com's type and greens on plain black panels
+   (Alvin, 3 Nov: the amber-terminal blacks with today's text and greens). Flat panels, hairline borders, phosphor
+   only for focus and the one thing that matters. Every colour is a token here; the map's are in placesLayer.ts and
+   results.ts (TIER_COLOR), with the same values. */
 .eg2 {
-  --ground: #0b1014;
-  --panel: #10171c;
-  --raised: #1b252c;
-  --hover: rgb(227 236 231 / 0.05);
-  --line: rgb(227 236 231 / 0.09);
+  --ground: #0a0a0a;
+  --panel: #111111;
+  --raised: #1f1f1f;
+  --hover: rgb(var(--ink-rgb) / 0.05);
+  --line: rgb(var(--ink-rgb) / 0.09);
   --phosphor: #36f56c;
   --ink: #e3ece7;
   --ink-2: #a3b3ab;
   --muted: #7d8c85;
   --pin: #ff4a3d;
   --amber: #f2c14e;
+  --deep: #050505; /* the map's background and the dimmed world outside a search area */
+  --ink-rgb: 227 236 231;
+  --ground-rgb: 10 10 10;
+  --deep-rgb: 5 5 5;
+  --amber-rgb: 242 193 78;
+  --accent-rgb: 54 245 108;
+  /* the check's tiers: the one green for sure, a soft green for probably, greys for the rest (results.ts TIER_COLOR
+     has the same values for the map) */
+  --t-sure_yes: #36f56c;
+  --t-likely_yes: #9fc7aa;
+  --t-unsure: #8f9893;
+  --t-unchecked: #e3ece7;
+  --t-likely_no: #5a605d;
+  --t-sure_no: #40453f;
   --sans: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -42,15 +58,6 @@
   min-height: 0;
   display: flex;
 }
-/* The folded results, peeking over the map. No transform here: the image preview inside is position: fixed. */
-.eg2 .pane.results.peek {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  z-index: 30;
-  border-left: 1px solid var(--line);
-  box-shadow: -12px 0 32px rgb(0 0 0 / 0.4);
-}
 .eg2 .pane {
   position: relative;
   flex: none;
@@ -62,11 +69,10 @@
 .eg2 .pane.map {
   flex: 1 1 0;
   min-width: 0;
-  background: #05080a;
+  background: var(--deep);
 }
 .eg2 .pane.chats,
-.eg2 .pane.results,
-.eg2 .rail {
+.eg2 .pane.results {
   background: var(--panel);
 }
 .eg2 .pane-head {
@@ -89,28 +95,6 @@
   overscroll-behavior: contain;
 }
 
-/* ---------- rails (folded sidebars) ---------- */
-.eg2 .rail {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 0 12px;
-}
-.eg2 .rail-left {
-  border-right: 1px solid var(--line);
-}
-.eg2 .rail-right {
-  border-left: 1px solid var(--line);
-}
-.eg2 .rail-fill {
-  flex: 1;
-}
-.eg2 .rail-count {
-  font-size: 11px;
-  color: var(--ink-2);
-}
 .eg2 .icon-btn {
   display: grid;
   place-items: center;
@@ -130,48 +114,6 @@
 }
 .eg2 .icon-btn:active {
   transform: scale(0.96);
-}
-
-/* ---------- splitters: a hairline with a wider grip ---------- */
-.eg2 .splitter {
-  position: relative;
-  z-index: 5;
-  flex: none;
-  width: 1px;
-  background: var(--line);
-  cursor: col-resize;
-  touch-action: none;
-  outline: none;
-}
-.eg2 .splitter::before {
-  content: "";
-  position: absolute;
-  inset: 0 -4px;
-}
-.eg2 .splitter::after {
-  content: "";
-  position: absolute;
-  inset: 0 -1px;
-  background: var(--phosphor);
-  opacity: 0;
-  transition: opacity 150ms var(--ease-out);
-}
-@media (hover: hover) {
-  .eg2 .splitter:hover::after {
-    opacity: 0.5;
-    transition-delay: 150ms;
-  }
-}
-.eg2 .splitter:focus-visible::after,
-.eg2 .splitter:active::after {
-  opacity: 0.8;
-}
-body.eg2-dragging {
-  cursor: col-resize;
-  user-select: none;
-}
-body.eg2-dragging .eg2 .pane {
-  pointer-events: none;
 }
 
 /* ---------- map ---------- */
@@ -198,7 +140,7 @@ body.eg2-dragging .eg2 .pane {
   border-top-color: var(--line);
 }
 .eg2 .maplibregl-ctrl-attrib {
-  background: rgb(11 16 20 / 0.75) !important;
+  background: rgb(var(--ground-rgb) / 0.75) !important;
   color: var(--ink-2);
   font-size: 11px;
 }
@@ -259,8 +201,13 @@ body.eg2-dragging .eg2 .pane {
   flex: none;
   display: flex;
   align-items: center;
+  justify-content: space-between;
   height: 48px;
   padding: 0 20px;
+}
+/* Phones show the chat as a tab: nothing to fold. */
+.eg2.phone .chat-fold {
+  display: none;
 }
 .eg2 .chat-scroll {
   flex: 1;
@@ -388,7 +335,7 @@ body.eg2-dragging .eg2 .pane {
   transition: border-color 150ms var(--ease-out);
 }
 .eg2 .composer-box:focus-within {
-  border-color: rgb(227 236 231 / 0.22);
+  border-color: rgb(var(--ink-rgb) / 0.22);
 }
 .eg2 .composer .composer-box textarea {
   flex: 1;
@@ -421,16 +368,11 @@ body.eg2-dragging .eg2 .pane {
 .eg2 .send.stop {
   background: transparent;
   color: var(--ink);
-  box-shadow: inset 0 0 0 1px rgb(227 236 231 / 0.3);
+  box-shadow: inset 0 0 0 1px rgb(var(--ink-rgb) / 0.3);
 }
 
 /* ---------- process panel ---------- */
 .eg2 .process {
-  --t-sure_yes: var(--phosphor);
-  --t-likely_yes: #9be3b0;
-  --t-unsure: var(--amber);
-  --t-likely_no: #c98a6b;
-  --t-sure_no: var(--pin);
   border-left: 1px solid var(--line);
   padding-left: 12px;
   font-size: 13px;
@@ -442,13 +384,17 @@ body.eg2-dragging .eg2 .pane {
 }
 .eg2 .process-line {
   display: inline-flex;
+  max-width: 100%;
   align-items: center;
   gap: 8px;
   color: var(--muted);
   font-size: 13px;
 }
+.eg2 .process-line:disabled {
+  cursor: default;
+}
 @media (hover: hover) {
-  .eg2 .process-line:hover {
+  .eg2 .process-line:not(:disabled):hover {
     color: var(--ink-2);
   }
 }
@@ -473,9 +419,19 @@ body.eg2-dragging .eg2 .pane {
   margin-top: 10px;
 }
 .eg2 .think {
+  display: -webkit-box;
+  width: 100%;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   color: var(--muted);
-  white-space: pre-wrap;
   font-style: italic;
+  text-align: left;
+  white-space: pre-wrap;
+}
+.eg2 .think.open {
+  display: block;
 }
 .eg2 .tool-line {
   display: flex;
@@ -579,17 +535,6 @@ body.eg2-dragging .eg2 .pane {
   height: 100%;
   object-fit: cover;
 }
-.eg2 .chip-score {
-  position: absolute;
-  right: 2px;
-  bottom: 3px;
-  padding: 0 3px;
-  border-radius: 3px;
-  background: rgb(11 16 20 / 0.75);
-  color: var(--tc);
-  font-size: 10px;
-  line-height: 14px;
-}
 .eg2 .t-sure_yes {
   --tc: var(--t-sure_yes);
 }
@@ -611,8 +556,7 @@ body.eg2-dragging .eg2 .pane {
   color: var(--muted);
   font-size: 12px;
 }
-/* Above the composer: the status word while a turn runs (left), the "About s1 ×" chip (right); one row, wrapping
-   on narrow panes. */
+/* Above the composer: the "About s1 ×" chip. */
 .eg2 .composer-top {
   display: flex;
   flex-wrap: wrap;
@@ -622,16 +566,16 @@ body.eg2-dragging .eg2 .pane {
   min-height: 24px;
   margin: 0 4px 6px;
 }
+/* The folded process line of a running turn: the status words, then the chevron that opens the steps. */
 .eg2 .status-word {
+  display: block;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
   font-size: 13px;
   font-weight: 600;
-  color: #ffffff;
-  /* readable on the dark ground and over any light content behind it */
-  text-shadow: 0 1px 2px rgb(0 0 0 / 0.6);
+  color: var(--ink);
 }
 .eg2 .process-cost {
   color: var(--muted);
@@ -655,7 +599,7 @@ body.eg2-dragging .eg2 .pane {
 .eg2 .k-cant_answer .final-tag,
 .eg2 .k-error .final-tag {
   color: var(--amber);
-  box-shadow: inset 0 0 0 1px rgb(242 193 78 / 0.35);
+  box-shadow: inset 0 0 0 1px rgb(var(--amber-rgb) / 0.35);
 }
 .eg2 .k-cancelled .final,
 .eg2 .k-error .final {
@@ -667,6 +611,71 @@ body.eg2-dragging .eg2 .pane {
   background: var(--panel);
   color: var(--ink-2);
   font-size: 13px;
+}
+/* the files the agent wrote (make_file): one card each */
+.eg2 .file-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.eg2 .file-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "kind name get" "kind meta get" "err err err";
+  align-items: center;
+  gap: 0 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.eg2 .file-kind {
+  grid-area: kind;
+  min-width: 76px;
+  padding: 2px 8px;
+  text-align: center;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--ink);
+  background: var(--raised);
+}
+.eg2 .file-name {
+  grid-area: name;
+  overflow: hidden;
+  font-size: 13px;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.eg2 .file-meta {
+  grid-area: meta;
+  font-size: 12px;
+  color: var(--muted);
+}
+.eg2 .file-get {
+  grid-area: get;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.eg2 .file-get:disabled {
+  color: var(--muted);
+}
+@media (hover: hover) {
+  .eg2 .file-get:not(:disabled):hover {
+    background: var(--hover);
+  }
+}
+.eg2 .file-error {
+  grid-area: err;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--amber);
 }
 .eg2 .final-foot {
   display: flex;
@@ -764,7 +773,7 @@ body.eg2-dragging .eg2 .pane {
   overflow: visible;
 }
 .eg2 .chip-viewer::backdrop {
-  background: rgb(5 8 10 / 0.86);
+  background: rgb(var(--deep-rgb) / 0.86);
 }
 .eg2 .viewer-frame {
   display: flex;
@@ -827,7 +836,7 @@ body.eg2-dragging .eg2 .pane {
   padding: 0 12px;
   border-radius: 10px;
   color: var(--ink);
-  box-shadow: inset 0 0 0 1px rgb(227 236 231 / 0.2);
+  box-shadow: inset 0 0 0 1px rgb(var(--ink-rgb) / 0.2);
   font-size: 18px;
 }
 .eg2 .viewer-bar button:disabled {
@@ -879,7 +888,7 @@ body.eg2-dragging .eg2 .pane {
   top: 2px;
   padding: 0 3px;
   border-radius: 3px;
-  background: rgb(11 16 20 / 0.8);
+  background: rgb(var(--ground-rgb) / 0.8);
   color: var(--amber);
   font-size: 9px;
   line-height: 13px;
@@ -893,12 +902,30 @@ body.eg2-dragging .eg2 .pane {
 }
 
 /* ---------- retry and new-version banner ---------- */
+.eg2 .reload-row {
+  margin: 8px 0 0;
+}
+.eg2 .reload-results {
+  padding: 5px 12px;
+  border-radius: 8px;
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.45);
+}
+@media (hover: hover) {
+  .eg2 .reload-results:hover {
+    background: rgb(var(--accent-rgb) / 0.08);
+  }
+}
+.eg2 .agent-note {
+  margin: 8px 0 0;
+  color: var(--muted);
+}
 .eg2 .retry {
   margin-left: 6px;
   padding: 1px 10px;
   border-radius: 8px;
   color: var(--ink);
-  box-shadow: inset 0 0 0 1px rgb(227 236 231 / 0.3);
+  box-shadow: inset 0 0 0 1px rgb(var(--ink-rgb) / 0.3);
 }
 .eg2-banner {
   position: fixed;
@@ -912,19 +939,301 @@ body.eg2-dragging .eg2 .pane {
   max-width: calc(100vw - 32px);
   padding: 6px 8px 6px 14px;
   border-radius: 999px;
-  background: #1b252c;
-  color: #e3ece7;
+  background: var(--raised);
+  color: var(--ink);
   font:
     500 13px/1.4 "IBM Plex Sans",
     system-ui,
     sans-serif;
   box-shadow:
-    0 0 0 1px rgb(227 236 231 / 0.12),
+    0 0 0 1px rgb(var(--ink-rgb) / 0.12),
     0 8px 24px rgb(0 0 0 / 0.4);
 }
 .eg2-banner button {
   padding: 2px 12px;
   border-radius: 999px;
-  background: #e3ece7;
-  color: #0b1014;
+  background: var(--ink);
+  color: var(--ground);
+}
+
+/* ---------- the search area's name over the map ---------- */
+.eg2 .area-tag {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 24px);
+  padding: 5px 10px 5px 8px;
+  border-radius: 8px;
+  background: rgb(var(--ground-rgb) / 0.82);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: 12px;
+  color: var(--ink);
+  pointer-events: none;
+}
+.eg2 .area-swatch {
+  flex: none;
+  width: 12px;
+  height: 9px;
+  border-radius: 2px;
+  border: 1.5px solid var(--ink);
+}
+.eg2 .area-tag[data-running] .area-swatch {
+  border-color: var(--phosphor);
+}
+.eg2 .area-text {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* ---------- what a search found, under the answer ---------- */
+.eg2 .finds {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.eg2 .finds-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.eg2 .finds-head strong {
+  font-weight: 500;
+}
+.eg2 .finds-of {
+  color: var(--muted);
+}
+.eg2 .finds-all {
+  color: var(--phosphor);
+  font-size: 13px;
+  font-weight: 500;
+}
+@media (hover: hover) {
+  .eg2 .finds-all:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+.eg2 .finds-thumbs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+/* ---------- "Show all places" over the map's top right ---------- */
+.eg2 .show-all {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: rgb(var(--ground-rgb) / 0.82);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: 12px;
+  color: var(--ink);
+}
+@media (hover: hover) {
+  .eg2 .show-all:hover {
+    background: var(--raised);
+    box-shadow: inset 0 0 0 1px rgb(var(--ink-rgb) / 0.22);
+  }
+}
+/* The area's name leaves room for the button. */
+.eg2 .area-tag {
+  max-width: calc(100% - 200px);
+}
+
+/* ---------- the map's key to its dots ---------- */
+.eg2 .map-legend {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  max-width: calc(100% - 96px);
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: rgb(var(--ground-rgb) / 0.82);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: 12px;
+  color: var(--ink);
+  pointer-events: none;
+}
+.eg2 .map-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.eg2 .legend-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.eg2 .map-legend [data-tier="likely_no"] .legend-dot {
+  opacity: 0.4;
+}
+
+/* ---------- a new chat ---------- */
+.eg2 .start {
+  display: grid;
+  gap: 16px;
+}
+.eg2 .start-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.eg2 .start-chips button {
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink);
+  font-size: 13px;
+}
+.eg2 .start-chips button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+@media (hover: hover) {
+  .eg2 .start-chips button:not(:disabled):hover {
+    box-shadow: inset 0 0 0 1px rgb(var(--ink-rgb) / 0.32);
+  }
+}
+.eg2 .start-about {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* ---------- wide screens: the map fills the window, the chat and the results float over it ---------- */
+.eg2.desk .panes {
+  overflow: hidden;
+}
+.eg2.desk .pane.map {
+  position: absolute;
+  inset: 0;
+}
+.eg2 .card {
+  position: absolute;
+  top: 12px;
+  bottom: 12px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    0 12px 32px rgb(0 0 0 / 0.35);
+}
+.eg2 .card-chat {
+  left: 12px;
+  width: var(--chat-w);
+}
+.eg2 .card-results {
+  right: 12px;
+  width: var(--results-w);
+}
+.eg2 .card-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+/* Chats and New chat sit on the left of the chat's header row, before the wordmark. */
+.eg2 .card-tools {
+  position: absolute;
+  top: 0;
+  left: 12px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 48px;
+}
+.eg2.desk .chat-head {
+  padding-left: 84px;
+}
+.eg2 .card-btn {
+  position: absolute;
+  top: 12px;
+  z-index: 5;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    0 8px 24px rgb(0 0 0 / 0.3);
+  color: var(--ink);
+  font-size: 13px;
+}
+.eg2 .card-btn-left {
+  left: 12px;
+}
+.eg2 .card-btn-right {
+  right: 12px;
+}
+.eg2 .card-btn .num {
+  color: var(--ink-2);
+}
+/* The chats list over the chat card. */
+.eg2 .drawer-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: rgb(var(--deep-rgb) / 0.5);
+}
+.eg2 .drawer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 21;
+  display: flex;
+  flex-direction: column;
+  width: min(300px, 100%);
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+  box-shadow: 12px 0 32px rgb(0 0 0 / 0.4);
+}
+/* The map's own labels and controls move out from under the cards. */
+.eg2.desk[data-chat="open"] .area-tag,
+.eg2.desk[data-chat="open"] .map-legend {
+  left: calc(var(--chat-w) + 24px);
+}
+.eg2.desk[data-chat="closed"] .area-tag {
+  left: 136px;
+}
+/* Between the cards the label leaves room for "Show all N places" and ends in "…" when it does not fit. */
+.eg2.desk .area-tag {
+  max-width: calc(100% - var(--chat-w) - 260px);
+}
+.eg2.desk[data-results="open"] .area-tag {
+  max-width: calc(100% - var(--chat-w) - var(--results-w) - 230px);
+}
+.eg2.desk[data-results="open"] .show-all,
+.eg2.desk[data-results="open"] .maplibregl-ctrl-bottom-right {
+  right: calc(var(--results-w) + 24px);
+}
+.eg2.desk[data-results="folded"] .show-all {
+  right: 128px;
 }

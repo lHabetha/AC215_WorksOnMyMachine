@@ -16,6 +16,7 @@ from earthgrep.agent_schemas import (
     CheckResultData,
     CostData,
     ExamplesData,
+    FileData,
     FinalData,
     Label,
     Message,
@@ -342,7 +343,7 @@ class ResultsData(_Open):
 class Event(_Open):
     """Append-only job event. Known types: status, plan, message, results, error (plus tool, seeds, check from the
     agent contract; v2: thinking, tool_start, tool_end, searches, scope, examples, check_result, round, show, cost,
-    final). Clients must ignore unknown types."""
+    file, final). Clients must ignore unknown types."""
 
     seq: int = Field(ge=1)
     type: str
@@ -366,6 +367,7 @@ class Event(_Open):
         | RoundData
         | ShowData
         | CostData
+        | FileData
         | FinalData
         | dict[str, Any]
     )
@@ -417,22 +419,6 @@ class ChatRename(_Closed):
     title: str = Field(min_length=1, max_length=200)
 
 
-class PlaceMarkIn(_Closed):
-    mark: Literal["yes", "no", "clear"]  # yes = sure_yes (+1), no = sure_no (-1), clear = remove the user's mark
-
-
-class PlaceMark(_Open):
-    """One place of a search: Haiku's check, the user's mark and the tier that counts (the user's mark wins)."""
-
-    search_id: UUID
-    place_id: UUID
-    mark: Literal["yes", "no"] | None = None
-    haiku_tier: Tier = Field(description="unchecked when Haiku has not checked it")
-    haiku_score: float | None = None
-    tier: Tier
-    score: float | None = None
-
-
 class SearchDetail(_Open):
     """One search of a chat with its current scope, its latest round and that round's results and labels."""
 
@@ -443,7 +429,6 @@ class SearchDetail(_Open):
     places: list[Place] = Field(default_factory=list, description="Examples and the latest round's places")
     labels: list[Label] = Field(default_factory=list, description="This search's labels only")
     shown: ShowData | None = None
-    marks: list[PlaceMark] = Field(default_factory=list, description="Places the user marked yes or no (1.3.2)")
 
 
 class ChatDetail(_Open):

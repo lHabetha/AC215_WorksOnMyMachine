@@ -195,3 +195,29 @@ async def test_us_and_europe_scope_searches_end_to_end() -> None:
     assert out.output.status is ToolStatus.ok
     req = ctx.search.calls[-1][1]  # type: ignore[attr-defined]
     assert len(req.regions) == 21
+
+
+async def test_whole_regions_carry_an_outline_for_the_map_only() -> None:
+    _, res, ctx = await _run(["Benelux"])
+    s = await ctx.store.get_search(res.search_id)  # type: ignore[attr-defined]
+    scope = await ctx.store.get_scope(s.scope_id)
+    assert scope.kind == "regions"
+    assert scope.polygon["type"] in ("Polygon", "MultiPolygon")
+    assert scope.search_scope_id is None  # never a mask
+    (ev,) = ctx.events.of(EventType.scope)  # type: ignore[attr-defined]
+    assert ev.scope.polygon == scope.polygon
+    assert "polygon" not in res.output.model_dump()  # type: ignore[attr-defined]  # the model never reads it
+    _, res, ctx = await _run(["everywhere"])
+    s = await ctx.store.get_search(res.search_id)  # type: ignore[attr-defined]
+    assert (await ctx.store.get_scope(s.scope_id)).polygon is None
+
+
+async def test_a_failed_outline_does_not_fail_the_scope(monkeypatch: pytest.MonkeyPatch) -> None:
+    from earthgrep_agents.v2.tools import set_scope
+
+    def boom(regions: list[str]) -> None:
+        raise OSError("no data file")
+
+    monkeypatch.setattr(set_scope.region_outlines, "outline", boom)
+    out, _, _ = await _run(["Texas"])
+    assert out.status is ToolStatus.ok

@@ -126,7 +126,8 @@ def fit(lines: list[dict], target_ms: float) -> list[dict]:
         if len(set(x.tolist())) < 2:
             continue
         slope, a0 = np.polyfit(x, y, 1)
-        n = int(max(0.0, (target_ms - a0) / slope) // 500_000 * 500_000) if slope > 0 else None
+        # + 1e-3 cells: a fit that lands exactly on a 500k step (float error 8,999,999.99...) still counts as that step
+        n = int(max(0.0, (target_ms - a0) / slope + 1e-3) // 500_000 * 500_000) if slope > 0 else None
         rate = round(1e3 / slope) if slope > 0 else None
         out.append(
             {"fit": kind, "users": users, "fixed_ms": round(a0, 1), "cells_per_s": rate, "points": len(x)}

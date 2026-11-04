@@ -2,7 +2,7 @@
 
 One module every v2 part imports: the agent (src/agents/earthgrep_agents/v2), the chat store (earthgrep.chats), the
 API (chat endpoints, events) and, through docs/ms2/api/openapi.yaml, the frontend. Change it only through a
-`contract:` PR. Records mirror the Postgres tables of migrations 0004-0007; events are the `data` of job events
+`contract:` PR. Records mirror the Postgres tables of migrations 0004-0009; events are the `data` of job events
 (`{seq, type, at, data}`, earthgrep.jobs) with `type` = an EventType value.
 
 Ids: chats, messages, searches, scopes, rounds, places, labels and steps are uuids (Postgres `uuid`). user_id and
@@ -56,6 +56,7 @@ LR_BACKGROUND_EXCLUDE_M = 500  # background cells this close to a yes are droppe
 LR_DIRECTION_DIM = EMBED_DIM + 1  # saved with a refine round: 64 effective weights (w + gamma*m), then the bias b
 
 SEARCH_HANDLE_PREFIX = "s"  # the model sees searches as s1, s2, ...
+MAX_FILE_BYTES = 5_000_000  # one file make_file writes (a 500-place PDF is ~100 kB)
 
 
 def new_id() -> UUID:
@@ -234,6 +235,7 @@ class ExampleSource(StrEnum):
 class LabelSource(StrEnum):
     haiku = "haiku"
     user = "user"
+    agent = "agent"  # the v2 agent's own label after it looked at the place's image (tool `look`)
 
 
 class PlaceOrigin(StrEnum):
@@ -284,7 +286,22 @@ class MessageStatus(StrEnum):
     cancelled = "cancelled"
 
 
-# ---- records (rows of migrations 0004-0007) --------------------------------------------------------------------------
+class FileFormat(StrEnum):
+    """What make_file writes: a PDF report, or every result as CSV or GeoJSON."""
+
+    pdf = "pdf"
+    csv = "csv"
+    geojson = "geojson"
+
+
+FILE_MEDIA_TYPES: dict[FileFormat, str] = {
+    FileFormat.pdf: "application/pdf",
+    FileFormat.csv: "text/csv; charset=utf-8",
+    FileFormat.geojson: "application/geo+json",
+}
+
+
+# ---- records (rows of migrations 0004-0009) --------------------------------------------------------------------------
 
 
 class Record(BaseModel):
@@ -374,7 +391,9 @@ class Scope(Record):
     kind: Literal["regions", "polygon"]
     label: str  # the scope line the final message repeats: "63 US national parks"
     regions: list[str] = Field(default_factory=list)  # index region ids (US-MA, US, ...); for polygons: those touched
-    polygon: dict[str, Any] | None = None  # GeoJSON Polygon / MultiPolygon, WGS84
+    polygon: dict[str, Any] | None = (
+        None  # GeoJSON (Multi)Polygon, WGS84; kind=regions: a display outline, never a mask
+    )
     recipe: dict[str, Any] = Field(default_factory=dict)  # how set_polygon built it (strategy, sources, ops)
     search_scope_id: str | None = None  # POST /v1/scopes id on the search service
     resolution_m: Resolution
@@ -467,7 +486,7 @@ class Result(Record):
 
 class Label(Record):
     """A check verdict. Belongs to exactly one search (no label crosses searches). The latest label of a place wins;
-    a user's mark beats Haiku's."""
+    a user's mark beats the agent's own look, which beats Haiku's."""
 
     id: UUID
     search_id: UUID
@@ -509,6 +528,28 @@ class Step(Record):
     status: ToolStatus | None = None
     started_at: datetime
     ms: int | None = None
+
+
+class ChatFile(Record):
+    """A file make_file wrote for a chat (chat_files, 0009): its metadata; the bytes stay in the store."""
+
+    id: UUID
+    chat_id: UUID
+    message_id: UUID
+    search_id: UUID | None = None
+    job_id: str
+    user_id: str
+    format: FileFormat
+    name: str  # "golf-courses-in-massachusetts-round-2.pdf"
+    media_type: str
+    size: int = Field(ge=0, le=MAX_FILE_BYTES)
+    round: int | None = None  # the round it reports
+    places: int = 0  # result rows in it
+    created_at: datetime
+
+
+def file_url(f: ChatFile) -> str:
+    return f"/api/v1/chats/{f.chat_id}/files/{f.id}"
 
 
 class LlmCall(Record):
@@ -553,6 +594,7 @@ class EventType(StrEnum):
     round = "round"
     show = "show"
     cost = "cost"
+    file = "file"
     final = "final"
 
 
@@ -672,6 +714,27 @@ class CostData(EventData):
     search_usd: float | None = None
 
 
+class FileData(EventData):
+    """A file make_file wrote: the app shows a download card under the answer."""
+
+    file_id: UUID
+    search_id: UUID | None = None
+    round: int | None = None
+    format: FileFormat
+    name: str
+    media_type: str
+    size: int
+    places: int
+    url: str  # /api/v1/chats/{chat_id}/files/{file_id}, the signed-in user's chats only
+
+    @classmethod
+    def of(cls, f: ChatFile) -> FileData:
+        return cls(
+            file_id=f.id, search_id=f.search_id, round=f.round, format=f.format, name=f.name, media_type=f.media_type,
+            size=f.size, places=f.places, url=file_url(f),
+        )  # fmt: skip
+
+
 class FinalData(EventData):
     kind: FinalKind
     text: str  # markdown
@@ -695,5 +758,6 @@ EVENT_DATA: dict[EventType, type[EventData]] = {
     EventType.round: RoundData,
     EventType.show: ShowData,
     EventType.cost: CostData,
+    EventType.file: FileData,
     EventType.final: FinalData,
 }

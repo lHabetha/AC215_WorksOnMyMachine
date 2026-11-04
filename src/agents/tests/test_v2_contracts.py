@@ -27,8 +27,10 @@ def test_every_tool_has_models_and_a_draft_doc() -> None:
         "find_examples",
         "search",
         "check",
+        "look",
         "show",
         "find_feedback",
+        "make_file",
     }
     for name, (inp, out) in schemas.TOOLS.items():
         json.dumps(inp.model_json_schema())  # usable as the tool's input_schema

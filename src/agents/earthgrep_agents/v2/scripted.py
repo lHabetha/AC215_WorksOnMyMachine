@@ -19,6 +19,8 @@ refused or failed tool result ends the script with a plain reply instead of loop
 - in a chat with searches (routing without a click): follow_refine ("refine it": find_feedback twice, refine, check,
   show, on the active search), new_in_chat ("now solar farms in Vermont": a new search), unclear ("what about the
   other ones?": a question back). The script reads the newest <user_message> and "Active search: sN" of the state.
+- file_request ("write a PDF report ..."): make_file (PDF and CSV) on the active search, then one line on the files;
+  in a chat without results the tool refuses and the script ends with a plain reply.
 """
 
 import json
@@ -178,6 +180,15 @@ UNCLEAR = [
     )
 ]
 
+FILE_REQUEST = [
+    Step("The user wants a report of the results. make_file writes it; the app shows the download cards.", "make_file",
+         _h(formats=["pdf", "csv"], summary="Golf courses found by satellite similarity, each checked on an image. "
+            "Parks and sports fields were the main look-alikes.")),
+    Step("Files written; I say in one line what they hold.",
+         text=lambda s: "The PDF report and a CSV of the " + str(next(
+             (f["places"] for f in s.last("files", [])), 0)) + " places are under this answer."),
+]  # fmt: skip
+
 PLAIN = [Step("Nothing to search here.", text=lambda s: "Tell me what to look for and where, e.g. golf courses in MA.")]
 
 
@@ -195,6 +206,8 @@ def pick(user_text: str) -> tuple[str, list[Step]]:
         return "cant_answer", CANT_ANSWER
     if "georgia" in t:
         return "question", QUESTION
+    if re.search(r"\b(pdf|report|spreadsheet|excel|file)\b", t):
+        return "file_request", FILE_REQUEST
     if (m := re.search(r"\b(20[12][0-9])\b", t)) and m.group(1) != "2025":
         return "other_year", _other_year(m.group(1))
     return "plain", PLAIN

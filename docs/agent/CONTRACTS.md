@@ -9,7 +9,7 @@ orchestrator; ask in your checkpoint report. Spec: final proposal > build plan >
 |---|---|---|
 | P01 | Enums, constants, records, app event payloads | `src/common/earthgrep/agent_schemas.py` |
 | P02 | Tool inputs/outputs (`status`, `next`, `budget`), DRAFT tool docs | `src/agents/earthgrep_agents/v2/schemas.py`, `v2/docs/*.md` |
-| P03 | Migrations 0004 chats, 0005 agent_steps, 0006 llm_calls, 0007 scopes | `src/common/earthgrep/migrations/` |
+| P03 | Migrations 0004 chats, 0005 agent_steps, 0006 llm_calls, 0007 scopes, 0008 chat_files | `src/common/earthgrep/migrations/` |
 | P04 | `ChatStore` protocol, in-memory store, shared store test suite | `src/common/earthgrep/chats.py` |
 | P05 | API 1.3.0: chats, cancel, steps, v2 events; route stubs (501) | `docs/ms2/api/openapi.yaml`, `src/api/earthgrep_api/`, `src/frontend/src/api/schema.d.ts` |
 | P06 | Frontend v2 fixtures | `src/frontend/src/mocks/` |
@@ -20,6 +20,8 @@ orchestrator; ask in your checkpoint report. Spec: final proposal > build plan >
 
 - **Check labels** `CheckLabel`: `sure_yes` +1, `likely_yes` +0.5, `unsure` 0, `likely_no` −0.5, `sure_no` −1
   (`CHECK_SCORES`). Display tier `Tier` adds `unchecked` (no score). UI words live in the frontend's `lib/words.ts`.
+  `LabelSource`: `haiku` (a check), `agent` (the agent's own label after it looked at the image, tool `look`), `user`
+  (old marks); the label that counts is user over agent over Haiku, then the newest (`chats.latest_labels`).
 - **Search type** `SearchType`: `initial` (mean of accepted examples) or `refine` (anchored LR); `historic` reserved.
   The direction always follows the type. `Round.direction` has 64 numbers (initial) or 65 (refine: 64 effective
   weights `w + γ·m`, then the bias `b`).
@@ -49,22 +51,27 @@ orchestrator; ask in your checkpoint report. Spec: final proposal > build plan >
 
 G1 nothing but set_scope before a scope, nothing after `search_possible=false` · G2 initial needs ≥ 3 accepted
 examples · G3 refine needs ≥ 3 positives (thin negatives warn) · G4 no round identical to an earlier one (fingerprint)
-· G5 follow-ups go through find_feedback first · G6 warning only (3 example rounds or 45 s before the first search) ·
-G7 per-message time and money.
+· G5 follow-ups go through find_feedback first (`look` and `make_file` excepted: they change no search) · G6 warning
+only (3 example rounds or 45 s before the first search) · G7 per-message time and money (show and make_file still run
+while wrapping up).
 
 ## Storage (P03, P04)
 
 - Tables: `chats`, `messages`, `searches`, `places` (examples and result places of one search), `rounds`, `results`
   (round × place, rank ≤ 500), `labels` (0004); `agent_steps` (0005, no FKs); `llm_calls` (0006, no FKs, a trigger
-  refuses DELETE, `anthropic_id` unique); `scopes` (0007, GeoJSON jsonb). Next migration number: ask main (0008+).
+  refuses DELETE, `anthropic_id` unique); `scopes` (0007, GeoJSON jsonb); `labels.source` may be `agent` (0008);
+  `chat_files` (0009: make_file's files, metadata + `bytea` content ≤ 5 MB, cascade with the chat). Next migration
+  number: ask main (0010+).
 - Tests on a real postgres:16: `earthgrep.testing.postgres_server()` uses `$EARTHGREP_TEST_PG_DSN` or starts a
   throwaway docker container (skips without docker); fixtures `pg_server` / `pg_dsn` (fresh database) in
   `src/common/tests/conftest.py`. CI's `test` job has a postgres:16 service.
 - `ChatStore` (earthgrep.chats): chat reads take the user id (others' or deleted chats read as None);
   `open_search` assigns the next handle and activates it; the only label read is `labels_for_search`; `add_labels`
-  refuses a label for another search's place; `latest_labels()` picks the label that counts (user beats Haiku, then
-  newest). The suite in `src/common/tests/test_chats.py` runs for every entry of `conftest.STORE_FACTORIES`: P11 adds
+  refuses a label for another search's place; `latest_labels()` picks the label that counts (user beats the agent's
+  own look, which beats Haiku; then newest). The suite in `src/common/tests/test_chats.py` runs for every entry of `conftest.STORE_FACTORIES`: P11 adds
   `"postgres"` there.
+- Files: `add_file(ChatFile, bytes)` (size must match), `get_file(file_id, user_id)` (the chat's owner only; another
+  user's or a deleted chat's file is None), `files_for_message(message_id)`.
 
 ## Search service v2 (P07)
 
@@ -79,24 +86,32 @@ G7 per-message time and money.
 
 ## Agent tools and interfaces (P02, P08)
 
-- `earthgrep_agents.v2.schemas`: `TOOLS` maps the 7 tool names to `(XxxIn, XxxOut)`. The `*In` JSON schema is the
+- `earthgrep_agents.v2.schemas`: `TOOLS` maps the 8 tool names to `(XxxIn, XxxOut)`. The `*In` JSON schema is the
   tool's input_schema, `v2/docs/<tool>.md` (DRAFT stub, filled by the owner) its description. Every `*Out` extends
   `ToolOut`: `status` (`ToolStatus`), `next` (one sentence), `budget` (`Budget`), plus `gate` and `warnings`. A gate
   refusal is the tool's `*Out` with `status=refused`, `gate` set and only the required fields filled.
-  `web_search` / `web_fetch` are Anthropic server tools (`SERVER_TOOLS`), no models.
+  `web_search` / `web_fetch` are Anthropic server tools (`SERVER_TOOLS`), no models. The tool list (and its order,
+  `TOOL_ORDER`) is the same for every call of a deployment, so it stays in the cached prompt prefix; adding a tool
+  changes that prefix once, at the deploy.
+- `look` (`LookIn` / `LookOut`): the agent sees up to 4 places' images itself, as image blocks after the output JSON
+  in the tool_result (`ToolResult.blocks`), from `PlaceImages` (the checker's chip pipeline: sharpest source first),
+  at most `AGENT_LOOK_MAX_IMAGES` (20, within `AGENT_MAX_IMAGES`) per message. `relabel` writes `Label(source=agent)`
+  for places it looked at in this message (`ToolContext.seen`), streams `check_result` and the round again. Not gated
+  by G5.
 - The model sees handles: searches `s1`; places `e7` (example 7) and `r2.15` (rank 15 of round 2). `set_scope` takes
   `search_id="new"` to open a search. It has no year field.
 - `earthgrep_agents.v2.api`: `ToolContext` (ids, store, search, checker, meter, events, settings, cancel flag,
-  `budget()`, `call(purpose)`, `resolve("s1")`), `ToolResult` (output, one-line summary, full output for
-  agent_steps, `reply_now`, `search_id`), `Tool`, `GateCheck` → `GateVerdict` (refuse or warn), `Checker` with
-  `CheckRequest` / `CheckVerdict` and a per-verdict callback, `Meter` (reserve / settle / create / stream /
+  `budget()`, `call(purpose)`, `resolve("s1")`, `images`, `seen`, `look_images`), `ToolResult` (output, one-line
+  summary, full output for agent_steps, `reply_now`, `search_id`, `blocks`), `Tool`, `GateCheck` → `GateVerdict`
+  (refuse or warn), `Checker` with `CheckRequest` / `CheckVerdict` and a per-verdict callback, `PlaceImages`
+  (`chip(item, size_m, px)`, implemented by both checkers), `Meter` (reserve / settle / create / stream /
   message_usd; the only Anthropic client, books `LlmCall` rows with a `CallContext`), `EventSink`.
 - `earthgrep_agents.v2.search_client.HttpSearchV2`: the real `SearchV2` client (fills `layer` = `l40-2025`).
 - `earthgrep_agents.v2.fakes`: `FakeSearch`, `FakeChecker`, `FakeMeter`, `ListSink`, `make_context()`.
 - Settings (`AgentSettings`): `AGENT_HARNESS` (ms2 | v2), `AGENT_THINKING_DISPLAY` (summarized), `AGENT_PROCESS_DETAIL`
   (full), `AGENT_SHOW_COST`, `AGENT_MESSAGE_WALL_S` / `AGENT_WRAP_UP_S` / `AGENT_MESSAGE_BUDGET_USD` (1200 / 1080 / 2),
   `AGENT_WEB_SEARCH_MAX_USES` (50), `AGENT_HAIKU_CONCURRENCY` (16), `AGENT_LR`, `AGENT_LR_TIMEOUT_S` (50: the box answers `/v1/lr` within 40 s),
-  `AGENT_POLYGONS` (off until the masks ship).
+  `AGENT_POLYGONS` (off until the masks ship), `AGENT_LOOK_MAX_IMAGES` (20).
 
 ## API 1.3.0 and frontend fixtures (P05, P06)
 
@@ -117,3 +132,15 @@ G7 per-message time and money.
   removes the user's marks on that place (`ChatStore.clear_user_marks`), so Haiku's label counts again. Other users'
   searches: 404. `SearchDetail.marks` lists the marked places after a reload. Refine (user marks count double) and
   find_feedback read them through `labels_for_search` + `latest_labels` as before.
+- 1.3.5, marks removed (Linus): the endpoint, `PlaceMark`, `SearchDetail.marks` and `ChatStore.clear_user_marks` are
+  gone, and nothing writes `Label(source=user)` any more. Rows already in the DB stay; refine and find_feedback still
+  read them as above.
+- 1.3.6, agent labels: `LabelSource` gains `agent` (the v2 agent's own label after it looked at the place's image,
+  tool `look`). It counts over Haiku's label; the app shows it like any label (its reason starts "Agent looked").
+- 1.3.7, files (make_file): the agent's 9th tool writes a PDF report (summary, counts by tier, places with coordinates
+  and map links), CSV or GeoJSON of a round, filtered like show (`MakeFileIn`/`MakeFileOut`, builders in
+  `v2/files.py`). Each file is a `ChatFile` row (0009) and a `file` event (`FileData`: file_id, format, name, size,
+  places, url); the app shows it as a download card under the answer. `GET /chats/{chat_id}/files/{file_id}` serves it
+  as an attachment (nosniff, CSP sandbox, no-store) to the chat's owner only; a job rebuilt from history (after Redis
+  forgot it) carries its `file` events. The eval rules fail a final message that names or claims a file no `file`
+  event backs. Fixture `report.json` + `fixtures/v2/files/` (the real builders' output) feed the mock route.

@@ -251,9 +251,57 @@ def test_job_history_after_redis_forgot_it(env):
     assert (g["status"], g["text"], g["cost_usd"]) == ("done", "golf in Ohio", 0.42)
     assert (g["conversation_id"], g["client_msg_id"]) == (str(chat_id), job["client_msg_id"])
     assert [e["type"] for e in g["events"]] == ["status", "final"]
+    assert g["events"][0]["data"]["detail"] == "history"  # the app offers "Show results again"
     assert g["events"][1]["data"]["text"] == "Found 40."
     assert client.get(f"{V1}/jobs/{job_id}?after=1").json()["events"][0]["type"] == "final"
     assert client.post(f"{V1}/jobs/{job_id}/cancel", headers=H).json()["status"] == "done"
+
+
+def test_job_history_keeps_the_scope_outline(env):
+    client, _, _ = env
+    login(client)
+    job_id = job_in(client, uuid.uuid4(), text="golf in Texas").json()["job_id"]
+    st = chats(client)
+    agent = call(client, st.message_for_job, job_id)
+    s = call(client, st.open_search, agent.chat_id, "Golf")
+    outline = {"type": "Polygon", "coordinates": [[[-106, 26], [-94, 26], [-94, 36], [-106, 26]]]}
+    scope = a.Scope(
+        id=a.new_id(), search_id=s.id, kind="regions", label="Texas", regions=["US-TX"], polygon=outline,
+        resolution_m=a.Resolution.m40, cells=430, coverage=1.0, search_possible=True, created_at=now(),
+    )  # fmt: skip
+    call(client, st.add_scope, scope)
+    call(client, st.update_search, s.id, scope_id=scope.id)
+    call(client, st.update_message, agent.id, status=a.MessageStatus.done, kind=a.FinalKind.results, text="Done.",
+         search_id=s.id, finished_at=now())  # fmt: skip
+    call(client, store.set_status, client.app.state.redis, job_id, "done")
+    call(client, client.app.state.redis.flushall)
+    g = client.get(f"{V1}/jobs/{job_id}").json()
+    assert [e["type"] for e in g["events"]] == ["status", "scope", "final"]
+    assert [e["seq"] for e in g["events"]] == [1, 2, 3]
+    assert g["events"][1]["data"]["scope"]["polygon"] == outline
+
+
+def test_replay_queues_one_job_per_old_job_for_its_owner(env, accounts):
+    client, state, _ = env
+    login(client)
+    job_id = job_in(client, uuid.uuid4(), text="golf in Utah").json()["job_id"]
+    call(client, client.app.state.redis.flushall)  # 24 h later
+    r = client.post(f"{V1}/jobs/{job_id}/replay", headers=H)
+    assert r.status_code == 202
+    rp = r.json()
+    assert rp["job_id"] != job_id
+    assert rp["status"] == "queued"
+    assert state["enqueued"][-1] == rp["job_id"]
+    meta = call(client, store.get_meta, client.app.state.redis, rp["job_id"])
+    assert meta["options"] == {"replay_of": job_id}
+    assert client.get(f"{V1}/jobs/{rp['job_id']}").json()["status"] == "queued"  # polled like any job
+    assert client.post(f"{V1}/jobs/{job_id}/replay", headers=H).json()["job_id"] == rp["job_id"]  # no second one
+    assert len(state["enqueued"]) == 2
+    assert_error(client.post(f"{V1}/jobs/nope/replay", headers=H), 404, "not_found")
+    client.cookies.clear()
+    add_bob(client, accounts)
+    login(client, email="bob@example.com")
+    assert_error(client.post(f"{V1}/jobs/{job_id}/replay", headers=H), 404, "not_found")
 
 
 def test_usage_needs_login_and_gives_one_line_per_query(env):
@@ -272,3 +320,55 @@ def test_usage_needs_login_and_gives_one_line_per_query(env):
     assert u["queries"][0]["query"] == "golf courses in MA"
     assert u["queries"][0]["cost_usd"] == 0.12
     assert client.get(f"{V1}/usage?limit=1").json()["next_before"] == u["queries"][0]["created_at"]
+
+
+def _file(chat_id, message_id, content=b"%PDF-1.3 report", name="earthgrep-golf-courses-round-1.pdf"):
+    return a.ChatFile(
+        id=a.new_id(), chat_id=chat_id, message_id=message_id, job_id="j", user_id="u-ada", format=a.FileFormat.pdf,
+        name=name, media_type="application/pdf", size=len(content), round=1, places=12, created_at=now(),
+    )  # fmt: skip
+
+
+def test_chat_files_download_for_their_owner_only(env, accounts):
+    client, _, _ = env
+    login(client)
+    chat_id = uuid.uuid4()
+    job_id = job_in(client, chat_id).json()["job_id"]
+    agent = call(client, chats(client).message_for_job, job_id)
+    f = _file(chat_id, agent.id, name='golf "x"/../report.pdf')
+    call(client, chats(client).add_file, f, b"%PDF-1.3 report")
+    r = client.get(f"{V1}/chats/{chat_id}/files/{f.id}")
+    assert (r.status_code, r.content) == (200, b"%PDF-1.3 report")
+    assert r.headers["content-type"] == "application/pdf"
+    assert r.headers["content-disposition"] == 'attachment; filename="golf__x__.._report.pdf"'
+    assert r.headers["x-content-type-options"] == "nosniff"
+    assert r.headers["content-security-policy"] == "sandbox"
+    assert "no-store" in r.headers["cache-control"]
+    assert_error(client.get(f"{V1}/chats/{uuid.uuid4()}/files/{f.id}"), 404, "not_found")  # another chat's path
+    assert_error(client.get(f"{V1}/chats/{chat_id}/files/{uuid.uuid4()}"), 404, "not_found")
+    client.cookies.clear()
+    assert client.get(f"{V1}/chats/{chat_id}/files/{f.id}").status_code == 401
+    add_bob(client, accounts)
+    login(client, email="bob@example.com")
+    assert_error(client.get(f"{V1}/chats/{chat_id}/files/{f.id}"), 404, "not_found")  # Ada's file
+
+
+def test_job_history_keeps_the_files(env):
+    client, _, _ = env
+    login(client)
+    chat_id = uuid.uuid4()
+    job_id = job_in(client, chat_id, text="a PDF report please").json()["job_id"]
+    st = chats(client)
+    agent = call(client, st.message_for_job, job_id)
+    f = _file(chat_id, agent.id)
+    call(client, st.add_file, f, b"%PDF-1.3 report")
+    call(client, st.update_message, agent.id, status=a.MessageStatus.done, kind=a.FinalKind.reply,
+         text="The PDF report is under this answer.", finished_at=now())  # fmt: skip
+    call(client, store.set_status, client.app.state.redis, job_id, "done")
+    call(client, client.app.state.redis.flushall)
+    g = client.get(f"{V1}/jobs/{job_id}").json()
+    assert [e["type"] for e in g["events"]] == ["status", "file", "final"]
+    d = g["events"][1]["data"]
+    assert (d["file_id"], d["name"], d["places"]) == (str(f.id), f.name, 12)
+    assert d["url"] == f"/api/v1/chats/{chat_id}/files/{f.id}"
+    assert client.get(d["url"]).content == b"%PDF-1.3 report"

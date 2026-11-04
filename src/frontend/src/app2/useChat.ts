@@ -2,7 +2,15 @@
 // events), sending a message with the active search, polling the running job, and Stop. A new chat gets its id here;
 // POST /jobs creates it on the server.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, cancelJob, getChat, SessionExpired, type ChatMessage, type JobEvent } from "../api/client";
+import {
+  ApiError,
+  cancelJob,
+  getChat,
+  replayJob,
+  SessionExpired,
+  type ChatMessage,
+  type JobEvent,
+} from "../api/client";
 import { pollJob, sendMessage, TIMING, type PollEnd } from "../api/jobs";
 import { foldTurn, type JobEvent as TurnEvent, type TurnView } from "./turn";
 
@@ -17,7 +25,16 @@ export interface Turn {
   agent: ChatMessage | null; // the server's agent message: the fallback when the job's events have expired
   lastAt: number; // ms: when it was sent or last got an event (a long silence shows "taking longer than usual")
   retried?: boolean; // the user sent it again (Retry); this one is over
+  replay?: Replay; // "Show results again" on an old answer
 }
+
+/** Loading an old answer's results again: waiting for them, done but nothing was saved, or it failed. */
+export type Replay = "loading" | "empty" | "failed";
+
+/** An answer older than 24 h: the server rebuilt only its text and area (status detail "history"), the results can
+ * be loaded again (POST /jobs/{id}/replay). */
+export const isHistory = (t: Turn) =>
+  t.events.some((e) => e.type === "status" && (e.data as { detail?: string } | null)?.detail === "history");
 
 /** A turn still waiting for the agent: sending, or polling a job that has not ended (or sent its final). Stop, an
  * end of polling or a final event make it idle, which re-enables the composer and stops the status words. */
@@ -90,16 +107,23 @@ export function turnsOf(messages: ChatMessage[]): Turn[] {
     }));
 }
 
-/** The turn the map and the results show by default: the latest one that has a round (shown, or coming in). */
+/** Something for the map: a round, or a scope with an outline (drawn as soon as set_scope answers). */
+const hasMapContent = (t: Turn) =>
+  t.events.some(
+    (e) => e.type === "round" || (e.type === "scope" && !!(e.data as { scope?: { polygon?: unknown } }).scope?.polygon),
+  );
+
+/** The turn the map and the results show by default: the latest with a round (shown, or coming in) or an outline. */
 export function shownTurnKey(turns: Turn[]): string | null {
-  return turns.findLast((t) => t.events.some((e) => e.type === "round"))?.key ?? null;
+  return turns.findLast(hasMapContent)?.key ?? null;
 }
 
-/** The turn the map and results show: the clicked one; else nothing while a just-sent turn (`cleared`) has no round
- * yet; else the latest with a round. */
+/** The turn the map and results show: the clicked one; else nothing while a just-sent turn (`cleared`) has neither a
+ * round nor an outline yet; else the latest that has one. */
 export function shownKeyFor(turns: Turn[], picked: string | null, cleared: string | null): string | null {
   if (picked) return picked;
-  const waiting = cleared && !turns.find((t) => t.key === cleared)?.events.some((e) => e.type === "round");
+  const sent = cleared ? turns.find((t) => t.key === cleared) : undefined;
+  const waiting = cleared && !(sent && hasMapContent(sent));
   return waiting ? null : shownTurnKey(turns);
 }
 
@@ -269,10 +293,52 @@ export function useChat(
     [endHere, patch, send],
   );
 
+  /** "Show results again": an old answer's round, list, labels and fresh images, from the saved chat (a replay job,
+   * ~1 s for the list, up to ~20 s for every image). Its events replace the turn's once the answer is back, so the
+   * text never blinks; the images fill in as they come. */
+  const reload = useCallback(
+    (key: string) => {
+      const t = turnsRef.current.find((x) => x.key === key);
+      if (!t?.jobId || t.replay === "loading") return;
+      patch(key, () => ({ replay: "loading" }));
+      const ctrl = new AbortController();
+      let buf: JobEvent[] = [];
+      let seen = 0;
+      const failed = () => patch(key, () => ({ replay: "failed" }));
+      replayJob(t.jobId)
+        .then((job) => {
+          polls.current.get(key)?.abort();
+          polls.current.set(key, ctrl);
+          return pollJob(
+            job.job_id,
+            0,
+            (j) => {
+              buf = [...buf, ...j.events.filter((e) => e.seq > seen)];
+              seen = j.last_seq;
+              if (buf.some((e) => e.type === "final")) patch(key, () => ({ events: buf, lastAt: Date.now() }));
+            },
+            ctrl.signal,
+          );
+        })
+        .then((end) => {
+          if (end === "session") cb.current.onSessionLost();
+          if (end === "stopped") return;
+          const ok = end === "done" && buf.some((e) => e.type === "final");
+          if (!ok) return failed();
+          patch(key, () => ({ events: buf, replay: buf.some((e) => e.type === "round") ? undefined : "empty" }));
+        })
+        .catch((e: unknown) => {
+          if (e instanceof SessionExpired) cb.current.onSessionLost();
+          failed();
+        });
+    },
+    [patch],
+  );
+
   /** A real click on a search (a result row, a place on the map, "Show on the map"); null removes it. */
   const pickSearch = useCallback(
     (id: string | null) => setPicked(id ? describeSearch(turnsRef.current, id) : null),
     [setPicked],
   );
-  return { turns, loading, missing, busy: !!running, send, stop, retry, picked, pickSearch };
+  return { turns, loading, missing, busy: !!running, send, stop, retry, reload, picked, pickSearch };
 }

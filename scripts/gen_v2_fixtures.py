@@ -2,6 +2,9 @@
 against earthgrep.agent_schemas. Deterministic; rerun after a contract change:
 
     uv run python scripts/gen_v2_fixtures.py      # -> src/frontend/src/mocks/fixtures/v2/*.json
+
+The `report` job (make_file) also writes the two files it announces, made by the real builders
+(earthgrep_agents.v2.files), to fixtures/v2/files/; the mock backend serves them as GET /chats/{id}/files/{id}.
 """
 
 import json
@@ -509,6 +512,58 @@ def refined_followup() -> dict[str, Any]:
     return j.job()
 
 
+def report_followup() -> dict[str, Any]:
+    """A follow-up on s1 asking for a report: make_file writes a PDF and a CSV (two file events), then one line."""
+    from earthgrep_agents.v2.files import Report, build, file_name
+
+    j = Job("report", "write a PDF report on the initial findings")
+    sid = j.uid()
+    ps = places(j, sid, 100)
+    labels = {p.id: label_of(j) for p in ps}
+    rows = [
+        {"search": "s1", "round": 1, "type": "initial", "rank": rank, "ref": f"r1.{rank}",
+         "tier": a.tier_of(labels[p.id]).value, "check_score": labels[p.id].score,
+         "search_score": round(0.93 - rank * 0.0012, 4), "reason": "Fairways, greens and bunkers are clear."
+         if labels[p.id] is a.CheckLabel.sure_yes else "One feature is hard to see at this sharpness.",
+         "instead": None, "lon": p.lon, "lat": p.lat, "region": p.region, "area_m2": p.area_m2, "resolution_m": 40,
+         "year": a.YEAR, "scope": "Massachusetts"}
+        for rank, p in enumerate(ps, 1)
+    ]  # fmt: skip
+    keep = [r for r in rows if a.Tier(r["tier"]) in a.SHOW_TIERS[a.ShowFilter.default]]
+    rep = Report(
+        title="Golf courses", scope_line="Massachusetts · 2025 · 40 m", round=1, type="initial", made_at=j.t,
+        rows=keep, total=len(rows), counts={t: sum(r["tier"] == t for r in rows) for t in a.Tier},
+        summary="Golf courses in Massachusetts found by satellite similarity to 12 OpenStreetMap examples, each "
+        "checked on an aerial image. Parks and sports fields were the main look-alikes; most of them are marked "
+        "probably not or sure not.",
+    )  # fmt: skip
+    j.status("queued")
+    j.status("running")
+    j.think("The user wants a report of the first round. make_file writes a PDF and a CSV.")
+    inp = {"search_id": "s1", "formats": ["pdf", "csv"], "summary": rep.summary}
+    made = []
+    j.tool("make_file", inp, a.ToolStatus.ok, "", "The files are download cards under your answer.", 900)
+    for fmt in (a.FileFormat.pdf, a.FileFormat.csv):
+        content = build(fmt, rep)
+        f = a.ChatFile(
+            id=j.uid(), chat_id=j.chat, message_id=j.uid(), search_id=sid, job_id="report", user_id="u-demo",
+            format=fmt, name=file_name(rep.title, 1, fmt), media_type=a.FILE_MEDIA_TYPES[fmt], size=len(content),
+            round=1, places=len(keep), created_at=j.t,
+        )  # fmt: skip
+        (OUT / "files").mkdir(exist_ok=True)
+        (OUT / "files" / f.name).write_bytes(content)
+        j.emit("file", a.FileData.of(f))
+        made.append(f)
+    j._pending = (*j._pending[:4], "s1 round 1: " + ", ".join(f"{f.name} ({f.places} places)" for f in made),
+                  *j._pending[5:])  # fmt: skip
+    j.end()
+    j.cost(0.03)
+    text = f"The PDF report and a CSV of the {len(keep)} places are under this answer."
+    j.emit("final", a.FinalData(kind=a.FinalKind.reply, text=text, search_id=sid, cost_usd=j.usd))
+    j.status("done")
+    return j.job()
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     fixtures = {
@@ -517,6 +572,7 @@ def main() -> None:
         "question": question(),
         "refined": refined_followup(),
         "places-500": golf("places-500", potential=500, refine=False),
+        "report": report_followup(),
     }
     for name, job in fixtures.items():
         head = json.dumps({k: v for k, v in job.items() if k != "events"}, ensure_ascii=False)[:-1]

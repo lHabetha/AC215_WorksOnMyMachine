@@ -3,21 +3,24 @@
 // sure), grouped by tier from most to least sure, then by check score and search rank, at most 250.
 import { useMemo } from "react";
 import { TIER_ORDER, type TierId } from "../lib/words";
-import { roundPlaces, shownRound } from "./exportRound";
-import type { Marked } from "./marks";
+import { roundPlaces } from "./exportRound";
 import { type Filter, useApp2 } from "./store";
 import { listed, type Listed, type TurnView } from "./turn";
 
 export const MAX_SHOWN = 250;
 
-/** One colour per tier, for the map's dots and the sidebar's headings. Probably-not is also faded on the map. */
+/** The tier's colour in the page: its CSS token in app2.css (--t-sure_yes, ...). */
+export const tierVar = (t: string) => `var(--t-${t})`;
+
+/** One colour per tier for the map's dots and outlines: the --t-* tokens of app2.css, which MapLibre cannot read.
+ * Probably-not is also faded on the map. */
 export const TIER_COLOR: Record<TierId, string> = {
   sure_yes: "#36f56c",
-  likely_yes: "#9be8a8",
-  unsure: "#f2c14e",
+  likely_yes: "#9fc7aa",
+  unsure: "#8f9893",
   unchecked: "#e3ece7",
-  likely_no: "#ff8a7a",
-  sure_no: "#ff4a3d",
+  likely_no: "#5a605d",
+  sure_no: "#40453f",
 };
 
 export function keeps(filter: Filter, p: Listed) {
@@ -40,22 +43,15 @@ export interface Picked {
   agentFilter: Filter | null; // what the agent's show asked for
 }
 
-/** A place the user marked sits in the tier the server returned for the mark (a mark beats Haiku's label). */
-function withMarks(places: Listed[], marks: Record<string, Marked> | undefined): Listed[] {
-  if (!marks) return places;
-  return places.map((p) => (marks[p.place_id] ? { ...p, tier: marks[p.place_id]!.tier } : p));
-}
-
-/** The places for a filter; null follows the agent's show (its own pick of places). A marked place stays listed
- * whatever the filter, in its new tier, so the mark can be seen and undone. */
-export function pickPlaces(v: TurnView | null, own: Filter | null, marks?: Record<string, Marked>): Picked {
+/** The places for a filter; null follows the agent's show (its own pick of places). */
+export function pickPlaces(v: TurnView | null, own: Filter | null): Picked {
   const agentFilter = (v?.show?.filter as Filter | undefined) ?? null;
   const filter = own ?? agentFilter ?? "default";
   if (!v) return { places: [], total: 0, filter, agentFilter };
   // The agent's show already picked its places; another filter starts from the whole round.
-  const pass = (p: Listed) => keeps(filter, p) || !!marks?.[p.place_id];
-  const all = withMarks(roundPlaces(v), marks).filter(pass);
-  const kept = v.show && filter === agentFilter ? withMarks(listed(v), marks).filter(pass) : all;
+  const pass = (p: Listed) => keeps(filter, p);
+  const all = roundPlaces(v).filter(pass);
+  const kept = v.show && filter === agentFilter ? listed(v).filter(pass) : all;
   kept.sort(
     (a, b) => tierRank(a.tier) - tierRank(b.tier) || (checkScore(b) ?? -2) - (checkScore(a) ?? -2) || a.rank - b.rank,
   );
@@ -81,9 +77,7 @@ export function signed(x: number | null) {
 export function usePicked(): Picked {
   const view = useApp2((s) => s.view);
   const filter = useApp2((s) => s.filter);
-  const searchId = view ? (shownRound(view)?.search_id ?? null) : null;
-  const marks = useApp2((s) => (searchId ? s.marks[searchId] : undefined));
-  return useMemo(() => pickPlaces(view, filter, marks), [view, filter, marks]);
+  return useMemo(() => pickPlaces(view, filter), [view, filter]);
 }
 
 /** A follow-up turn that refines a search does not set its scope again: take the scopes the chat's turns set. */
@@ -94,4 +88,58 @@ export function withChatScopes(v: TurnView, events: readonly { type: string; dat
     if (e.type === "scope" && d.search_id && d.scope) scopes[d.search_id] = d.scope;
   }
   return { ...v, scopes: { ...scopes, ...v.scopes } };
+}
+
+/** How many of the places are in each tier (the tier bar). */
+export function tierCounts(places: readonly Pick<Listed, "tier">[]): Partial<Record<TierId, number>> {
+  const out: Partial<Record<TierId, number>> = {};
+  for (const p of places) out[p.tier as TierId] = (out[p.tier as TierId] ?? 0) + 1;
+  return out;
+}
+
+/** The agent's name for a result: "r2.15" = round 2, rank 15 (agents v2 schemas PLACE_REF). */
+export const placeRef = (round: number, rank: number) => `r${round}.${rank}`;
+
+/** "42.41000, -71.30000" */
+export const coords = (p: Pick<Listed, "lat" | "lon">) => `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`;
+
+/** "3.2 ha", "1.4 km²", "850 m²"; null without an area. */
+export function sizeWords(m2: number | null | undefined): string | null {
+  if (!m2 || m2 <= 0) return null;
+  if (m2 >= 1e6) return `${(m2 / 1e6).toFixed(m2 >= 1e7 ? 0 : 1)} km²`;
+  if (m2 >= 1e4) return `${(m2 / 1e4).toFixed(m2 >= 1e5 ? 0 : 1)} ha`;
+  return `${Math.round(m2)} m²`;
+}
+
+/** Great-circle distance in km. */
+export function distanceKm(a: Pick<Listed, "lat" | "lon">, b: Pick<Listed, "lat" | "lon">) {
+  const r = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * r;
+  const dLon = (b.lon - a.lon) * r;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLon / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+/** The other places within `km` of `p`, nearest first, at most `max`. */
+export function nearby<T extends Pick<Listed, "place_id" | "lat" | "lon">>(
+  places: readonly T[],
+  p: T,
+  km = 10,
+  max = 6,
+) {
+  return places
+    .filter((q) => q.place_id !== p.place_id)
+    .map((q) => ({ place: q, km: distanceKm(p, q) }))
+    .filter((x) => x.km <= km)
+    .sort((a, b) => a.km - b.km)
+    .slice(0, max);
+}
+
+/** The place in Google Maps' satellite view and on OpenStreetMap. */
+export function placeLinks(p: Pick<Listed, "lat" | "lon">) {
+  const at = `${p.lat.toFixed(5)},${p.lon.toFixed(5)}`;
+  return {
+    google: `https://www.google.com/maps/@${at},600m/data=!3m1!1e3`,
+    osm: `https://www.openstreetmap.org/?mlat=${p.lat.toFixed(5)}&mlon=${p.lon.toFixed(5)}#map=17/${p.lat.toFixed(5)}/${p.lon.toFixed(5)}`,
+  };
 }

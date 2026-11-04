@@ -132,9 +132,18 @@ async def test_latest_label_user_wins(store: Any) -> None:
     await store.add_places([p])
     await store.add_labels([label(s.id, p.id, "likely_no", "user"), label(s.id, p.id, "sure_yes", "haiku")])
     assert latest_labels(await store.labels_for_search(s.id))[p.id].label is a.CheckLabel.likely_no
-    assert await store.clear_user_marks(s.id, p.id) == 1  # back to Haiku's label
-    assert latest_labels(await store.labels_for_search(s.id))[p.id].label is a.CheckLabel.sure_yes
-    assert await store.clear_user_marks(s.id, p.id) == 0
+
+
+async def test_agent_label_beats_haiku_not_the_user(store: Any) -> None:
+    """The agent's own label after it looked (tool look, migration 0008) counts over a newer Haiku label."""
+    _, s = await chat_with_search(store)
+    p, q = place(s.id), place(s.id)
+    await store.add_places([p, q])
+    await store.add_labels([label(s.id, p.id, "sure_yes", "agent"), label(s.id, p.id, "likely_no", "haiku")])
+    await store.add_labels([label(s.id, q.id, "sure_yes", "agent"), label(s.id, q.id, "sure_no", "user")])
+    latest = latest_labels(await store.labels_for_search(s.id))
+    assert (latest[p.id].label, latest[p.id].source) == (a.CheckLabel.sure_yes, a.LabelSource.agent)
+    assert latest[q.id].label is a.CheckLabel.sure_no
 
 
 async def test_steps(store: Any) -> None:
@@ -190,3 +199,34 @@ async def test_usage_totals_rows_and_deleted_chats(store: Any) -> None:
     assert [r.text for r in page.rows] == [None]
     assert page.total_usd == pytest.approx(0.85)
     assert (await store.usage("nobody")).rows == []
+
+
+def chat_file(chat: a.Chat, message_id: UUID, content: bytes, fmt: str = "pdf") -> a.ChatFile:
+    f = a.FileFormat(fmt)
+    return a.ChatFile(
+        id=a.new_id(), chat_id=chat.id, message_id=message_id, job_id="j1", user_id=chat.user_id, format=f,
+        name=f"golf-courses.{fmt}", media_type=a.FILE_MEDIA_TYPES[f], size=len(content), round=1, places=3,
+        created_at=now(),
+    )  # fmt: skip
+
+
+async def test_files_are_the_owners_only(store: Any) -> None:
+    chat, search = await chat_with_search(store)
+    msg = a.new_id()
+    pdf = chat_file(chat, msg, b"%PDF-1.7 ...").model_copy(update={"search_id": search.id})
+    csv = chat_file(chat, msg, b"a,b\n", "csv")
+    assert (await store.add_file(pdf, b"%PDF-1.7 ...")).id == pdf.id
+    await store.add_file(csv, b"a,b\n")
+    got = await store.get_file(pdf.id, "u1")
+    assert got is not None
+    assert got == (pdf, b"%PDF-1.7 ...")
+    assert [f.format for f in await store.files_for_message(msg)] == ["pdf", "csv"]
+    assert await store.files_for_message(a.new_id()) == []
+    assert await store.get_file(pdf.id, "u2") is None  # another user's file reads as missing
+    assert await store.get_file(a.new_id(), "u1") is None
+    with pytest.raises(StoreError):
+        await store.add_file(chat_file(chat, msg, b"x"), b"xy")  # size must match the bytes
+    with pytest.raises(StoreError):
+        await store.add_file(chat_file(chat.model_copy(update={"id": a.new_id()}), msg, b"x"), b"x")  # unknown chat
+    await store.delete_chat(chat.id, "u1")
+    assert await store.get_file(pdf.id, "u1") is None  # a deleted chat's files are gone with it

@@ -5,7 +5,19 @@ import Ajv2020 from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
-import { cancel, chatDetail, jobView, listChats, pickFixture, seedState, startJob, stepDetail, timeline } from "./v2";
+import {
+  cancel,
+  chatDetail,
+  fileDownload,
+  FIXTURES,
+  jobView,
+  listChats,
+  pickFixture,
+  seedState,
+  startJob,
+  stepDetail,
+  timeline,
+} from "./v2";
 
 const spec = parse(
   readFileSync(fileURLToPath(new URL("../../../../docs/ms2/api/openapi.yaml", import.meta.url)), "utf8"),
@@ -33,6 +45,19 @@ describe("v2 mock", () => {
     expect(pickFixture("show me 500", false)).toBe("places-500");
     expect(pickFixture("golf courses in Ohio", false)).toBe("golf");
     expect(pickFixture("these look wrong", true)).toBe("refined");
+    expect(pickFixture("write a PDF report on the initial findings", true)).toBe("report");
+  });
+
+  it("serves the files the report job announced", () => {
+    const files = FIXTURES.report!.events.filter((e) => e.type === "file").map((e) => e.data);
+    const pdf = fileDownload(String(files[0]!.file_id))!;
+    expect(pdf.name).toBe("earthgrep-golf-courses-round-1.pdf");
+    expect(pdf.type).toBe("application/pdf");
+    expect(new TextDecoder().decode(pdf.bytes.slice(0, 5))).toBe("%PDF-");
+    expect(pdf.bytes.length).toBe(files[0]!.size);
+    const csv = fileDownload(String(files[1]!.file_id))!;
+    expect(new TextDecoder().decode(csv.bytes).split("\n")[0]).toMatch(/^search,round,type,rank,ref,tier/);
+    expect(fileDownload("nope")).toBeNull();
   });
 
   it("replays a job over time, then finishes as recorded", () => {
