@@ -334,3 +334,12 @@ Numbers go here and in the plan, each with its `run_id`. All over New England at
   way). Overlap with the exact answer is not the measure for one-year search; registries and photos are. Forest
   and developed one-year searches are poor on every store (12–30 % overlap): there stand-ins score higher than the
   year's own cells [open].
+- **Older-year changes checked on NAIP** (`scripts/change_gallery.py`, run `20261104T013028Z-2e9101eb`, verdicts
+  [`results/change-gallery-verdicts.json`](results/change-gallery-verdicts.json), page:
+  [Keyframe Change Check](https://claude.ai/artifact/4HSEdFagzPrAbr4Wbv56u7), private). The keyframe's lower overlap
+  on changes between two older years is not a loss of quality: of the sites only one list has, 19 of 36 show the
+  asked change for exact and 19 of 36 for the keyframe (forest lost 2018→2021: 8 vs 9 of 9; developed 2019→2023:
+  10 vs 10 of 10; farmland to solar: 1 vs 0 of 3; solar 2018→2023 and golf 2017→2023: none either way). Registry
+  counts are equal or higher for the keyframe except NLCD-developed on forest lost (21 vs 24). 24 of its 36 differing
+  sites use the 2025 vector for the later year, none for the earlier. At t = 0.05 the keyframe matches whole history
+  on quality in every test; whole history stays faster on older-year changes and needs no join by id.

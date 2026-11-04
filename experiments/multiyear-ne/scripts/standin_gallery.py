@@ -75,13 +75,18 @@ GROUP_TITLES = {
     "both": "In both (sample)",
 }
 VERDICT_TEXT = {"solar": "solar", "not": "not solar", "unclear": "unclear"}
+LEDE = """One-year solar searches on New England, top 50 sites each, from the exact answer (every cell's own
+vector for that year) and from the per-year keyframe at t = {t}, where cells with no stored vector for the year stand
+in with their 2025 vector and are scored by a query built from the same examples' 2025 vectors. Each card shows the
+NAIP photos of the 2018 and 2021 campaigns; the yellow square is the site's best 40 m cell, each photo 240 m across.
+Sites in only one list are shown in full, shared sites as a sample."""
 
 
 def key_of(qname: str, s: dict) -> str:
     return f"{qname}|{s['lon']:.6f},{s['lat']:.6f}"
 
 
-def card(qname: str, s: dict, verdicts: dict) -> str:
+def card(qname: str, s: dict, verdicts: dict, vt: dict = VERDICT_TEXT) -> str:
     figs = "".join(
         f'<figure><img src="{c["src"]}" alt="NAIP {c["year"]}" width="240" height="240" loading="lazy">'
         f"<figcaption>NAIP {html.escape(c['when'])}</figcaption></figure>"
@@ -90,13 +95,16 @@ def card(qname: str, s: dict, verdicts: dict) -> str:
         "</figure>"
         for c in s["chips"]
     )
-    tags = [f"rank {s['rank']}", f"score {s['similarity']:.3f}"]
-    if "stored" in s:
+    score = f"score {s['similarity']:.3f}" if "similarity" in s else f"change {s.get('change', 0):+.3f}"
+    tags = [f"rank {s['rank']}", score]
+    if isinstance(s.get("stored"), dict):  # change: per year, own vector or 2025 stand-in
+        tags.append(", ".join(f"{y} {'own' if own else 'stand-in'}" for y, own in s["stored"].items()))
+    elif "stored" in s:
         tags.append("own-year vector" if s["stored"] else "2025 stand-in")
     if s.get("uspvdb_year"):
         tags.append(f"USPVDB {s['uspvdb_year']}")
     v = verdicts.get(key_of(qname, s))
-    badge = f'<span class="v v-{v}">{VERDICT_TEXT[v]}</span>' if v else ""
+    badge = f'<span class="v v-{v}">{vt[v]}</span>' if v else ""
     maps = f"https://www.google.com/maps/@{s['lat']:.6f},{s['lon']:.6f},250m/data=!3m1!1e3"
     return (f'<article class="card"><div class="strip">{figs}</div><p class="meta">{badge}'
             f'{" · ".join(html.escape(x) for x in tags)} · {html.escape(s["region"][3:])} · '
@@ -104,24 +112,31 @@ def card(qname: str, s: dict, verdicts: dict) -> str:
             "</p></article>")  # fmt: skip
 
 
-def tally(qname: str, sites: list[dict], verdicts: dict) -> str:
+def tally(qname: str, sites: list[dict], verdicts: dict, vt: dict = VERDICT_TEXT) -> str:
     c = Counter(verdicts.get(key_of(qname, s)) for s in sites)
-    if not any(c[k] for k in VERDICT_TEXT):
+    if not any(c[k] for k in vt):
         return ""
-    return " · ".join(f"{c[k]} {VERDICT_TEXT[k]}" for k in VERDICT_TEXT)
+    return " · ".join(f"{c[k]} {vt[k]}" for k in vt)
 
 
 def page(data: dict, verdicts: dict) -> str:
+    """data may carry "texts" (title, h1, lede, key_label, yes, verdicts) for pages other than the solar check."""
+    tx = {"title": "Stand-in Solar Check", "h1": "Do the stand-in sites show solar farms?", "lede": LEDE,
+          "key_label": "Keyframe + 2025 query", "yes": "solar", "verdicts": VERDICT_TEXT}  # fmt: skip
+    tx |= data.get("texts", {})
+    vt = tx["verdicts"]
+    titles = GROUP_TITLES | {"key_only": f"Only in {tx['key_label'][0].lower()}{tx['key_label'][1:]}"}
     sections, rows = [], []
     for q in data["queries"]:
         y = q["query"]["year_from"]
+        yb = q["query"]["year_to"]
         parts = []
-        for g, title in GROUP_TITLES.items():
+        for g, title in titles.items():
             sites = q["groups"][g]
-            t = tally(q["name"], sites, verdicts)
+            t = tally(q["name"], sites, verdicts, vt)
             parts.append(f'<section class="group"><h3>{title} <span class="n">{len(sites)}</span></h3>'
                          + (f'<p class="tally">By eye: {t}</p>' if t else "")
-                         + f'<div class="grid">{"".join(card(q["name"], s, verdicts) for s in sites)}</div>'
+                         + f'<div class="grid">{"".join(card(q["name"], s, verdicts, vt) for s in sites)}</div>'
                          "</section>")  # fmt: skip
         if verdicts:
             ce, ck = (
@@ -130,18 +145,20 @@ def page(data: dict, verdicts: dict) -> str:
             rows.append(f"<tr><td>{html.escape(q['name'])}</td><td>{q['n_both']}</td><td>{ce['solar']} of "
                         f"{len(q['groups']['exact_only'])}</td><td>{ck['solar']} of {len(q['groups']['key_only'])}</td>"
                         "</tr>")  # fmt: skip
-        sections.append(f'<section class="query"><h2>{html.escape(q["name"])}</h2><p class="note">Query year {y}. '
+        when = f"Query year {y}" if y == yb else f"Years {y} → {yb}"
+        sections.append(f'<section class="query"><h2>{html.escape(q["name"])}</h2><p class="note">{when}. '
                         f"Both lists hold {q['n_both']} of their {q['n_exact']} sites in common (within 120 m).</p>"
                         + "".join(parts) + "</section>")  # fmt: skip
     summary = ""
     if rows:
         summary = ('<div class="tablewrap"><table><thead><tr><th>Query</th><th>Shared sites</th><th>Exact only: '
-                   "solar by eye</th><th>Keyframe + 2025 query only: solar by eye</th></tr></thead><tbody>"
+                   f"{tx['yes']} by eye</th><th>{tx['key_label']} only: {tx['yes']} by eye</th></tr></thead><tbody>"
                    + "".join(rows) + "</tbody></table></div>")  # fmt: skip
-    return PAGE.format(run=data["run_id"], t=data["t"], summary=summary, sections="\n".join(sections))
+    return PAGE.format(run=data["run_id"], title=tx["title"], h1=tx["h1"], lede=tx["lede"].format(t=data["t"]),
+                       summary=summary, sections="\n".join(sections))  # fmt: skip
 
 
-PAGE = """<title>Stand-in Solar Check</title>
+PAGE = """<title>{title}</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600&family=Source+Serif+4:wght@600&display=swap">
 <style>
@@ -187,12 +204,8 @@ td:not(:first-child) {{ font-variant-numeric: tabular-nums; }}
 footer {{ color: var(--ink2); font-size: 12px; }}
 </style>
 <main>
-<header><h1>Do the stand-in sites show solar farms?</h1>
-<p class="lede">One-year solar searches on New England, top 50 sites each, from the exact answer (every cell's own
-vector for that year) and from the per-year keyframe at t = {t}, where cells with no stored vector for the year stand
-in with their 2025 vector and are scored by a query built from the same examples' 2025 vectors. Each card shows the
-NAIP photos of the 2018 and 2021 campaigns; the yellow square is the site's best 40 m cell, each photo 240 m across.
-Sites in only one list are shown in full, shared sites as a sample.</p></header>
+<header><h1>{h1}</h1>
+<p class="lede">{lede}</p></header>
 {summary}
 {sections}
 <footer>Run {run}. The AlphaEarth Foundations Satellite Embedding dataset is produced by Google and Google DeepMind
