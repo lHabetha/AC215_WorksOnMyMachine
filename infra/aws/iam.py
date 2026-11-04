@@ -84,14 +84,16 @@ profile_app = _profile(
     ),
 )
 
-# Search box: reads the whole index (refills NVMe at boot, reads older years on demand).
+# Search box: reads the whole index (refills NVMe at boot, reads older years on demand) and the change store
+# (history/, infra/aws/history.py).
 profile_search = _profile(
     "eg-search",
     _statements(
         lambda data, ops: [
             _read_secrets("shared"),
-            _list(data, "index/"),
+            _list(data, "index/", "history/"),
             _objects(data, "index/", write=False),
+            _objects(data, "history/", write=False),
             _list(ops, "logs/search/"),
             _objects(ops, "logs/search/", write=True),
         ]
