@@ -304,6 +304,11 @@ The numbers below live in `earthgrep.agent_schemas` (constants) and `AgentSettin
   owns its scope, its rounds (up to 500 results each) and its labels (Haiku's scores and the user's marks).
 - **No label sharing** between searches for now: `labels.search_id NOT NULL` and the store's only label read is
   `labels_for_search(search_id)`. A test and an eval check it. Sharing and reusing seeds come later.
+  *Update 4 Nov 2026 (Linus):* seeds can be reused now. `find_examples(source="results")` takes the checked yes
+  results of a search in the same chat as examples and copies their labels into the target search as new rows, so
+  verified places seed "now give me 500" or a related new search without being checked or paid for again. No label row
+  is shared; across chats and all-time reuse is still later. The agent decides from the user's words when to use it
+  (the prompt and tool doc give examples only as descriptions).
 - Every user message starts a **fresh model conversation**: earlier messages as text plus one line per search
   (`s1 Golf courses in MA · round 2 · 94 shown · 40 m · 2025`). Tool history reaches the model only via
   `find_feedback`, so prompt edits during dev cannot break old chats.
