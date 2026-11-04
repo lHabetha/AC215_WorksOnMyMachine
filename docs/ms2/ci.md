@@ -16,7 +16,7 @@ spent in a few days. CI is now four workflows (decision D34 in `docs/decisions.m
 | `ci.yml` | every PR push except docs-only and frontend-only; `milestone*` pushes; manual | one job: lock, ruff, ty, API contract, gitleaks over the PR's commits, unit tests + coverage floor (drafts: no tests; experiments/infra-only PRs: no tests) | ~3 |
 | `frontend.yml` | PRs touching `src/frontend/`, the API contract or `scripts/ci/` | one job: gitleaks, schema diff, types, lint, Vitest and build (drafts: no Vitest, no build) | ~2 |
 | `docs.yml` | PRs touching `docs/` or `*.md` | one job: ruff format (Markdown), gitleaks over the PR's commits | ~1 |
-| `full.yml` | nightly 3 AM Boston on what `main` changed that day; PRs touching compose, Dockerfiles, `uv.lock`, `pyproject.toml`, `infra/compose`, `infra/geo` or the stack scripts; manual run on any branch; `milestone*` pushes | `postgis` (~4), `stack` = e2e then smoke in one job (~6), `images` = all 10 Dockerfiles in one job (~5), each only when its files changed | 1–16 |
+| `full.yml` | nightly 3 AM Boston on what `main` changed that day; PRs touching compose, Dockerfiles, `uv.lock`, `pyproject.toml`, `infra/compose`, `infra/geo` or the stack scripts; manual run on any branch; `milestone*` pushes | `postgis` (~4), `stack` = e2e then smoke in one job (~6), `images` = all 10 Dockerfiles in one job (~10), each only when its files changed | 1–20 |
 
 Pushes to `main` no longer run CI: every merge already passed its PR run, and `full.yml` re-checks `main` overnight.
 To run the slow suites on a risky PR by hand: Actions, Full, Run workflow, pick the PR's branch (or `workflow_dispatch`
