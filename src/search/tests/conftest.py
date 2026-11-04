@@ -73,6 +73,39 @@ def index_writer():
     return write_index
 
 
+def write_year_layer(
+    root: Path, year: int, regions: dict[str, tuple[np.ndarray, np.ndarray]], k: int = 8, seed: int = 0
+) -> None:
+    """index/l40-<year>/b-<year>/ with one shard per region; cells sorted by a random cluster label per year, so the
+    row order differs between years as in the real index."""
+    build = root / "index" / f"l40-{year}" / f"b-{year}"
+    build.mkdir(parents=True)
+    rng = np.random.default_rng(seed + year)
+    meta = {}
+    for name, (ids, vecs) in regions.items():
+        lab = rng.integers(k, size=len(ids))
+        order = np.argsort(lab, kind="stable")
+        ids, vecs, lab = ids[order], vecs[order], lab[order]
+        counts = np.bincount(lab, minlength=k)
+        offsets = np.zeros((k, 2), np.uint64)
+        pos, start = 0, 0
+        with open(build / f"{name}.bin", "wb") as f:
+            for c in range(k):
+                offsets[c] = (pos, counts[c])
+                f.write(vecs[start : start + counts[c]].tobytes())
+                f.write(ids[start : start + counts[c]].astype("<u8").tobytes())
+                pos += int(counts[c]) * (DIM + 8)
+                start += counts[c]
+        (build / f"{name}.offsets").write_bytes(offsets.astype("<u8").tobytes())
+        meta[name] = {"cells": len(ids)}
+    (build / "manifest.json").write_text(json.dumps({"build_id": f"b-{year}", "k": k, "regions": meta}))
+
+
+@pytest.fixture
+def year_layer_writer():
+    return write_year_layer
+
+
 def wait_loaded(client, timeout: float = 30) -> dict:
     """Poll /health until the background loader has the index."""
     t0 = time.time()
