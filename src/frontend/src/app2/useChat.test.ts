@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ChatMessage } from "../api/client";
 import golf from "../mocks/fixtures/v2/golf-ma.json";
 import question from "../mocks/fixtures/v2/question.json";
+import report from "../mocks/fixtures/v2/report.json";
 import { describeSearch, shownKeyFor, shownView, takePick, turnsOf, type Pick, type Turn } from "./useChat";
 
 const msg = (m: Partial<ChatMessage>): ChatMessage =>
@@ -67,5 +68,15 @@ describe("useChat helpers", () => {
     expect(shownKeyFor([old, fresh], "a", "b")).toBe("a"); // "Show on the map" on the earlier turn
     const upToScope = golf.events.slice(0, golf.events.findIndex((e) => e.type === "scope") + 1);
     expect(shownKeyFor([old, turn("b", upToScope)], null, "b")).toBe("b"); // its outline, before any round
+  });
+
+  it("keeps the earlier results on the map after a turn that only wrote a file", () => {
+    const old = turn("a", golf.events);
+    const running = report.events.slice(
+      0,
+      report.events.findIndex((e) => e.type === "final"),
+    );
+    expect(shownKeyFor([old, { ...turn("b", running), sending: true }], null, "b")).toBeNull(); // still working
+    expect(shownKeyFor([old, turn("b", report.events)], null, "b")).toBe("a"); // done: the golf round again
   });
 });
