@@ -53,7 +53,7 @@ async def _searched(n_labelled: int = 40):
 
 
 async def test_same_search_takes_only_yes_results_and_copies_their_labels():
-    ctx, s, rnd = await _searched()
+    ctx, s, _ = await _searched()
     before = len(ctx.checker.requests)
     out = (await FindExamplesTool().run(ctx, FindExamplesIn(search_id="s1", source="results", limit=30))).output
     assert out.status is ToolStatus.ready
@@ -87,9 +87,7 @@ async def test_other_search_gets_copies_in_its_own_search():
     ctx, s1, _ = await _searched()
     n_s1 = len(await ctx.store.labels_for_search(s1.id))
     s2 = await seed_search(ctx, examples=0, rejected=0)
-    out = (
-        await FindExamplesTool().run(ctx, FindExamplesIn(search_id="s2", source="results", from_search="s1"))
-    ).output
+    out = (await FindExamplesTool().run(ctx, FindExamplesIn(search_id="s2", source="results", from_search="s1"))).output
     assert out.added == 15  # the default limit
     s2_labels = await ctx.store.labels_for_search(s2.id)
     assert len(s2_labels) == 15
@@ -121,7 +119,7 @@ async def test_no_results_yet_is_an_error():
     out = (await FindExamplesTool().run(ctx, FindExamplesIn(search_id="s1", source="results"))).output
     assert out.status is ToolStatus.error
     assert any("no results yet" in w for w in out.warnings)
-    unknown = (await FindExamplesTool().run(ctx, FindExamplesIn(search_id="s1", source="results", from_search="s7")))
+    unknown = await FindExamplesTool().run(ctx, FindExamplesIn(search_id="s1", source="results", from_search="s7"))
     assert unknown.output.status is ToolStatus.error
 
 
