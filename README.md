@@ -44,7 +44,7 @@ what changed and why.
 | [`infra/`](infra/) | GCP scripts (create, deploy, secrets, firewall, IAM, connect-geo), compose overlays per VM, PostGIS import, nightly backup | laptop (scripts) → VMs | live; runbook [`infra/README.md`](infra/README.md) |
 | [`docker-compose.yml`](docker-compose.yml) | every service, grouped in profiles (`data`, `search`, `app`, `geo`, `jobs`, …) | each VM runs its profiles; `make up` runs all on a laptop | live |
 | [`scripts/`](scripts/) | contract check, compose smoke test, laptop and live end-to-end tests (API and browser) | CI / laptop | live |
-| [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | CI: 18 checks on every PR ([`docs/ms2/ci.md`](docs/ms2/ci.md)) | GitHub Actions | live |
+| [`.github/workflows/`](.github/workflows/) | CI on a minutes budget: one job per PR, slow suites nightly ([`docs/ms2/ci.md`](docs/ms2/ci.md)) | GitHub Actions | live |
 | [`docs/`](docs/) | write-ups; **[`docs/ms2/`](docs/ms2/)** is the MS2 material; [`docs/README.md`](docs/README.md) indexes the rest | — | — |
 | [`experiments/`](experiments/) | frozen research (feasibility tests, Experiments 1–5, query analysis); not imported by `src/`, not in CI | batch VMs / laptop | frozen |
 | [`data/`](data/) | git-ignored local data (`data/sample`, empty in git; `make sample` builds a Rhode Island index there); large data is in `gs://earthgrep-dev-layers/` | — | — |

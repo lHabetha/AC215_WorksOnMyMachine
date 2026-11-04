@@ -1,35 +1,31 @@
 name: CI
 
-# Docs-only changes skip this workflow and run docs.yml instead (no branch protection requires these checks, so a
-# skipped run blocks nothing). The API contract lives under docs/ but is code: changes to it always run CI.
+# The per-PR check: ONE job (about 3 billed minutes) with lock, ruff, ty, the API contract, gitleaks over the PR's own
+# commits, and the unit tests with the coverage floor. GitHub Free gives this private repo 2,000 Actions minutes a
+# month and bills every job rounded up to the whole minute, so the slow suites (PostGIS, compose e2e + smoke, the 10
+# image builds) live in full.yml: nightly on whatever main changed, on PRs that touch build or stack files, and on
+# demand. Merges to main do not re-run CI (the PR run checked the same code; full.yml re-checks main every night).
+# Draft PRs get lint only; marking one ready for review runs the tests. See docs/ms2/ci.md.
+# Skipped entirely: docs-only PRs (docs.yml) and frontend-only PRs (frontend.yml). The API contract under docs/ is
+# code, so changes to it always run CI.
 on:
   pull_request:
-    paths-ignore: ["docs/**", "**/*.md", "!docs/ms2/api/**"]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore: ["docs/**", "**/*.md", "!docs/ms2/api/**", "src/frontend/**"]
   push:
-    branches: [main, "milestone*"]
-    paths-ignore: ["docs/**", "**/*.md", "!docs/ms2/api/**"]
+    branches: ["milestone*"]
+    paths-ignore: ["docs/**", "**/*.md", "!docs/ms2/api/**", "src/frontend/**"]
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  checks:
-    name: lint, types, lock
+  python:
+    name: lint, types, contract, secrets, unit tests
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-        with: { version: "0.12.24", enable-cache: true }
-      - run: uv lock --check
-      - run: uv sync --all-packages --frozen
-      - run: uv run ruff check .
-      - run: uv run ruff format --check .
-      - run: uv run ty check
-
-  test:
-    name: unit tests + coverage
-    runs-on: ubuntu-latest
+    timeout-minutes: 15
     # Plain postgres:16 for migrations 0001-0007 and the chat store suite (earthgrep.testing.postgres_server; without
     # it the tests start their own docker container, or skip).
     services:
@@ -38,96 +34,33 @@ jobs:
         env: { POSTGRES_PASSWORD: test }
         ports: ["5432:5432"]
         options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 30
-    env: { EARTHGREP_TEST_PG_DSN: "postgresql://postgres:test@127.0.0.1:5432/postgres" }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-        with: { version: "0.12.24", enable-cache: true }
-      - run: uv sync --all-packages --frozen
-      # Network tests are deselected by default (pyproject.toml); the coverage floor is [tool.coverage.report].
-      - run: uv run pytest --cov --cov-report=term --cov-report=xml
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: coverage, path: coverage.xml }
-
-  postgis:
-    name: osm_find on PostGIS (Rhode Island)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-        with: { version: "0.12.24", enable-cache: true }
-      - run: uv sync --all-packages --frozen
-      # Local PostGIS built like the Geo VM (docs/ms2/geo.md) from the Geofabrik Rhode Island extract.
-      - run: src/tools/tests/postgis_ri.sh
-      - run: uv run pytest src/tools -m postgis
-        env: { EARTHGREP_TEST_OSM_DSN: "postgresql://osm_reader:dev-only-reader@127.0.0.1:5433/osm" }
-
-  frontend:
-    name: frontend (schema, types, lint, tests, build)
-    runs-on: ubuntu-latest
-    defaults:
-      run: { working-directory: src/frontend }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm, cache-dependency-path: src/frontend/package-lock.json }
-      - run: npm ci
-      # Fails when docs/ms2/api/openapi.yaml changed without regenerating the types (frontend-contract 6.3).
-      - run: npm run gen:api && git diff --exit-code src/api/schema.d.ts
-      - run: npm run typecheck
-      - run: npm run lint
-      - run: npm test
-      - run: npm run build
-
-  secrets:
-    name: gitleaks (full history)
-    runs-on: ubuntu-latest
+    env:
+      EARTHGREP_TEST_PG_DSN: "postgresql://postgres:test@127.0.0.1:5432/postgres"
+      EVENT: ${{ github.event_name }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
-      - run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.0 git --redact -v /repo
-
-  docker:
-    name: build ${{ matrix.component }}
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        component: [ingest, labels, index, search, api, agents, mcp, probes, eval, frontend]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: src/${{ matrix.component }}/Dockerfile
-          push: false
-          cache-from: type=gha,scope=${{ matrix.component }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.component }}
-
-  openapi:
-    name: API contract (oasdiff)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
         with: { version: "0.12.24", enable-cache: true }
+      - run: uv lock --check
       - run: uv sync --all-packages --frozen
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run ty check
       - run: scripts/check_openapi.sh
-
-  e2e:
-    name: end-to-end (fake agent)
-    runs-on: ubuntu-latest
-    needs: [checks, test]
-    steps:
-      - uses: actions/checkout@v4
-      - run: scripts/e2e_laptop.sh
-
-  smoke:
-    name: compose smoke test
-    runs-on: ubuntu-latest
-    needs: [checks, test]
-    steps:
-      - uses: actions/checkout@v4
-      - run: scripts/smoke.sh
+      - run: scripts/ci/gitleaks.sh
+      # Tests only when code they cover changed (not for an experiments/ or infra/ only PR), and not on drafts.
+      - id: scope
+        run: |
+          tests=false
+          if scripts/ci/changed.sh | grep -qE '^(ALL$|src/|scripts/|pyproject\.toml$|uv\.lock$|\.github/)'; then tests=true; fi
+          if [ "${{ github.event.pull_request.draft }}" = true ]; then tests=false; fi
+          echo "tests=$tests" | tee -a "$GITHUB_OUTPUT"
+      # Network tests are deselected by default (pyproject.toml); the coverage floor is [tool.coverage.report].
+      - if: steps.scope.outputs.tests == 'true'
+        run: uv run pytest --cov --cov-report=term --cov-report=xml
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.scope.outputs.tests == 'true'
+        with: { name: coverage, path: coverage.xml }

@@ -417,3 +417,16 @@ The numbers below live in `earthgrep.agent_schemas` (constants) and `AgentSettin
   45 s everywhere, cost and time per message from the ledger. app.earthgrep.com changes only after Linus's OK.
 - Experiments set numbers, they do not block code: E1 scan speed on the search box (sets `n`, the LR cap), E2 LR
   quality, E3 check calibration (sets the sureness caps).
+
+## D34. CI on a minutes budget: one job per PR, slow suites nightly [decision, 4 Nov 2026 (Linus)]
+
+- GitHub Free gives the private repo 2,000 Actions minutes a month, billed per job rounded up to the minute. The MS2
+  CI (18 jobs, about 33 billed minutes) ran on every PR push and again on every merge to `main`; at about 10 PR runs and
+  5 merges a day that is roughly 15,000 minutes a month.
+- Now: `ci.yml` is one job per PR push (lint, types, lock, contract, gitleaks over the PR's commits, unit tests, about
+  3 minutes); `frontend.yml` and `docs.yml` run only on their paths (about 2 and 1). PostGIS, compose e2e + smoke and
+  the 10 image builds move to `full.yml`: nightly on what `main` changed that day, on PRs touching build or stack
+  files, and on demand. No CI on pushes to `main`. Drafts skip tests. Expected about 1,500 minutes a month at the
+  current pace (rough).
+- Trade-off: a change that breaks only the compose stack or a Docker build without touching build files is caught the
+  next night, not on its PR. If that bites, or the pace grows, the next step is a self-hosted runner on AWS credits.
