@@ -2,10 +2,14 @@
 # Run one change-store job on a temporary build VM. Runs ON the data box as root, with its instance role:
 #   infra/aws/ops/run.sh infra/aws/history/history-vm.sh share [options] [-- job args]   start (unit eg-job-history-vm)
 #   infra/aws/ops/run.sh status history-vm                                                progress, then the result
-# Jobs: share = storage test (python -m earthgrep_search.history share, phase 1). Options:
+# Jobs (python -m earthgrep_search.history <job>):
+#   share   storage test (phase 1): default 64 vCPU / 512 GB with fast network, watchdog 3 h
+#   build   the change store (phase 2): default 128 vCPU / 1 TB / 30 TB NVMe (i4i.32xlarge), watchdog 14 h; the store is
+#           uploaded to s3://<data>/history/build/<run>/store/
+# Options:
 #   --ref REF       repo commit/branch the VM runs (default origin/main)
-#   --types "A B"   instance types to try in order (default: 64 vCPU / 512 GB with fast network)
-#   --hours N       watchdog: the VM terminates itself after N hours whatever happens (default 3)
+#   --types "A B"   instance types to try in order
+#   --hours N       watchdog: the VM terminates itself after N hours whatever happens
 #   -- ARGS         passed to the job after `s3://<data bucket> --out <dir>`
 #
 # Steps: repo at REF -> code.tgz to s3://<data>/history/<job>/<run>/ -> start eg-history-build (Ubuntu, role
@@ -22,7 +26,12 @@ log() { echo "$(date -u +%FT%TZ) [history-vm] $*"; }
 
 JOB=${1:?usage: history-vm.sh <job> [--ref REF] [--types "A B"] [--hours N] [-- job args]}
 shift
-REF=origin/main TYPES="r6in.16xlarge r7i.16xlarge r6i.16xlarge m7i.32xlarge" HOURS=3 ARGS=""
+case $JOB in
+  share) TYPES="r6in.16xlarge r7i.16xlarge r6i.16xlarge m7i.32xlarge" HOURS=3 ;;
+  build) TYPES="i4i.32xlarge i7ie.24xlarge i4i.16xlarge" HOURS=14 ;;   # NVMe for the selected rows and the store
+  *) echo "unknown job $JOB" >&2; exit 2 ;;
+esac
+REF=origin/main ARGS=""
 while [ $# -gt 0 ]; do
   case $1 in
     --ref) REF=$2; shift ;;
@@ -33,7 +42,6 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-case $JOB in share) ;; *) echo "unknown job $JOB" >&2; exit 2 ;; esac
 
 exec 9>/run/eg-history-vm.lock
 flock -n 9 || { log "another history job is running"; exit 1; }
@@ -111,9 +119,14 @@ while :; do
     aws s3 ls "$PREFIX/DONE" >/dev/null 2>&1 && break
     log "VM is $state without a result"; stop_vm; exit 1
   fi
-  line=$(aws s3 cp --quiet "$PREFIX/out/run.log" - 2>/dev/null | grep -E '"(region done|share start)"' | tail -1 || true)
+  line=$(aws s3 cp --quiet "$PREFIX/out/run.log" - 2>/dev/null | grep -E '"(share|build|region|select|train|assign) ' |
+    tail -1 || true)
   [ -z "$line" ] || [ "$line" = "$last" ] || { log "progress: $line"; last=$line; }
   sleep 60
 done
 log "done; result ($PREFIX/out/summary.md):"
-aws s3 cp --quiet "$PREFIX/out/summary.md" - | sed -n '1,16p'
+if [ "$JOB" = share ]; then
+  aws s3 cp --quiet "$PREFIX/out/summary.md" - | sed -n '1,16p'
+else
+  aws s3 cp --quiet "$PREFIX/out/summary.json" -
+fi

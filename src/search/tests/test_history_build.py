@@ -1,0 +1,86 @@
+"""The change-store build (earthgrep_search.history.build) end to end on synthetic multi-year layers."""
+
+import json
+
+import numpy as np
+
+from earthgrep.aef import DIM, decode, quantise
+from earthgrep_search.history import build
+from earthgrep_search.history.__main__ import main
+
+YEARS = build.YEARS
+
+
+def unit(x: np.ndarray) -> np.ndarray:
+    return x / np.linalg.norm(x, axis=-1, keepdims=True)
+
+
+def make_layers(root, writer, n: int = 4000, changed: float = 0.3) -> dict:
+    """Two regions; `changed` of the cells get a new vector from 2021 on (a different place type), the rest jitter."""
+    rng = np.random.default_rng(5)
+    per_year: dict[int, dict] = {y: {} for y in YEARS}
+    truth = {}
+    for ri, name in enumerate(("AA-1", "AA-2")):
+        ids = (np.arange(n, dtype=np.uint64) * 3 + ri * 10_000_000).astype(np.uint64)
+        base = unit(rng.normal(size=(n, DIM)))
+        after = unit(rng.normal(size=(n, DIM)))
+        sel = rng.random(n) < changed
+        vec = {}
+        for y in YEARS:
+            v = unit((np.where(sel[:, None], after, base) if y >= 2021 else base) + 0.01 * rng.normal(size=(n, DIM)))
+            vec[y] = quantise(v)
+            per_year[y][name] = (ids, vec[y])
+        newest = decode(vec[YEARS[-1]])
+        mincos = np.min([np.einsum("ij,ij->i", decode(vec[y]), newest) for y in YEARS[:-1]], axis=0)
+        truth[name] = {"ids": ids, "vec": vec, "kept": np.sort(ids[mincos < 0.90])}
+    for y, regions in per_year.items():
+        writer(root, y, regions)
+    return truth
+
+
+def test_build_end_to_end(tmp_path, year_layer_writer):
+    truth = make_layers(tmp_path, year_layer_writer)
+    out, scratch = tmp_path / "out", tmp_path / "scratch"
+    argv = ["build", str(tmp_path), "--out", str(out), "--scratch", str(scratch), "--coarse", "8", "--fine", "4"]
+    argv += ["--dims", "16", "--sample", "2000", "--workers", "2"]
+    main(argv)
+    st = scratch / "store"
+    m = json.loads((st / "manifest.json").read_text())
+    k = m["k"]
+    assert k == 32
+    centroids = np.fromfile(st / "centroids.f16", "<f2").reshape(k, len(YEARS), DIM).astype(np.float32)
+    radius = np.fromfile(st / "radius.f32", "<f4").reshape(k, len(YEARS))
+    counts = np.fromfile(st / "counts.u64", "<u8")
+    assert counts.sum() == m["rows_total"]
+    for name, t in truth.items():
+        rows = m["regions"][name]["rows"]
+        ids = np.fromfile(st / f"{name}.ids", "<u8")
+        assert rows == len(t["kept"]) == len(ids)
+        assert np.array_equal(np.sort(ids), t["kept"])  # exactly the changed cells
+        clusters = np.fromfile(st / f"{name}.clusters", "<u8").reshape(-1, 3).astype(np.int64)
+        assert clusters[:, 2].sum() == rows
+        assert np.array_equal(clusters[:, 1], np.concatenate([[0], np.cumsum(clusters[:, 2])[:-1]]))
+        cl = np.repeat(clusters[:, 0], clusters[:, 2])
+        where = np.searchsorted(t["ids"], ids)  # synthetic ids are sorted
+        for y, year in enumerate(YEARS):
+            v = np.fromfile(st / f"{name}.{year}", np.int8).reshape(rows, DIM)
+            assert np.array_equal(v, t["vec"][year][where])  # rows aligned across years
+            # the radius bound holds for every member and a random query
+            q = unit(np.random.default_rng(y).normal(size=DIM)).astype(np.float32)
+            gap = np.abs(decode(v) @ q - centroids[cl, y] @ q)
+            assert (gap <= radius[cl, y] + 1e-6).all()
+    # changed cells form clusters of their own: the 2017 -> 2025 centroid change separates them from stable ones
+    summary = json.loads((out / "summary.json").read_text())
+    assert summary["rows_total"] == sum(len(t["kept"]) for t in truth.values())
+    # rerun: everything is reused
+    main(argv)
+
+
+def test_nearest_and_kmeans():
+    rng = np.random.default_rng(0)
+    centres = np.array([[0, 0], [10, 0], [0, 10]], np.float32)
+    x = np.concatenate([c + rng.normal(size=(200, 2)) for c in centres]).astype(np.float32)
+    c = build.kmeans(x, 3, 20, rng)
+    lab = build.nearest(x, c)
+    assert len(np.unique(lab)) == 3
+    assert all(len(np.unique(lab[i * 200 : (i + 1) * 200])) == 1 for i in range(3))

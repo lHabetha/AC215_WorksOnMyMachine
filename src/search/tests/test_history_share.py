@@ -17,34 +17,8 @@ def unit(x: np.ndarray) -> np.ndarray:
     return x / np.linalg.norm(x, axis=-1, keepdims=True)
 
 
-def write_layer(root, year: int, regions: dict[str, tuple[np.ndarray, np.ndarray]], k: int = 8, seed: int = 0) -> None:
-    """index/l40-<year>/b-<year>/ with one shard per region; cells sorted by a random cluster label per year, so the
-    row order differs between years as in the real index."""
-    build = root / "index" / f"l40-{year}" / f"b-{year}"
-    build.mkdir(parents=True)
-    rng = np.random.default_rng(seed + year)
-    meta = {}
-    for name, (ids, vecs) in regions.items():
-        lab = rng.integers(k, size=len(ids))
-        order = np.argsort(lab, kind="stable")
-        ids, vecs, lab = ids[order], vecs[order], lab[order]
-        counts = np.bincount(lab, minlength=k)
-        offsets = np.zeros((k, 2), np.uint64)
-        pos, start = 0, 0
-        with open(build / f"{name}.bin", "wb") as f:
-            for c in range(k):
-                offsets[c] = (pos, counts[c])
-                f.write(vecs[start : start + counts[c]].tobytes())
-                f.write(ids[start : start + counts[c]].astype("<u8").tobytes())
-                pos += int(counts[c]) * (DIM + 8)
-                start += counts[c]
-        (build / f"{name}.offsets").write_bytes(offsets.astype("<u8").tobytes())
-        meta[name] = {"cells": len(ids)}
-    (build / "manifest.json").write_text(json.dumps({"build_id": f"b-{year}", "k": k, "regions": meta}))
-
-
 @pytest.fixture
-def layers(tmp_path):
+def layers(tmp_path, year_layer_writer):
     """Regions AA-1 (40 % of cells changed in 2023), AA-2 (10 % in 2024), BB (none), AA-NONE (all, not served)."""
     rng = np.random.default_rng(1)
     plan = {"AA-1": (3000, {2023: 0.4}), "AA-2": (2000, {2024: 0.1}), "BB": (1000, {}), "AA-NONE": (500, {2023: 1.0})}
@@ -65,7 +39,7 @@ def layers(tmp_path):
         per_year[YEARS[-1]][name] = (ids, newest)
         truth[name] = mincos
     for y, regions in per_year.items():
-        write_layer(tmp_path, y, regions)
+        year_layer_writer(tmp_path, y, regions)
     return tmp_path, truth
 
 
