@@ -25,6 +25,7 @@ USPVDB: USGS / LBNL (public domain). OSM data © OpenStreetMap contributors (ODb
 | `gonogo` | plan §6.5 go / no-go: sites grown from cells over all of New England; (b) year-B search, (c) change, (d) (b)'s top 1,000 re-ranked by change; USPVDB labels with the D11 year rule; `--samples` writes NAIP samples of T2b |
 | `tryit` | team web app on the research VM (`tryit.html` its page): any preset concept or OSM tag, gained / lost / one year, an optional "was" condition, labels and NAIP before/after; see "Try it" below |
 | `historystore` | the whole-history store itself (plan §4.1): `build` (history cells' vectors per year, year-major), `add-key` (their 2025 vectors); `HistoryStore.change` and `.year` search it; the try-it app's "whole history" storage option |
+| `matched` | the per-year keyframe cut out of the whole-history store at the same threshold (`build --t`), `KeyframeStore` (searched by the store's rules) and `FullExact` (every cell of the full layers, the exact answer): the matched comparison |
 | `roads` | new roads since 2017: OSM road segments (as mapped today) whose 40 m cells changed 2017→2025 (cos < 0.90) and were undeveloped in NLCD 2017; counts per road class, NLCD agreement, TIGER and dated-road controls, NAIP samples |
 
 ## Run (on the VM, as `ubuntu`)
@@ -264,3 +265,25 @@ Numbers go here and in the plan, each with its `run_id`. All over New England at
     and those show no visible change on NAIP; clear-cuts, construction and crop rotation appear above about 0.2
     (8 % of history cells). So for change queries a higher threshold would shrink the store a lot without losing
     visible change, at the price of broad single-year search quality (`history` table above).
+- **Whole history vs per-year keyframe at the same threshold** (`matched`; t = 0.05, i.e. τ = 0.95 for both;
+  `scripts/matched_compare.py`, run `20261103T222044Z-4d40d479`,
+  [`results/matched-compare-…md`](results/matched-compare-20261103T222044Z-4d40d479.md)). Both searched exactly on the
+  cells they hold, against every cell of the full layers.
+  - **Storage:** keyframe 19.0 GB (27 % of the full 69.6 GB), whole history 29.2 GB (42 %).
+  - **Change ending in 2025:** both exact; keyframe faster (3.3–5.2 s vs 6.3–6.5 s).
+  - **Change between two older years:** whole history exact (100 % top-50 overlap) and faster (6.3–7.5 s); the
+    keyframe 80–94 % and 8–11 s (its years hold different cells, so it joins by id and fills in 2025 vectors).
+  - **One year:** keyframe 0.8–0.95 s vs 1.5–2.1 s. Its stand-ins (a cell's 2025 vector for a year it does not
+    store) were scored by the year's query, which scores another year's vector of the same place lower (MA solar
+    2019: median 0.029, more than the 0.015 spread of the top 50), so they fell out of the list.
+- **Stand-ins scored by the 2025 query** (`key_query`, on by default in the try-it app; `scripts/standin_query.py`,
+  run `20261104T010205Z-3ab72c98`, [`results/standin-query-…md`](results/standin-query-20261104T010205Z-3ab72c98.md);
+  NAIP check `scripts/standin_gallery.py`, run `20261104T011516Z-04de8f4b`, verdicts
+  [`results/standin-gallery-verdicts.json`](results/standin-gallery-verdicts.json), page:
+  [Stand-in Solar Check](https://claude.ai/artifact/RBQj4jmaP4btr3KDY15dZg), private). It moves one-year lists away
+  from the exact answer (New England solar 2019: keyframe 12 % overlap) but not away from solar: by eye on NAIP 2018
+  and 2021, the sites only it finds are solar as often or more (MA 2019 OSM: 11 vs 10 of 21; New England 2019:
+  6 vs 1 of 44; Connecticut 2018: 0 vs 0 of 32, where the preset solar concept finds roofs and parking either
+  way). Overlap with the exact answer is not the measure for one-year search; registries and photos are. Forest
+  and developed one-year searches are poor on every store (12–30 % overlap): there stand-ins score higher than the
+  year's own cells [open].

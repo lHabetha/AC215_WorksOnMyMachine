@@ -119,15 +119,59 @@ def build(t: float, regions: list[str]) -> Path:
 # ---- search -------------------------------------------------------------------------------------------------------
 
 
+def dot(v: np.ndarray, Q: np.ndarray) -> np.ndarray:
+    """decode(v) @ Q.T [n, k] in CHUNK-cell steps (v int8 [n, 64], an array or a memory map)."""
+    out = [decode(np.asarray(v[i : i + CHUNK])) @ Q.T for i in range(0, len(v), CHUNK)]
+    return np.concatenate(out).astype(np.float32) if out else np.empty((0, len(Q)), np.float32)
+
+
 def _score_part(path: str, start: int, stop: int, rows: np.ndarray | None, Q: np.ndarray) -> np.ndarray:
     """q . v for rows [start, stop) of one region-year file (or the listed rows of it), in a worker process."""
     v = np.load(path, mmap_mode="r")
-    out = []
-    for i in range(start, stop, CHUNK):
-        j = min(stop, i + CHUNK)
-        block = v[rows[i:j]] if rows is not None else v[i:j]
-        out.append(decode(np.asarray(block)) @ Q.T)
-    return np.concatenate(out).astype(np.float32) if out else np.empty((0, len(Q)), np.float32)
+    return dot(v[rows[start:stop]] if rows is not None else v[start:stop], Q)
+
+
+def rank_change(
+    ids: np.ndarray, reg: np.ndarray, names: list[str], S: dict[int, np.ndarray], a: int, b: int, direction: str,
+    line_a: float, line_b: float, where: list[tuple[int, int]], conditions: list[dict], k_sites: int,
+    merge_m: float, exclude: list | None, layer: str,
+) -> tuple[list[dict], dict]:  # fmt: skip
+    """The /v1/change rule on scored cells: S[year] is [n, k] with q in column 0 and the conditions at `where`
+    (year, column). Returns (sites, stats) with each site's change, score_from, score_to and conditions."""
+    sa, sb = S[a][:, 0], S[b][:, 0]
+    if direction == "gained":
+        keep, delta = (sb >= line_b) & (sa < line_a), sb - sa
+    else:
+        keep, delta = (sa >= line_a) & (sb < line_b), sa - sb
+    below = int(keep.sum())
+    cond = np.stack([S[y][:, j] for y, j in where], axis=1) if where else np.empty((len(ids), 0), np.float32)
+    for k, c in enumerate(conditions):
+        if c.get("min") is not None:
+            keep &= cond[:, k] >= c["min"]
+        if c.get("max") is not None:
+            keep &= cond[:, k] < c["max"]
+    idx = np.flatnonzero(keep)
+    idx = idx[np.argsort(-delta[idx], kind="stable")][:TOP_CHANGE]
+    sites = make_sites(delta[idx], ids[idx], [names[i] for i in reg[idx].tolist()], k_sites=k_sites,
+                       merge_m=merge_m, exclude=exclude or [], layer=layer)  # fmt: skip
+    at = {int(i): n for n, i in enumerate(ids[idx].tolist())}
+    for s in sites:
+        n = idx[at[int(s["site_id"].split(":")[1])]]
+        s["change"] = s.pop("similarity")
+        s["score_from"], s["score_to"] = round(float(sa[n]), 6), round(float(sb[n]), 6)
+        s["conditions"] = [round(float(x), 6) for x in cond[n]]
+    return sites, {"cells_scored": len(ids), "below_line": below, "kept": int(keep.sum())}
+
+
+def query_vectors(q: np.ndarray, a: int, b: int, conditions: list[dict]) -> tuple[dict, list[tuple[int, int]]]:
+    """The vectors scored per year of a change ({year: [k, 64]}, q first) and each condition's (year, column)."""
+    on = {a: [q], b: [q]}
+    where: list[tuple[int, int]] = []
+    for c in conditions:
+        y = a if c["layer"] == "from" else b
+        where.append((y, len(on[y])))
+        on[y].append(np.asarray(c["vector"], np.float32) / np.linalg.norm(c["vector"]))
+    return {y: np.stack(v).astype(np.float32) for y, v in on.items()}, where
 
 
 class HistoryStore:
@@ -158,15 +202,19 @@ class HistoryStore:
         self.rowidx = RowIndex(CACHE)
         self.scanner = Scanner(self.key, self.processes, pool=self.pool)
 
-    def cells(self, regions: list[str]) -> tuple[np.ndarray, list[str]]:
+    def cells(self, regions: list[str]) -> tuple[np.ndarray, np.ndarray]:
+        """(history cell ids, index of each one's region in self.key.regions) of `regions`."""
         regs = [r for r in regions if r in self.ids]
-        return np.concatenate([self.ids[r] for r in regs]), [r for r in regs for _ in range(len(self.ids[r]))]
+        at = {r: i for i, r in enumerate(self.key.regions)}
+        reg = np.concatenate([np.full(len(self.ids[r]), at[r], np.int16) for r in regs])
+        return np.concatenate([self.ids[r] for r in regs]), reg
 
     def scores(self, year: int, Q: np.ndarray, regions: list[str]) -> np.ndarray:
         """Q . v_year [m, k] for the history cells of `regions`, in self.cells(regions) order."""
         Q = np.atleast_2d(Q).astype(np.float32)
         if year == KEY and not self.manifest.get("key_copied"):
-            ids, names = self.cells(regions)
+            ids, reg = self.cells(regions)
+            names = [self.key.regions[i] for i in reg.tolist()]
             s, found = scores_of(self.key, self.rowidx, Q, ids, names, self.pool, self.processes)
             if not found.all():
                 raise SystemExit(f"{int((~found).sum())} history cells missing from the 2025 build")
@@ -187,66 +235,45 @@ class HistoryStore:
         """/v1/change on the store: same request fields, same response shape (sites with change, score_from,
         score_to, conditions; stats)."""
         t0 = time.perf_counter()
-        ids, names = self.cells(regions)
-        on = {a: [q], b: [q]}
-        where: list[tuple[int, int]] = []  # per condition: (year, column)
-        for c in conditions:
-            y = a if c["layer"] == "from" else b
-            where.append((y, len(on[y])))
-            on[y].append(np.asarray(c["vector"], np.float32) / np.linalg.norm(c["vector"]))
-        S = {y: self.scores(y, np.stack(v), regions) for y, v in on.items()}
-        sa, sb = S[a][:, 0], S[b][:, 0]
-        if direction == "gained":
-            keep, delta = (sb >= line_b) & (sa < line_a), sb - sa
-        else:
-            keep, delta = (sa >= line_a) & (sb < line_b), sa - sb
-        below = int(keep.sum())
-        cond = np.stack([S[y][:, j] for y, j in where], axis=1) if where else np.empty((len(ids), 0), np.float32)
-        for k, c in enumerate(conditions):
-            if c.get("min") is not None:
-                keep &= cond[:, k] >= c["min"]
-            if c.get("max") is not None:
-                keep &= cond[:, k] < c["max"]
-        idx = np.flatnonzero(keep)
-        idx = idx[np.argsort(-delta[idx], kind="stable")][:TOP_CHANGE]
-        sites = make_sites(delta[idx], ids[idx], [names[i] for i in idx.tolist()], k_sites=k_sites, merge_m=merge_m,
-                           exclude=exclude or [], layer="hist")  # fmt: skip
-        at = {int(i): n for n, i in enumerate(ids[idx].tolist())}
-        for s in sites:
-            n = idx[at[int(s["site_id"].split(":")[1])]]
-            s["change"] = s.pop("similarity")
-            s["score_from"], s["score_to"] = round(float(sa[n]), 6), round(float(sb[n]), 6)
-            s["conditions"] = [round(float(x), 6) for x in cond[n]]
-        stats = {"history_cells": len(ids), "below_line": below, "kept": int(keep.sum()),
-                 "ms": round((time.perf_counter() - t0) * 1e3, 1), "store_t": self.t}  # fmt: skip
+        ids, reg = self.cells(regions)
+        on, where = query_vectors(q, a, b, conditions)
+        S = {y: self.scores(y, Q, regions) for y, Q in on.items()}
+        sites, stats = rank_change(ids, reg, self.key.regions, S, a, b, direction, line_a, line_b, where, conditions,
+                                   k_sites, merge_m, exclude, "hist")  # fmt: skip
+        stats |= {"history_cells": len(ids), "ms": round((time.perf_counter() - t0) * 1e3, 1), "store_t": self.t}
         return {"sites": sites, "stats": stats}
 
     def year(
         self, q: np.ndarray, y: int, regions: list[str], k_sites: int, merge_m: float = 120.0,
-        exclude: list | None = None,
+        exclude: list | None = None, q_key: np.ndarray | None = None,
     ) -> dict:  # fmt: skip
         """/v1/search of one older year on the store: stable cells from the 2025 build (cluster plan), history cells
-        from their year-Y vectors."""
+        from their year-Y vectors. q_key: the concept built from the same examples' 2025 vectors, used for the cells
+        whose year-Y stand-in is their 2025 vector (each year's embeddings are scored by a query of that year; a year-Y
+        query scores another year's vector of the same place lower, median 0.029 on MA solar 2019). None: q."""
         t0 = time.perf_counter()
         q = (np.asarray(q, np.float32) / np.linalg.norm(q)).astype(np.float32)
-        reg = self.key.region_index(regions)
-        p = plan(self.key, q, reg, FRAC, MIN_CELLS)
-        ((s_k, id_k, r_k),), _ = self.scanner.run(p, q[None, :], 2 * TOP)
-        ids, names = self.cells(regions)
+        qk = q if q_key is None else (np.asarray(q_key, np.float32) / np.linalg.norm(q_key)).astype(np.float32)
+        p = plan(self.key, qk, self.key.region_index(regions), FRAC, MIN_CELLS)
+        ((s_k, id_k, r_k),), _ = self.scanner.run(p, qk[None, :], 2 * TOP)
+        ids, reg, s_h = self.year_cells(y, q, regions)
         order = np.argsort(ids)
         sorted_ids = ids[order]
         pos = np.minimum(np.searchsorted(sorted_ids, id_k), max(len(sorted_ids) - 1, 0))
         stable = sorted_ids[pos] != id_k if len(sorted_ids) else np.ones(len(id_k), bool)
-        s_h = self.scores(y, q, regions)[:, 0] if len(ids) else np.empty(0, np.float32)
         top_h = np.argsort(-s_h, kind="stable")[:TOP]
-        name_idx = {r: i for i, r in enumerate(self.key.regions)}
-        r_h = np.array([name_idx[names[i]] for i in top_h.tolist()], np.int16)
-        s, cid, rg = merge_top([(s_k[stable], id_k[stable], r_k[stable]), (s_h[top_h], ids[top_h], r_h)], TOP)
+        s, cid, rg = merge_top([(s_k[stable], id_k[stable], r_k[stable]), (s_h[top_h], ids[top_h], reg[top_h])], TOP)
         sites = make_sites(s, cid, [self.key.regions[i] for i in rg.tolist()], k_sites=k_sites, merge_m=merge_m,
                            exclude=exclude or [], layer="hist")  # fmt: skip
-        stats = {"cells_scanned": p.cells + len(ids), "history_cells": len(ids),
-                 "ms": round((time.perf_counter() - t0) * 1e3, 1), "store_t": self.t}  # fmt: skip
+        stats = {"cells_scanned": p.cells + len(ids), "history_cells": len(ids), "cells_scored": p.cells + len(ids),
+                 "ms": round((time.perf_counter() - t0) * 1e3, 1), "store_t": self.t,
+                 "key_query": q_key is not None}  # fmt: skip
         return {"sites": sites, "stats": stats}
+
+    def year_cells(self, y: int, q: np.ndarray, regions: list[str]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """(ids, region indexes, q . v_y) of the cells stored for year y: here every history cell."""
+        ids, reg = self.cells(regions)
+        return ids, reg, (self.scores(y, q, regions)[:, 0] if len(ids) else np.empty(0, np.float32))
 
     def close(self) -> None:
         self.pool.shutdown(cancel_futures=True)
