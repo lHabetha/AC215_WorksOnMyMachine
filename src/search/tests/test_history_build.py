@@ -57,6 +57,9 @@ def test_build_end_to_end(tmp_path, year_layer_writer):
         ids = np.fromfile(st / f"{name}.ids", "<u8")
         assert rows == len(t["kept"]) == len(ids)
         assert np.array_equal(np.sort(ids), t["kept"])  # exactly the changed cells
+        mincos = np.fromfile(st / f"{name}.mincos", "<f2")
+        assert len(mincos) == rows
+        assert (mincos < 0.90).all()
         clusters = np.fromfile(st / f"{name}.clusters", "<u8").reshape(-1, 3).astype(np.int64)
         assert clusters[:, 2].sum() == rows
         assert np.array_equal(clusters[:, 1], np.concatenate([[0], np.cumsum(clusters[:, 2])[:-1]]))

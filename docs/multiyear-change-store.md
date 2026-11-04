@@ -42,6 +42,21 @@ Kept share, measured so far: New England 9.2 % at 0.90 (34.1 % at 0.95), Netherl
 - The store is built once overnight on a large temporary VM (`eg-history-build`), copied to S3, and loaded onto the
   search box at boot like the index.
 
+## Storage test and disk (checkpoint 1, 4 Nov 2026)
+
+Run 20261104T204441Z covered 87 regions in all 43 countries, 10.1 % of the 27.3 B cells
+(`s3://earthgrep-data-094028239533-usw2/history/share/20261104T204441Z/out/summary.md`). Results with 90 % intervals:
+
+| tau | cells kept | store |
+|---|---|---|
+| 0.90 | 34.6 % (28.4–40.0) | 5.5 TB (4.5–6.4) |
+| 0.88 | 28.3 % | 4.5 TB |
+| 0.85 | 22.2 % | 3.55 TB |
+
+The per-year keyframe at 0.90 would be 2.64 TB. Regions range from 2 % to 60 % kept at 0.90.
+
+Linus chose tau 0.90 with a 2 TB gp3. The split is by year: 2017–2019 (about 1.8 TB) go on the gp3, and 2020–2025, ids, cluster tables and the per-row change score (`<R>.mincos`, which lets a lower tau be cut from the store without a rebuild) stay on the NVMe. A change query reads two years, so at most one of them comes from the gp3. The gp3 is bought once the store exists.
+
 ## Phases
 
 1. Infrastructure: the storage test, the build VM, and the scripts for the build and for the search box. Checkpoint

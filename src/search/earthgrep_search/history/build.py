@@ -24,6 +24,8 @@ Store (<scratch>/store/, uploaded by infra/aws/history/vm.sh to s3://<data>/hist
   <R>.ids            uint64 [m]: the region's kept cells in cluster order
   <R>.clusters       uint64 [c, 3]: (cluster, first row, rows) of the region's non-empty clusters, ascending
   <R>.<year>         int8 [m, 64]: each row's vector in that year; row i is the same cell in every year's file
+  <R>.mincos         float16 [m]: each row's min cos(v_Y, v_newest), so a smaller store (a lower tau) can be cut from
+                     this one without a rebuild
 Cells missing in one year (none in the 4 Nov 2026 world build, which has the same cells every year) get the newest
 vector there and are counted in the manifest.
 """
@@ -109,6 +111,7 @@ def select_region(store_url: str, keys: dict[int, str], region: str, tau: float,
         for i in range(0, len(keep), CHUNK):
             f.write(traj[keep[i : i + CHUNK]].tobytes())
     ids[keep].astype("<u8").tofile(sel / f"{region}.ids")
+    mincos[keep].astype("<f2").tofile(sel / f"{region}.mincos")
     tmp.rename(sel / f"{region}.traj")  # last: a .traj file means the region is finished
     return {
         "region": region,
@@ -215,6 +218,7 @@ def assign_region(sel: Path, out: Path, region: str, m: int, model_file: Path, f
     order = np.lexsort((ids, cl))
     cl = cl[order]
     ids[order].astype("<u8").tofile(out / f"{region}.ids")
+    np.fromfile(sel / f"{region}.mincos", dtype="<f2")[order].tofile(out / f"{region}.mincos")
     uniq, first, counts = np.unique(cl, return_index=True, return_counts=True)
     local = np.repeat(np.arange(len(uniq)), counts)
     sums = np.zeros((len(uniq), years, DIM), np.float64)
@@ -432,6 +436,7 @@ _FORMAT = {
     "<R>.ids": "uint64 [m] in cluster order",
     "<R>.clusters": "uint64 [c, 3]: (cluster, first row, rows)",
     "<R>.<year>": "int8 [m, 64]; row i is the same cell in every year",
+    "<R>.mincos": "float16 [m]: min over older years of cos(v_Y, v_newest), always < tau",
     "vectors": "AEF int8 quantisation unchanged; de-quantise with (v/127.5)**2 * sign(v)",
 }
 
