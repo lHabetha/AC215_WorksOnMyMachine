@@ -4,6 +4,8 @@ No boot script or existing instance is modified. Enable only after live inventor
 full-stack preview. See monitoring/infra-README.md for adoption and cost controls.
 """
 
+from __future__ import annotations
+
 import json
 import re
 from dataclasses import dataclass
@@ -15,6 +17,7 @@ import pulumi_aws as aws
 NAMESPACE = "Earthgrep/Host"
 LOG_GROUP = "/earthgrep/monitoring/health"
 ROLE_NAME = "eg-monitoring-read"
+GRAFANA_PORT = 3300  # compose.production.yml; the tunnel route to ops.earthgrep.com points at DATA_IP:3300
 
 
 @dataclass(frozen=True)
@@ -27,6 +30,7 @@ class Options:
     detector_id: str | None = None
     create_trail: bool = False
     emails: tuple[str, ...] = ()
+    access_route: bool = False
 
     @classmethod
     def from_config(cls, config: pulumi.Config) -> Options:
@@ -61,7 +65,8 @@ class Options:
             raise ValueError("monitoringAlertEmails must be an explicit list of at most five approved recipients")
         if any(not isinstance(e, str) or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", e) for e in emails):
             raise ValueError("monitoringAlertEmails contains an invalid address")
-        return cls(instances, retention, mode, detector, create_trail, tuple(dict.fromkeys(emails)))
+        access_route = config.get_bool("monitoringAccessRoute") or False
+        return cls(instances, retention, mode, detector, create_trail, tuple(dict.fromkeys(emails)), access_route)
 
 
 def read_policy(account: str, region: str, detector_id: str | None = None) -> dict[str, Any]:
@@ -120,9 +125,39 @@ def read_policy(account: str, region: str, detector_id: str | None = None) -> di
     }
 
 
+def _security_group_id(name: str) -> str:
+    """Look up one of the main stack's groups by name; never manage the group itself from this project."""
+    return aws.ec2.get_security_group(
+        filters=[
+            aws.ec2.GetSecurityGroupFilterArgs(name="group-name", values=[name]),
+            aws.ec2.GetSecurityGroupFilterArgs(name="tag:Project", values=["earthgrep"]),
+        ]
+    ).id
+
+
+def _create_access_route(labels: dict[str, str]) -> None:
+    """Grafana on the data box, reachable only from the App VMs, whose cloudflared serves ops.earthgrep.com.
+
+    The main stack keeps every ingress rule as its own resource (network.py), so this additional standalone rule
+    does not fight it. Cloudflare Access in front and Grafana's JWT check behind it do the authentication.
+    """
+    aws.vpc.SecurityGroupIngressRule(
+        "data-3300-from-app",
+        security_group_id=_security_group_id("eg-data"),
+        referenced_security_group_id=_security_group_id("eg-app"),
+        ip_protocol="tcp",
+        from_port=GRAFANA_PORT,
+        to_port=GRAFANA_PORT,
+        description="Grafana for ops.earthgrep.com via the App VMs' Cloudflare tunnel",
+        tags={**labels, "Name": "data-3300-from-app"},
+    )
+
+
 def create_resources(options: Options, account: str, region: str) -> None:
     """Register resources only; callers must opt in. This does not deploy host agents."""
     labels = {"Project": "earthgrep", "Stack": pulumi.get_stack(), "ManagedBy": "pulumi"}
+    if options.access_route:
+        _create_access_route(labels)
     data_role_arn = f"arn:aws:iam::{account}:role/eg-data"
     monitoring_role = aws.iam.Role(
         "eg-monitoring-read",

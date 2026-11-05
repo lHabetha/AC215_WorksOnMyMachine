@@ -30,6 +30,9 @@ class Recorder(Mocks):
             return {"accountId": "094028239533", "arn": "arn:aws:iam::094028239533:user/test", "userId": "test"}
         if args.token == "aws:index/getRegion:getRegion":
             return {"region": "us-west-2", "name": "us-west-2", "description": "Oregon"}
+        if args.token == "aws:ec2/getSecurityGroup:getSecurityGroup":
+            name = next(f["values"][0] for f in args.args["filters"] if f["name"] == "group-name")
+            return {"id": f"sg-{name}", "name": name, "vpcId": "vpc-mock"}
         raise AssertionError(f"Unexpected live-data invoke: {args.token}")
 
 

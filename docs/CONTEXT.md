@@ -5,7 +5,7 @@
 > 38 new AWS resources, zero existing resources changed; CloudTrail delivery and GuardDuty enabled. Restricted views
 > exist in dev, plus an isolated monitoring database. Main `earthgrep/prod` is untouched. Host software installation
 > is deferred to avoid extra persistent server load; local live access uses SSM and restricted encrypted credentials.
-> See D35 and `infra/aws/monitoring/README.md`; source code is not yet merged, and memory/disk metrics remain unavailable.
+> See D36 and `infra/aws/monitoring/README.md`; source code is not yet merged, and memory/disk metrics remain unavailable.
 
 > **Superseded for MS2 (20 Oct 2026):** this file describes the MS1-era plan (probes, multi-tier ANN, DVC, Cloud Run).
 > What was actually built and why is in [`ms2/ground-truth.md`](ms2/ground-truth.md) (section 14 lists what changed).

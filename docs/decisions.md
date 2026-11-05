@@ -457,8 +457,12 @@ and [`agent/multiyear.md`](agent/multiyear.md):
   emails, traces or secrets are exposed. An opaque identifier permits per-user cost grouping.
 - A separate collector stores cached AWS summaries in a dedicated monitoring database. Source errors/disabled
   collection/staleness are displayed explicitly. Cost Explorer is not called on dashboard refresh.
-- Initial production access is SSM port forwarding plus Grafana authentication, with a loopback listener. A future
-  team-only Cloudflare Access route is a separately reviewed deployment, not a modification of the app/dev tunnel.
+- Team access (Linus, 5 Nov 2026): **https://ops.earthgrep.com** behind Cloudflare Access with an email allowlist
+  (teammates and mentor sign in with a one-time code or Google; no Cloudflare account), Grafana verifying the Access
+  JWT (JWKS, issuer, AUD) and auto-creating Viewers, listed emails Admin. Grafana runs on the data box at
+  10.40.1.11:3300, reached by a route on the existing earthgrep-app tunnel (App VMs' connectors, no new connector)
+  and one security group rule from the App VMs, owned by the monitoring project. Rejected: admin pages in the app
+  (the monitor would fail with the app; app/dev user databases differ). Steps: `infra/aws/monitoring/ops.md`.
 - Infrastructure uses a separate `earthgrep-monitoring/prod` Pulumi project, never imported by the main stack.
   Inventory confirmed no existing trails/detectors; authorized deployment created 38 AWS resources and changed
   no existing resources. A refreshed preview converged to zero changes. No new VM or live bootstrap change is introduced. Local fixtures run

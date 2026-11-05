@@ -77,10 +77,11 @@ bootstrap and private connection. Do not copy Nic's credentials or private key t
    app/dev tunnels. Validate failed login, data-source health, refresh rate, host load, AWS-role identity and stale data.
 8. Only then enable approved notification recipients and test delivery. Email recipients must confirm SNS subscriptions.
 
-A public hostname such as `monitoring.earthgrep.com` is optional. Before publishing it, provision a dedicated protected
-route with an exact team allowlist, verified Access audience/issuer and origin isolation. Do not add another connector
-to the existing app/dev tunnel on the assumption it receives only monitoring traffic. Keep Grafana authentication as
-defense in depth. No Cloudflare settings are changed by this package.
+**Team access (Linus, 5 Nov 2026): https://ops.earthgrep.com**, see [ops.md](ops.md). Cloudflare Access with an
+email allowlist (teammates, mentor; one-time code or Google, no Cloudflare account) in front, Grafana verifying the
+Access JWT behind it, Grafana on the data box at `10.40.1.11:3300` reached through a route on the existing
+`earthgrep-app` tunnel (the App VMs' connectors, like `luka.earthgrep.com`; no new connector) and a security group
+rule that admits only the App VMs. Grafana's password login stays as defense in depth and break-glass access.
 
 ## Cost controls and intentionally separate work
 

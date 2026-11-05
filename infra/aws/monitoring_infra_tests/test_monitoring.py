@@ -48,6 +48,23 @@ class MonitoringInfrastructureTests(unittest.TestCase):
         assert "aws:cloudtrail/trail:Trail" not in types
         assert "aws:guardduty/detector:Detector" not in types
 
+    def test_access_route_opens_only_grafana_from_the_app_group(self) -> None:
+        result = record(
+            {
+                "monitoringEnabled": True,
+                "monitoringInstances": {"eg-data": "i-0123456789abcdef0"},
+                "monitoringAccessRoute": True,
+            }
+        )
+        ec2 = [r for r in result["resources"] if r["type"].startswith(("aws:ec2/", "aws:vpc/"))]
+        assert [r["type"] for r in ec2] == ["aws:vpc/securityGroupIngressRule:SecurityGroupIngressRule"]
+        rule = ec2[0]["inputs"]
+        assert rule["securityGroupId"] == "sg-eg-data"
+        assert rule["referencedSecurityGroupId"] == "sg-eg-app"
+        assert (rule["fromPort"], rule["toPort"], rule["ipProtocol"]) == (3300, 3300, "tcp")
+        assert "cidrIpv4" not in rule
+        assert "cidrIpv6" not in rule
+
     def test_reader_cannot_read_secrets_or_write_and_only_data_can_assume(self) -> None:
         role = next(
             r

@@ -13,5 +13,6 @@ config:
   earthgrep-monitoring:monitoringNoExistingDetectorConfirmed: "true"
   earthgrep-monitoring:monitoringCreateTrail: "true"
   earthgrep-monitoring:monitoringNoExistingTrailConfirmed: "true"
+  earthgrep-monitoring:monitoringAccessRoute: "true"
 secretsprovider: awskms://alias/earthgrep-pulumi?region=us-west-2
 encryptedkey: AQICAHiqwat4/GP1cZNi+5y+h5lRB3iMpDovCBXTWYVG02QMiwHiUI0E+aGi+sLNiMrB8GtzAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMOa1h4yOTupQauFQSAgEQgDuS1Um/Wzjgp9ICVrKa0xBSRDhJUN5gz8ZQHED6Ej8pTLCvJ9wc3vSNHYIOE5Rv3sBSxfBrACsRBTdS3Q==

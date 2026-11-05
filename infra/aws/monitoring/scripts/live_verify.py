@@ -25,8 +25,9 @@ def main() -> None:
     parser.add_argument("--dashboards-dir", type=Path, default=ROOT / "grafana/dashboards")
     parser.add_argument("--require-literal-hosts", action="store_true")
     args = parser.parse_args()
-    if args.url not in {"http://127.0.0.1:3300", "http://127.0.0.1:3301"}:
-        raise RuntimeError("Only the host loopback or private local tunnel is supported")
+    # 10.40.1.11 is the data box's VPC address (infra/aws/common.py DATA_IP), used for ops.earthgrep.com.
+    if args.url not in {"http://127.0.0.1:3300", "http://127.0.0.1:3301", "http://10.40.1.11:3300"}:
+        raise RuntimeError("Only the host loopback, the data box VPC address or private local tunnel is supported")
     password = args.password_file.read_text().strip()
     authorization = "Basic " + base64.b64encode(f"{args.user}:{password}".encode()).decode()
     checks = 0
