@@ -13,6 +13,7 @@ import VersionBanner from "../app2/VersionBanner";
 import { usePicked } from "../app2/results";
 import { chatsChanged, getApp2, setApp2, useApp2 } from "../app2/store";
 import { useChat } from "../app2/useChat";
+import { useWaldo } from "../app2/waldo";
 import "../app2/app2.css";
 
 export default function App2Page() {
@@ -41,6 +42,13 @@ export default function App2Page() {
   if (reveal !== seenReveal) {
     setSeenReveal(reveal);
     setTab("results");
+  }
+  // The "find Waldo" easter egg hid its hiker: on phones that is the Map tab.
+  const hides = useWaldo().hides;
+  const [seenHides, setSeenHides] = useState(hides);
+  if (hides !== seenHides) {
+    setSeenHides(hides);
+    setTab("map");
   }
   // A place picked in the results or on the map is a click on its search: the next message is about that search.
   const selected = useApp2((s) => s.selected);

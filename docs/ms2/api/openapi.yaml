@@ -1350,6 +1350,10 @@ components:
           type:
           - number
           - 'null'
+        easter_egg:
+          type:
+          - string
+          - 'null'
       additionalProperties: true
       type: object
       required:

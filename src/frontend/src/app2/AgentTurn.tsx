@@ -9,6 +9,7 @@ import FindsCard from "./FindsCard";
 import ProcessPanel from "./ProcessPanel";
 import { foldTurn, type JobEvent, type TurnView } from "./turn";
 import { isHistory, isRunning, isStalled, type Turn } from "./useChat";
+import WaldoEgg from "./WaldoEgg";
 
 /** The current time, ticking every `ms` while `on`. */
 function useNow(on: boolean, ms = 5000) {
@@ -76,6 +77,7 @@ export default function AgentTurn({
         onExport={onExport}
         onShow={shown || !onShow ? undefined : () => onShow(view.final?.search_id ?? null)}
       />
+      <WaldoEgg view={view} events={turn.events as JobEvent[]} />
       {onReload && <Reload turn={turn} view={view} onReload={onReload} />}
       {view.final && view.final.kind !== "cancelled" && onOpenFinds && (
         <FindsCard view={view} onOpen={(placeId) => onOpenFinds(view, placeId)} />
