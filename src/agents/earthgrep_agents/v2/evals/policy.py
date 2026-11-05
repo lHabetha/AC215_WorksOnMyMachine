@@ -55,11 +55,17 @@ CASES: tuple[Case, ...] = (
     Case("cant_answer_outside_coverage", (Turn(
         "solar farms in Kenya", Expect(kind=FinalKind.cant_answer, tools=("set_scope",), round_types=()),
     ),), searches=1),
-    Case("another_year_runs_2025", (Turn(
+    Case("older_year_search", (Turn(
         "solar farms in Rhode Island in 2019",
         Expect(kind=FinalKind.results, tools=("set_scope", "find_examples", "search", "check", "show"),
                round_types=("initial",), polygon=False, shown_min=1),
-        ("newest year (2025)", "not 2019"),
+        ("2019", "40 m"),
+    ),), searches=1),
+    Case("change_search", (Turn(
+        "new solar farms in Rhode Island since 2018",
+        Expect(kind=FinalKind.results, tools=("set_scope", "find_examples", "search", "check", "show"),
+               round_types=("initial",), polygon=False, shown_min=1),
+        ("2018 → 2025", "40 m"),
     ),), searches=1),
     Case("ambiguous_place_asks", (Turn(
         "parks in Georgia", Expect(kind=FinalKind.question, tools=("set_scope",), round_types=()),

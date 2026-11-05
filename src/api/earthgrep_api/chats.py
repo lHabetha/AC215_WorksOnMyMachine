@@ -25,6 +25,7 @@ from earthgrep.agent_schemas import (
     ShowFilter,
     new_id,
     tier_of,
+    years_text,
 )
 from earthgrep.chats import ChatStore, InMemoryChatStore, StoreError, latest_labels, utcnow
 from earthgrep.runlog import get_logger
@@ -107,7 +108,13 @@ async def shown(store: ChatStore, s: Search, detail: SearchDetail) -> ShowData |
     keep = SHOW_TIERS[filt]
     ids = [r.place_id for r in results if tier_of(best[r.place_id].label if r.place_id in best else None) in keep]
     line = " · ".join(
-        x for x in (detail.scope.label if detail.scope else None, str(rnd.year), f"{rnd.resolution_m} m") if x
+        x
+        for x in (
+            detail.scope.label if detail.scope else None,
+            years_text(rnd.year, rnd.year_from, rnd.change.direction if rnd.change else None),
+            f"{rnd.resolution_m} m",
+        )
+        if x
     )
     note = f"{MAX_SHOWN} of {len(ids)} shown; the export has all" if len(ids) > MAX_SHOWN else None
     return ShowData(search_id=s.id, round_id=rnd.id, filter=filt, place_ids=ids[:MAX_SHOWN], total=len(results),

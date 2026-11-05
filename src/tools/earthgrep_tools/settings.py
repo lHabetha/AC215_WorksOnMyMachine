@@ -75,6 +75,7 @@ class ToolSettings(BaseSettings):
     pc_timeout_s: float = Field(60, gt=0)
     pc_max_concurrency: int = Field(4, ge=1)
     naip_since: str = "2018-01-01"
+    pc_stac_url: str = "https://planetarycomputer.microsoft.com/api/stac/v1"  # NAIP of a year (imagery._year_chip)
 
     # NAIP chips: `direct` = windowed COG reads with the footprint index (naip.py), `pc_tiler` = the data API above
     # (rate-limited per IP). docs/ms2/imagery.md.
@@ -108,6 +109,16 @@ class ToolSettings(BaseSettings):
     esri_tile_url: str = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile"
     esri_timeout_s: float = Field(20, gt=0)
     esri_max_concurrency: int = Field(8, ge=1)  # tile requests in flight per process
+    # Esri World Imagery Wayback (esri.wayback_chip): the list of releases, with each one's tile and metadata URLs.
+    wayback_config_url: str = "https://s3-us-west-2.amazonaws.com/config.maptiles.arcgis.com/waybackconfig.json"
+    # Wayback metadata (a photo's capture date per release; up to 10 asked at once per chip): one attempt each with a
+    # short timeout (live answers took 0.3-8 s, median 1.2 s, on 5 Nov 2026), a semaphore of their own (the tiles keep
+    # esri_max_concurrency), and a per-process breaker: after wayback_breaker_failures failed requests in a row,
+    # Wayback is skipped for wayback_breaker_s and the router falls back to Sentinel-2.
+    wayback_metadata_timeout_s: float = Field(4, gt=0)
+    wayback_metadata_concurrency: int = Field(10, ge=1)
+    wayback_breaker_failures: int = Field(5, ge=1)
+    wayback_breaker_s: float = Field(90, ge=0)
 
     # Sentinel-2 L2A (sentinel2.py): Element 84 Earth Search STAC, scenes of the last s2_lookback_days with at most
     # s2_max_cloud % cloud over the whole 110 km tile.

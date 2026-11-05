@@ -34,6 +34,10 @@ from earthgrep.chats import ChatStore, InMemoryChatStore
 from earthgrep.regions import us_states
 from earthgrep.search_v2 import (
     Cell,
+    ChangeRequest,
+    ChangeResponse,
+    ChangeSite,
+    ChangeStats,
     LrFit,
     LrRequest,
     LrResponse,
@@ -185,6 +189,24 @@ class FakeSearch:
             timings=LrTimings(read_ms=40.0, fit_ms=300.0, scan_ms=1500.0, total_ms=1840.0),
         )  # fmt: skip
 
+    async def change(self, req: ChangeRequest) -> ChangeResponse:
+        self.calls.append(("change", req))
+        regions = self._regions(req.regions, req.scope_id)
+        key = (tuple(req.vector), req.layer_from, req.layer_to, req.direction, tuple(regions), len(req.conditions))
+        sites = [
+            ChangeSite(
+                **s.model_dump(include={"site_id", "lon", "lat", "cell_count", "area_m2", "region", "bbox"}),
+                change=round(0.5 - 0.002 * i, 4), score_from=0.2, score_to=round(0.7 - 0.002 * i, 4),
+                conditions=[0.6] * len(req.conditions),
+            )
+            for i, s in enumerate(self._sites(key, regions, req.k_sites, False, 0.5))
+        ]  # fmt: skip
+        stats = ChangeStats(
+            layer_from=req.layer_from, layer_to=req.layer_to, direction=req.direction, mode="store", exact=True,
+            regions=regions, cells_scanned=CELLS_PER_STATE * len(regions) // 4, ms=800.0,
+        )  # fmt: skip
+        return ChangeResponse(sites=sites, stats=stats)
+
 
 def _ring(g: dict[str, Any]) -> list[list[float]]:
     rings = g["coordinates"] if g["type"] == "Polygon" else [r for poly in g["coordinates"] for r in poly]
@@ -195,12 +217,15 @@ def _overlaps(a: Any, b: Any) -> bool:
     return not (a[2] < b[0] or b[2] < a[0] or a[3] < b[1] or b[3] < a[1])
 
 
-def fake_chip(lon: float, lat: float, geometry: dict[str, Any] | None, size_m: float, px: int = 256) -> dict[str, Any]:
-    """A synthetic outlined chip (green-grey noise, the place in yellow), deterministic per place and size."""
+def fake_chip(
+    lon: float, lat: float, geometry: dict[str, Any] | None, size_m: float, px: int = 256, year: int | None = None
+) -> dict[str, Any]:
+    """A synthetic outlined chip (green-grey noise, the place in yellow), deterministic per place, size and year;
+    taken 2023-07-01, or 1 July of `year`."""
     from earthgrep_tools.models import Chip, encode_rgb
     from earthgrep_tools.overlay import draw_outline, effective_gsd_m
 
-    seed = _h(round(lon, 6), round(lat, 6), round(size_m, 1), px)
+    seed = _h(round(lon, 6), round(lat, 6), round(size_m, 1), px, *(() if year is None else (year,)))
     rng = np.random.default_rng(seed % 2**32)
     base = np.array([90 + seed % 40, 110 + seed % 30, 80], dtype=np.int16)
     rgb = np.clip(base + rng.integers(-25, 25, size=(px, px, 3)), 0, 255).astype(np.uint8)
@@ -208,28 +233,32 @@ def fake_chip(lon: float, lat: float, geometry: dict[str, Any] | None, size_m: f
         chip_id=f"fakev2{seed % 16**10:010x}", lon=lon, lat=lat, size_m=size_m, px=px, gsd_m=size_m / px,
         png_bytes=encode_rgb(rgb), source="fake", native_gsd_m=0.6, coverage=1.0, attribution="fake imagery",
     )  # fmt: skip
-    meta = chip.model_dump(exclude={"png_bytes"}) | {"captured": "2023-07-01", "effective_gsd_m": effective_gsd_m(chip)}
+    taken = f"{year}-07-01" if year else "2023-07-01"
+    meta = chip.model_dump(exclude={"png_bytes"}) | {"captured": taken, "effective_gsd_m": effective_gsd_m(chip)}
     return meta | {"image_bytes": draw_outline(chip.png_bytes or b"", chip, geometry)}
 
 
 class FakeChipSource:
-    """checker.ChipSource on synthetic chips; `fail` = places (lon, lat) without imagery. Keeps no chips itself."""
+    """checker.ChipSource on synthetic chips; `fail` = places (lon, lat) without imagery, or (lon, lat, year) without
+    imagery of that year. Keeps no chips itself; `years` lists the year asked for per request."""
 
     stores_chips = False
 
-    def __init__(self, fail: set[tuple[float, float]] | None = None, coverage: float = 1.0) -> None:
+    def __init__(self, fail: set[tuple[float, ...]] | None = None, coverage: float = 1.0) -> None:
         self.fail, self.coverage = fail or set(), coverage
         self.requests: list[tuple[float, float, float]] = []
+        self.years: list[int | None] = []
 
     async def outlined_chip(
-        self, lon: float, lat: float, geometry: dict[str, Any] | None, size_m: float, px: int
+        self, lon: float, lat: float, geometry: dict[str, Any] | None, size_m: float, px: int, year: int | None = None
     ) -> dict[str, Any]:
         from earthgrep_agents.backends import ChipUnavailable
 
         self.requests.append((lon, lat, size_m))
-        if (lon, lat) in self.fail:
+        self.years.append(year)
+        if (lon, lat) in self.fail or (year is not None and (lon, lat, year) in self.fail):
             raise ChipUnavailable("no aerial image here (fake)")
-        return fake_chip(lon, lat, geometry, size_m, px) | {"coverage": self.coverage}
+        return fake_chip(lon, lat, geometry, size_m, px, year) | {"coverage": self.coverage}
 
 
 FAKE_LABELS = [CheckLabel.sure_yes, CheckLabel.likely_yes, CheckLabel.unsure, CheckLabel.likely_no, CheckLabel.sure_no]
@@ -270,13 +299,13 @@ class FakeChecker:
             out.append(v)
         return out
 
-    async def chip(self, item: CheckItem, size_m: float, px: int) -> dict[str, Any]:
+    async def chip(self, item: CheckItem, size_m: float, px: int, year: int | None = None) -> dict[str, Any]:
         """api.PlaceImages: a synthetic outlined chip (no imagery where `fail_every` makes the check fail)."""
         from earthgrep_agents.backends import ChipUnavailable
 
         if self.fail_every and _h(round(item.lon, 6), round(item.lat, 6)) % self.fail_every == 0:
             raise ChipUnavailable("no image here (fake)")
-        chip = fake_chip(item.lon, item.lat, item.geometry, size_m, px)
+        chip = fake_chip(item.lon, item.lat, item.geometry, size_m, px, year)
         if self.chip_store is not None:
             await self.chip_store(str(chip["chip_id"]), chip["image_bytes"])
         return chip

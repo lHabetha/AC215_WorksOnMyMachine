@@ -111,11 +111,13 @@ async def outlined_chip(
     size_m: float = 400,
     px: int = 512,
     ctx: ToolContext | None = None,
+    year: int | None = None,
 ) -> Chip:
     """imagery_chip around (lon, lat) with the place outlined in yellow. The result is a copy of the chip with its own
-    chip_id (cached 24 h like the plain one); a chip without imagery comes back unchanged, with its reason."""
+    chip_id (cached 24 h like the plain one); a chip without imagery comes back unchanged, with its reason. `year`:
+    an image captured within a year of it (imagery_chip)."""
     ctx = resolve(ctx)
-    chip = await imagery_chip(lon, lat, size_m=size_m, px=px, ctx=ctx)
+    chip = await imagery_chip(lon, lat, size_m=size_m, px=px, ctx=ctx, year=year)
     if not chip.ok or chip.png_bytes is None:
         return chip
     t = time.monotonic()

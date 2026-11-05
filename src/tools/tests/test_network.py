@@ -75,3 +75,29 @@ def test_imagery_chip_live():
     assert chip.ok
     assert chip.coverage > 0.99
     assert Image.open(io.BytesIO(chip.png_bytes)).size == (256, 256)
+
+
+@pytest.mark.parametrize(
+    ("sources", "lon", "lat", "year", "source"),
+    [
+        ("naip", -71.80, 42.27, 2017, "naip"),  # Worcester MA: the 2016 and 2018 campaigns are in the window
+        ("esri", -71.80, 42.27, 2017, "esri"),  # Esri's "2017" release there shows 2011: a later release is taken
+        ("sentinel2", 11.58, 48.14, 2018, "sentinel2"),  # Munich
+    ],
+)
+def test_imagery_chip_of_a_year_live(sources, lon, lat, year, source):
+    from datetime import date
+
+    async def go():
+        s = ToolSettings(_env_file=None, redis_url=None, imagery_sources=sources, check_esri=True)
+        ctx = ToolContext(s, cache=Cache(None))
+        try:
+            return await imagery_chip(lon, lat, size_m=400, px=256, ctx=ctx, year=year)
+        finally:
+            await ctx.aclose()
+
+    chip = asyncio.run(go())
+    assert chip.ok, chip.reason
+    assert chip.source == source
+    assert chip.captured is not None
+    assert date(year - 1, 1, 1) <= chip.captured <= date(year + 1, 12, 31)

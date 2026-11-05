@@ -1,7 +1,8 @@
 // /app2's map: satellite imagery on a globe, the whole window on wide screens (the chat and results cards float over
 // it) and the Map tab on phones. It keeps the same place in the middle when its box changes size. Fits leave room for
 // the cards (mapPadding.ts). The listed places and the search area boxed in: placesLayer.ts; the area's name sits over
-// the map's top left corner (AreaTag), what the dots' colours mean over its bottom left (Legend).
+// the map's top left corner (AreaTag), what the dots' colours mean over its bottom left (Legend), the year of its
+// photo over its bottom right (YearSlider.tsx).
 import { Component, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { MapLibreMap, NavigationControl, setWorkerUrl, type LngLatBoundsLike } from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
@@ -16,6 +17,7 @@ import { tierCounts, tierVar, usePicked } from "./results";
 import { showAllPlaces, useApp2 } from "./store";
 import { searchArea } from "./turn";
 import { useWaldoOnMap } from "./waldo";
+import YearControl from "./YearSlider";
 
 setWorkerUrl(workerUrl);
 // Where Esri has no fine imagery, a coarser tile enlarged instead of its grey "not yet available" tile.
@@ -41,6 +43,7 @@ export default function MapPane({ onMap }: { onMap?: (m: MapLibreMap | null) => 
       <AreaTag />
       <ShowAll />
       <Legend />
+      <YearControl map={map} />
     </NoMap>
   );
 }

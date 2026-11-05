@@ -46,7 +46,7 @@ _TABLES: dict[str, tuple[type[BaseModel], frozenset[str], frozenset[str]]] = {
     "searches": (Search, frozenset({"concept_card"}), frozenset()),
     "scopes": (Scope, frozenset({"polygon", "recipe"}), frozenset({"coverage"})),
     "places": (Place, frozenset({"geometry", "best_cells"}), frozenset()),
-    "rounds": (Round, frozenset({"lr"}), frozenset({"ms_search"})),
+    "rounds": (Round, frozenset({"lr", "change"}), frozenset({"ms_search"})),
     "results": (Result, frozenset(), frozenset()),
     "labels": (Label, frozenset(), frozenset({"score"})),
     "agent_steps": (Step, frozenset({"input", "output"}), frozenset()),
@@ -74,7 +74,8 @@ def _row_values(rec: BaseModel, cols: list[str]) -> list[Any]:
 
 def _record(table: str, row: asyncpg.Record) -> Any:
     model, _, real = _TABLES[table]
-    data = dict(row)
+    # Columns a later migration added are left out, so this code still reads the tables after a rollback.
+    data = {k: v for k, v in dict(row).items() if k in model.model_fields}
     for c in real:
         if data.get(c) is not None:
             data[c] = round(float(data[c]), 6)

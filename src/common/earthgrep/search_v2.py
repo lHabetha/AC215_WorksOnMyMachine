@@ -9,6 +9,8 @@ means what it meant (scan_fraction / min_cells). New fields and endpoints:
 - POST /v1/sample   random background cells from a scope                                          (P18)
 - POST /v1/scopes, GET /v1/scopes/{scope_id}: polygon masks                                      (P20)
 - POST /v1/lr       train an anchored LR on labelled cells + background and scan with it, in one call  (P35)
+- POST /v1/change   cells that became like a vector between two years, or stopped being like it (the change store,
+                    docs/multiyear-change-store.md); the service's own models are in earthgrep_search.app
 
 Cells are earthgrep.grid ids (int64). Vectors stay on the search box: LR takes cell ids, not vectors.
 """
@@ -146,6 +148,7 @@ class VectorsCellsRequest(_M):
     layer: str | None = Field(None, pattern=LAYER_PATTERN)
     return_cells: bool = True
     cells_per_item: int = Field(LR_EXAMPLE_CELLS, ge=1, le=LR_EXAMPLE_CELLS)
+    cell_vectors: bool = False  # each returned cell with its 64 numbers (change lines are calibrated on them)
 
 
 class SampleRequest(Where):
@@ -262,6 +265,71 @@ class LrResponse(_Out):
     timings: LrTimings
 
 
+class ChangeCondition(_M):
+    """Another concept that must hold in one of the two years ("was farmland" for "farmland turned into solar"):
+    its score must be >= min and/or < max in that year."""
+
+    vector: list[float] = Field(min_length=EMBED_DIM, max_length=EMBED_DIM)
+    layer: Literal["from", "to"] = "from"
+    min: float | None = Field(None, ge=-1, le=1)
+    max: float | None = Field(None, ge=-1, le=1)
+
+
+class ChangeRequest(_M):
+    """POST /v1/change: cells where q · v crosses the "is X" line between two layers of one resolution. gained: X in
+    `layer_to`, not in `layer_from`; lost: the reverse. Over `regions`, or a stored polygon (`scope_id` from
+    POST /v1/scopes on any layer; it wins over regions, and only the polygon's cells are read)."""
+
+    vector: list[float] = Field(min_length=EMBED_DIM, max_length=EMBED_DIM)
+    layer_from: str = Field(pattern=LAYER_PATTERN)
+    layer_to: str = Field(pattern=LAYER_PATTERN)
+    direction: Literal["gained", "lost"] = "gained"
+    line_from: float = Field(ge=-1, le=1)
+    line_to: float = Field(ge=-1, le=1)
+    regions: list[str] = Field(default_factory=lambda: ["US"], min_length=1, max_length=60)
+    scope_id: str | None = None
+    k_sites: int = Field(100, ge=1, le=MAX_POTENTIAL)
+    exclude: list[tuple[float, float]] = Field(default_factory=list, max_length=500)
+    merge_m: float = Field(120, ge=0, le=2000)
+    conditions: list[ChangeCondition] = Field(default_factory=list, max_length=4)
+
+    @field_validator("vector")
+    @classmethod
+    def _finite(cls, v: list[float]) -> list[float]:
+        return _vector(v)
+
+
+class ChangeSite(_Out):
+    site_id: str
+    lon: float
+    lat: float
+    change: float  # score_to - score_from (gained) or score_from - score_to (lost), at the best cell
+    score_from: float
+    score_to: float
+    conditions: list[float] = Field(default_factory=list)  # each condition's score at the best cell
+    cell_count: int
+    area_m2: float
+    region: str
+    bbox: tuple[float, float, float, float]
+
+
+class ChangeStats(_Out):
+    layer_from: str
+    layer_to: str
+    direction: Literal["gained", "lost"]
+    mode: str  # store (the change store), exact or clusters
+    exact: bool | None = None
+    regions: list[str]
+    cells_scanned: int
+    ms: float
+    scope_id: str | None = None
+
+
+class ChangeResponse(_Out):
+    sites: list[ChangeSite] = Field(max_length=MAX_POTENTIAL)
+    stats: ChangeStats
+
+
 class SearchV2(Protocol):
     """What the v2 agent calls (earthgrep_agents.v2: HTTP client and FakeSearch implement it)."""
 
@@ -271,3 +339,4 @@ class SearchV2(Protocol):
     async def create_scope(self, req: ScopeCreate) -> ScopeInfo: ...
     async def get_scope(self, scope_id: str) -> ScopeInfo | None: ...
     async def lr(self, req: LrRequest) -> LrResponse: ...
+    async def change(self, req: ChangeRequest) -> ChangeResponse: ...

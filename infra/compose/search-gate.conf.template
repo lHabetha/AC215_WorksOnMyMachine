@@ -30,7 +30,9 @@ server {
             return 503 '{"detail": "index loading", "search": "loading"}\n';
         }
         proxy_pass $search_upstream;   # the token is passed through, so search may check it too
-        proxy_read_timeout 180s;
+        # above the agent's 240 s client timeout (older-year search/vectors and /v1/change can take minutes): a
+        # gate 504 would read as "search down". deploy-search.sh recreates the gate when this template changes.
+        proxy_read_timeout 300s;
         error_page 502 503 504 = @down;
     }
 

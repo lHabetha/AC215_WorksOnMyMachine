@@ -228,6 +228,7 @@ export const FINAL_WORDS = {
       too_few_cells: "Area too small",
       not_visible: "Not visible in the satellite data",
       change_over_time: "Change over time: not yet",
+      year_not_served: "No data for that year",
       sensitive: "Not searchable",
       nothing_reliable: "Nothing reliable found",
       budget: "Stopped at the limit",
@@ -246,6 +247,10 @@ export const VIEWER_WORDS = {
   close: "Close",
   capped: "capped: the image is too coarse to be sure",
   noImage: "No image was kept for this place.",
+  // a change check: the two photos Haiku compared, each with its real capture date ("Before · photo Apr 2018")
+  side: (side: "before" | "after", date: string | null) =>
+    `${side === "before" ? "Before" : "After"}${date ? ` · photo ${date}` : ""}`,
+  photo: (date: string) => `photo ${date}`,
 } as const;
 
 /** The imagery a check saw (check_result.image_source), in words. Unknown names show as they are. */
@@ -306,6 +311,16 @@ export const NEAR_WORDS = {
 
 /** The map's key to its dots: one entry per tier on the map. */
 export const LEGEND_WORDS = { title: "How sure the check is" } as const;
+
+/** The map's year slider (app2/YearSlider.tsx). */
+export const YEAR_WORDS = {
+  title: "The year of the map's photo: point at it or tap it to choose another",
+  slider: "Year of the map's photo",
+  swap: (y: number) => `Show ${y}`,
+  swapTitle: (from: number, to: number) => `The search compared ${from} with ${to}: switch between them`,
+  /** The folded label of a change search, read aloud ("2018 → 2024" shows an arrow). */
+  pair: (from: number, to: number, shown: number) => `${from} to ${to}, showing ${shown}`,
+} as const;
 
 /** The places a search found: the summary under the final message, the results pane and a place's own page. */
 export const FINDS_WORDS = {

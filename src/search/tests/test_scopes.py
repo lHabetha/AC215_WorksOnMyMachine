@@ -78,7 +78,7 @@ def test_create_and_get_scope(build, tmp_path):
 def test_raster_and_point_tests_agree(build, monkeypatch):
     ring = list(utm_box(ROW0, ROW0 + 30, 6400, 6500)["coordinates"][0])
     tri = Polygon([*ring[:3], ring[0]])  # a triangle: a slanted edge through the cells
-    ids = np.concatenate(scopes.region_ids(build, 0))
+    ids = np.concatenate(list(scopes.region_ids(build, 0)))
     a = scopes.inside(ids, tri, 40)
     monkeypatch.setattr(scopes, "RASTER_MAX_PX", 0)
     b = scopes.inside(ids, tri, 40)
@@ -95,7 +95,7 @@ def test_masked_scan_matches_brute_force(build, tmp_path, processes):
     words = np.fromfile(build.path / "US-AA.bin", np.uint8)
     assert scope.mask_dir is not None
     rows = np.fromfile(scope.mask_dir / "US-AA.rows", "<u4")
-    ids = np.concatenate(scopes.region_ids(build, 0))[rows]
+    ids = np.concatenate(list(scopes.region_ids(build, 0)))[rows]
     cl = np.searchsorted(build.offsets[0] // 72, rows, side="right") - 1
     off = build.offsets[0, cl] + (rows - build.offsets[0, cl] // 72) * 64
     vec = words[off[:, None] + np.arange(64)].view(np.int8)
@@ -160,7 +160,7 @@ def test_grid_is_a_block_sorted_permutation(build, tmp_path):
     assert grid is not None
     lay, off, perm = grid
     assert np.array_equal(np.sort(perm), np.arange(3000))
-    ids = np.concatenate(scopes.region_ids(build, 0))
+    ids = np.concatenate(list(scopes.region_ids(build, 0)))
     blk = lay.block_of(ids[perm])
     assert np.array_equal(blk, np.sort(blk))  # grouped by block
     for b in range(lay.blocks):
@@ -169,6 +169,41 @@ def test_grid_is_a_block_sorted_permutation(build, tmp_path):
     cand = scopegrid.candidate_rows((lay, off, perm), Polygon(BOX["coordinates"][0]), 40)
     assert set(np.flatnonzero(scopes.inside(ids, Polygon(BOX["coordinates"][0]), 40))) <= set(cand.tolist())
     assert np.array_equal(scopegrid.ids_at(build, 0, cand), ids[cand])
+
+
+def test_region_ids_streams_in_bounded_chunks(build):
+    """region_ids is a generator (a remote mask on Texas must not hold the region's ids at once), its chunks are
+    about `chunk` ids (at most one cluster more), and together they are every id in row order."""
+    import types
+
+    from earthgrep_search import scopegrid
+
+    n = int(build.counts[0].sum())
+    want = scopegrid.ids_at(build, 0, np.arange(n))
+    gen = scopegrid.region_ids(build, 0, chunk=500)
+    assert isinstance(gen, types.GeneratorType)
+    chunks = list(gen)
+    assert len(chunks) > 3
+    assert max(len(c) for c in chunks) <= 500 + int(build.counts[0].max())
+    np.testing.assert_array_equal(np.concatenate(chunks), want)
+    np.testing.assert_array_equal(np.concatenate(list(scopegrid.region_ids(build, 0))), want)  # one big chunk
+
+
+def test_clean_stale_keeps_this_process_temp_files(tmp_path):
+    import os
+    import time
+
+    from earthgrep_search import scopegrid
+
+    old, new, done = tmp_path / ".US-AA.1.perm", tmp_path / ".US-AA.2.npz", tmp_path / "US-AA.perm"
+    for f in (old, new, done):
+        f.write_bytes(b"x")
+    os.utime(old, (time.time() - 3600, time.time() - 3600))
+    os.utime(done, (time.time() - 3600, time.time() - 3600))
+    assert scopegrid.clean_stale(tmp_path) == [old]
+    assert new.exists()
+    assert done.exists()
+    assert scopegrid.clean_stale(tmp_path / "missing") == []
 
 
 def test_multipart_polygon_and_read_limit(build, tmp_path):

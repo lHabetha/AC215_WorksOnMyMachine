@@ -66,9 +66,12 @@ class ResampledChips(ToolsChipSource):
         self.gsd = gsd
 
     async def outlined_chip(
-        self, lon: float, lat: float, geometry: dict[str, Any] | None, size_m: float, px: int
+        self, lon: float, lat: float, geometry: dict[str, Any] | None, size_m: float, px: int, year: int | None = None
     ) -> dict[str, Any]:
-        chip = await super().outlined_chip(lon, lat, geometry, size_m, px)
+        if year is None:
+            chip = await super().outlined_chip(lon, lat, geometry, size_m, px)
+        else:
+            chip = await super().outlined_chip(lon, lat, geometry, size_m, px, year)
         if self.gsd is None:
             return chip
         from PIL import Image

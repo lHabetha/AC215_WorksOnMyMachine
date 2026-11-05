@@ -38,9 +38,10 @@ def test_every_tool_has_models_and_a_draft_doc() -> None:
         assert "DRAFT" in (DOCS / f"{name}.md").read_text().splitlines()[0]
 
 
-def test_set_scope_has_no_year_and_caps_potential() -> None:
+def test_set_scope_takes_kind_and_years_and_caps_potential() -> None:
     fields = schemas.SetScopeIn.model_json_schema()["properties"]
-    assert not any("year" in f for f in fields)
+    assert {"kind", "year", "year_from", "direction"} <= set(fields)
+    assert "change_over_time" not in fields
     card = a.ConceptCard(label="Golf course", features=["fairways", "greens"], look_alikes=["park"])
     ok: dict[str, object] = {
         "search_id": "new",
@@ -50,7 +51,7 @@ def test_set_scope_has_no_year_and_caps_potential() -> None:
     }
     ok |= {"resolution_m": 40, "concept_card": card, "visible": True, "visible_reason": "large, distinct"}
     assert schemas.SetScopeIn.model_validate(ok).potential_results == 100
-    for bad in ({"potential_results": 501}, {"search_id": "golf"}, {"year": 2019}, {"resolution_m": 10}):
+    for bad in ({"potential_results": 501}, {"search_id": "golf"}, {"kind": "past"}, {"resolution_m": 10}):
         with pytest.raises(ValidationError):
             schemas.SetScopeIn.model_validate(ok | bad)
 
@@ -163,4 +164,32 @@ async def test_http_search_lr_timeout_matches_the_server_deadline() -> None:
     with pytest.raises(SearchError, match="within 50"):
         await c.lr(req)
     assert seen[0]["read"] == a.LR_CLIENT_TIMEOUT_S
+    await c.aclose()
+
+
+async def test_http_search_retries_a_busy_503_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A 503 with Retry-After (the older-year cache is pinned) is retried once; one without it is not."""
+    import earthgrep_agents.v2.search_client as sc
+
+    waits: list[float] = []
+
+    async def no_sleep(s: float) -> None:
+        waits.append(s)
+
+    monkeypatch.setattr(sc.asyncio, "sleep", no_sleep)
+    answers = [httpx.Response(503, headers={"Retry-After": "300"}, json={"detail": "busy"}), httpx.Response(501)]
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        return answers.pop(0) if answers else httpx.Response(503, json={"detail": "index loading"})
+
+    c = HttpSearchV2("http://search", "tok")
+    c.client = httpx.AsyncClient(base_url="http://search", transport=httpx.MockTransport(handler))
+    with pytest.raises(SearchError) as e:
+        await c.search(sv.SearchV2Request(vector=[0.1] * 64))
+    assert e.value.status == 501
+    assert waits == [sc.RETRY_AFTER_MAX_S]
+    with pytest.raises(SearchError) as e:
+        await c.search(sv.SearchV2Request(vector=[0.1] * 64))
+    assert e.value.status == 503
+    assert len(waits) == 1  # no Retry-After: no retry
     await c.aclose()

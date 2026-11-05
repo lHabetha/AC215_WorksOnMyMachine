@@ -23,6 +23,7 @@ from earthgrep.agent_schemas import (
     CheckBias,
     CheckLabel,
     ConceptCard,
+    Direction,
     EventData,
     EventType,
     Gate,
@@ -102,7 +103,10 @@ class CheckVerdict(BaseModel):
     reason: str | None = Field(None, max_length=300)
     instead: str | None = None
     seen: Seen | None = None
-    chip_id: str | None = None
+    chip_id: str | None = None  # a change check: the after image (or the one image that came)
+    before_chip_id: str | None = None  # a change check: the before image
+    captured: str | None = None  # "2023-07": when chip_id's photo was taken (None: unknown)
+    before_captured: str | None = None  # the same for the before image
     image_source: str | None = None  # the imagery the check saw: naip, sentinel2, an orthophoto source, ...
     image_gsd_m: float | None = None  # its effective sharpness (metres per pixel the image really shows)
     error: str | None = None
@@ -116,6 +120,16 @@ class CheckRequest(BaseModel):
     bias: CheckBias = CheckBias.none
     exclude: list[str] = Field(default_factory=list)
     prompt_version: str | None = None
+    # The time checked. year: an image taken within a year of it (None: the newest image, today's behaviour). With
+    # year_from and direction it is a change check: a before (year_from) and an after (year) image, and the question
+    # is whether the place became the thing (gained) or stopped being it (lost) between them.
+    year: int | None = None
+    year_from: int | None = None
+    direction: Direction | None = None
+
+    @property
+    def change(self) -> bool:
+        return self.year is not None and self.year_from is not None and self.direction is not None
 
 
 OnVerdict = Callable[[CheckVerdict], Awaitable[None]]
@@ -125,9 +139,9 @@ class PlaceImages(Protocol):
     """One place's outlined image for the agent's own look (tool `look`), from the same imagery router and rate-limit
     cooldown as the checks (sharpest source first). Implemented by the checkers (HaikuChecker, FakeChecker)."""
 
-    async def chip(self, item: CheckItem, size_m: float, px: int) -> dict[str, Any]:
-        """chip_id, image_bytes, source, native_gsd_m, effective_gsd_m, captured, coverage. Raises ChipUnavailable
-        (no imagery) or ToolError."""
+    async def chip(self, item: CheckItem, size_m: float, px: int, year: int | None = None) -> dict[str, Any]:
+        """chip_id, image_bytes, source, native_gsd_m, effective_gsd_m, captured, coverage; with `year`, an image
+        taken within a year of it. Raises ChipUnavailable (no imagery) or ToolError."""
         ...
 
 
@@ -187,6 +201,11 @@ class Sight:
     chip_id: str | None
     source: str | None
     m_per_px: float | None
+    # The time the image was looked at in (checking.check_time; a pair: the after image's year), so a relabel's
+    # label holds the time it rests on.
+    year: int | None = None
+    year_from: int | None = None
+    direction: Direction | None = None
 
 
 @dataclass

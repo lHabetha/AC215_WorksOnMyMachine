@@ -4,6 +4,7 @@
 // closes it. A native <dialog>, so focus stays inside while it is open.
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import type { components } from "../api/schema";
+import { monthYear } from "../lib/wayback";
 import { imageLine, isCoarse, TIER_WORDS, VIEWER_WORDS } from "../lib/words";
 import { imageOf } from "./imageOf";
 import { signed } from "./results";
@@ -59,7 +60,14 @@ export default function ChipViewer({
     >
       <div className="viewer-frame">
         <figure className={`viewer-fig t-${c.label}`} onPointerDown={down} onPointerUp={up}>
-          {c.chip_url ? (
+          {c.before_chip_url ? (
+            <div className="viewer-pair">
+              <PairImage side="before" url={c.before_chip_url} date={c.before_captured} />
+              {c.chip_url && c.chip_url !== c.before_chip_url && (
+                <PairImage side="after" url={c.chip_url} date={c.captured} />
+              )}
+            </div>
+          ) : c.chip_url ? (
             <img src={c.chip_url} alt={`${TIER_WORDS[c.label]}: ${c.reason ?? ""}`} draggable={false} />
           ) : (
             <p className="muted">{VIEWER_WORDS.noImage}</p>
@@ -73,6 +81,7 @@ export default function ChipViewer({
             {line && (
               <span className={`viewer-image${isCoarse(img.gsd) ? " coarse" : ""}`}>
                 {line}
+                {c.captured && !c.before_chip_url && ` · ${VIEWER_WORDS.photo(monthYear(c.captured))}`}
                 {isCoarse(img.gsd) && ` · ${VIEWER_WORDS.coarse}`}
               </span>
             )}
@@ -92,5 +101,16 @@ export default function ChipViewer({
         </div>
       </div>
     </dialog>
+  );
+}
+
+/** One photo of a change check's before/after pair, with its side and real capture date. */
+function PairImage({ side, url, date }: { side: "before" | "after"; url: string; date?: string | null }) {
+  const words = VIEWER_WORDS.side(side, date ? monthYear(date) : null);
+  return (
+    <figure className="viewer-side">
+      <img src={url} alt={words} draggable={false} />
+      <figcaption className="muted">{words}</figcaption>
+    </figure>
   );
 }

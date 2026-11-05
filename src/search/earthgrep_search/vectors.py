@@ -11,8 +11,10 @@ transform: AEF tiles are stored south-up (e > 0), and nothing here assumes eithe
 
 Reads: a COG block is 1024 x 1024 px with the 64 bands interleaved by band, so one pixel costs 64 compressed block
 reads, but every other pixel of that block is then free. The cache therefore holds whole blocks as int8
-[1024, 1024, 64] (64 MiB): an LRU in RAM in front of an LRU on local disk (.npy). Distinct blocks are fetched in
-parallel threads (GDAL releases the GIL).
+[1024, 1024, 64] (64 MiB): an LRU in RAM (RamLru) in front of an LRU on local disk (.npy, DiskBudget). Distinct blocks
+are fetched in parallel threads (GDAL releases the GIL). A reader has its own RAM and disk budget by default; the
+search service gives the readers of every layer but the default one a single shared budget (SharedBlocks,
+EARTHGREP_BLOCK_CACHE_OTHER_RAM / _OTHER_DISK_GB), so nine older years do not each take 40 GB of disk and 1.5 GB of RAM.
 
 Polygons: the 40 m cells whose centres lie inside, a seeded sample of at most max_cells_per_polygon of them, and the
 normalised mean of their decoded vectors (masked cells are skipped).
@@ -94,7 +96,7 @@ class TileTable:
         if not path.exists():
             path.parent.mkdir(parents=True, exist_ok=True)
             t0 = time.time()
-            tmp = path.with_suffix(".tmp")
+            tmp = path.with_suffix(f".{threading.get_ident()}.tmp")  # readers of several years may download it at once
             with requests.get(url, stream=True, timeout=300) as r:
                 r.raise_for_status()
                 with open(tmp, "wb") as f:
@@ -139,8 +141,89 @@ class TileGeo:
     block_h: int
 
 
+class RamLru:
+    """Decoded blocks in RAM, least recently used dropped beyond `blocks` (shared by several BlockCaches: the key
+    carries the level)."""
+
+    def __init__(self, blocks: int) -> None:
+        self.blocks = blocks
+        self.items: OrderedDict[tuple, np.ndarray] = OrderedDict()
+        self.lock = threading.Lock()
+
+    def get(self, key: tuple) -> np.ndarray | None:
+        with self.lock:
+            arr = self.items.get(key)
+            if arr is not None:
+                self.items.move_to_end(key)
+            return arr
+
+    def put(self, key: tuple, arr: np.ndarray) -> None:
+        if not self.blocks:
+            return
+        with self.lock:
+            self.items[key] = arr
+            self.items.move_to_end(key)
+            while len(self.items) > self.blocks:
+                self.items.popitem(last=False)
+
+    def __len__(self) -> int:
+        return len(self.items)
+
+
+class DiskBudget:
+    """The .npy blocks of one or more cache directories: at most `bytes` over all of them, least recently used
+    (mtime) deleted first."""
+
+    def __init__(self, gb: float) -> None:
+        self.bytes = int(gb * 1e9)
+        self.dirs: list[Path] = []
+        self.lock = threading.Lock()  # one eviction at a time
+
+    def add(self, d: Path) -> None:
+        with self.lock:
+            if d not in self.dirs:
+                self.dirs.append(d)
+
+    def used(self) -> int:
+        return sum(size for _, size, _ in self._files())
+
+    def _files(self) -> list[tuple[float, int, Path]]:
+        files = []
+        for d in list(self.dirs):
+            for f in d.glob("*.npy"):
+                try:
+                    st = f.stat()
+                except FileNotFoundError:
+                    continue
+                files.append((st.st_mtime, st.st_size, f))
+        return files
+
+    def evict(self) -> None:
+        """Delete the least recently used .npy blocks until they fit. Runs in many read threads at once: one at a
+        time, and a file another process or a manual clean-up removed is skipped (a FileNotFoundError here used to
+        fail the whole /v1/vectors request with a 500 once the cache was full)."""
+        with self.lock:
+            files = sorted(self._files(), key=lambda t: t[0])
+            total = sum(size for _, size, _ in files)
+            for _, size, f in files:
+                if total <= self.bytes:
+                    break
+                f.unlink(missing_ok=True)
+                total -= size
+
+
+class SharedBlocks:
+    """One RAM LRU and one disk budget for several readers (the search service's older years and other levels)."""
+
+    def __init__(self, ram_blocks: int, disk_gb: float) -> None:
+        self.ram = RamLru(ram_blocks)
+        self.disk = DiskBudget(disk_gb)
+        self.disk_gb = disk_gb
+
+
 class BlockCache:
-    """int8 [h, w, 64] COG blocks at one overview level: RAM LRU -> disk LRU -> HTTPS range reads (parallel)."""
+    """int8 [h, w, 64] COG blocks at one overview level: RAM LRU -> disk LRU -> HTTPS range reads (parallel).
+    `shared` replaces ram_blocks and disk_gb by a budget shared with other BlockCaches."""
 
     def __init__(
         self,
@@ -150,13 +233,17 @@ class BlockCache:
         disk_gb: float,
         threads: int,
         band_threads: int = 64,
+        shared: SharedBlocks | None = None,
     ) -> None:
         self.ov = overview_index(level_m) - 1  # GDAL OVERVIEW_LEVEL: 0 = the first overview (20 m)
         self.level_m = level_m
+        if shared is not None:
+            ram_blocks, disk_gb = shared.ram.blocks, shared.disk_gb
         self.ram_blocks = ram_blocks
+        self.ram = shared.ram if shared is not None else RamLru(ram_blocks)
+        self.disk = shared.disk if shared is not None else DiskBudget(disk_gb)
         self.disk_dir = Path(cache_dir) / f"aef-blocks-l{level_m}" if cache_dir and disk_gb > 0 else None
-        self.disk_bytes = int(disk_gb * 1e9)
-        self.ram: OrderedDict[Block, np.ndarray] = OrderedDict()
+        self.disk_bytes = self.disk.bytes
         self.geo: dict[str, TileGeo] = {}
         self.lock = threading.Lock()
         self.evict_lock = threading.Lock()
@@ -166,6 +253,7 @@ class BlockCache:
         self.stats = {"ram_hits": 0, "disk_hits": 0, "fetched": 0, "fetch_s": 0.0}
         if self.disk_dir:
             self.disk_dir.mkdir(parents=True, exist_ok=True)
+            self.disk.add(self.disk_dir)
 
     def _open(self, url: str) -> Any:
         import rasterio
@@ -245,26 +333,9 @@ class BlockCache:
         return arr
 
     def _evict_disk(self) -> None:
-        """Delete the least recently used .npy blocks until the cache fits disk_bytes. Runs in many read threads at
-        once: one at a time (evict_lock), and a file another process or a manual clean-up removed is skipped (a
-        FileNotFoundError here used to fail the whole /v1/vectors request with a 500 once the cache was full)."""
-        if not self.disk_dir:
-            return
-        with self.evict_lock:
-            files = []
-            for f in self.disk_dir.glob("*.npy"):
-                try:
-                    st = f.stat()
-                except FileNotFoundError:
-                    continue
-                files.append((st.st_mtime, st.st_size, f))
-            files.sort(key=lambda t: t[0])
-            total = sum(size for _, size, _ in files)
-            for _, size, f in files:
-                if total <= self.disk_bytes:
-                    break
-                f.unlink(missing_ok=True)
-                total -= size
+        """Delete the least recently used .npy blocks until the cache (or the shared budget) fits (DiskBudget)."""
+        if self.disk_dir:
+            self.disk.evict()
 
     def get_many(self, blocks: list[Block]) -> dict[Block, np.ndarray]:
         """All requested blocks, fetching the missing ones in parallel (each block at most once at a time)."""
@@ -272,9 +343,9 @@ class BlockCache:
         waits: dict[Block, Future] = {}
         with self.lock:
             for b in dict.fromkeys(blocks):
-                if b in self.ram:
-                    self.ram.move_to_end(b)
-                    out[b] = self.ram[b]
+                hit = self.ram.get((self.level_m, *b))
+                if hit is not None:
+                    out[b] = hit
                     self.stats["ram_hits"] += 1
                 elif b in self.inflight:
                     waits[b] = self.inflight[b]
@@ -287,12 +358,7 @@ class BlockCache:
                 with self.lock:
                     self.inflight.pop(b, None)
             out[b] = arr
-            with self.lock:
-                if self.ram_blocks:
-                    self.ram[b] = arr
-                    self.ram.move_to_end(b)
-                    while len(self.ram) > self.ram_blocks:
-                        self.ram.popitem(last=False)
+            self.ram.put((self.level_m, *b), arr)
         return out
 
 
@@ -346,9 +412,12 @@ class VectorReader:
         disk_gb: float = 20.0,
         threads: int = 16,
         band_threads: int = 64,
+        shared: SharedBlocks | None = None,
+        index_dir: Path | None = None,
     ) -> None:
         self.cache_dir, self.year, self.level_m, self.source = Path(cache_dir), year, level_m, source
-        self.blocks = BlockCache(self.cache_dir, level_m, ram_blocks, disk_gb, threads, band_threads)
+        self.index_dir = Path(index_dir) if index_dir is not None else self.cache_dir  # where the tile index lives
+        self.blocks = BlockCache(self.cache_dir, level_m, ram_blocks, disk_gb, threads, band_threads, shared)
         self._tiles: TileTable | None = None
         self._lock = threading.Lock()
 
@@ -356,7 +425,7 @@ class VectorReader:
     def tiles(self) -> TileTable:
         with self._lock:
             if self._tiles is None:
-                self._tiles = TileTable(self.cache_dir, self.year, self.source)
+                self._tiles = TileTable(self.index_dir, self.year, self.source)
             return self._tiles
 
     def read_cells(self, lon: np.ndarray, lat: np.ndarray) -> np.ndarray:

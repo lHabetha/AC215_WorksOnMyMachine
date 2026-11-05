@@ -89,3 +89,13 @@ def make_mock_ctx(handler, **kw) -> ToolContext:
 def mock_ctx():
     """mock_ctx(handler, **settings) -> ToolContext on an httpx.MockTransport; backoff sleeps are skipped."""
     return make_mock_ctx
+
+
+@pytest.fixture(autouse=True)
+def _wayback_breaker_closed():
+    """esri.BREAKER is per process: every test starts with it closed."""
+    from earthgrep_tools import esri
+
+    esri.BREAKER.reset()
+    yield
+    esri.BREAKER.reset()

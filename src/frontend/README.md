@@ -56,4 +56,8 @@ Only `VITE_USE_MOCKS` and `VITE_APP_VERSION` may be `VITE_` variables: Vite copi
 ## Attribution
 
 The column and the map credit AlphaEarth (CC-BY 4.0), Esri World Imagery and OpenStreetMap (ODbL); keep the credits
-on every view that shows data.
+on every view that shows data. The /app2 map's year slider (`src/app2/YearSlider.tsx`, `src/lib/wayback.ts`) shows
+older years from Esri World Imagery Wayback (credited per release) or, where Esri has no photo within a year of the
+chosen one, the EOX Sentinel-2 cloudless mosaic of that year (credited "EOX IT Services GmbH, contains modified
+Copernicus Sentinel data", CC BY-NC-SA 4.0). In `dev:mock`, a message naming years tries it: "golf courses in
+Massachusetts in 2019" (an older-year round), "... built between 2018 and 2024" (a change round).

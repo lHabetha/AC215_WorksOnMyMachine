@@ -31,6 +31,14 @@ describe("findTile", () => {
     expect(get.mock.calls.map((c) => c[0])).toEqual([15]);
   });
 
+  it("treats a missing tile (a Wayback 404) like a placeholder, keeping each tile set's empty tiles apart", async () => {
+    const get = vi.fn(async (z: number) => (z > 14 ? null : bytes(5000)));
+    expect((await findTile(16, 40, 80, get, isGrey, "wb7:"))?.up).toBe(2);
+    get.mockClear();
+    expect((await findTile(16, 40, 80, get, isGrey, "wb8:"))?.up).toBe(2);
+    expect(get).toHaveBeenCalledTimes(3); // another release asks again
+  });
+
   it("gives up after MAX_UP levels", async () => {
     const get = vi.fn(async () => GREY);
     expect(await findTile(19, 7, 7, get, isGrey)).toBeNull();

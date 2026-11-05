@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Earthgrep API
-  version: 1.3.9
+  version: 1.3.10
   description: >
     Contract between the Earthgrep frontend and the API (MS2). Additive changes only within v1.
     Clients must ignore unknown fields, event types and enum values.
@@ -27,6 +27,10 @@ info:
     status event has detail "history".
     1.3.9: ExampleSource results: an example taken from an earlier search's checked yes results in the same chat
     (find_examples source=results); its label is a copy in this search.
+    1.3.10: Years. Search and Scope carry time_kind (newest, older_year, change), year_from and direction;
+    Round carries year_from and change (ChangeInfo); RoundData year_from and direction; CantAnswerReason
+    year_not_served. CheckResultData captured, and for a change pair before_chip_id, before_chip_url and
+    before_captured (chip_id is then the after photo).
 servers:
   - url: /api/v1
 security:
@@ -1033,6 +1037,7 @@ components:
       - sensitive
       - nothing_reliable
       - budget
+      - year_not_served
     ChatDetail:
       properties:
         chat:
@@ -1175,6 +1180,22 @@ components:
         capped:
           type: boolean
           default: false
+        captured:
+          type:
+          - string
+          - 'null'
+        before_chip_id:
+          type:
+          - string
+          - 'null'
+        before_chip_url:
+          type:
+          - string
+          - 'null'
+        before_captured:
+          type:
+          - string
+          - 'null'
       additionalProperties: true
       type: object
       required:
@@ -1727,6 +1748,29 @@ components:
       - lon
       - lat
       description: A round's result as the app lists it.
+    ChangeInfo:
+      type: object
+      description: What a change round ran with (POST /v1/change between year_from and the round's year).
+      properties:
+        direction:
+          type: string
+          enum: [gained, lost]
+        line_from:
+          type: number
+        line_to:
+          type: number
+        exact:
+          type: [boolean, "null"]
+        mode:
+          type: [string, "null"]
+        examples_dropped:
+          type: integer
+          default: 0
+        was:
+          type: [string, "null"]
+        was_min:
+          type: [number, "null"]
+      required: [direction, line_from, line_to]
     Round:
       properties:
         id:
@@ -1753,6 +1797,12 @@ components:
         year:
           type: integer
           default: 2025
+        year_from:
+          type: [integer, "null"]
+        change:
+          oneOf:
+            - $ref: '#/components/schemas/ChangeInfo'
+            - type: "null"
         potential_results:
           type: integer
           maximum: 500.0
@@ -1829,6 +1879,13 @@ components:
         year:
           type: integer
           default: 2025
+        year_from:
+          type: [integer, "null"]
+        direction:
+          oneOf:
+            - type: string
+              enum: [gained, lost]
+            - type: "null"
         results:
           items:
             $ref: '#/components/schemas/ResultItem'
@@ -1890,6 +1947,17 @@ components:
         year:
           type: integer
           default: 2025
+        time_kind:
+          type: string
+          enum: [newest, older_year, change]
+          default: newest
+        year_from:
+          type: [integer, "null"]
+        direction:
+          oneOf:
+            - type: string
+              enum: [gained, lost]
+            - type: "null"
         cells:
           type: integer
           minimum: 0.0
@@ -1986,6 +2054,17 @@ components:
         year:
           type: integer
           default: 2025
+        time_kind:
+          type: string
+          enum: [newest, older_year, change]
+          default: newest
+        year_from:
+          type: [integer, "null"]
+        direction:
+          oneOf:
+            - type: string
+              enum: [gained, lost]
+            - type: "null"
         potential_results:
           type: integer
           maximum: 500.0

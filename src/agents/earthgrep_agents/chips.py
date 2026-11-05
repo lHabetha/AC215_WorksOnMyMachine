@@ -22,6 +22,13 @@ SOURCE_NAMES = {
 }
 
 
+def source_name(source: str | None, captured: object = None) -> str:
+    """The source as the vision models read it; an Esri chip with a date is a Wayback release picked by that date."""
+    if source == "esri" and captured:
+        return "Esri World Imagery Wayback"
+    return SOURCE_NAMES.get(source or "", source or "image")
+
+
 def image_type(data: bytes) -> str:
     """Media type of chip bytes: earthgrep_tools sends JPEG since 29 Oct 2026, PNG before (and the fakes do)."""
     return "image/jpeg" if data[:3] == b"\xff\xd8\xff" else "image/png"

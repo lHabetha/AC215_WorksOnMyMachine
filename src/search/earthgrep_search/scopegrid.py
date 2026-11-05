@@ -16,6 +16,8 @@ is three passes over its ids (extent, block counts, scatter) with memory for one
 """
 
 import threading
+import time
+from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -26,13 +28,31 @@ from earthgrep_search.index import ROW_BYTES, Build
 from earthgrep_search.sites import unpack_ids
 
 BLOCK = 64  # cells per block side
+STARTED = time.time()  # temp files older than this process were left by an earlier one (clean_stale)
 
 
-def region_ids(build: Build, r: int, chunk: int = 1 << 24) -> list[np.ndarray]:
-    """The region's cell ids in row order, in chunks of about `chunk` (ids are 8-byte aligned in .bin)."""
+def clean_stale(out: Path) -> list[Path]:
+    """Delete the temp files (.{REGION}.{thread}.perm / .npz) a build interrupted by a crash or restart left in a
+    grid directory: up to 4 bytes per row each, never renamed into place. Only files older than this process, so a
+    build running now is never touched. Returns what was deleted."""
+    gone = []
+    for f in [*Path(out).glob(".*.perm"), *Path(out).glob(".*.npz")] if Path(out).is_dir() else []:
+        try:
+            if f.stat().st_mtime < STARTED:
+                f.unlink()
+                gone.append(f)
+        except FileNotFoundError:
+            continue
+    return gone
+
+
+def region_ids(build: Build, r: int, chunk: int = 1 << 24) -> Iterator[np.ndarray]:
+    """The region's cell ids in row order, in chunks of about `chunk` (ids are 8-byte aligned in .bin). A generator:
+    one chunk (plus the next cluster's ids) is in memory at a time, not the region's (3.5-7.6 GB of ids for Texas or
+    Quebec, which a mask on a remote layer used to hold per request)."""
     words = np.memmap(build.path / f"{build.regions[r]}.bin", dtype="<u8", mode="r")
     start, n = (build.offsets[r] + build.counts[r] * 64) // 8, build.counts[r]
-    out, c0 = [], 0
+    c0 = 0
     cum = np.cumsum(n)
     while c0 < len(n):
         c1 = max(c0 + 1, int(np.searchsorted(cum, (cum[c0 - 1] if c0 else 0) + chunk)))
@@ -40,9 +60,8 @@ def region_ids(build: Build, r: int, chunk: int = 1 << 24) -> list[np.ndarray]:
         tot = int(nn.sum())
         if tot:
             idx = np.repeat(ss - np.concatenate([[0], np.cumsum(nn)[:-1]]), nn) + np.arange(tot)
-            out.append(np.asarray(words[idx]))
+            yield np.asarray(words[idx])
         c0 = c1
-    return out
 
 
 def ids_at(build: Build, r: int, rows: np.ndarray) -> np.ndarray:
@@ -53,7 +72,7 @@ def ids_at(build: Build, r: int, rows: np.ndarray) -> np.ndarray:
     return np.asarray(words[(build.offsets[r, c] + build.counts[r, c] * 64) // 8 + (rows - row0[c])])
 
 
-def extents(chunks: list[np.ndarray]) -> np.ndarray:
+def extents(chunks: Iterable[np.ndarray]) -> np.ndarray:
     """int64 [Z, 6]: (zone, south, row_min, row_max, col_min, col_max) of the cells, per UTM zone."""
     ext: dict[int, list[int]] = {}
     for ids in chunks:
@@ -89,17 +108,22 @@ class Layout:
 
 def build_grid(build: Build, r: int, out: Path) -> None:
     """Write <out>/<REGION>.perm and .npz (see the module docstring); atomic per file pair."""
-    name = build.regions[r]
-    lay = Layout(extents(region_ids(build, r)))
+    write_grid(build.regions[r], lambda: region_ids(build, r), out)
+
+
+def write_grid(name: str, chunks: Callable[[], Iterable[np.ndarray]], out: Path) -> None:
+    """build_grid for any list of cell ids: chunks() yields them in row order (called three times); the change
+    store's regions use it too (earthgrep_search.history.scope)."""
+    lay = Layout(extents(chunks()))
     counts = np.zeros(lay.blocks, np.int64)
-    for ids in region_ids(build, r):
+    for ids in chunks():
         counts += np.bincount(lay.block_of(ids), minlength=lay.blocks)
     off = np.concatenate([[0], np.cumsum(counts)])
     out.mkdir(parents=True, exist_ok=True)
     tmp = out / f".{name}.{threading.get_ident()}"
     perm = np.memmap(f"{tmp}.perm", dtype="<u4", mode="w+", shape=(max(1, int(off[-1])),))
     cursor, start = off[:-1].copy(), 0
-    for ids in region_ids(build, r):
+    for ids in chunks():
         key = lay.block_of(ids)
         order = np.argsort(key, kind="stable")
         sk = key[order]

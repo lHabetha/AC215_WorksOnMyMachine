@@ -115,12 +115,16 @@ class HistoryStore:
         max_rows: int,
         top_cells: int,
         conditions: tuple[Condition, ...] = (),
+        rows: dict[str, np.ndarray] | None = None,
     ) -> ChangeResult:
-        """The cells of `regions` that crossed the lines between the two years (module docstring)."""
+        """The cells of `regions` that crossed the lines between the two years (module docstring). `rows` (a polygon
+        scope, earthgrep_search.history.scope): {store region: sorted row numbers}; then only those rows are read and
+        `regions` is ignored."""
         t0 = time.perf_counter()
         yf, yt = self.years.index(year_from), self.years.index(year_to)
         gained = direction == "gained"
-        reg = self.region_index(regions)
+        reg = self.region_index(regions) if rows is None else sorted(self.regions.index(r) for r in rows)
+        sel: dict[int, np.ndarray] = {}  # a scope: store region -> its rows inside the polygon
         q = np.asarray(q, np.float32)
         cf = self.centroids[:, yf].astype(np.float32) @ q
         ct = self.centroids[:, yt].astype(np.float32) @ q
@@ -134,7 +138,16 @@ class HistoryStore:
         # rows of each cluster inside the asked regions
         in_scope = np.zeros(len(self.regions), bool)
         in_scope[reg] = True
-        e_rows = np.where(in_scope[self.e_reg], self.e_count, 0)
+        if rows is None:
+            e_rows = np.where(in_scope[self.e_reg], self.e_count, 0)
+        else:  # each block's rows inside the polygon: a slice [e_lo, e_lo + e_rows) of the region's sorted list
+            e_rows = np.zeros(len(self.e_reg), np.int64)
+            e_lo = np.zeros(len(self.e_reg), np.int64)
+            for r in reg:
+                sel[r] = np.asarray(rows[self.regions[r]], np.int64)
+                e = np.flatnonzero(self.e_reg == r)
+                lo = np.searchsorted(sel[r], self.e_first[e])
+                e_lo[e], e_rows[e] = lo, np.searchsorted(sel[r], self.e_first[e] + self.e_count[e]) - lo
         run = np.concatenate([[0], np.cumsum(e_rows)])
         rows_c = run[self.start[1:]] - run[self.start[:-1]]
         cand = np.flatnonzero(possible & (rows_c > 0))
@@ -164,10 +177,15 @@ class HistoryStore:
                     got += int(rows_c[cand[i]])
                     i += 1
                 blocks = [
-                    (int(self.e_reg[e]), int(self.e_first[e]), int(self.e_count[e]))
+                    (
+                        int(self.e_reg[e]),
+                        int(self.e_first[e]),
+                        int(self.e_count[e]),
+                        None if rows is None else sel[int(self.e_reg[e])][e_lo[e] : e_lo[e] + e_rows[e]],
+                    )
                     for c in batch
                     for e in range(self.start[c], self.start[c + 1])
-                    if in_scope[self.e_reg[e]]
+                    if in_scope[self.e_reg[e]] and (rows is None or e_rows[e])
                 ]
                 for res in pool.map(
                     lambda b: self._block(b, yf, yt, q, Qc, conditions, gained, line_from, line_to), blocks
@@ -228,7 +246,7 @@ class HistoryStore:
 
     def _block(
         self,
-        block: tuple[int, int, int],
+        block: tuple[int, int, int, np.ndarray | None],
         yf: int,
         yt: int,
         q: np.ndarray,
@@ -238,11 +256,15 @@ class HistoryStore:
         line_from: float,
         line_to: float,
     ) -> tuple[np.ndarray, ...] | None:
-        """One (region, cluster) block: the rows past both lines and every condition, with their scores."""
-        r, first, count = block
+        """One (region, cluster) block: the rows past both lines and every condition, with their scores. With a
+        scope, only the block's rows `pick` (sorted row numbers of the region) are read."""
+        r, first, count, pick = block
         name = self.regions[r]
-        vf = decode(np.asarray(self.column(name, str(self.years[yf]))[first : first + count]))
-        vt = decode(np.asarray(self.column(name, str(self.years[yt]))[first : first + count]))
+        at = slice(first, first + count) if pick is None else pick
+        if pick is not None:
+            count = len(pick)
+        vf = decode(np.asarray(self.column(name, str(self.years[yf]))[at]))
+        vt = decode(np.asarray(self.column(name, str(self.years[yt]))[at]))
         sf, st = vf @ q, vt @ q
         ok = (st >= line_to) & (sf < line_from) if gained else (sf >= line_from) & (st < line_to)
         cond = np.zeros((count, len(conditions)), np.float32)
@@ -253,6 +275,6 @@ class HistoryStore:
         rows = np.flatnonzero(ok)
         if not len(rows):
             return None
-        ids = np.asarray(self.column(name, "ids")[first : first + count])[rows]
+        ids = np.asarray(self.column(name, "ids")[at])[rows]
         d = (st - sf if gained else sf - st)[rows]
         return ids, np.full(len(rows), r, np.int64), d, sf[rows], st[rows], cond[rows]

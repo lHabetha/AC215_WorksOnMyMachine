@@ -6,10 +6,12 @@ chip pipeline (the same imagery router and rate-limit cooldown: NAIP, orthophoto
 sized to the place itself rather than the concept's typical size and at chip_px_wide pixels, so it is usually sharper
 than the chip Haiku saw. The images go back as image blocks in the tool_result (ToolResult.blocks), each after a
 caption with its ref, source, metres per pixel and date. At most LOOK_PER_CALL places per call and
-min(settings.max_images, settings.look_max_images) images per message.
+min(settings.max_images, settings.look_max_images) images per message. The photos are of the year the check looks at
+(checking.check_time), or of `year`; a change round's result comes as two images, before and after.
 
 `relabel` writes the agent's own Label (source=agent) for places it looked at in this message (ctx.seen). It counts
-over Haiku's (earthgrep.chats.latest_labels), so refine, show and find_feedback use it, and a later check keeps it.
+over Haiku's (earthgrep.chats.latest_labels; per time: checking.labels_at), so refine, show and find_feedback use
+it, and a later check of the same time keeps it.
 Each relabel streams a check_result event and the round event again, so the app's list and map follow. The final
 message says that the agent overrode the image check (system prompt, `next`).
 
@@ -21,10 +23,11 @@ import base64
 import math
 from collections import Counter
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from earthgrep.agent_schemas import (
+    YEAR,
     CheckBias,
     CheckLabel,
     CheckResultData,
@@ -40,21 +43,21 @@ from earthgrep.agent_schemas import (
     new_id,
     tier_of,
 )
-from earthgrep.chats import latest_labels
 from earthgrep.runlog import get_logger
 from earthgrep_agents.backends import ChipUnavailable, ToolError
-from earthgrep_agents.chips import CHIP_MAX_M, CHIP_MIN_M, SOURCE_NAMES, image_type
+from earthgrep_agents.chips import CHIP_MAX_M, CHIP_MIN_M, SOURCE_NAMES, image_type, source_name
 from earthgrep_agents.v2.api import CheckItem, Sight, ToolContext, ToolResult
 from earthgrep_agents.v2.checker import _extent_m
 from earthgrep_agents.v2.prompting import prompt_version
 from earthgrep_agents.v2.schemas import Looked, LookIn, LookLabel, LookOut, Relabelled
-from earthgrep_agents.v2.tools.checking import chip_url
-from earthgrep_agents.v2.tools.common import ToolFail, example_refs, fail_result, load_search, resolve_refs
+from earthgrep_agents.v2.tools.checking import CheckTime, check_time, chip_url, labels_at
+from earthgrep_agents.v2.tools.common import ToolFail, example_refs, fail_result, load_search, resolve_refs, round_time
 from earthgrep_agents.v2.tools.search import result_item
 
 log = get_logger("agents")
 LOOK_MIN_M = 300.0  # narrowest default image: a small place still shows its surroundings
 YES = (CheckLabel.sure_yes, CheckLabel.likely_yes)
+Side = Literal["before", "after"]
 
 
 def look_width(place: Place, size_m: int | None) -> float:
@@ -77,11 +80,23 @@ def m_per_px(chip: dict[str, Any]) -> float | None:
 
 
 def caption(n: int, ref: str, looked: Looked) -> str:
-    src = SOURCE_NAMES.get(looked.source or "", looked.source or "image")
+    src = source_name(looked.source, looked.captured)
+    if looked.side:
+        ref = f"{ref} ({looked.side}, {looked.year})"
     line = f"Image {n}: {ref} · {src} · {looked.m_per_px:g} m per pixel" if looked.m_per_px else f"Image {n}: {ref}"
     line += f" · {looked.size_m:.0f} m wide" if looked.size_m else ""
     line += f" · taken {looked.captured}" if looked.captured else ""
     return line + ". North is up; the place is outlined in yellow (a ring marks a point)."
+
+
+def look_time(inp: LookIn, search: Search, rounds: list[Round], place: Place, ref: str) -> CheckTime:
+    """The time a ref is looked at: `year` if given, else its own round's (r2.15: round 2), else the latest round's
+    (check_time)."""
+    if inp.year is not None:
+        return CheckTime(None if inp.year == YEAR else inp.year)
+    by_n = {r.n: r for r in rounds}
+    rnd = by_n.get(int(ref[1:].split(".", 1)[0])) if ref.startswith("r") else None
+    return check_time(search, rnd or (rounds[-1] if rounds else None), place.origin is PlaceOrigin.example)
 
 
 class LookTool:
@@ -112,10 +127,14 @@ class LookTool:
                 ToolStatus.refused, f"not looked at in this message: {', '.join(unseen[:5])}",
                 "Call look with these refs in `places` first; relabel only what you have seen yourself.",
             )  # fmt: skip
-        labels = latest_labels(await ctx.store.labels_for_search(search.id))
+        # The labels of the time each ref is looked at (or, for a relabel, was seen in): labels_at.
+        when = {refs[r]: look_time(inp, search, rounds, places[refs[r]], r) for r in inp.places}
+        when |= {refs[r.ref]: CheckTime(s.year, s.year_from, s.direction) for r in inp.relabel
+                 if (s := ctx.seen.get(refs[r.ref])) is not None}  # fmt: skip
+        labels = labels_at(await ctx.store.labels_for_search(search.id), when)
         warnings: list[str] = []
         relabelled = await self._relabel(ctx, search, inp.relabel, refs, places, rounds, labels)
-        looked, blocks = await self._look(ctx, inp, refs, places, labels, warnings)
+        looked, blocks = await self._look(ctx, inp, refs, places, labels, warnings, search, rounds)
         left = self._cap(ctx) - ctx.look_images
         images = sum(lk.image is not None for lk in looked)
         if inp.places and not images and not relabelled:
@@ -155,45 +174,64 @@ class LookTool:
 
     async def _look(
         self, ctx: ToolContext, inp: LookIn, refs: dict[str, UUID], places: dict[UUID, Place],
-        labels: dict[UUID, Label], warnings: list[str],
+        labels: dict[UUID, Label], warnings: list[str], search: Search, rounds: list[Round],
     ) -> tuple[list[Looked], list[dict[str, Any]]]:  # fmt: skip
         """Fetches the images (at most what the message has left) and builds the caption + image blocks."""
-        todo = list(dict.fromkeys(inp.places))
+
+        def years(ref: str) -> list[tuple[Side | None, int | None]]:
+            """(side, year) per image of the ref: `year` if given, a change round's before/after pair, else the year
+            its check looks at (check_time)."""
+            if inp.year is not None:
+                return [(None, inp.year)]
+            when = look_time(inp, search, rounds, places[refs[ref]], ref)
+            if when.year_from is not None:
+                return [("before", when.year_from), ("after", when.year)]
+            return [(None, when.year)]
+
+        jobs = [(ref, side, y) for ref in dict.fromkeys(inp.places) for side, y in years(ref)]
         left = max(0, self._cap(ctx) - ctx.look_images)
-        if len(todo) > left:
-            warnings.append(f"only {left} look images left in this message: {', '.join(todo[left:])} not shown")
+        if len(jobs) > left:
+            gone = list(dict.fromkeys(r for r, _, _ in jobs[left:]))
+            warnings.append(f"only {left} look images left in this message: {', '.join(gone)} not shown")
         px = ctx.settings.chip_px_wide
 
-        async def one(ref: str) -> tuple[Looked, bytes | None]:
+        async def one(ref: str, side: Side | None, year: int | None) -> tuple[Looked, bytes | None, Sight | None]:
             p = places[refs[ref]]
+            when = look_time(inp, search, rounds, p, ref)
             lab = labels.get(p.id)
             base = Looked(
                 ref=ref, lon=round(p.lon, 5), lat=round(p.lat, 5), tier=tier_of(lab.label if lab else None),
-                label_by=lab.source.value if lab else None, reason=lab.reason if lab else None,
+                label_by=lab.source.value if lab else None, reason=lab.reason if lab else None, side=side, year=year,
             )  # fmt: skip
             if ctx.images is None:
-                return base.model_copy(update={"error": "images are not available on this server"}), None
+                return base.model_copy(update={"error": "images are not available on this server"}), None, None
             size = look_width(p, inp.size_m)
+            item = CheckItem(place_id=p.id, lon=p.lon, lat=p.lat, geometry=p.geometry)
             try:
-                chip = await ctx.images.chip(CheckItem(place_id=p.id, lon=p.lon, lat=p.lat, geometry=p.geometry), size,
-                                             px)  # fmt: skip
+                chip = await (
+                    ctx.images.chip(item, size, px) if year is None else ctx.images.chip(item, size, px, year)
+                )
             except (ChipUnavailable, ToolError) as e:
-                return base.model_copy(update={"error": str(e)[:200], "size_m": size}), None
+                return base.model_copy(update={"error": str(e)[:200], "size_m": size}), None, None
             captured = chip.get("captured")
             got = base.model_copy(
                 update={"source": chip.get("source"), "m_per_px": m_per_px(chip), "size_m": size,
                         "captured": str(captured)[:7] if captured else None},
             )  # fmt: skip
-            ctx.seen[p.id] = Sight(chip_id=chip.get("chip_id"), source=got.source, m_per_px=got.m_per_px)
-            return got, chip["image_bytes"]
+            return (
+                got,
+                chip["image_bytes"],
+                Sight(chip_id=chip.get("chip_id"), source=got.source, m_per_px=got.m_per_px, **when._asdict()),
+            )
 
-        later = [Looked(ref=r, lon=round(places[refs[r]].lon, 5), lat=round(places[refs[r]].lat, 5),
-                        error="no look images left in this message") for r in todo[left:]]  # fmt: skip
-        got = list(await asyncio.gather(*(one(r) for r in todo[:left])))
+        later = [Looked(ref=r, lon=round(places[refs[r]].lon, 5), lat=round(places[refs[r]].lat, 5), side=side,
+                        year=y, error="no look images left in this message") for r, side, y in jobs[left:]]  # fmt: skip
+        got = list(await asyncio.gather(*(one(*j) for j in jobs[:left])))
         looked: list[Looked] = []
         blocks: list[dict[str, Any]] = []
-        for lk, data in got:
-            if data is not None:
+        for lk, data, sight in got:
+            if data is not None and sight is not None:
+                ctx.seen[refs[lk.ref]] = sight  # a pair: the after image (the later one) is what a relabel rests on
                 ctx.look_images += 1
                 lk.image = len(blocks) // 2 + 1
                 blocks.append({"type": "text", "text": caption(lk.image, lk.ref, lk)})
@@ -228,6 +266,7 @@ class LookTool:
                 source=LabelSource.agent, reason=f"Agent looked ({img}): {r.reason}"[:300], bias=CheckBias.none,
                 prompt_version=prompt_version(), chip_id=sight.chip_id, round_id=rnd.id if rnd else None,
                 message_id=ctx.message_id, lon=places[pid].lon, lat=places[pid].lat, created_at=now,
+                year=sight.year or YEAR, year_from=sight.year_from, direction=sight.direction,
             )  # fmt: skip
             rows.append(lab)
             out.append(Relabelled(ref=r.ref, was=tier_of(was.label if was else None), now=r.label,
@@ -248,9 +287,11 @@ class LookTool:
                     image_source=sight.source, image_gsd_m=sight.m_per_px,
                 ),
             )  # fmt: skip
-        fresh = latest_labels(await ctx.store.labels_for_search(search.id))
+        fresh = await ctx.store.labels_for_search(search.id)
         for n in sorted(touched):
-            await self._round_event(ctx, search, by_n[n], places, fresh)
+            r = by_n[n]
+            at = {pid: check_time(search, r, p.origin is PlaceOrigin.example) for pid, p in places.items()}
+            await self._round_event(ctx, search, r, places, labels_at(fresh, at))
         log.info(
             "v2 relabel",
             extra={"run_id": ctx.run_id, "job_id": ctx.job_id, "search": str(search.id),
@@ -270,7 +311,7 @@ class LookTool:
             EventType.round,
             RoundData(
                 search_id=search.id, round_id=rnd.id, n=rnd.n, type=rnd.type,
-                resolution_m=scope.resolution_m if scope else rnd.resolution_m, results=items,
+                resolution_m=scope.resolution_m if scope else rnd.resolution_m, results=items, **round_time(rnd),
                 tier_counts=dict(Counter(it.tier for it in items)),
             ),
         )  # fmt: skip

@@ -2,7 +2,7 @@
 
 import pytest
 
-from earthgrep.agent_schemas import CantAnswerReason, ConceptCard, EventType, Resolution, ToolStatus
+from earthgrep.agent_schemas import CantAnswerReason, ConceptCard, EventType, Resolution, ToolStatus, search_line
 from earthgrep_agents.settings import AgentSettings
 from earthgrep_agents.v2.fakes import ListSink, make_context
 from earthgrep_agents.v2.schemas import SetScopeIn, SetScopeOut
@@ -85,7 +85,9 @@ async def test_partly_outside_searches_the_covered_part() -> None:
 @pytest.mark.parametrize(
     ("kw", "code"),
     [
-        ({"change_over_time": True}, CantAnswerReason.change_over_time),
+        ({"kind": "older_year", "year": 2016}, CantAnswerReason.year_not_served),
+        ({"kind": "change", "year_from": 2023, "year": 2019}, CantAnswerReason.year_not_served),
+        ({"kind": "change"}, CantAnswerReason.year_not_served),
         ({"visible": False, "visible_reason": "indoor use cannot be seen"}, CantAnswerReason.not_visible),
     ],
 )
@@ -127,10 +129,40 @@ async def test_unknown_terms_need_a_polygon_or_are_not_supported() -> None:
     assert out.regions == ["US-RI"]
 
 
-async def test_another_year_runs_on_2025_with_a_warning() -> None:
+async def test_a_named_year_on_a_newest_scope_warns() -> None:
     out, _, _ = await _run(["Texas"], user_words="solar farms in Texas in 2019")
     assert out.status is ToolStatus.ok
-    assert any("2019" in w and "2025" in w for w in out.warnings)
+    assert any("2019" in w and "older_year" in w for w in out.warnings)
+
+
+async def test_older_year_scope() -> None:
+    out, res, ctx = await _run(["Texas"], user_words="solar farms in Texas in 2019", kind="older_year", year=2019)
+    assert out.status is ToolStatus.ok
+    assert (out.kind, out.year, out.year_from) == ("older_year", 2019, None)
+    assert out.scope_line == "Texas · 2019 · 40 m"
+    assert not out.warnings
+    s = await ctx.store.get_search(res.search_id)  # type: ignore[attr-defined]
+    scope = await ctx.store.get_scope(s.scope_id)
+    assert (s.time_kind, s.year, scope.time_kind, scope.year) == ("older_year", 2019, "older_year", 2019)
+    # 2025 named as an older year is the newest year
+    out, _, _ = await _run(["Texas"], kind="older_year", year=2025)
+    assert (out.kind, out.year) == ("newest", 2025)
+
+
+async def test_change_scope() -> None:
+    out, res, ctx = await _run(
+        ["Maine"], user_words="forest lost in Maine since 2020", kind="change", year_from=2020, direction="lost",
+        resolution_m=Resolution.m320,
+    )  # fmt: skip
+    assert out.status is ToolStatus.ok
+    assert (out.kind, out.year_from, out.year, out.direction) == ("change", 2020, 2025, "lost")
+    assert out.scope_line == "Maine · 2020 → 2025, lost · 40 m"
+    assert any("40 m" in w for w in out.warnings)  # the change store is 40 m
+    s = await ctx.store.get_search(res.search_id)  # type: ignore[attr-defined]
+    scope = await ctx.store.get_scope(s.scope_id)
+    assert (scope.time_kind, scope.year_from, scope.year, scope.direction) == ("change", 2020, 2025, "lost")
+    assert int(scope.resolution_m) == 40
+    assert "2020 → 2025" in search_line(s, scope.label)
 
 
 async def test_changing_an_existing_search_keeps_its_handle() -> None:

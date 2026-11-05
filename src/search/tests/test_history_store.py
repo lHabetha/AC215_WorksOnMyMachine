@@ -2,19 +2,26 @@
 files, on a store built from synthetic 9-year layers; plus /v1/change answering from the store."""
 
 import json
+import os
+import threading
 import time
 
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
+from pyproj import Transformer
+from shapely.geometry import Polygon, mapping
 
 from earthgrep.aef import DIM, decode, quantise
-from earthgrep.grid import Cell, pack
+from earthgrep.grid import E0, Cell, pack
 from earthgrep_search.app import app
 from earthgrep_search.change import Condition
 from earthgrep_search.history.__main__ import main
 from earthgrep_search.history.build import YEARS
+from earthgrep_search.history.scope import StoreScopes
 from earthgrep_search.history.store import HistoryStore
+from earthgrep_search.scopes import ScopeTooBig
+from earthgrep_search.sites import unpack_ids
 
 TOKEN = {"X-Internal-Token": "test-token"}
 
@@ -172,3 +179,153 @@ def test_v1_change_from_store(monkeypatch, tmp_path, store_dir):
         # a resolution the store was not built from: exact path, off on this box
         r = c.post("/v1/change", json=body | {"layer_from": "l320-2019", "layer_to": "l320-2024"}, headers=TOKEN)
         assert r.status_code == 501
+
+
+# ---- polygon scopes (earthgrep_search.history.scope) ----
+
+HIST_ROW0 = 112_640  # first row of the store fixture's cells (AA-1: rows +0 .. +29, cols 6,400 .. 6,499)
+
+
+def utm_box(r0, r1, c0, c1, zone=19):
+    t = Transformer.from_crs(32600 + zone, 4326, always_xy=True)
+    xs = [E0 + c * 40 for c in (c0, c1, c1, c0)]
+    ys = [r * 40 for r in (r0, r0, r1, r1)]
+    return mapping(Polygon(list(zip(*t.transform(xs, ys), strict=True))))
+
+
+HBOX = utm_box(HIST_ROW0 + 5, HIST_ROW0 + 25, 6_410, 6_460)  # 20 x 50 cells of AA-1
+
+
+def in_hbox(ids) -> np.ndarray:
+    u = unpack_ids(np.asarray(ids, np.uint64))
+    rr, cc = u["row"] - HIST_ROW0, u["col"]
+    return (rr >= 5) & (rr < 25) & (cc >= 6_410) & (cc < 6_460)
+
+
+@pytest.mark.parametrize("direction", ["gained", "lost"])
+def test_store_change_inside_a_polygon(store_dir, tmp_path, direction):
+    path, types = store_dir
+    st = HistoryStore([path], threads=2)
+    ss = StoreScopes(tmp_path / "h", 10**9)
+    rows = ss.rows(st, HBOX, ["AA-1", "AA-2", "ZZ-9"])  # the scope's regions; ZZ-9 is not in the store
+    assert list(rows) == ["AA-1"]
+    ids = np.asarray(st.column("AA-1", "ids"))
+    assert in_hbox(ids[rows["AA-1"]]).all()
+    assert len(rows["AA-1"]) == int(in_hbox(ids).sum()) > 100
+    assert (tmp_path / "h" / st.build_id / "grid" / "AA-1.perm").is_file()
+    again = StoreScopes(tmp_path / "h", 10**9).rows(st, HBOX, ["AA-1"])  # from disk
+    np.testing.assert_array_equal(again["AA-1"], rows["AA-1"])
+    with pytest.raises(ScopeTooBig):
+        StoreScopes(tmp_path / "small", 10).rows(st, HBOX, ["AA-1"])
+
+    q = types[1].astype(np.float32)
+    lf = lt = 0.5
+    kw = {"direction": direction, "line_from": lf, "line_to": lt, "max_rows": 10**9, "top_cells": 10**6}
+    res = st.change(q, 2019, 2024, ["ALL"], rows=rows, **kw)
+    every = {i: v for i, v in brute(st, q, 2019, 2024, ["AA-1"]).items() if in_hbox([i])[0]}
+    if direction == "gained":
+        want = {i: b - a for i, (a, b) in every.items() if b >= lt and a < lf}
+    else:
+        want = {i: a - b for i, (a, b) in every.items() if a >= lf and b < lt}
+    assert len(want) > 3
+    assert sorted(res.ids.tolist()) == sorted(want)
+    assert res.stats["exact"]
+    assert res.stats["regions"] == ["AA-1"]
+    assert res.stats["cells_scanned"] <= len(rows["AA-1"])  # only the polygon's rows are read
+    got = dict(zip(res.ids.tolist(), res.change.tolist(), strict=True))
+    assert max(abs(got[i] - want[i]) for i in want) < 1e-5
+    full = st.change(q, 2019, 2024, ["AA-1"], **kw)  # the whole region's answer, cut to the polygon: the same
+    assert sorted(i for i in full.ids.tolist() if in_hbox([i])[0]) == sorted(want)
+    assert st.change(q, 2019, 2024, ["ALL"], rows={}, **kw).ids.tolist() == []
+
+
+def test_v1_change_with_a_scope(monkeypatch, tmp_path, store_dir):
+    path, types = store_dir
+    # the fixture's 2025 layer (<root>/index/l40-2025/b-2025/, the store's source) as the box's local layer
+    src = path.parent.parent / "index" / "l40-2025" / "b-2025"
+    local = tmp_path / "index" / "l40-2025" / "b-2025"
+    local.mkdir(parents=True)
+    for f in src.iterdir():
+        (local / f.name).symlink_to(f)
+    rng = np.random.default_rng(0)
+    (local / "centroids.f32").write_bytes(unit(rng.normal(size=(8, DIM))).astype("<f4").tobytes())
+    env = {
+        "EARTHGREP_INDEX_DIR": tmp_path / "index",
+        "EARTHGREP_LAYER": "l40-2025",
+        "EARTHGREP_CACHE_DIR": tmp_path / "cache",
+        "EARTHGREP_SCOPES": 1,
+        "EARTHGREP_SCOPES_DIR": tmp_path / "scopes",
+        "EARTHGREP_WORKERS": 1,
+        "SEARCH_INTERNAL_TOKEN": "test-token",
+        "EARTHGREP_HISTORY_DIRS": json.dumps([str(path)]),
+    }
+    for k, v in env.items():
+        monkeypatch.setenv(k, str(v))
+    q = types[1].astype(np.float32)
+    body = {"vector": q.tolist(), "layer_from": "l40-2019", "layer_to": "l40-2024", "line_from": 0.5}
+    body |= {"line_to": 0.5, "k_sites": 50, "merge_m": 0}
+    with TestClient(app) as c:
+        t0 = time.time()
+        while (c.app.state.search.history is None or c.app.state.search.build is None) and time.time() - t0 < 30:
+            time.sleep(0.05)
+        assert c.app.state.search.build is not None, c.get("/health").json().get("detail")
+        info = c.post("/v1/scopes", json={"geometry": HBOX, "layer": "l40-2025"}, headers=TOKEN).json()
+        assert info["regions"] == ["AA-1"]
+        r = c.post("/v1/change", json=body | {"scope_id": info["scope_id"]}, headers=TOKEN)
+        assert r.status_code == 200, r.text
+        out = r.json()
+        assert out["stats"]["scope_id"] == info["scope_id"]
+        assert out["stats"]["regions"] == ["AA-1"]
+        assert out["stats"]["cells_scanned"] <= info["cells"]
+        ids = [int(s["site_id"].rsplit(":", 1)[1]) for s in out["sites"]]
+        assert ids
+        assert in_hbox(ids).all()
+        every = brute(c.app.state.search.history, q, 2019, 2024, ["AA-1"])
+        best = max(b - a for i, (a, b) in every.items() if in_hbox([i])[0] and b >= 0.5 and a < 0.5)
+        assert out["sites"][0]["change"] == pytest.approx(best, abs=1e-5)
+        whole = c.post("/v1/change", json=body | {"regions": ["AA-1"]}, headers=TOKEN).json()
+        assert whole["stats"]["scope_id"] is None
+        assert whole["stats"]["cells_scanned"] > out["stats"]["cells_scanned"]
+        assert c.post("/v1/change", json=body | {"scope_id": "sc-nope"}, headers=TOKEN).status_code == 422
+
+
+def test_store_grids_warm_in_background_once(store_dir, tmp_path, monkeypatch):
+    """StoreScopes.warm builds every region's grid (largest first) after deleting stale temp files; a request racing
+    it waits for the region's build instead of building it a second time."""
+    from earthgrep_search.history import scope as hscope
+
+    path, _ = store_dir
+    st = HistoryStore([path], threads=2)
+    ss = StoreScopes(tmp_path / "h", 10**9)
+    grid = ss.dir(st) / "grid"
+    grid.mkdir(parents=True)
+    stale = [grid / ".AA-1.12345.perm", grid / ".AA-1.12345.npz"]
+    for f in stale:
+        f.write_bytes(b"x" * 100)
+        os.utime(f, (time.time() - 3600, time.time() - 3600))  # left by an earlier process
+    fresh = grid / ".BB-1.999.perm"  # a build of this process, running now: kept
+    fresh.write_bytes(b"x")
+
+    built: list[str] = []
+    real = hscope.write_grid
+
+    def slow(name, chunks, out):
+        built.append(name)
+        time.sleep(0.3)
+        real(name, chunks, out)
+
+    monkeypatch.setattr(hscope, "write_grid", slow)
+    t = threading.Thread(target=ss.warm, args=(st,))
+    t.start()
+    time.sleep(0.1)  # warm is building the largest region now
+    rows = ss.rows(st, HBOX, ["AA-1"])  # waits for (or builds) AA-1's grid; never both
+    t.join()
+    assert sorted(built) == sorted(st.regions)  # every region exactly once
+    assert built[0] == max(st.regions, key=lambda r: st.rows[r])
+    assert not any(f.exists() for f in stale)
+    assert fresh.exists()
+    assert ss.progress == {"build_id": st.build_id, "regions": len(st.regions), "built": len(st.regions), "done": True}
+    ids = np.asarray(st.column("AA-1", "ids"))
+    assert len(rows["AA-1"]) == int(in_hbox(ids).sum())
+    ss.warm(st)  # all on disk: nothing is built again
+    assert len(built) == len(st.regions)

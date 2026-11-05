@@ -70,3 +70,12 @@ no examples; use another source.
 
 Several sources can run in parallel in one turn. Use web search freely to find the right OSM tag, a list of
 examples or what a word means.
+
+## Older years and change
+
+Examples describe the ground today. On an older-year or change search, code tests which accepted examples already
+stood there in the years searched (their data then and in 2025 agree) and counts only those: `existed`, and
+`ready` / `can_search` count them too. When too few existed, look for older ones: Wikidata with an inception or
+opening date before the year, or named places from the web. For a change with two things ("farmland turned into
+solar farms"), the earlier thing gets its own search with its own examples, named later in `search(was=...)`.
+

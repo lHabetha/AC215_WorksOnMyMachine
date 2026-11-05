@@ -41,7 +41,7 @@ from earthgrep.runlog import get_logger
 from earthgrep_tools import naip
 from earthgrep_tools.cache import key_hash
 from earthgrep_tools.context import ToolContext, ToolError, resolve
-from earthgrep_tools.models import BBox, Chip, encode_rgb
+from earthgrep_tools.models import BBox, Chip, encode_rgb, in_year_window, year_window
 from earthgrep_tools.naip import FULL, coverage
 
 log = get_logger("tools")
@@ -155,11 +155,20 @@ def _year(item_id: str) -> int:
     return d.year if d else 0
 
 
+MIN_YEAR = 2010  # oldest year a chip can be asked for (the searches cover 2017-2025)
+
+
 async def imagery_chip(
-    lon: float, lat: float, size_m: float = 400, px: int = 512, ctx: ToolContext | None = None
+    lon: float,
+    lat: float,
+    size_m: float = 400,
+    px: int = 512,
+    ctx: ToolContext | None = None,
+    year: int | None = None,
 ) -> Chip:
     """A north-up RGB chip of size_m x size_m on the ground around (lon, lat), px x px PNG, from the sharpest source
-    that covers the point (sources.py). No coverage -> Chip with png_bytes None and a reason."""
+    that covers the point (sources.py). With `year`, only an image captured within a year of it (models.year_window:
+    NAIP of that time, Esri Wayback, Sentinel-2 of that year). No coverage -> Chip with png_bytes None and a reason."""
     ctx = resolve(ctx)
     if not (MIN_SIZE_M <= size_m <= MAX_SIZE_M):
         raise ToolError("imagery", f"size_m must be {MIN_SIZE_M:.0f}-{MAX_SIZE_M:.0f} m, got {size_m}")
@@ -167,13 +176,20 @@ async def imagery_chip(
         raise ToolError("imagery", f"px must be {MIN_PX}-{MAX_PX}, got {px}")
     if not (-180 <= lon <= 180 and -85 <= lat <= 85):
         raise ToolError("imagery", f"bad coordinates lon={lon} lat={lat}")
+    if year is not None and not (MIN_YEAR <= year <= date.today().year):
+        raise ToolError("imagery", f"year must be {MIN_YEAR}-{date.today().year}, got {year}")
     from earthgrep_tools.sources import routed_chip
 
-    return await routed_chip(ctx, lon, lat, size_m, px)
+    if year is None:
+        return await routed_chip(ctx, lon, lat, size_m, px)
+    return await routed_chip(ctx, lon, lat, size_m, px, year)
 
 
-async def naip_chip(ctx: ToolContext, lon: float, lat: float, size_m: float, px: int) -> Chip:
-    """The NAIP source: a chip from NAIP alone (outside the US, or no NAIP since naip_since -> Chip with a reason)."""
+async def naip_chip(ctx: ToolContext, lon: float, lat: float, size_m: float, px: int, year: int | None = None) -> Chip:
+    """The NAIP source: a chip from NAIP alone (outside the US, or no NAIP since naip_since -> Chip with a reason).
+    With `year`: from the campaign nearest that year within models.year_window (_year_chip)."""
+    if year is not None:
+        return await _year_chip(ctx, lon, lat, size_m, px, year)
     if ctx.settings.imagery_backend == "direct":
         index = await _direct_index(ctx)
         if index is not None:
@@ -260,12 +276,72 @@ async def _read_items(ctx: ToolContext, items: list[naip.NaipItem], merc: BBox, 
 
 
 async def _direct_chip(ctx: ToolContext, index: naip.NaipIndex, lon: float, lat: float, size_m: float, px: int) -> Chip:
-    import numpy as np
-
     cid = chip_id_for(lon, lat, size_m, px, f"direct:{index.name}")
     cached = await get_chip(cid, ctx)
     if cached is not None:
         return cached
+    _, wgs = chip_square(lon, lat, size_m)
+    return await _items_chip(ctx, cid, lon, lat, size_m, px, index.lookup(wgs), _no_imagery(ctx.settings.naip_since))
+
+
+# ---- a year: the campaign nearest it (STAC search + the direct reads) ---------------------------------------------
+# The footprint index keeps only the newest item per quarter quad since naip_since, so older campaigns are not in it.
+# For a year, the Planetary Computer STAC API (`pc_stac_url`) lists every campaign over the chip (checked live 5 Nov
+# 2026 near Worcester MA: 2012, 2014, 2016, 2018, 2021 and 2023 items, with proj:epsg, gsd and the COG href; older
+# ids spell the gsd ".6" or "1", so dates and gsd come from the properties, not the id). One search per chip (cached
+# 24 h), on either backend; the COGs are then read as in `direct`. (The tiler's mosaic search would take a
+# t_intersects datetime filter too, also checked, but it is the rate-limited path.)
+
+
+def _stac_items(fc: dict[str, Any], year: int) -> list[naip.NaipItem]:
+    """NaipItems of a STAC FeatureCollection captured within year_window(year): the campaign nearest the year first,
+    then newest."""
+    out = []
+    for f in fc.get("features", []):
+        p, href = f.get("properties", {}), (f.get("assets", {}).get("image") or {}).get("href")
+        if not href or not f.get("bbox") or not p.get("datetime") or not p.get("proj:epsg"):
+            continue
+        captured = date.fromisoformat(p["datetime"][:10])
+        if in_year_window(captured, year):
+            b = [float(v) for v in f["bbox"][:4]]
+            item = naip.NaipItem(f["id"], href, (b[0], b[1], b[2], b[3]), captured, int(p["proj:epsg"]),
+                                 round(float(p.get("gsd") or 0.6), 2))  # fmt: skip
+            out.append(item)
+    return sorted(out, key=lambda i: (abs(i.captured.year - year), -i.captured.toordinal(), i.id))
+
+
+async def _year_chip(ctx: ToolContext, lon: float, lat: float, size_m: float, px: int, year: int) -> Chip:
+    s = ctx.settings
+    cid = chip_id_for(lon, lat, size_m, px, f"stac-year:{year}")
+    cached = await get_chip(cid, ctx)
+    if cached is not None:
+        return cached
+    _, wgs = chip_square(lon, lat, size_m)
+    lo, hi = year_window(year)
+    body = {
+        "collections": ["naip"],
+        "bbox": list(wgs),
+        "datetime": f"{lo.isoformat()}T00:00:00Z/{hi.isoformat()}T23:59:59Z",
+        "limit": 50,
+    }
+    key = key_hash("naip-stac", s.pc_stac_url, body)
+    fc = await ctx.cache.get_json("naip", key)
+    if fc is None:
+        async with ctx.semaphore("pc", s.pc_max_concurrency):
+            r = await ctx.request("pc", "POST", f"{s.pc_stac_url}/search", json=body, timeout_s=s.pc_timeout_s)
+        fc = {"features": r.json().get("features", [])}
+        await ctx.cache.set_json("naip", key, fc)
+    none = f"no NAIP imagery from {lo.year}-{hi.year} at this point"
+    return await _items_chip(ctx, cid, lon, lat, size_m, px, _stac_items(fc, year), none)
+
+
+async def _items_chip(
+    ctx: ToolContext, cid: str, lon: float, lat: float, size_m: float, px: int, items: list[naip.NaipItem], none: str
+) -> Chip:
+    """The chip from `items` (in preference order), read directly from the blob store; Chip with reason `none` if no
+    item has pixels there."""
+    import numpy as np
+
     base: dict[str, Any] = {
         "chip_id": cid,
         "lon": lon,
@@ -275,9 +351,8 @@ async def _direct_chip(ctx: ToolContext, index: naip.NaipIndex, lon: float, lat:
         "gsd_m": size_m / px,
     }
     merc, wgs = chip_square(lon, lat, size_m)
-    items = index.lookup(wgs)
     if not items:
-        chip = Chip(**base, reason=_no_imagery(ctx.settings.naip_since))
+        chip = Chip(**base, reason=none)
         await _store(ctx, chip)
         return chip
     order, first_full = naip.choose_items(items, wgs)
@@ -291,7 +366,7 @@ async def _direct_chip(ctx: ToolContext, index: naip.NaipIndex, lon: float, lat:
             layers = layers + await _read_items(ctx, rest, merc, px)
             img, used = naip.mosaic(layers)
     if img is None:
-        chip = Chip(**base, reason=_no_imagery(ctx.settings.naip_since))
+        chip = Chip(**base, reason=none)
         await _store(ctx, chip)
         return chip
     alpha = img[..., 3] > 0

@@ -803,6 +803,33 @@
     0 0 0 3px var(--tc, transparent);
   user-select: none;
 }
+/* A change check: before and after side by side (stacked on a phone), each scaled to half the frame. */
+.eg2 .viewer-pair {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.eg2 .viewer-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+}
+.eg2 .viewer-pair .viewer-side img {
+  max-width: min(100%, calc(50vw - 24px));
+  max-height: calc(100dvh - 200px);
+}
+@media (max-width: 640px) {
+  .eg2 .viewer-pair .viewer-side img {
+    max-width: calc(100vw - 32px);
+    max-height: calc(50dvh - 110px);
+  }
+}
+.eg2 .viewer-side figcaption {
+  font-size: 13px;
+}
 .eg2 .viewer-fig figcaption {
   display: flex;
   flex-direction: column;
@@ -1088,6 +1115,251 @@
 }
 .eg2 .map-legend [data-tier="likely_no"] .legend-dot {
   opacity: 0.4;
+}
+
+/* ---------- the year of the map's photo, over the zoom buttons (YearSlider.tsx) ---------- */
+/* Folded: only the year, like the map's other labels. Unfolded: the box grows up and to the left into a slider. */
+.eg2 .year-ctrl {
+  --year-w: min(300px, calc(100vw - 32px));
+}
+/* Two rows: the slider (0fr folded, its own height unfolded; the date may take two lines) over the year (28 px folded,
+   0 unfolded). Rows and width move together, so the box grows smoothly from the year into the slider. */
+.eg2 .year-pill {
+  --fold-w: 50px;
+  display: grid;
+  grid-template-rows: 0fr 28px;
+  justify-items: end;
+  width: var(--fold-w);
+  overflow: hidden;
+  border-radius: 8px;
+  background: rgb(var(--ground-rgb) / 0.82);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink);
+  font-size: 12px;
+  transition:
+    width 260ms var(--ease-out),
+    grid-template-rows 260ms var(--ease-out),
+    background-color 260ms var(--ease-out);
+}
+.eg2 .year-pill[data-change] {
+  --fold-w: 104px;
+}
+.eg2 .year-pill[data-open] {
+  grid-template-rows: 1fr 0px;
+  width: var(--year-w);
+  background: rgb(var(--ground-rgb) / 0.9);
+}
+.eg2 .year-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: var(--fold-w);
+  height: 28px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 500;
+  transition: opacity 140ms var(--ease-out);
+}
+.eg2 .year-label > span {
+  color: var(--muted);
+}
+.eg2 .year-label > span[data-on] {
+  color: var(--ink);
+}
+.eg2 .year-label > .year-arrow {
+  color: var(--muted);
+  font-weight: 400;
+}
+.eg2 .year-pill[data-open] .year-label {
+  opacity: 0;
+  pointer-events: none;
+}
+/* The year's photo is being looked up (the map still shows the one before): the year dimmed, a pulsing dot as on a
+   running tool. */
+.eg2 .year-label[data-pending] > span[data-on] {
+  color: var(--muted);
+}
+.eg2 .year-wait {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  margin-right: -10px; /* beside the year, which stays centred */
+  border-radius: 50%;
+  background: var(--phosphor);
+  animation: eg2-pulse 1.2s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .eg2 .year-wait {
+    animation: none;
+  }
+}
+.eg2 .year-panel {
+  min-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 120ms var(--ease-out);
+}
+.eg2 .year-pill[data-open] .year-panel {
+  opacity: 1;
+  transition: opacity 200ms var(--ease-out) 90ms;
+}
+.eg2 .year-inner {
+  width: var(--year-w);
+  padding: 7px 12px 6px;
+}
+.eg2 .year-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 20px;
+  margin: 0;
+  color: var(--ink-2);
+  line-height: 20px;
+}
+.eg2 .year-now {
+  flex: 1;
+  min-width: 0;
+}
+.eg2 .year-now strong {
+  color: var(--ink);
+  font-weight: 500;
+}
+.eg2 .year-swap {
+  flex: none;
+  height: 20px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 6px;
+  background: rgb(var(--accent-rgb) / 0.12);
+  color: var(--phosphor);
+  font: inherit;
+  font-weight: 500;
+}
+@media (hover: hover) {
+  .eg2 .year-swap:hover {
+    background: rgb(var(--accent-rgb) / 0.2);
+  }
+}
+/* The track and its thumb; the ticks below sit under the thumb's centre at each year. */
+.eg2 .year-range {
+  --thumb: 14px;
+  display: block;
+  width: 100%;
+  height: 22px;
+  margin: 2px 0 0;
+  background: none;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+}
+.eg2 .year-range::-webkit-slider-runnable-track {
+  height: 2px;
+  border-radius: 1px;
+  background: rgb(var(--ink-rgb) / 0.25);
+}
+.eg2 .year-range::-moz-range-track {
+  height: 2px;
+  border-radius: 1px;
+  background: rgb(var(--ink-rgb) / 0.25);
+}
+.eg2 .year-range::-webkit-slider-thumb {
+  width: var(--thumb);
+  height: var(--thumb);
+  margin-top: calc(1px - var(--thumb) / 2);
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: 0 0 0 3px rgb(var(--ground-rgb) / 0.9);
+  -webkit-appearance: none;
+  appearance: none;
+}
+.eg2 .year-range::-moz-range-thumb {
+  width: var(--thumb);
+  height: var(--thumb);
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: 0 0 0 3px rgb(var(--ground-rgb) / 0.9);
+}
+.eg2 .year-range:focus-visible {
+  outline: none;
+}
+.eg2 .year-range:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 2px var(--phosphor);
+}
+.eg2 .year-range:focus-visible::-moz-range-thumb {
+  box-shadow: 0 0 0 2px var(--phosphor);
+}
+.eg2 .year-ticks {
+  display: flex;
+  justify-content: space-between;
+  height: 14px;
+  padding: 0 7px; /* half the thumb: the first and last tick under its centre at the ends */
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1;
+}
+.eg2 .year-ticks > span {
+  position: relative;
+  width: 0;
+}
+.eg2 .year-ticks i {
+  position: absolute;
+  top: -9px;
+  left: -1px;
+  width: 2px;
+  height: 4px;
+  border-radius: 1px;
+  background: rgb(var(--ink-rgb) / 0.3);
+}
+.eg2 .year-ticks b {
+  position: absolute;
+  top: 2px;
+  left: 0;
+  font-weight: 400;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+.eg2 .year-ticks > span:first-child b {
+  transform: translateX(-7px);
+}
+.eg2 .year-ticks > span:last-child b {
+  transform: translateX(calc(7px - 100%));
+}
+/* A change search's two years: marked on the track in the accent colour. */
+.eg2 .year-ticks > span[data-mark] i {
+  top: -11px;
+  left: -3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--phosphor);
+}
+.eg2 .year-ticks > span[data-mark] b,
+.eg2 .year-ticks > span[data-on] b {
+  color: var(--ink);
+}
+/* Phones: a thumb a finger can hold. */
+@media (pointer: coarse) {
+  .eg2 .year-range {
+    --thumb: 20px;
+    height: 28px;
+  }
+  .eg2 .year-ticks {
+    padding: 0 10px;
+  }
+  .eg2 .year-ticks > span:first-child b {
+    transform: translateX(-10px);
+  }
+  .eg2 .year-ticks > span:last-child b {
+    transform: translateX(calc(10px - 100%));
+  }
 }
 
 /* ---------- a new chat ---------- */

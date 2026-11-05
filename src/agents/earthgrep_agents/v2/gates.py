@@ -134,7 +134,7 @@ class G4:
     async def __call__(self, ctx: ToolContext, tool: str, inp: ToolIn) -> GateVerdict | None:
         if not isinstance(inp, SearchIn) or (search := await _target(ctx, inp)) is None:
             return None
-        fp = await plan_fingerprint(ctx.store, search.id, inp.type)
+        fp = await plan_fingerprint(ctx.store, search.id, inp.type, inp.was, inp.was_year)
         same = next((r for r in await ctx.store.list_rounds(search.id) if r.fingerprint == fp), None)
         if fp is None or same is None:
             return None

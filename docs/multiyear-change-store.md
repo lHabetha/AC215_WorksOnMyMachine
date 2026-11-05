@@ -76,6 +76,39 @@ k-th best cell, the answer is exact (`stats.exact`). On the search box the store
 `/mnt/index/history/<build_id>/` by `history-sync.service` (`infra/aws/search/deploy.sh history`), at every boot
 after the index.
 
+## In the agent (phase 3)
+
+`set_scope(kind="change", year_from=..., year=..., direction=...)` opens a change search; its `search` round calls
+`POST /v1/change` with the examples' mean and each year's line (docs/decisions.md D35). `kind="older_year"` runs the
+usual search on that year's layer from S3.
+
+## Polygons and older years on the search box (5 Nov 2026)
+
+- **Change queries in a polygon.** `POST /v1/change` takes an optional `scope_id` (a polygon stored by
+  `POST /v1/scopes`, on any layer); it then reads only the store rows of cells inside the polygon, and `regions` is
+  ignored. Each store region gets the same 2.56 km block grid as the masks (4 bytes per store row, built for every
+  region in a start-up thread once the store loads, largest first, ~30 s per 48 M rows; a request that comes first
+  builds or waits for its own regions; under `.scopes/history/<build_id>/grid/`; `/health` shows
+  `history.scope_grids`), so a county reads its own rows, not its state's
+  (`earthgrep_search.history.scope`). The exact path without the store answers 422 to a `scope_id`.
+- **Older years from S3 with a cache.** The mirror of the S3-only layers (`/mnt/index/.remote`) now has a cap,
+  `EARTHGREP_MIRROR_MAX_GB` (200 on the box), and a floor on the NVMe's free space, `EARTHGREP_MIRROR_MIN_FREE_GB`
+  (50 on the box, 10 by default). Data comes in 16 KiB pages; least recently used 1 MiB chunks are evicted (holes
+  punched, bitmaps cleared) and fetched again when needed. A running query pins what it reads, so eviction never
+  touches a scan in progress; when everything left is pinned by other running queries the query gets 503 with
+  `Retry-After: 60`; at the disk's free-space floor (other files fill the NVMe) or when its own data exceeds the cap
+  it gets 503 without Retry-After, and the message says which (`earthgrep_search.remote.CacheFull.reason`).
+  `/health`'s `mirror` shows `free_bytes`, `min_free_bytes` and `at_floor`, read without the cache's lock.
+  The COG block cache of `/v1/vectors` is on the 100 GB root disk: 40 GB for the current year's reader, and one
+  shared 10 GB / 8-block budget for all other years' readers (`EARTHGREP_BLOCK_CACHE_OTHER_DISK_GB`, `_OTHER_RAM`). Existing mirrors in the old format are deleted at start-up.
+- **Polygons on older years.** `POST /v1/scopes` works on a remote layer: the touched regions come from the local
+  2025 layer's extents (region ids are the same in every year), their cell ids (1/9 of the bytes) are fetched, and the
+  mask is made as on a local layer. A scope made on 2025 also works for a search on an older year (the same polygon's
+  mask is made there on first use). A masked scan fetches only its own cells' vectors and ids. So a county in Texas
+  reads about Texas's ids once (~3.5 GB at 40 m, [calc]) plus a few percent of its vectors (cells inside a cluster
+  are stored tile by tile, so a county's cells sit together in each block; [calc]), not all of Texas.
+  These numbers are estimates and have not been measured on AWS.
+
 ## Phases
 
 1. Infrastructure: the storage test, the build VM, and the scripts for the build and for the search box. Checkpoint
