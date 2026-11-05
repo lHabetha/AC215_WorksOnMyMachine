@@ -139,7 +139,9 @@ async def routed_chip(
     """The first chip that covers enough of the square, else the best partial chip, else a Chip whose reason lists
     why each source had nothing. A source that fails (ToolError) is skipped, except a rate limit (429, a 403 from the
     sharpest source, "rate limit"): that is raised at once, so the caller backs off and retries the sharp source
-    rather than quietly getting a 10 m image. If every source failed, the first error is raised. A chip from a later
+    rather than quietly getting a 10 m image. Esri Wayback's metadata failing (also a 429, or its breaker open) is a
+    plain failure (esri.WaybackUnavailable, no status): waiting for it would hold the caller up to its chip wait for a
+    date lookup that Sentinel-2 can stand in for. If every source failed, the first error is raised. A chip from a later
     source than the sharpest is logged ("imagery fallback"), so a broken sharp source shows up in the logs.
     With `year`, only the sources that can pick an image by its capture date (fetch_year: NAIP, Esri Wayback,
     Sentinel-2) are tried, and a chip whose `captured` is not within models.year_window(year) counts as no imagery."""

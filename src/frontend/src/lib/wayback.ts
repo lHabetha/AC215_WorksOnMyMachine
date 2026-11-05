@@ -1,9 +1,12 @@
 // Aerial imagery of an older year for /app2's year slider (YearSlider.tsx). Esri World Imagery Wayback keeps every
 // release of World Imagery since Feb 2014 (allowed for this non-commercial use, the Esri decision); each release has a
 // metadata service that gives the REAL capture date of the photo at a point. A release named "2017" can show a 2011
-// photo (Worcester, MA), so a year is matched by capture date, never by release date: the release whose photo at the
-// map centre was taken closest to the year, within +-1 year. With none, the Sentinel-2 cloudless mosaic of that year
-// (EOX, 10 m) instead, and the date text says so. 2025 (the newest year) is today's basemap, unchanged.
+// photo (Worcester, MA), so a year is matched by capture date, never by release date. The rule is the backend's too
+// (src/tools/earthgrep_tools/esri.py candidates/closest, docs/imagery.md "Which Wayback release"), so the map shows the
+// release the agent checked: ask the candidates() at once at the map centre rounded to 0.001 deg (~100 m); of the
+// photos captured within +-1 year of the year, the one closest to 1 July of the year wins, a tie the newer release.
+// With none, the Sentinel-2 cloudless mosaic of that year (EOX, 10 m) instead, and the date text says so. 2025 (the
+// newest year) is today's basemap, unchanged.
 //
 // Endpoints (each checked with curl on 5 Nov 2026, all answer with open CORS):
 // - WAYBACK_CONFIG: the list of releases, {release number: {itemTitle "World Imagery (Wayback 2014-02-20)",
@@ -51,7 +54,7 @@ export function parseReleases(config: Record<string, ConfigEntry>): Release[] {
 
 /** The releases asked for a year's photo: the first of each quarter of the year and of the next one, and of each half
  * of the year after (a photo is published months to ~2 years after it is taken: near Worcester, MA the May 2017 photo
- * is in the releases of Jun 2018 - May 2019); no earlier release can hold one of that year. At most 10. */
+ * is in the releases of Jun 2018 - May 2019). At most 10; the backend's esri.candidates() asks the same. */
 export function candidates(releases: readonly Release[], year: number): Release[] {
   const spans: [string, string][] = [];
   const month = (y: number, m: number) => (m > 12 ? `${y + 1}-01-01` : `${y}-${String(m).padStart(2, "0")}-01`);
@@ -100,15 +103,18 @@ export interface Probe {
   capture: Capture | null;
 }
 
-/** The release whose photo was taken closest to the middle of the year, its capture year within +-1 of the year; a
- * tie goes to the newer release. Null when none is that close. */
+/** The newer of two releases (by date, then number, as the backend sorts them). */
+const newer = (a: Release, b: Release) => a.date > b.date || (a.date === b.date && a.num > b.num);
+
+/** The release whose photo was taken closest to 1 July of the year, its capture year within +-1 of the year; a tie
+ * goes to the newer release. Null when none is that close. The backend's esri.closest() picks the same. */
 export function closest(year: number, probes: readonly Probe[]): { release: Release; capture: Capture } | null {
-  const mid = days(`${year}-07-02`);
+  const mid = days(`${year}-07-01`);
   let best: { release: Release; capture: Capture; d: number } | null = null;
   for (const p of probes) {
     if (!p.capture || Math.abs(Number(p.capture.date.slice(0, 4)) - year) > 1) continue;
     const d = Math.abs(days(p.capture.date) - mid);
-    if (!best || d < best.d || (d === best.d && p.release.date > best.release.date))
+    if (!best || d < best.d || (d === best.d && newer(p.release, best.release)))
       best = { release: p.release, capture: p.capture, d };
   }
   return best && { release: best.release, capture: best.capture };
@@ -165,8 +171,11 @@ export function dateWords(img: YearImagery | null): string {
 
 // ---- fetching (cached: a release's photo at a point never changes) ----
 
-export type Fetch = (url: string) => Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }>;
-const defaultFetch: Fetch = (url) => fetch(url);
+export type Fetch = (
+  url: string,
+  init?: { signal?: AbortSignal },
+) => Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }>;
+const defaultFetch: Fetch = (url, init) => fetch(url, init);
 
 let releasesPromise: Promise<Release[]> | null = null;
 const byNum = new Map<number, Release>();
@@ -195,23 +204,42 @@ export function waybackTileUrl(num: number, z: number, y: number, x: number): st
 
 const captures = new Map<string, Promise<Capture | null>>();
 
-/** The photo of a release at a point (rounded to ~100 m) and zoom's layer; throws when the service cannot be read. */
-export function captureAt(r: Release, lat: number, lon: number, layer: number, get: Fetch = defaultFetch) {
+/** The photo of a release at a point (rounded to ~100 m) and zoom's layer; throws when the service cannot be read.
+ * `signal` aborts the request (a lookup superseded by a newer one); the aborted answer is forgotten at once, so the
+ * next lookup at the same spot asks again. */
+export function captureAt(
+  r: Release,
+  lat: number,
+  lon: number,
+  layer: number,
+  get: Fetch = defaultFetch,
+  signal?: AbortSignal,
+) {
   const key = `${r.num}/${layer}/${lat.toFixed(3)},${lon.toFixed(3)}`;
   let p = captures.get(key);
   if (!p) {
-    p = get(captureUrl(r, Number(lat.toFixed(3)), Number(lon.toFixed(3)), layer)).then(async (res) => {
+    const url = captureUrl(r, Number(lat.toFixed(3)), Number(lon.toFixed(3)), layer);
+    const asked = get(url, signal && { signal }).then(async (res) => {
       if (!res.ok) throw new Error(`Wayback metadata ${r.num}: ${res.status}`);
       const json = await res.json();
       if ((json as { error?: unknown })?.error) throw new Error(`Wayback metadata ${r.num}: error`);
       return parseCapture(json);
     });
-    p.catch(() => captures.delete(key)); // not cached: asked again next time
+    const forget = () => {
+      if (captures.get(key) === asked) captures.delete(key); // not cached: asked again next time
+    };
+    asked.catch(forget);
+    signal?.addEventListener("abort", forget, { once: true });
     if (captures.size > 2000) captures.clear();
-    captures.set(key, p);
+    captures.set(key, asked);
+    p = asked;
   }
   return p;
 }
+
+/** What was last shown for a year at a spot (year, layer, centre to ~100 m): a lookup there in which some releases
+ * did not answer in time keeps it, so a slow probe does not switch the map to another release and back. */
+const chosen = new Map<string, YearImagery>();
 
 /** What the map shows for a year at a centre and zoom. */
 export async function imageryFor(
@@ -221,12 +249,13 @@ export async function imageryFor(
   zoom: number,
   get: Fetch = defaultFetch,
   probeMs = PROBE_MS,
+  signal?: AbortSignal,
 ): Promise<YearImagery> {
   const layer = metadataLayer(zoom);
   if (year >= LATEST_YEAR) {
     try {
       const newest = (await loadReleases(get)).at(-1);
-      const capture = newest && zoom >= MIN_PHOTO_ZOOM ? await captureAt(newest, lat, lon, layer, get) : null;
+      const capture = newest && zoom >= MIN_PHOTO_ZOOM ? await captureAt(newest, lat, lon, layer, get, signal) : null;
       return { kind: "today", capture };
     } catch {
       return { kind: "today", capture: null };
@@ -244,7 +273,7 @@ export async function imageryFor(
     asked.map((release) => {
       let timer: ReturnType<typeof setTimeout> | undefined;
       return Promise.race([
-        captureAt(release, lat, lon, layer, get).then(
+        captureAt(release, lat, lon, layer, get, signal).then(
           (capture): Probe | null => ({ release, capture }),
           () => null,
         ),
@@ -253,14 +282,25 @@ export async function imageryFor(
     }),
   );
   const answered = probes.filter((p): p is Probe => p !== null);
+  const spot = `${year}/${layer}/${lat.toFixed(3)},${lon.toFixed(3)}`;
+  const before = chosen.get(spot);
+  if (answered.length < asked.length && before) return before;
   const best = closest(year, answered);
-  if (best) return { kind: "wayback", ...best };
-  return { kind: "sentinel", sentinel: sentinel(year), why: answered.length ? "no-photo" : "unavailable" };
+  const img: YearImagery = best
+    ? { kind: "wayback", ...best }
+    : { kind: "sentinel", sentinel: sentinel(year), why: answered.length ? "no-photo" : "unavailable" };
+  if (answered.length && !signal?.aborted) {
+    if (chosen.size > 500) chosen.clear();
+    chosen.set(spot, img);
+  }
+  return img;
 }
 
-/** Tests: forget the cached config and photos. */
-export function resetWayback() {
+/** Tests: forget the cached config, photos and choices; "photos": only the photos. */
+export function resetWayback(what: "all" | "photos" = "all") {
+  captures.clear();
+  if (what === "photos") return;
   releasesPromise = null;
   byNum.clear();
-  captures.clear();
+  chosen.clear();
 }

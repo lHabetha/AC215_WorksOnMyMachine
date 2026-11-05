@@ -74,4 +74,16 @@ describe("Retract (the year slider's open and close)", () => {
     vi.advanceTimersByTime(10_000);
     expect(changes).toEqual([true, false]);
   });
+
+  it("stays open while the keyboard focus is inside, even after the mouse leaves", () => {
+    r.hoverIn();
+    vi.advanceTimersByTime(HOVER_MS);
+    r.hold("focus");
+    r.hoverOut();
+    vi.advanceTimersByTime(10_000);
+    expect(r.open).toBe(true);
+    r.release("focus"); // tabbed out
+    vi.advanceTimersByTime(RETRACT_MS);
+    expect(r.open).toBe(false);
+  });
 });

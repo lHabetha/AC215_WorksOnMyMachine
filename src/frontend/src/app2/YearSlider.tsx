@@ -21,6 +21,15 @@ import { roundYears, startYear, useYearImagery, type Round } from "./yearImagery
 const tickLabelled = (y: number, marks: number[]) =>
   marks.includes(y) || ((y === FIRST_YEAR || y === LATEST_YEAR) && !marks.some((m) => Math.abs(m - y) < 2));
 
+/** Focus that came from the keyboard (:focus-visible; a tap or click on the thumb is not). */
+function keyboardFocus(el: Element) {
+  try {
+    return el.matches(":focus-visible");
+  } catch {
+    return false; // a browser without :focus-visible: as before, it folds
+  }
+}
+
 /** The slider as a MapLibre control (so it stacks above the zoom buttons and moves out from under the cards). */
 export default function YearControl({ map }: { map: MapLibreMap | null }) {
   const [host] = useState(() => {
@@ -75,6 +84,8 @@ function YearSlider({ map }: { map: MapLibreMap }) {
   }, [retract]);
 
   const img = useYearImagery(map, year, open);
+  // An older year's photo is being looked up (up to wayback.PROBE_MS; the map still shows the one before).
+  const pending = img === null && year !== LATEST_YEAR;
   const words = dateWords(img);
   const marks = ry?.yearFrom != null ? [ry.yearFrom, ry.year].sort((a, b) => a - b) : [];
   const other = marks.length ? (year === marks[0] ? marks[1]! : marks[0]!) : null;
@@ -97,7 +108,16 @@ function YearSlider({ map }: { map: MapLibreMap }) {
         } else retract.poke();
       }}
     >
-      <div className="year-panel" id={panel} inert={!open}>
+      <div
+        className="year-panel"
+        id={panel}
+        inert={!open}
+        // The keyboard focus inside (Tab, the arrow keys) keeps it open; a tap on the thumb does not.
+        onFocus={(e) => keyboardFocus(e.target) && retract.hold("focus")}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) retract.release("focus");
+        }}
+      >
         <div className="year-inner">
           <p className="year-head">
             <span className="year-now" title={provider ? `${words} (${provider})` : words}>
@@ -149,7 +169,10 @@ function YearSlider({ map }: { map: MapLibreMap }) {
         className="year-label num"
         aria-expanded={open}
         aria-controls={panel}
-        title={YEAR_WORDS.title}
+        aria-busy={pending || undefined}
+        aria-label={marks.length ? YEAR_WORDS.pair(marks[0]!, marks[1]!, year) : undefined}
+        data-pending={pending || undefined}
+        title={pending ? `${YEAR_WORDS.title} (${words})` : YEAR_WORDS.title}
         onClick={() => {
           retract.expand();
           // The keyboard (Enter, Space) goes on to the slider; a tap leaves the focus where it is.
@@ -165,8 +188,9 @@ function YearSlider({ map }: { map: MapLibreMap }) {
             <span data-on={year === marks[1] || undefined}>{marks[1]}</span>
           </>
         ) : (
-          year
+          <span data-on>{year}</span>
         )}
+        {pending && <i className="year-wait" aria-hidden="true" />}
       </button>
     </div>
   );

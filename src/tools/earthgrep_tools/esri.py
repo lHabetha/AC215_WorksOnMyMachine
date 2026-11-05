@@ -14,10 +14,12 @@ chip can be. Esri's own date for a place is not read, so `captured` stays None (
 release since Feb 2014 (same decision: per-query chips only). A release's name is not the photo's date (the "2017"
 release near Worcester MA shows an April 2011 photo), so each release's metadata layer is asked for the real capture
 date at the chip's centre (SRC_DATE, yyyymmdd), and a release counts only if that date is within models.year_window.
-All checked live 5 Nov 2026: the release list (`wayback_config_url`: itemTitle with the release date, itemURL
-.../tile/{num}/{level}/{row}/{col}, metadataLayerUrl), the metadata layers (layer k answers zoom 23 - k: layer 5 gave
-the z18-19 photo, layer 6 the z14-17 one), and the tiles (a release that did not change a tile answers 301 to the one
-that did; the sea answers 404).
+Which release wins is one rule shared with the frontend (see "Wayback" below and docs/imagery.md). Metadata requests
+have their own short timeout, semaphore and a per-process circuit breaker, so a slow Esri makes the router fall back
+to Sentinel-2 quickly instead of holding the tile semaphore or waiting like a rate limit. All checked live 5 Nov 2026:
+the release list (`wayback_config_url`: itemTitle with the release date, itemURL .../tile/{num}/{level}/{row}/{col},
+metadataLayerUrl), the metadata layers (layer k answers zoom 23 - k: layer 5 gave the z18-19 photo, layer 6 the z14-17
+one), and the tiles (a release that did not change a tile answers 301 to the one that did; the sea answers 404).
 """
 
 import asyncio
@@ -25,17 +27,20 @@ import hashlib
 import io
 import math
 import re
+import time
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
 import numpy as np
 
+from earthgrep.runlog import get_logger
 from earthgrep_tools.cache import key_hash
 from earthgrep_tools.context import ToolContext, ToolError
 from earthgrep_tools.models import ESRI_ATTRIBUTION, Chip, encode_rgb, in_year_window, year_window
 from earthgrep_tools.ogc import decode, tiles_for, warp, zoom_for
 
+log = get_logger("tools")
 TILE_PX = 256
 MAX_ZOOM = 19
 MAX_TILES = 36  # one chip: 900 m at 512 px needs 25 tiles at the zoom that matches it
@@ -164,6 +169,18 @@ async def chip(ctx: ToolContext, lon: float, lat: float, size_m: float, px: int)
 
 
 # ---- Wayback: the release whose photo at the point is from the year asked for ------------------------------------
+#
+# The rule, the same in the frontend's lib/wayback.ts (docs/imagery.md, "Which Wayback release"): ask the first
+# release of each quarter of the year and of the next year, and of each half of the year after (at most 10, all at
+# once), for the photo at the point rounded to 0.001 deg (~100 m); of the photos captured within +-1 year of the year,
+# the one captured closest to 1 July of the year wins, a tie (the same photo in several releases) the newer release.
+# Every candidate is asked, so nothing is assumed about how photos change from one release to the next.
+
+WAYBACK_SOURCE = (
+    "Esri, DigitalGlobe, Earthstar Geographics, CNES/Airbus DS, USDA FSA, USGS, Aerogrid, IGN, IGP, and the GIS User "
+    "Community"
+)  # the copyrightText of the releases' metadata services (the same 2018-2026; Esri's "Geograpics" typo fixed)
+POINT_DP = 3  # metadata asked at the point rounded to 0.001 deg (~100 m), as the frontend does: answers are shared
 
 
 @dataclass(frozen=True)
@@ -172,6 +189,12 @@ class Release:
     day: date  # the release date (its title: "World Imagery (Wayback 2014-02-20)")
     tiles: str  # .../MapServer/tile/{num}: + /{z}/{y}/{x}
     metadata: str  # .../World_Imagery_Metadata_2014_r01/MapServer
+
+
+def wayback_attribution(rel: Release | None = None) -> str:
+    """The credit of a Wayback chip, worded as the frontend's waybackCredit (not the live World Imagery credit)."""
+    release = f", release {rel.day.isoformat()}" if rel else ""
+    return f"Imagery: Esri World Imagery Wayback{release}. Source: {WAYBACK_SOURCE}"
 
 
 _DAY = re.compile(r"(\d{4}-\d{2}-\d{2})")
@@ -187,13 +210,72 @@ def parse_releases(config: dict[str, Any]) -> list[Release]:
     return sorted(out, key=lambda r: (r.day, r.num))
 
 
+class WaybackUnavailable(ToolError):
+    """Wayback's metadata or release list did not answer (timeout, 5xx, 429, an ArcGIS error): the source failed and
+    the router goes on to the next one. The message never says "429" or "rate limit", so sources.routed_chip does not
+    take it for a rate limit (that would make the caller wait for Esri instead of falling back)."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__("esri", f"wayback: {message}", None)
+
+
+class Breaker:
+    """Per process: after `failures` failed Wayback metadata requests in a row, Wayback is skipped for `cooldown_s`
+    (the router falls back at once instead of waiting on a slow Esri). A success closes it; after the cool-down one
+    more failure opens it again."""
+
+    def __init__(self) -> None:
+        self.failed = 0
+        self.until = 0.0
+
+    def is_open(self) -> bool:
+        return time.monotonic() < self.until
+
+    def ok(self) -> None:
+        self.failed = 0
+
+    def fail(self, failures: int, cooldown_s: float) -> None:
+        self.failed += 1
+        if self.failed >= failures:
+            if not self.is_open():
+                log.warning("wayback skipped", extra={"failed": self.failed, "cooldown_s": cooldown_s})
+            self.until = time.monotonic() + cooldown_s
+
+    def reset(self) -> None:
+        self.failed, self.until = 0, 0.0
+
+
+BREAKER = Breaker()
+
+
+async def _meta_get(ctx: ToolContext, url: str, what: str, **kw: Any) -> dict[str, Any]:
+    """A Wayback config/metadata JSON: one attempt with the short metadata timeout, under the metadata semaphore
+    (never the tiles' one). Any failure is a WaybackUnavailable and counts for the breaker."""
+    s = ctx.settings
+    if BREAKER.is_open():
+        raise WaybackUnavailable(f"skipped for now after {BREAKER.failed} failed metadata requests in a row")
+    try:
+        async with ctx.semaphore("esri-metadata", s.wayback_metadata_concurrency):
+            r = await ctx.request("esri", "GET", url, timeout_s=s.wayback_metadata_timeout_s, attempts=1, **kw)
+        d = r.json()
+        if not isinstance(d, dict):
+            raise ValueError("not a JSON object")
+        if "error" in d:  # ArcGIS answers errors with HTTP 200
+            raise ValueError(str(d["error"])[:200])
+    except (ToolError, ValueError) as e:
+        BREAKER.fail(s.wayback_breaker_failures, s.wayback_breaker_s)
+        why = "too many requests" if isinstance(e, ToolError) and e.status == 429 else type(e).__name__
+        raise WaybackUnavailable(f"{what} did not answer ({why})") from e
+    BREAKER.ok()
+    return d
+
+
 async def releases(ctx: ToolContext) -> list[Release]:
     s = ctx.settings
     key = key_hash("wayback-config", s.wayback_config_url)
     hit = await ctx.cache.get_json("esri", key)
     if hit is None:
-        async with ctx.semaphore("esri", s.esri_max_concurrency):
-            hit = (await ctx.request("esri", "GET", s.wayback_config_url, timeout_s=s.esri_timeout_s)).json()
+        hit = await _meta_get(ctx, s.wayback_config_url, "the release list")
         await ctx.cache.set_json("esri", key, hit)
     return parse_releases(hit)
 
@@ -203,24 +285,24 @@ def metadata_layer(z: int) -> int:
     return max(0, min(13, 23 - z))
 
 
+def rounded(v: float) -> float:
+    """A coordinate rounded to POINT_DP decimals, as the frontend's Number(v.toFixed(3))."""
+    return float(f"{v:.{POINT_DP}f}")
+
+
 async def captured_at(ctx: ToolContext, rel: Release, z: int, lon: float, lat: float) -> date | None:
-    """The capture date of the release's photo at the point and zoom (SRC_DATE), None where it has none."""
-    s = ctx.settings
+    """The capture date of the release's photo at the point (rounded to ~100 m) and zoom (SRC_DATE), None where it
+    has none. Raises WaybackUnavailable when the metadata service does not answer (nothing is cached then)."""
     layer = metadata_layer(z)
-    key = key_hash("wayback-date", rel.metadata, layer, round(lon, 6), round(lat, 6))
+    lon, lat = rounded(lon), rounded(lat)
+    key = key_hash("wayback-date", rel.metadata, layer, lon, lat)
     hit = await ctx.cache.get_json("esri", key)
     if hit is None:
         params = {
-            "geometry": f"{lon:.6f},{lat:.6f}", "geometryType": "esriGeometryPoint", "inSR": "4326",
+            "geometry": f"{lon:.5f},{lat:.5f}", "geometryType": "esriGeometryPoint", "inSR": "4326",
             "spatialRel": "esriSpatialRelIntersects", "outFields": "SRC_DATE", "returnGeometry": "false", "f": "json",
         }  # fmt: skip
-        async with ctx.semaphore("esri", s.esri_max_concurrency):
-            r = await ctx.request(
-                "esri", "GET", f"{rel.metadata}/{layer}/query", params=params, timeout_s=s.esri_timeout_s
-            )
-        d = r.json()
-        if "error" in d:  # ArcGIS answers errors with HTTP 200
-            raise ToolError("esri", f"wayback metadata: {str(d['error'])[:200]}")
+        d = await _meta_get(ctx, f"{rel.metadata}/{layer}/query", f"release {rel.day} metadata", params=params)
         feats = d.get("features") or []
         hit = {"src_date": (feats[0].get("attributes") or {}).get("SRC_DATE") if feats else None}
         await ctx.cache.set_json("esri", key, hit)
@@ -231,59 +313,77 @@ async def captured_at(ctx: ToolContext, rel: Release, z: int, lon: float, lat: f
         return None
 
 
+def _month(y: int, m: int) -> date:
+    return date(y + (m - 1) // 12, (m - 1) % 12 + 1, 1)
+
+
+def candidates(rels: list[Release], year: int) -> list[Release]:
+    """The releases asked for a year's photo (`rels` oldest first): the first release of each quarter of the year and
+    of the next year, and of each half of the year after (a photo is published months to ~2 years after it is
+    taken), so at most 10. The frontend's candidates() picks the same."""
+    spans = [(_month(y, m), _month(y, m + 3)) for y in (year, year + 1) for m in (1, 4, 7, 10)]
+    spans += [(_month(year + 2, m), _month(year + 2, m + 6)) for m in (1, 7)]
+    out = []
+    for lo, hi in spans:
+        hit = next((r for r in rels if lo <= r.day < hi), None)
+        if hit is not None:
+            out.append(hit)
+    return out
+
+
+def closest(year: int, probes: list[tuple[Release, date | None]]) -> tuple[Release, date] | None:
+    """Of the photos captured within +-1 year of `year` (models.year_window), the one captured closest to 1 July of
+    the year; a tie goes to the newer release. The frontend's closest() picks the same."""
+    mid = date(year, 7, 1)
+    ok = [(rel, d) for rel, d in probes if d is not None and in_year_window(d, year)]
+    if not ok:
+        return None
+    return max(ok, key=lambda p: (-abs((p[1] - mid).days), p[0].day, p[0].num))
+
+
 async def pick_release(
     ctx: ToolContext, rels: list[Release], z: int, lon: float, lat: float, year: int
-) -> tuple[Release, date] | None:
-    """The release whose photo at the point is nearest `year` within year_window, with that photo's date. Releases
-    from before the window cannot hold a photo from it. A binary search for the first release with a photo from
-    `year` or later, then that release and the one before it: ~8 metadata queries for ~200 releases. It assumes the
-    photo at a point does not get older from one release to the next (Esri replaces photos with newer ones) [verify]:
-    where that fails a release may be missed (the router then goes on to Sentinel-2), but the date a chip reports is
-    always the one read for its release."""
-    cands = [r for r in rels if r.day >= year_window(year)[0]]
-    seen: dict[int, date | None] = {}
-
-    async def at(i: int) -> date | None:
-        if i not in seen:
-            seen[i] = await captured_at(ctx, cands[i], z, lon, lat)
-        return seen[i]
-
-    a, b = 0, len(cands)
-    while a < b:
-        m = (a + b) // 2
-        d = await at(m)
-        if d is not None and d.year >= year:
-            b = m
-        else:
-            a = m + 1
-    best: tuple[Release, date] | None = None
-    for i in (a, a - 1):
-        if 0 <= i < len(cands):
-            d = await at(i)
-            if d is None or not in_year_window(d, year):
-                continue
-            if best is None or abs(d.year - year) < abs(best[1].year - year):
-                best = (cands[i], d)
-    return best
+) -> tuple[tuple[Release, date] | None, int]:
+    """(The release the rule picks with its photo's date, or None; how many candidates did not answer). All
+    candidates are asked at once (bounded by the metadata semaphore); one that does not answer is left out, as in the
+    frontend. Raises WaybackUnavailable when none answered."""
+    cands = candidates(rels, year)
+    got = await asyncio.gather(*(captured_at(ctx, r, z, lon, lat) for r in cands), return_exceptions=True)
+    probes: list[tuple[Release, date | None]] = []
+    for r, d in zip(cands, got, strict=True):
+        if isinstance(d, WaybackUnavailable):
+            continue
+        if isinstance(d, BaseException):
+            raise d
+        probes.append((r, d))
+    if cands and not probes:
+        raise WaybackUnavailable(f"none of the {len(cands)} releases' metadata answered")
+    return closest(year, probes), len(cands) - len(probes)
 
 
 async def wayback_chip(ctx: ToolContext, lon: float, lat: float, size_m: float, px: int, year: int) -> Chip:
-    """A chip from the Wayback release whose photo at the point was taken within a year of `year`; `captured` is that
-    photo's date. Chip with a reason when no release has one."""
+    """A chip from the Wayback release the rule above picks for `year`; `captured` is its photo's date. Chip with a
+    reason when no release has a photo within a year; WaybackUnavailable (the router falls back, nothing cached) when
+    Esri's metadata did not answer well enough to say."""
     from earthgrep_tools.imagery import chip_square, get_chip
 
     cid = key_hash("wayback", round(lon, 6), round(lat, 6), round(float(size_m), 1), int(px), year)
     cached = await get_chip(cid, ctx)
     if cached is not None:
         return cached
-    base = _base(cid, lon, lat, size_m, px)
+    if BREAKER.is_open():
+        raise WaybackUnavailable(f"skipped for now after {BREAKER.failed} failed metadata requests in a row")
+    base = _base(cid, lon, lat, size_m, px) | {"attribution": wayback_attribution()}
     lo, hi = year_window(year)
     merc, _ = chip_square(lon, lat, size_m)
     z0 = zoom_for((merc[2] - merc[0]) / px, TILE_PX, MAX_ZOOM)
-    pick = await pick_release(ctx, await releases(ctx), z0, lon, lat, year)
+    pick, missing = await pick_release(ctx, await releases(ctx), z0, lon, lat, year)
     if pick is None:
+        if missing:  # the releases that did not answer may hold one
+            raise WaybackUnavailable(f"no photo from {lo.year}-{hi.year} in the releases that answered")
         return await _none(ctx, base, f"esri wayback: no release with a photo from {lo.year}-{hi.year} here")
     rel, captured = pick
+    base["attribution"] = wayback_attribution(rel)
     got = await _cut(ctx, merc, px, lat, rel.tiles)
     if got is None:
         return await _none(ctx, base, f"esri wayback {rel.day}: no imagery at this point (placeholder tiles)")

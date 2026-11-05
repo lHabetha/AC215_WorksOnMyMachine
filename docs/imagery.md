@@ -36,14 +36,36 @@ first; a chip without a date or outside the window counts as no imagery. Without
 | Source | How it finds the year | Checked live (5 Nov 2026) |
 |---|---|---|
 | `naip` | Planetary Computer STAC search (`pc_stac_url`) for NAIP items over the chip acquired in the window, the campaign nearest the year first (a tie: the newer); the COGs are then read as in the `direct` backend. The footprint index cannot do this: it keeps only the newest item per quarter quad. | Worcester MA lists the 2012, 2014, 2016, 2018, 2021 and 2023 campaigns; a 2017 chip came from 2018-11-07 |
-| `esri` (Wayback) | The World Imagery Wayback releases (`wayback_config_url`), oldest first; each release's metadata layer gives the photo's capture date at the chip's centre (SRC_DATE). A binary search finds the first release with a photo from the year or later; it or the one before wins, whichever photo is nearer the year. Same rules as `esri`: only with `AGENT_CHECK_ESRI`, per-query chips, nothing stored beyond the 24 h chip cache. | Worcester: the "2017" release shows an April 2011 photo; a 2017 chip came from the 2018-06-06 release, photo of 2017-05-04. Munich 2019: photo of 2019-07-04 |
+| `esri` (Wayback) | The World Imagery Wayback releases (`wayback_config_url`); each release's metadata layer gives the photo's capture date near the chip's centre (SRC_DATE). The release is picked by the rule below, the same one the map's year slider uses. Same rules as `esri`: only with `AGENT_CHECK_ESRI`, per-query chips, nothing stored beyond the 24 h chip cache; credit: the Wayback copyright text with the release date, not the live World Imagery one. | Worcester: the "2017" release shows an April 2011 photo; by the dates read there, a 2017 chip comes from the 2019-01-09 release, photo of 2017-05-04 (also in the 2018-06-06 to 2019-05 releases: the newest candidate wins). Munich 2019: photo of 2019-07-04 (with the earlier binary search) |
 | `sentinel2` | Scenes of that calendar year only, least cloudy first; within a 5 % cloud bucket the scene nearest local midsummer (1 Jul north, 1 Jan south), so fewer snow scenes | Munich 2018: 2018-07-01 scene; Worcester 2017: 0.2 % cloud scenes |
 
 Orthophotos and CBERS are skipped for a year: they serve one current image without a per-point date. The EOX
 s2cloudless yearly mosaics (also free for non-commercial use) were not needed: a mosaic has no single capture date,
-the STAC scenes do. [verify] Wayback's binary search assumes the photo at a point never gets older from one release
-to the next; where that fails a release can be missed (the chip then comes from Sentinel-2), but the date a chip
-reports is always the one read for its own release.
+the STAC scenes do.
+
+### Which Wayback release (backend and frontend)
+
+One rule, in `esri.py` (`candidates`, `closest`) and in the frontend's `lib/wayback.ts` (`candidates`, `closest`),
+tested on the same Worcester data on both sides (`src/tools/tests/test_wayback.py`, `wayback.test.ts`), so a chip the
+agent checks and the map's year slider show the same release for a year at the same spot and zoom:
+
+1. **Candidates:** the first release of each quarter of the year and of the next year, and of each half of the year
+   after: at most 10 (a photo is published months to ~2 years after it is taken; near Worcester the May 2017 photo is in
+   the releases of Jun 2018 - May 2019).
+2. **Where:** each candidate's metadata layer for the zoom shown (layer 23 - z) at the point rounded to 0.001 deg
+   (~100 m: the chip's centre, the map's centre). The answer is cached per release, layer and rounded point.
+3. **Pick:** of the photos whose real capture date is within +-1 year of the year (`models.year_window`), the one
+   captured closest to 1 July of the year; a tie (the same photo in several releases) goes to the newer release. None
+   within a year: the next source (backend: Sentinel-2 of that year; map: the EOX Sentinel-2 mosaic of that year).
+
+All candidates are asked at once, so nothing is assumed about how the photo at a point changes from release to release
+(the old binary search assumed photos never get older, which Worcester's Jan 2018 release breaks). A candidate that
+does not answer is left out. Backend guards (`ToolSettings`): one attempt per metadata request with
+`wayback_metadata_timeout_s` (4 s), their own semaphore (`wayback_metadata_concurrency`, 10; the tiles keep
+`esri_max_concurrency`), and a per-process breaker: after `wayback_breaker_failures` (5) failed requests in a row
+Wayback is skipped for `wayback_breaker_s` (90 s). A failed lookup (also a 429) is a plain source failure, never a rate
+limit the agent waits for; when releases did not answer and none of the others has a photo, the chip is not cached as
+"no photo". The map keeps the release it showed at a spot when a lookup there times out.
 
 ## Sources
 

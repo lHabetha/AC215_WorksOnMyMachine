@@ -1153,6 +1153,25 @@
   opacity: 0;
   pointer-events: none;
 }
+/* The year's photo is being looked up (the map still shows the one before): the year dimmed, a pulsing dot as on a
+   running tool. */
+.eg2 .year-label[data-pending] > span[data-on] {
+  color: var(--muted);
+}
+.eg2 .year-wait {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  margin-right: -10px; /* beside the year, which stays centred */
+  border-radius: 50%;
+  background: var(--phosphor);
+  animation: eg2-pulse 1.2s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .eg2 .year-wait {
+    animation: none;
+  }
+}
 .eg2 .year-panel {
   min-height: 0;
   overflow: hidden;

@@ -1,12 +1,12 @@
 // When the map's year slider (YearSlider.tsx) is open: it opens on hover (desktop, after a short pause so a pointer
 // passing over does not open it) or a tap (phones), and closes RETRACT_MS after the last interaction. It stays open
-// while a mouse rests on it or a finger or button drags its thumb; the countdown starts when that ends. Pure timer
-// logic, so it is unit-tested with fake timers.
+// while a mouse rests on it, a finger or button drags its thumb or the keyboard focus is inside it; the countdown
+// starts when that ends. Pure timer logic, so it is unit-tested with fake timers.
 
 export const RETRACT_MS = 3000;
 export const HOVER_MS = 120;
 
-export type Hold = "hover" | "drag";
+export type Hold = "hover" | "drag" | "focus";
 
 export class Retract {
   open = false;

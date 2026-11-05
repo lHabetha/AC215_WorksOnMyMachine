@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { roundYears, startYear } from "./yearImagery";
+import type { Map as MapLibreMap } from "maplibre-gl";
+import { sentinel } from "../lib/wayback";
+import { roundYears, showImagery, startYear } from "./yearImagery";
 
 vi.mock("maplibre-gl", () => ({ addProtocol: vi.fn() }));
 
@@ -30,5 +32,60 @@ describe("the slider's year for the round on the map", () => {
 
   it("keeps years in 2017-2025", () => {
     expect(roundYears(round({ year: 2031, year_from: 2009 }))).toMatchObject({ year: 2025, yearFrom: 2017 });
+  });
+});
+
+/** Just enough of a MapLibre map for showImagery: layers, sources, visibility and "sourcedata" listeners. */
+function fakeMap() {
+  const layers: { id: string; visibility?: string }[] = [{ id: "imagery" }, { id: "places" }];
+  const sources = new Set<string>(["imagery"]);
+  const listeners = new Set<(e: { sourceId: string }) => void>();
+  let loaded = false;
+  const m = {
+    getLayer: (id: string) => layers.find((l) => l.id === id),
+    getSource: (id: string) => (sources.has(id) ? {} : undefined),
+    addSource: (id: string) => sources.add(id),
+    removeSource: (id: string) => sources.delete(id),
+    addLayer: (l: { id: string }, before?: string) => {
+      const i = before ? layers.findIndex((x) => x.id === before) : layers.length;
+      layers.splice(i, 0, { id: l.id });
+    },
+    removeLayer: (id: string) =>
+      layers.splice(
+        layers.findIndex((l) => l.id === id),
+        1,
+      ),
+    getStyle: () => ({ layers }),
+    setLayoutProperty: (id: string, _: string, v: string) => (m.getLayer(id)!.visibility = v),
+    isSourceLoaded: () => loaded,
+    on: (_: string, f: (e: { sourceId: string }) => void) => listeners.add(f),
+    off: (_: string, f: (e: { sourceId: string }) => void) => listeners.delete(f),
+  };
+  const fire = (sourceId: string, isLoaded: boolean) => {
+    loaded = isLoaded;
+    for (const f of [...listeners]) f({ sourceId });
+  };
+  return { m, layers, listeners, fire, base: () => layers[0]!.visibility ?? "visible" };
+}
+
+describe("the year's imagery on the map", () => {
+  const sentinelImg = (y: number) => ({ kind: "sentinel", sentinel: sentinel(y), why: "no-photo" }) as const;
+
+  it("goes just above today's basemap, which is hidden once it has loaded and shown again for today", () => {
+    const f = fakeMap();
+    const map = f.m as unknown as MapLibreMap;
+    showImagery(map, sentinelImg(2019));
+    expect(f.layers.map((l) => l.id)).toEqual(["imagery", "imagery-year", "places"]);
+    f.fire("imagery-year", false);
+    expect(f.base()).toBe("visible"); // still loading: today's shows through
+    f.fire("imagery-year", true);
+    expect(f.base()).toBe("none"); // covered: its tiles are not fetched
+    expect(f.listeners.size).toBe(0);
+    showImagery(map, sentinelImg(2021)); // another year: today's shows through until it has loaded
+    expect(f.base()).toBe("visible");
+    showImagery(map, { kind: "today", capture: null });
+    expect(f.base()).toBe("visible");
+    expect(f.layers.map((l) => l.id)).toEqual(["imagery", "places"]);
+    expect(f.listeners.size).toBe(0);
   });
 });

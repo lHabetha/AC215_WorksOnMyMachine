@@ -155,8 +155,16 @@ describe("closest (year -> release)", () => {
   });
 
   it("takes the nearest photo within a year when the year has none", () => {
-    expect(pick(2020)?.capture.date).toBe("2021-06-29"); // 362 days from mid-2020; Apr 2019 is 456
-    expect(pick(2022)?.capture.date).toBe("2021-06-29"); // 368 days from mid-2022; Jul 2023 is 375
+    expect(pick(2020)?.capture.date).toBe("2021-06-29"); // 363 days from 1 Jul 2020; Apr 2019 is 455
+    expect(pick(2022)?.capture.date).toBe("2021-06-29"); // 367 days from 1 Jul 2022; Jul 2023 is 376
+  });
+
+  it("measures from 1 July and breaks a tie by the newer release (the backend's esri.closest does the same)", () => {
+    const [a, b] = [releases[100]!, releases[120]!];
+    const p = (release: Release, date: string) => ({ release, capture: { date, provider: null } });
+    expect(closest(2017, [p(a, "2017-07-01"), p(b, "2017-07-03")])?.release).toBe(a);
+    expect(closest(2017, [p(b, "2017-06-30"), p(a, "2017-07-02")])?.release).toBe(b); // a tie: the newer
+    expect(closest(2017, [p(b, "2017-03-01"), p(a, "2017-03-01")])?.release).toBe(b);
   });
 
   it("gives null when no photo is within a year", () => {
@@ -223,6 +231,37 @@ describe("imageryFor", () => {
     );
     const img = await imageryFor(2017, 42.27, -71.8, 16, get, 50);
     expect(img).toMatchObject({ kind: "wayback", release: { date: "2018-10-17" }, capture: { date: "2017-05-04" } });
+  });
+
+  it("keeps the release it showed at a spot when a lookup there misses a release", async () => {
+    let hang = false;
+    const ok = fakeFetch((r) => photoOn(r.date));
+    const get = vi.fn<Fetch>((url) => (hang && url.includes("/r1089/") ? new Promise(() => {}) : ok(url)));
+    const first = await imageryFor(2017, 42.27, -71.8, 16, get, 50);
+    expect(first).toMatchObject({ kind: "wayback", release: { date: "2019-01-09" } });
+    resetWayback("photos"); // as if the photos had been forgotten; the 2019-01-09 release is slow this time
+    hang = true;
+    const again = await imageryFor(2017, 42.2702, -71.8001, 16, get, 50); // ~20 m away: the same spot
+    expect(again).toBe(first); // not the 2018-10-17 release for a moment
+  });
+
+  it("aborts a superseded lookup's requests, and asks again at the same spot afterwards", async () => {
+    const signals: AbortSignal[] = [];
+    const ok = fakeFetch((r) => photoOn(r.date));
+    const get = vi.fn<Fetch>((url, init) => {
+      if (url === WAYBACK_CONFIG) return ok(url);
+      signals.push(init!.signal!);
+      return new Promise((_, fail) => init!.signal!.addEventListener("abort", () => fail(new Error("aborted"))));
+    });
+    const ctrl = new AbortController();
+    const asked = imageryFor(2017, 42.27, -71.8, 16, get, 5000, ctrl.signal);
+    await vi.waitFor(() => expect(signals).toHaveLength(10));
+    ctrl.abort();
+    await asked;
+    expect(signals.every((s) => s.aborted)).toBe(true);
+    // Nothing aborted stays cached: the next lookup there asks Esri again and gets the photo.
+    get.mockImplementation((url) => ok(url));
+    expect(await imageryFor(2017, 42.27, -71.8, 16, get)).toMatchObject({ capture: { date: "2017-05-04" } });
   });
 
   it("2025 is today's basemap, dated by the newest release's photo", async () => {

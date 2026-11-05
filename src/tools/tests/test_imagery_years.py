@@ -205,7 +205,9 @@ def test_parse_releases_oldest_first():
     assert esri.metadata_layer(3) == 13
 
 
-@pytest.mark.parametrize(("year", "num", "photo"), [(2017, 400, date(2017, 5, 4)), (2020, 70, date(2021, 6, 29)),
+# 2017: the 2017-05-04 photo is in releases 400 and 55: a tie, the newer release. 2020: release 70 (2023) is not a
+# candidate for 2020 (quarters of 2020-21, halves of 2022), so the Apr 2019 photo of release 600 is the closest asked.
+@pytest.mark.parametrize(("year", "num", "photo"), [(2017, 55, date(2017, 5, 4)), (2020, 600, date(2019, 4, 3)),
                                                    (2019, 600, date(2019, 4, 3)),
                                                    (2022, 70, date(2021, 6, 29)), (2015, None, None)])  # fmt: skip
 def test_wayback_picks_the_release_by_its_photo_date(mock_ctx, year, num, photo):
@@ -231,7 +233,9 @@ def test_wayback_picks_the_release_by_its_photo_date(mock_ctx, year, num, photo)
     assert set(tiles) == {num}
     assert c.items[0].startswith("Wayback")
     assert f"release {num}" in c.items[0]
-    assert len(queries) <= 5  # a binary search, not every release
+    assert len(queries) <= 10  # the candidates, not every release
+    assert c.attribution.startswith("Imagery: Esri World Imagery Wayback, release ")  # not the live World Imagery one
+    assert "Vantor" not in c.attribution
 
 
 def test_router_year_uses_wayback_only_with_the_esri_setting(mock_ctx):
