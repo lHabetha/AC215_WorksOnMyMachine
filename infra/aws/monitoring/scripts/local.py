@@ -66,12 +66,16 @@ def sql(database: str, statement: str, role: str = "postgres") -> str:
 
 def prepare() -> None:
     LOCAL.mkdir(exist_ok=True)
+    # The folder keeps other local users out. The files must stay readable by the containers' own users (Grafana
+    # is uid 472): Linux bind-mounts compose file secrets with host permissions, so 0600 owned by the developer or
+    # the CI runner makes Grafana exit with "Permission denied" (Docker Desktop on Windows/macOS hides this).
+    LOCAL.chmod(0o700)
     (LOCAL / ".gitignore").write_text("*\n", encoding="utf-8")
     for name in ["pg_admin_password", "grafana_password", "monitor_db_password", "collector_password"]:
         path = LOCAL / name
         if not path.exists():
             path.write_text(secrets.token_urlsafe(30), encoding="utf-8")
-            path.chmod(0o600)
+        path.chmod(0o644)
     spec = importlib.util.spec_from_file_location("dashboard_build", ROOT / "grafana" / "build.py")
     if spec is None or spec.loader is None:
         raise RuntimeError("Missing dashboard builder")
