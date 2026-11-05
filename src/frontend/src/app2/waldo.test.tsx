@@ -5,7 +5,7 @@ import golf from "../mocks/fixtures/v2/golf-ma.json";
 import waldo from "../mocks/fixtures/v2/waldo.json";
 import { pickFixture } from "../mocks/v2";
 import { foldTurn, type JobEvent } from "./turn";
-import { easeInOut, pickSpin, pickSpot, spinLon, spiral, SPOTS, waldoPx, zoomStart } from "./waldo";
+import { approachTiles, easeInOut, flightMs, pickSpin, pickSpot, spiral, SPOTS, waldoPx, zoomStart } from "./waldo";
 import WaldoEgg from "./WaldoEgg";
 
 const egg = (job: { events: unknown[] }) => {
@@ -25,7 +25,7 @@ describe("waldo easter egg", () => {
     expect(pickSpot(null, () => 0.99)).toBe(SPOTS.length - 1);
   });
 
-  it("spins 2-6 turns in 4-8 s and ends over the spot", () => {
+  it("spins 2-6 turns in 4-8 s", () => {
     for (const r of [0, 0.5, 0.999]) {
       const { ms, turns } = pickSpin(() => r);
       expect(ms).toBeGreaterThanOrEqual(4000);
@@ -33,37 +33,57 @@ describe("waldo easter egg", () => {
       expect(turns).toBeGreaterThanOrEqual(2);
       expect(turns).toBeLessThan(6);
     }
-    expect(spinLon(-71.1, 3.25, 1)).toBeCloseTo(-71.1);
-    expect(spinLon(-71.1, 3, 0)).toBeCloseTo(-71.1); // whole turns start over the same place
-    for (let t = 0; t <= 1; t += 0.05) {
-      const lon = spinLon(151.2, 4.7, t);
-      expect(lon).toBeGreaterThanOrEqual(-180);
-      expect(lon).toBeLessThan(180);
-    }
     expect(easeInOut(0)).toBe(0);
     expect(easeInOut(0.5)).toBeCloseTo(0.5);
     expect(easeInOut(1)).toBe(1);
   });
 
-  it("spirals in: zooms while about half a turn is left, lands on the spot", () => {
+  it("spirals in: zooms while about half a turn is left, then lands slowly on the spot", () => {
     const paris: [number, number] = [2.298, 48.856];
-    for (const turns of [2, 3.5, 6]) {
-      const z0 = zoomStart(turns);
-      const before = spiral(paris, turns, z0 * 0.99);
-      expect(before.zoom).toBeCloseTo(1.6); // the whole globe while it spins
+    for (const spin of [
+      { ms: 4000, turns: 2 },
+      { ms: 6000, turns: 3.5 },
+      { ms: 7900, turns: 5.9 },
+    ]) {
+      const zoomAt = zoomStart(spin.turns) * spin.ms;
+      expect(spiral(paris, spin, zoomAt * 0.99).zoom).toBeCloseTo(1.6); // the whole globe while it spins
       // The turning still left once the zoom starts: 0.6 turns (Linus: "maybe half a rotation").
-      const p = z0 / 0.92;
-      expect(turns * (1 - easeInOut(p))).toBeCloseTo(0.6, 1);
-      const end = spiral(paris, turns, 1);
+      expect(spin.turns * (1 - easeInOut(zoomStart(spin.turns)))).toBeCloseTo(0.6, 1);
+      const total = flightMs(spin);
+      const end = spiral(paris, spin, total);
       expect(end.lon).toBeCloseTo(paris[0]);
       expect(end.lat).toBeCloseTo(paris[1]);
       expect(end.zoom).toBeCloseTo(17);
+      // The last 3 zoom levels take at least 3 s (Linus: the end was too fast).
+      let t14 = 0;
+      for (let t = 0; t <= total; t += 10) if (spiral(paris, spin, t).zoom < 14) t14 = t;
+      expect(total - t14).toBeGreaterThan(3000);
       let zoom = 0;
-      for (let t = 0; t <= 1; t += 0.02) {
-        const c = spiral(paris, turns, t);
+      for (let t = 0; t <= total; t += 50) {
+        const c = spiral(paris, spin, t);
         expect(c.zoom).toBeGreaterThanOrEqual(zoom - 1e-9); // only ever closer
         zoom = c.zoom;
       }
+    }
+  });
+
+  it("stays near him while it zooms, so the imagery on the way in can be fetched ahead", () => {
+    const paris: [number, number] = [2.298, 48.856];
+    const spin = { ms: 6000, turns: 4 };
+    const tiles = approachTiles(paris, spin, 1400, 860);
+    expect(tiles.length).toBeLessThan(700); // about one screen of tiles per zoom level
+    // The landing view's own tile at the level MapLibre draws zoom 17 with (18).
+    const n = 2 ** 18;
+    const x = Math.floor(((paris[0] + 180) / 360) * n);
+    const r = (paris[1] * Math.PI) / 180;
+    const y = Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n);
+    expect(tiles).toContain(`18/${y}/${x}`);
+    // Close in, the camera is never more than half a screen from him.
+    for (let t = 0; t <= flightMs(spin); t += 25) {
+      const c = spiral(paris, spin, t);
+      if (c.zoom < 8) continue;
+      const screenDeg = (1400 / (512 * 2 ** c.zoom)) * 360;
+      expect(Math.abs(c.lon - paris[0])).toBeLessThan(screenDeg / 2);
     }
   });
 
