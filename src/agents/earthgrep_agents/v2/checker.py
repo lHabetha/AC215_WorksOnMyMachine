@@ -10,7 +10,7 @@ The time checked (CheckRequest.year, year_from, direction): an older year is che
 of it (imagery_chip's `year`). A change check fetches two images, before (year_from) and after (year), and asks one
 question about the pair (check_change_<direction>.md): did the place become the thing (gained) or stop being it
 (lost) between them. If only one of the two comes, Haiku answers the plain question on that image, code turns it into
-an answer about the change (`one_side`) and caps it at likely (`one_image_cap`): one image cannot show a change.
+an answer about the change (`one_side`) and caps it (`one_image_cap`): one image cannot show a change.
 
 Chips are fetched settings.vision_concurrency at a time (a slot is freed once the image is read), Haiku is called
 settings.haiku_concurrency at a time; rate limits back off (chips: chips.ChipFetcher; Haiku: 429 retries). A started
@@ -271,12 +271,14 @@ def one_side(label: CheckLabel, side: str, direction: Direction) -> CheckLabel:
     return _BY_SCORE[-CHECK_SCORES[label]] if flips(side, direction) else label
 
 
-def one_image_cap(label: CheckLabel, missing: str) -> tuple[CheckLabel, str | None]:
-    """At most likely_yes when only one image of the pair came: it cannot show that something changed. A "no" stays:
+def one_image_cap(label: CheckLabel, missing: str, side: str = "after") -> tuple[CheckLabel, str | None]:
+    """A yes from one image of the pair is capped: at likely_yes when only the after image came (it shows the end
+    state), at unsure when only the before image came (it shows the start, not that anything changed). A "no" stays:
     one image can show that the place did not change that way."""
-    if CHECK_SCORES[label] <= 0.5:
+    most = 0.5 if side == "after" else 0.0
+    if CHECK_SCORES[label] <= most:
         return label, None
-    return CheckLabel.likely_yes, f"no {missing} image: one image cannot show the change"
+    return _BY_SCORE[most], f"no {missing} image: one image cannot show the change"
 
 
 # ---- the checker ---------------------------------------------------------------------------------------------------
@@ -378,9 +380,10 @@ class HaikuChecker:
         t0 = time.monotonic()
 
         async def fetch(item: CheckItem, size: float, px: int, year: int | None) -> dict[str, Any]:
+            want = None if year == YEAR else year  # the newest year: the newest image (NAIP, orthophotos), as before
             async with chip_sem:
                 return await self.fetcher.run(
-                    lambda: outlined(self.chips, item, size, px, year), time.monotonic() + CHIP_WAIT_S
+                    lambda: outlined(self.chips, item, size, px, want), time.monotonic() + CHIP_WAIT_S
                 )
 
         async def images(item: CheckItem, size: float, px: int) -> list[tuple[str, int | None, dict[str, Any]]]:
@@ -443,7 +446,7 @@ class HaikuChecker:
                                 instead = None
                             raw, label = one_side(raw, side, req.direction), one_side(label, side, req.direction)
                             other = f"before ({req.year_from})" if side == "after" else f"after ({req.year})"
-                            label, why1 = one_image_cap(label, other)
+                            label, why1 = one_image_cap(label, other, side)
                             why = "; ".join(w for w in (why, why1) if w) or None
                     stats["capped"] += why is not None
                     v = CheckVerdict(

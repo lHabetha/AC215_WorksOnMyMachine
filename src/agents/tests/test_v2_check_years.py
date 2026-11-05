@@ -118,8 +118,8 @@ async def test_a_change_check_sends_the_before_and_after_pair(direction, questio
         (2018, "gained", "sure_yes", "likely_yes", True),  # only after: the thing is there, the change is not seen
         (2018, "gained", "sure_no", "sure_no", False),  # not the thing after: it did not become it
         (2024, "gained", "sure_yes", "sure_no", False),  # only before: it was the thing already
-        (2024, "gained", "sure_no", "likely_yes", True),  # not the thing before: fits, but no after image
-        (2024, "lost", "sure_yes", "likely_yes", True),  # the thing before: fits lost, but no after image
+        (2024, "gained", "sure_no", "unsure", True),  # not the thing before: the start only, no change seen
+        (2024, "lost", "sure_yes", "unsure", True),  # the thing before: the start only, no change seen
         (2018, "lost", "sure_yes", "sure_no", False),  # still the thing after: not lost
     ],
 )
