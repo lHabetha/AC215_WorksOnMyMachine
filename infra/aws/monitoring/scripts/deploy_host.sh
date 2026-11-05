@@ -27,9 +27,12 @@ fi
 [ "$(uname -m)" = x86_64 ]
 [ "$(awk '/MemAvailable:/{print $2}' /proc/meminfo)" -gt 2097152 ]
 [ "$(df -Pk / | awk 'NR==2 {print $4}')" -gt 3145728 ]
-test -f /opt/earthgrep/monitoring-secrets/monitor_db_password
-test -f /opt/earthgrep/monitoring-secrets/collector_dsn
-test -z "$(docker ps -aq --filter label=com.docker.compose.project=earthgrep-monitoring)"
+for f in monitor_db_password collector_dsn; do
+  test -f "/opt/earthgrep/monitoring-secrets/$f" ||
+    { echo "missing /opt/earthgrep/monitoring-secrets/$f: run sql/install_host.py on this box first" >&2; exit 1; }
+done
+test -z "$(docker ps -aq --filter label=com.docker.compose.project=earthgrep-monitoring)" ||
+  { echo "monitoring already runs here; redeploy with deploy-ops.sh ... --replace" >&2; exit 1; }
 python3 - "$grafana_addr" <<'PY'
 import socket, sys
 with socket.socket() as sock:
