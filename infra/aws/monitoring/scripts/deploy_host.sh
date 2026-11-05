@@ -33,6 +33,8 @@ test -z "$(docker ps -aq --filter label=com.docker.compose.project=earthgrep-mon
 python3 - "$grafana_addr" <<'PY'
 import socket, sys
 with socket.socket() as sock:
+    # Fails only if something listens there; TIME_WAIT leftovers of a just-removed Grafana are fine (--replace).
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     sock.bind((sys.argv[1], 3300))
 PY
 release_parent=/opt/earthgrep/monitoring-releases
