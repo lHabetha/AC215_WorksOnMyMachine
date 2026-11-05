@@ -1,7 +1,8 @@
 // The "find Waldo" easter egg (Linus 5 Nov 2026). The agent answers such a message itself, without searching, and
 // marks its final message easter_egg: "waldo" (agents v2/easter_eggs.py). Here and in WaldoEgg.tsx: the globe zooms
-// out and spins fast around its axis (2-6 turns in 4-8 s), then flies in to a random landmark where Waldo stands
-// (Linus's own picture, white background cut out: waldo.png). All of the egg is in these files and waldo.css; it never
+// out and spins fast around its axis (2-6 turns in 4-8 s); while it slows down it already zooms in, a spiral that
+// still turns about half a rotation, and lands on a random landmark where Waldo stands (Linus's own picture, white
+// background cut out: waldo.png). He keeps his real size on the map, so he only shows in the last second of the zoom. All of the egg is in these files and waldo.css; it never
 // touches the search. Finding him clears the map of earlier results (they come back with "Show on the map"); results
 // shown again take him away.
 import { useContext, useEffect, useRef, useSyncExternalStore } from "react";
@@ -31,7 +32,10 @@ export const SPOTS: { name: string; at: [number, number] }[] = [
 const GLOBE_ZOOM = 1.6; // the whole Earth in view while it spins
 const ZOOM = 17; // about 1.5 km across a laptop window
 const OUT_MS = 900; // zooming out before the spin
-const IN_MS = 3500; // flying in after it
+const IN_MS = 3000; // added to the spin: the zoom-in overlaps its end
+const LEFT_TURNS = 0.6; // the globe still turns this much once the zoom-in starts (Linus: "maybe half a rotation")
+const SETTLE = 0.92; // the turning ends a moment before the zoom does, so the last metres are a straight approach
+const WALDO_PX = 120; // his height at ZOOM; at other zooms he scales with the map (half the size per zoom level out)
 
 export const WORDS = {
   again: "Find him again",
@@ -76,12 +80,39 @@ export function pickSpin(rnd: () => number = Math.random): { ms: number; turns: 
 /** Slow start, fast middle, slow stop. */
 export const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
-/** The globe's centre longitude `t` (0-1) into a spin that ends over `lon` after `turns` turns. The Earth turns the
- * way it really does (west to east), so the longitude in the middle of the view goes down. */
-export function spinLon(lon: number, turns: number, t: number): number {
-  const x = lon + 360 * turns * (1 - easeInOut(t));
+/** The globe's centre longitude when the turning is `p` (0-1) done, ending over `lon` after `turns` turns. The
+ * Earth turns the way it really does (west to east), so the longitude in the middle of the view goes down. */
+export function spinLon(lon: number, turns: number, p: number): number {
+  const x = lon + 360 * turns * (1 - easeInOut(p));
   return ((((x + 180) % 360) + 360) % 360) - 180;
 }
+
+/** When (0-1 of the whole flight) the zoom-in starts: once only LEFT_TURNS turns are left. */
+export function zoomStart(turns: number): number {
+  const left = Math.min(1, LEFT_TURNS / turns); // the share of the turning still to come: (2 - 2p)^3 / 2 = left
+  return Math.min(0.85, Math.max(0.3, SETTLE * (1 - Math.cbrt(2 * left) / 2)));
+}
+
+export interface Camera {
+  lon: number;
+  lat: number;
+  zoom: number;
+}
+
+/** The camera `t` (0-1) into the flight: spinning out at the whole globe, then spiralling in to `at`. */
+export function spiral(at: [number, number], turns: number, t: number): Camera {
+  const z0 = zoomStart(turns);
+  const u = t <= z0 ? 0 : easeInOut((t - z0) / (1 - z0)); // 0-1 through the zoom-in
+  const lat0 = at[1] * 0.4; // the globe tilted a little towards him while it spins
+  return {
+    lon: spinLon(at[0], turns, Math.min(1, t / SETTLE)),
+    lat: lat0 + (at[1] - lat0) * u,
+    zoom: GLOBE_ZOOM + (ZOOM - GLOBE_ZOOM) * u,
+  };
+}
+
+/** His height in pixels at a map zoom: true to the map's scale, capped close up. */
+export const waldoPx = (zoom: number) => Math.min(WALDO_PX * 2.5, WALDO_PX * 2 ** (zoom - ZOOM));
 
 export const findAgain = () => set({ hides: state.hides + 1, spot: pickSpot(state.spot), arrived: false });
 
@@ -103,7 +134,7 @@ function waldoElement(): HTMLElement {
   return el;
 }
 
-/** MapPane's part: on each find, spin the globe, fly in to a new spot and put Waldo there. */
+/** MapPane's part: on each find, spin the globe, spiral in to a new spot where Waldo stands. */
 export function useWaldoOnMap(map: MapLibreMap | null) {
   const padding = useContext(MapPadding);
   const { hides, spot } = useWaldo();
@@ -116,31 +147,54 @@ export function useWaldoOnMap(map: MapLibreMap | null) {
     left.current = getApp2().view;
     setApp2({ view: null }); // no earlier search's dots or dimmed outside around him
     marker.current?.remove();
-    marker.current = null;
+    const el = waldoElement();
+    marker.current = new Marker({ element: el, anchor: "bottom" }).setLngLat(where).addTo(map);
+    // He is as big as the map's scale makes him, during the flight and after it (zooming out shrinks him again).
+    const size = () => {
+      const px = waldoPx(map.getZoom());
+      el.style.setProperty("--waldo-h", `${px.toFixed(1)}px`);
+      el.dataset.small = px < WALDO_PX * 0.6 ? "1" : "";
+    };
+    size();
+    map.on("zoom", size);
     let frame = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let stopped = false;
-    const land = () => {
-      if (stopped) return;
-      marker.current = new Marker({ element: waldoElement(), anchor: "bottom" }).setLngLat(where).addTo(map);
-      map.flyTo({ center: where, zoom: ZOOM, padding, duration: reduced() ? 0 : IN_MS, essential: true });
-      timer = setTimeout(() => set({ arrived: true }), reduced() ? 0 : IN_MS);
+    const arrive = () => {
+      el.dataset.arrived = "1";
+      set({ arrived: true });
     };
+    // A drag or a scroll during the flight hands the map back to the user (he is already there).
+    const userTakesOver = () => {
+      if (stopped) return;
+      stopped = true;
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+      arrive();
+    };
+    const box = map.getCanvasContainer();
+    for (const ev of ["pointerdown", "wheel", "touchstart"]) box.addEventListener(ev, userTakesOver, { passive: true });
     if (reduced()) {
-      land();
+      map.jumpTo({ center: where, zoom: ZOOM, padding });
+      arrive();
     } else {
-      // Out to the whole globe, then spin it with the map's own camera, one frame at a time.
+      // Out to the whole globe, then one frame at a time: the spin, and while it slows down, the spiral in.
       const { ms, turns } = pickSpin();
-      const lat = where[1] * 0.4; // tilted a little towards where he is
-      map.easeTo({ center: [spinLon(where[0], turns, 0), lat], zoom: GLOBE_ZOOM, padding, duration: OUT_MS });
+      const start = spiral(where, turns, 0);
+      map.easeTo({ center: [start.lon, start.lat], zoom: start.zoom, padding, duration: OUT_MS });
       timer = setTimeout(() => {
         const t0 = performance.now();
+        const total = ms + IN_MS;
         const step = (now: number) => {
           if (stopped) return;
-          const t = Math.min(1, (now - t0) / ms);
-          map.jumpTo({ center: [spinLon(where[0], turns, t), lat] });
+          const t = Math.min(1, (now - t0) / total);
+          const c = spiral(where, turns, t);
+          map.jumpTo({ center: [c.lon, c.lat], zoom: c.zoom });
           if (t < 1) frame = requestAnimationFrame(step);
-          else land();
+          else {
+            stopped = true;
+            arrive();
+          }
         };
         frame = requestAnimationFrame(step);
       }, OUT_MS);
@@ -149,6 +203,8 @@ export function useWaldoOnMap(map: MapLibreMap | null) {
       stopped = true;
       cancelAnimationFrame(frame);
       clearTimeout(timer);
+      map.off("zoom", size);
+      for (const ev of ["pointerdown", "wheel", "touchstart"]) box.removeEventListener(ev, userTakesOver);
     };
     // Only on a new find (not when the cards move the padding).
     // eslint-disable-next-line react-hooks/exhaustive-deps

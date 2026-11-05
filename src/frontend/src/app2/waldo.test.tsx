@@ -5,7 +5,7 @@ import golf from "../mocks/fixtures/v2/golf-ma.json";
 import waldo from "../mocks/fixtures/v2/waldo.json";
 import { pickFixture } from "../mocks/v2";
 import { foldTurn, type JobEvent } from "./turn";
-import { easeInOut, pickSpin, pickSpot, spinLon, SPOTS } from "./waldo";
+import { easeInOut, pickSpin, pickSpot, spinLon, spiral, SPOTS, waldoPx, zoomStart } from "./waldo";
 import WaldoEgg from "./WaldoEgg";
 
 const egg = (job: { events: unknown[] }) => {
@@ -43,6 +43,35 @@ describe("waldo easter egg", () => {
     expect(easeInOut(0)).toBe(0);
     expect(easeInOut(0.5)).toBeCloseTo(0.5);
     expect(easeInOut(1)).toBe(1);
+  });
+
+  it("spirals in: zooms while about half a turn is left, lands on the spot", () => {
+    const paris: [number, number] = [2.298, 48.856];
+    for (const turns of [2, 3.5, 6]) {
+      const z0 = zoomStart(turns);
+      const before = spiral(paris, turns, z0 * 0.99);
+      expect(before.zoom).toBeCloseTo(1.6); // the whole globe while it spins
+      // The turning still left once the zoom starts: 0.6 turns (Linus: "maybe half a rotation").
+      const p = z0 / 0.92;
+      expect(turns * (1 - easeInOut(p))).toBeCloseTo(0.6, 1);
+      const end = spiral(paris, turns, 1);
+      expect(end.lon).toBeCloseTo(paris[0]);
+      expect(end.lat).toBeCloseTo(paris[1]);
+      expect(end.zoom).toBeCloseTo(17);
+      let zoom = 0;
+      for (let t = 0; t <= 1; t += 0.02) {
+        const c = spiral(paris, turns, t);
+        expect(c.zoom).toBeGreaterThanOrEqual(zoom - 1e-9); // only ever closer
+        zoom = c.zoom;
+      }
+    }
+  });
+
+  it("is as big as the map's scale makes him", () => {
+    expect(waldoPx(17)).toBe(120);
+    expect(waldoPx(16)).toBe(60);
+    expect(waldoPx(6)).toBeLessThan(0.1); // invisible over a whole country
+    expect(waldoPx(19)).toBe(300); // capped close up
   });
 
   it("shows its button only under the egg's answer", () => {
