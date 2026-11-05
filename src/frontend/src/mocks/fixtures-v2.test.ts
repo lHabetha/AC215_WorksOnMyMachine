@@ -12,6 +12,7 @@ import places500 from "./fixtures/v2/places-500.json";
 import question from "./fixtures/v2/question.json";
 import refined from "./fixtures/v2/refined.json";
 import report from "./fixtures/v2/report.json";
+import waldo from "./fixtures/v2/waldo.json";
 
 const spec = parse(
   readFileSync(fileURLToPath(new URL("../../../../docs/ms2/api/openapi.yaml", import.meta.url)), "utf8"),
@@ -51,6 +52,7 @@ const FIXTURES: [string, { status: string; events: Ev[] }][] = [
   ["refined", refined],
   ["places-500", places500],
   ["report", report],
+  ["waldo", waldo],
 ];
 const final = (job: { events: Ev[] }) => job.events.find((e) => e.type === "final")!.data;
 

@@ -1,0 +1,88 @@
+/* The "find Waldo" easter egg (waldo.tsx): the hidden hiker on the map and the buttons under the agent's answer. */
+.waldo-hiker {
+  position: relative;
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  line-height: 0;
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.55));
+}
+.waldo-hiker:focus-visible {
+  outline: 2px solid #34f56d;
+  outline-offset: 2px;
+}
+.waldo-hiker.hint::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #34f56d;
+  animation: waldo-ping 1.4s ease-out infinite;
+}
+.waldo-hiker.found svg {
+  animation: waldo-hop 0.5s ease-out 3;
+}
+.waldo-bubble {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: #111;
+  color: #e3ece7;
+  font: 500 12px/1.3 var(--sans, system-ui, sans-serif);
+  white-space: nowrap;
+  box-shadow: inset 0 0 0 1px rgb(54 245 108 / 0.6);
+}
+@keyframes waldo-ping {
+  from {
+    transform: scale(0.4);
+    opacity: 1;
+  }
+  to {
+    transform: scale(1.3);
+    opacity: 0;
+  }
+}
+@keyframes waldo-hop {
+  50% {
+    transform: translateY(-6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .waldo-hiker.hint::before,
+  .waldo-hiker.found svg {
+    animation: none;
+  }
+}
+
+.eg2 .waldo-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 0;
+}
+.eg2 .waldo-found {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--phosphor);
+}
+.eg2 .waldo-btn {
+  padding: 5px 12px;
+  border-radius: 8px;
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.45);
+}
+@media (hover: hover) {
+  .eg2 .waldo-btn:hover {
+    background: rgb(var(--accent-rgb) / 0.08);
+  }
+}

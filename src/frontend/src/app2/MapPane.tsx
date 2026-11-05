@@ -15,6 +15,7 @@ import { usePlacesLayer } from "./placesLayer";
 import { tierCounts, tierVar, usePicked } from "./results";
 import { showAllPlaces, useApp2 } from "./store";
 import { searchArea } from "./turn";
+import { useWaldoOnMap } from "./waldo";
 
 setWorkerUrl(workerUrl);
 // Where Esri has no fine imagery, a coarser tile enlarged instead of its grey "not yet available" tile.
@@ -28,6 +29,7 @@ const TOWNS = "Town names: GeoNames (CC BY 4.0)."; // the results' "6 km NW of A
 export default function MapPane({ onMap }: { onMap?: (m: MapLibreMap | null) => void }) {
   const [map, setMap] = useState<MapLibreMap | null>(null);
   usePlacesLayer(map, useContext(MapPadding));
+  useWaldoOnMap(map); // the "find Waldo" easter egg
   return (
     <NoMap>
       <Canvas

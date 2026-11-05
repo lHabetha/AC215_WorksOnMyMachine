@@ -564,6 +564,19 @@ def report_followup() -> dict[str, Any]:
     return j.job()
 
 
+def waldo() -> dict[str, Any]:
+    """The "find Waldo" easter egg (earthgrep_agents.v2.easter_eggs): no steps, one final the frontend plays."""
+    from earthgrep_agents.v2.easter_eggs import WALDO, WALDO_TEXT
+
+    j = Job("waldo", "find waldo")
+    j.status("queued")
+    j.status("running")
+    j.usd = 0.001
+    j.emit("final", a.FinalData(kind=a.FinalKind.reply, text=WALDO_TEXT, easter_egg=WALDO, cost_usd=j.usd))
+    j.status("done")
+    return j.job()
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     fixtures = {
@@ -573,6 +586,7 @@ def main() -> None:
         "refined": refined_followup(),
         "places-500": golf("places-500", potential=500, refine=False),
         "report": report_followup(),
+        "waldo": waldo(),
     }
     for name, job in fixtures.items():
         head = json.dumps({k: v for k, v in job.items() if k != "events"}, ensure_ascii=False)[:-1]
