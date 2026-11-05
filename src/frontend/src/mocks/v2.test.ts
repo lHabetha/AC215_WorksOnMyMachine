@@ -17,6 +17,7 @@ import {
   startJob,
   stepDetail,
   timeline,
+  withYears,
 } from "./v2";
 
 const spec = parse(
@@ -116,5 +117,23 @@ describe("v2 mock", () => {
     expect(d.step.name).toBe("set_scope");
     expect(d.step.output).toMatchObject({ status: "ok" });
     expect(stepDetail(st, "nope")).toBeNull();
+  });
+});
+
+describe("withYears (the year slider in the mock)", () => {
+  const round = { type: "round", data: { round_id: "r", year: 2025 } };
+  it("an older year in the message makes an older-year round", () => {
+    expect(withYears(round, "golf courses in Massachusetts in 2019").data).toEqual({ round_id: "r", year: 2019 });
+  });
+  it("two years make a change round (gained, or lost when things went)", () => {
+    expect(withYears(round, "golf courses built between 2024 and 2018").data).toMatchObject({
+      year: 2024,
+      year_from: 2018,
+      direction: "gained",
+    });
+    expect(withYears(round, "golf courses lost since 2018, until 2023").data).toMatchObject({ direction: "lost" });
+  });
+  it("no year: the recorded round as it is", () => {
+    expect(withYears(round, "golf courses in Massachusetts")).toBe(round);
   });
 });

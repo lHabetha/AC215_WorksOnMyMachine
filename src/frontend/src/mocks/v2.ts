@@ -80,6 +80,26 @@ function withOutline<E extends { type: string; data: unknown }>(e: E, text: stri
   return { ...e, data: { ...d, scope: { ...d.scope, ...over } } };
 }
 
+/** Years in the message turn the recorded run into an older-year search ("golf courses in Massachusetts in 2019") or a
+ * change search ("... built between 2018 and 2024"; "lost", "gone" or "removed" for things that went), so the map's
+ * year slider can be tried: the scope and rounds carry the years (agent_schemas RoundData year_from, direction). */
+export function withYears<E extends { type: string; data: unknown }>(e: E, text: string): E {
+  const years = [...new Set([...text.matchAll(/\b(20(?:1[7-9]|2[0-4]))\b/g)].map((m) => Number(m[1])))].sort(
+    (a, b) => a - b,
+  );
+  if (!years.length || (e.type !== "round" && e.type !== "scope")) return e;
+  const year = years.at(-1)!;
+  if (e.type === "scope") {
+    const d = e.data as { scope: object };
+    return { ...e, data: { ...d, scope: { ...d.scope, year } } };
+  }
+  const change =
+    years.length > 1
+      ? { year_from: years[0], direction: /\b(lost|gone|removed|disappeared)\b/i.test(text) ? "lost" : "gained" }
+      : {};
+  return { ...e, data: { ...(e.data as object), year, ...change } };
+}
+
 /** A fixture's events with their offsets in ms. Events of the same recorded second spread evenly over it, so thinking
  * streams word by word instead of a second at a time. */
 export function timeline(name: FixtureName) {
@@ -99,7 +119,7 @@ export function timeline(name: FixtureName) {
 /** The job as GET /jobs/{id} shows it `now`: the events played so far after seq `after`. */
 export function jobView(j: MockJob2, now: number, after = 0): S["Job"] {
   const elapsed = Math.min(now - j.created, j.cancelled_at ?? Infinity);
-  const all = timeline(j.fixture).map((e) => withOutline(e, j.text));
+  const all = timeline(j.fixture).map((e) => withYears(withOutline(e, j.text), j.text));
   let shown = all.filter((e) => e.ms <= elapsed);
   if (j.cancelled_at !== undefined && !shown.some((e) => e.type === "final")) {
     // Stopped: the agent ends with kind cancelled (the real one first finishes its current step).

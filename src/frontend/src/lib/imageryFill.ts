@@ -1,11 +1,16 @@
 // Esri World Imagery answers every tile it has no picture for with the same grey "Map data not yet available" JPEG
 // (where only coarse imagery exists: deserts, much of Africa, oceans, past zoom ~15-17). Both maps load the basemap
 // through the "esri-fill://" protocol instead: a placeholder tile is replaced by the nearest coarser tile that has
-// imagery, cropped to the same area and enlarged (blurred, never grey).
+// imagery, cropped to the same area and enlarged (blurred, never grey). An older year's Esri Wayback release (the year
+// slider, wayback.ts) loads through "esri-fill://wb<release>/..." the same way; Wayback answers 404 where a release has
+// no tile at that zoom, which is filled the same way.
 import { addProtocol } from "maplibre-gl";
 import { IMAGERY_TILES } from "./imagery";
+import { waybackTileUrl } from "./wayback";
 
 export const IMAGERY_FILL_TILES = "esri-fill://{z}/{y}/{x}";
+/** A Wayback release's tiles through the fill (the release must be loaded: wayback.ts loadReleases). */
+export const waybackFillTiles = (release: number) => `esri-fill://wb${release}/{z}/{y}/{x}`;
 
 /** The placeholder, byte for byte (the same 2,521-byte JPEG at every zoom and place, checked 30 Oct 2026). */
 const PLACEHOLDER_BYTES = 2521;
@@ -52,20 +57,22 @@ export interface Found {
   buf: ArrayBuffer;
 }
 
-/** The asked tile, or the nearest coarser one with imagery; null when there is none within MAX_UP levels. */
+/** The asked tile, or the nearest coarser one with imagery; null when there is none within MAX_UP levels. `get`
+ * answers null for a tile that does not exist (404). `ns` keeps each tile set's known-empty tiles apart. */
 export async function findTile(
   z: number,
   y: number,
   x: number,
-  get: (z: number, y: number, x: number) => Promise<ArrayBuffer>,
+  get: (z: number, y: number, x: number) => Promise<ArrayBuffer | null>,
   placeholder: (buf: ArrayBuffer) => Promise<boolean> = isPlaceholder,
+  ns = "",
 ): Promise<Found | null> {
   for (let up = 0; up <= Math.min(MAX_UP, z); up++) {
     const k = 2 ** up;
-    const key = `${z - up}/${Math.floor(y / k)}/${Math.floor(x / k)}`;
+    const key = `${ns}${z - up}/${Math.floor(y / k)}/${Math.floor(x / k)}`;
     if (EMPTY.has(key)) continue;
     const buf = await get(z - up, Math.floor(y / k), Math.floor(x / k));
-    if (!(await placeholder(buf))) return { up, buf };
+    if (buf && !(await placeholder(buf))) return { up, buf };
     remember(key);
   }
   return null;
@@ -81,13 +88,16 @@ const remember = (key: string) => {
 const url = (z: number, y: number, x: number) =>
   IMAGERY_TILES.replace("{z}", String(z)).replace("{y}", String(y)).replace("{x}", String(x));
 
-async function loadTile(z: number, y: number, x: number, signal: AbortSignal) {
+async function loadTile(z: number, y: number, x: number, signal: AbortSignal, release: number | null = null) {
   const get = async (zz: number, yy: number, xx: number) => {
-    const r = await fetch(url(zz, yy, xx), { signal });
+    const u = release === null ? url(zz, yy, xx) : waybackTileUrl(release, zz, yy, xx);
+    if (!u) throw new Error(`Wayback release ${release} is not loaded`);
+    const r = await fetch(u, { signal });
+    if (release !== null && r.status === 404) return null; // Wayback: no tile at this zoom
     if (!r.ok) throw new Error(`Imagery tile ${zz}/${yy}/${xx}: ${r.status}`);
     return r.arrayBuffer();
   };
-  const found = await findTile(z, y, x, get);
+  const found = await findTile(z, y, x, get, isPlaceholder, release === null ? "" : `wb${release}:`);
   if (!found) return { data: await createImageBitmap(new OffscreenCanvas(1, 1)) }; // nothing anywhere: see-through
   if (!found.up) return { data: found.buf };
   // The part of the coarser tile that covers the asked one, enlarged to a whole tile.
@@ -108,8 +118,9 @@ export function registerImageryFill() {
   if (registered) return;
   registered = true;
   addProtocol("esri-fill", async (params, abort) => {
-    const m = /^esri-fill:\/\/(\d+)\/(\d+)\/(\d+)/.exec(params.url);
+    const m = /^esri-fill:\/\/(?:wb(\d+)\/)?(\d+)\/(\d+)\/(\d+)/.exec(params.url);
     if (!m) throw new Error(`Bad imagery tile ${params.url}`);
-    return loadTile(Number(m[1]), Number(m[2]), Number(m[3]), abort.signal);
+    const release = m[1] === undefined ? null : Number(m[1]);
+    return loadTile(Number(m[2]), Number(m[3]), Number(m[4]), abort.signal, release);
   });
 }

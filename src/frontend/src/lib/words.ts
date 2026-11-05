@@ -308,6 +308,14 @@ export const NEAR_WORDS = {
 /** The map's key to its dots: one entry per tier on the map. */
 export const LEGEND_WORDS = { title: "How sure the check is" } as const;
 
+/** The map's year slider (app2/YearSlider.tsx). */
+export const YEAR_WORDS = {
+  title: "The year of the map's photo: point at it or tap it to choose another",
+  slider: "Year of the map's photo",
+  swap: (y: number) => `Show ${y}`,
+  swapTitle: (from: number, to: number) => `The search compared ${from} with ${to}: switch between them`,
+} as const;
+
 /** The places a search found: the summary under the final message, the results pane and a place's own page. */
 export const FINDS_WORDS = {
   places: (n: number) => count(n, "place"),
