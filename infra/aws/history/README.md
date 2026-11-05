@@ -11,6 +11,7 @@ writes `history/<job>/<run>/` and terminates itself when it is done, when it fai
 |---|---|---|
 | `start-share.sh` | Mac (once) | targeted `pulumi up` for the VM's role and security group, then starts `share` |
 | `history-vm.sh` | data box | code at a git ref → S3, starts the VM, waits for DONE/FAILED, prints the result |
+| `when-merged.sh` | data box | waits for `go/<name>` on main, then runs `history-vm.sh` with its arguments (unattended starts) |
 | `vm.sh` | build VM | user data: uv env, the job, `out/` to S3 every 2 min, DONE/FAILED, power off |
 
 ## Phase 1: storage test (`share`)
