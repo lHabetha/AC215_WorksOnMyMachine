@@ -1,0 +1,72 @@
+# Review-only deployment definition. No public listener; use SSM port forwarding to the data box.
+# Run only after database views, secrets, IAM and source collection are reviewed/provisioned.
+name: earthgrep-monitoring
+services:
+  collector:
+    image: "${MONITOR_COLLECTOR_IMAGE:-earthgrep-monitoring-collector:local}"
+    build:
+      context: ../../..
+      dockerfile: infra/aws/monitoring/collector/Dockerfile
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      MONITORING_DSN_FILE: /run/secrets/collector_dsn
+      MONITOR_AWS_ROLE_ARN: "${MONITOR_AWS_ROLE_ARN:?Set the monitoring read role ARN from Pulumi}"
+      AWS_REGION: us-west-2
+      MONITOR_GUARDDUTY_DETECTOR_ID: "${MONITOR_GUARDDUTY_DETECTOR_ID:-}"
+    secrets: [collector_dsn]
+    mem_limit: 256m
+    cpus: 0.25
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    logging: {driver: json-file, options: {max-size: 5m, max-file: "2"}}
+  grafana:
+    image: grafana/grafana:13.3.0
+    entrypoint: [/bin/sh, /etc/earthgrep/entrypoint.sh]
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      GF_SERVER_HTTP_ADDR: 127.0.0.1
+      GF_SERVER_HTTP_PORT: "3300"
+      GF_SERVER_ROOT_URL: "${MONITOR_GRAFANA_ROOT_URL:-http://localhost:3301}"
+      GF_SECURITY_ADMIN_USER: "${MONITOR_GRAFANA_ADMIN_USER:?Set a team administrator username}"
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_password
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_USERS_ALLOW_ORG_CREATE: "false"
+      GF_USERS_DEFAULT_THEME: dark
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+      GF_SECURITY_COOKIE_SAMESITE: strict
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_DASHBOARDS_MIN_REFRESH_INTERVAL: 1m
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/eg-operations.json
+      GF_LOG_LEVEL: warn
+      MONITOR_PG_HOST: 127.0.0.1:5432
+      MONITOR_DB_PASSWORD_FILE: /run/secrets/monitor_db_password
+      MONITOR_AWS_ROLE_ARN: "${MONITOR_AWS_ROLE_ARN:?Set the monitoring read role ARN from Pulumi}"
+      AWS_REGION: us-west-2
+    secrets: [grafana_password, monitor_db_password]
+    volumes:
+      - grafana:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - ./grafana/entrypoint.sh:/etc/earthgrep/entrypoint.sh:ro
+    mem_limit: 512m
+    cpus: 0.5
+    healthcheck:
+      test: [CMD-SHELL, "wget -qO- http://127.0.0.1:3300/api/health | grep -q '\"ok\"'"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 90s
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    logging: {driver: json-file, options: {max-size: 5m, max-file: "2"}}
+secrets:
+  collector_dsn: {file: "${MONITOR_SECRETS_DIR:?Set protected secrets directory}/collector_dsn"}
+  grafana_password: {file: "${MONITOR_SECRETS_DIR:?Set protected secrets directory}/grafana_password"}
+  monitor_db_password: {file: "${MONITOR_SECRETS_DIR:?Set protected secrets directory}/monitor_db_password"}
+volumes:
+  grafana:

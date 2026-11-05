@@ -1,0 +1,29 @@
+{
+  "agent": {"metrics_collection_interval": 60, "run_as_user": "root"},
+  "metrics": {
+    "namespace": "Earthgrep/Host",
+    "append_dimensions": {"InstanceId": "${aws:InstanceId}"},
+    "metrics_collected": {
+      "mem": {"measurement": ["mem_used_percent"], "metrics_collection_interval": 60},
+      "disk": {
+        "measurement": ["used_percent"],
+        "metrics_collection_interval": 60,
+        "resources": ["/", "/data", "/mnt/index"],
+        "drop_device": true,
+        "ignore_file_system_types": ["sysfs", "devtmpfs", "tmpfs", "overlay", "squashfs"]
+      }
+    }
+  },
+  "logs": {
+    "logs_collected": {
+      "files": {
+        "collect_list": [{
+          "file_path": "/var/log/earthgrep-monitoring/health.log",
+          "log_group_name": "/earthgrep/monitoring/health",
+          "log_stream_name": "{instance_id}",
+          "timezone": "UTC"
+        }]
+      }
+    }
+  }
+}

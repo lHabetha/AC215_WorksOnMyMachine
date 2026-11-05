@@ -1,0 +1,64 @@
+-- Run as owner in a SEPARATE earthgrep_monitoring database, never an application database.
+\set ON_ERROR_STOP on
+\getenv monitor_password MONITOR_DB_PASSWORD
+\getenv collector_password MONITOR_COLLECTOR_PASSWORD
+BEGIN;
+SET LOCAL lock_timeout = '1s';
+SET LOCAL statement_timeout = '15s';
+DO $$ BEGIN
+  IF current_database() IN ('earthgrep_app', 'earthgrep_dev', 'osm', 'postgres') THEN
+    RAISE EXCEPTION 'Use a dedicated monitoring database';
+  END IF;
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'earthgrep_monitor') THEN
+    CREATE ROLE earthgrep_monitor LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION CONNECTION LIMIT 6;
+  END IF;
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'earthgrep_monitor_writer') THEN
+    CREATE ROLE earthgrep_monitor_writer LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION CONNECTION LIMIT 2;
+  END IF;
+END $$;
+ALTER ROLE earthgrep_monitor PASSWORD :'monitor_password';
+ALTER ROLE earthgrep_monitor CONNECTION LIMIT 6;
+ALTER ROLE earthgrep_monitor_writer PASSWORD :'collector_password';
+ALTER ROLE earthgrep_monitor SET statement_timeout = '2s';
+ALTER ROLE earthgrep_monitor SET default_transaction_read_only = 'on';
+ALTER ROLE earthgrep_monitor_writer SET statement_timeout = '5s';
+ALTER ROLE earthgrep_monitor_writer SET lock_timeout = '500ms';
+SELECT format('GRANT CONNECT ON DATABASE %I TO earthgrep_monitor, earthgrep_monitor_writer', current_database()) \gexec
+CREATE SCHEMA IF NOT EXISTS monitoring;
+REVOKE ALL ON SCHEMA monitoring FROM PUBLIC;
+GRANT USAGE ON SCHEMA monitoring TO earthgrep_monitor, earthgrep_monitor_writer;
+CREATE TABLE IF NOT EXISTS monitoring.collection_status (
+  source text PRIMARY KEY CHECK (source IN ('cost', 'guardduty', 'cloudtrail')),
+  status text NOT NULL CHECK (status IN ('ok', 'error', 'disabled')),
+  attempted_at timestamptz NOT NULL, succeeded_at timestamptz, error_code text
+);
+CREATE TABLE IF NOT EXISTS monitoring.aws_cost (
+  date date PRIMARY KEY, amount_usd numeric(18,6) NOT NULL, estimated boolean NOT NULL,
+  collected_at timestamptz NOT NULL
+);
+CREATE TABLE IF NOT EXISTS monitoring.security_counts (
+  severity text PRIMARY KEY CHECK (severity IN ('critical', 'high', 'medium', 'low', 'informational')),
+  finding_count integer NOT NULL CHECK (finding_count >= 0), collected_at timestamptz NOT NULL
+);
+CREATE TABLE IF NOT EXISTS monitoring.audit_counts (
+  event_source text NOT NULL, event_name text NOT NULL,
+  event_count integer NOT NULL CHECK (event_count >= 0), period_start timestamptz NOT NULL,
+  collected_at timestamptz NOT NULL, PRIMARY KEY (event_source, event_name)
+);
+GRANT SELECT ON ALL TABLES IN SCHEMA monitoring TO earthgrep_monitor;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA monitoring TO earthgrep_monitor_writer;
+DO $$ DECLARE name text; BEGIN
+  FOREACH name IN ARRAY ARRAY['earthgrep_monitor', 'earthgrep_monitor_writer'] LOOP
+    IF EXISTS (SELECT FROM pg_roles WHERE rolname = name
+               AND (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolinherit))
+       OR EXISTS (SELECT FROM pg_auth_members WHERE member = name::regrole) THEN
+      RAISE EXCEPTION 'Monitoring roles must be restricted and have no memberships';
+    END IF;
+    IF has_schema_privilege(name, 'public', 'CREATE')
+       OR has_schema_privilege(name, 'monitoring', 'CREATE')
+       OR has_database_privilege(name, current_database(), 'CREATE') THEN
+      RAISE EXCEPTION 'Monitoring roles must not own or create permanent objects';
+    END IF;
+  END LOOP;
+END $$;
+COMMIT;

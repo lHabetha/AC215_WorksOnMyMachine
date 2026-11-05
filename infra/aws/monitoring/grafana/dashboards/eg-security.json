@@ -1,0 +1,239 @@
+{
+  "uid": "eg-security",
+  "title": "Earthgrep / Security and source health",
+  "tags": [
+    "earthgrep",
+    "monitoring"
+  ],
+  "schemaVersion": 41,
+  "version": 1,
+  "editable": false,
+  "timezone": "utc",
+  "refresh": "1m",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "timepicker": {
+    "refresh_intervals": [
+      "1m",
+      "5m",
+      "15m",
+      "1h"
+    ]
+  },
+  "templating": {
+    "list": []
+  },
+  "panels": [
+    {
+      "type": "text",
+      "title": "Security interpretation",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 5
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**TEAM OPERATIONS \u00b7 UTC.** Read-only views; no raw prompts, emails, secrets or traces. App/dev are separate sources. A query failure is not a healthy zero. Findings are signals for investigation, not proof of misuse. Missing, disabled, stale and failed collection are displayed separately from zero findings. Freshness limits: GuardDuty 20 min, CloudTrail 70 min, cost 26 h. No raw CloudTrail events, IP addresses, query text or identities are exposed."
+      },
+      "id": 1
+    },
+    {
+      "title": "Collection health \u00b7 authoritative",
+      "type": "table",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 24,
+        "h": 6
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "eg-aws"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "eg-aws"
+          },
+          "rawQuery": true,
+          "rawSql": "SELECT s.source, CASE WHEN c.source IS NULL THEN 'missing' WHEN c.status <> 'ok' THEN c.status WHEN c.succeeded_at IS NULL THEN 'missing' WHEN c.succeeded_at < now() - CASE WHEN s.source='cost' THEN interval '26 hours' WHEN s.source='cloudtrail' THEN interval '70 minutes' ELSE interval '20 minutes' END THEN 'stale' ELSE 'ok' END AS health,c.attempted_at,c.succeeded_at,c.error_code FROM (VALUES ('cost'),('guardduty'),('cloudtrail')) s(source) LEFT JOIN monitoring.collection_status c ON c.source=s.source ORDER BY 1",
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "decimals": null
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "showHeader": true
+      },
+      "id": 2
+    },
+    {
+      "title": "GuardDuty findings \u00b7 last successful fresh collection",
+      "type": "table",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 11,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "eg-aws"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "eg-aws"
+          },
+          "rawQuery": true,
+          "rawSql": "SELECT severity,finding_count FROM monitoring.security_counts WHERE EXISTS (SELECT 1 FROM monitoring.collection_status WHERE source='guardduty' AND status='ok' AND succeeded_at > now()-interval '20 minutes') ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END",
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "decimals": null
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "showHeader": true
+      },
+      "id": 3
+    },
+    {
+      "title": "Management event counts \u00b7 recent collection",
+      "type": "table",
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 11,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "eg-aws"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "eg-aws"
+          },
+          "rawQuery": true,
+          "rawSql": "SELECT event_source,event_name,event_count,period_start FROM monitoring.audit_counts WHERE EXISTS (SELECT 1 FROM monitoring.collection_status WHERE source='cloudtrail' AND status='ok' AND succeeded_at > now()-interval '70 minutes') ORDER BY event_count DESC LIMIT 50",
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "decimals": null
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "showHeader": true
+      },
+      "id": 4
+    },
+    {
+      "type": "text",
+      "title": "Scope and escalation",
+      "gridPos": {
+        "x": 0,
+        "y": 19,
+        "w": 24,
+        "h": 4
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "CloudTrail management history is regional and is not a complete application-access audit. Open AWS for full investigation using your own identity. Search-content classification, Cloudflare request analytics and Security Hub are deliberately not wired in this first version. Infrastructure alarms are defined in Pulumi; local tests never send email."
+      },
+      "id": 5
+    }
+  ],
+  "links": [
+    {
+      "type": "dashboards",
+      "tags": [
+        "earthgrep"
+      ],
+      "asDropdown": false,
+      "includeVars": true,
+      "keepTime": true
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+**
+!infra/
+!infra/aws/
+!infra/aws/monitoring/
+!infra/aws/monitoring/collector/
+!infra/aws/monitoring/collector/pyproject.toml
+!infra/aws/monitoring/collector/uv.lock
+!infra/aws/monitoring/collector/collector.py
+!infra/aws/monitoring/collector/Dockerfile
