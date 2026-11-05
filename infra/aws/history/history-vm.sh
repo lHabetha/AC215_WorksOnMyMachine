@@ -119,7 +119,7 @@ while :; do
     aws s3 ls "$PREFIX/DONE" >/dev/null 2>&1 && break
     log "VM is $state without a result"; stop_vm; exit 1
   fi
-  line=$(aws s3 cp --quiet "$PREFIX/out/run.log" - 2>/dev/null | grep -E '"(share|build|region|select|train|assign) ' |
+  line=$(aws s3 cp --quiet "$PREFIX/out/run.log" - 2>/dev/null | grep -E '"(share|build|region|select|train|assign|radius) |sel: |copying back' |
     tail -1 || true)
   [ -z "$line" ] || [ "$line" = "$last" ] || { log "progress: $line"; last=$line; }
   sleep 60

@@ -1,6 +1,7 @@
 # Multi-year search: the change store
 
-Status: phase 1 (infrastructure) in progress, 4 Nov 2026. Decisions are by Linus (thread "Plan multi-year search
+Status: phase 2 (the store build), 5 Nov 2026. The first world build was stopped after 10 h at 21 % of its first step
+(`infra/aws/history/README.md`); the rewritten build restarts it. Decisions are by Linus (thread "Plan multi-year search
 from Anthony's work"). Background: Anthony's New England and Netherlands results in `docs/multiyear-new-england.md`
 and `experiments/multiyear-ne/results/`.
 
