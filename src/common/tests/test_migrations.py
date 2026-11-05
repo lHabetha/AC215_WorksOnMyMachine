@@ -1,4 +1,4 @@
-"""Migrations 0001-0010 on a real postgres:16 (docker or $EARTHGREP_TEST_PG_DSN; skipped without either)."""
+"""Migrations 0001-0011 on a real postgres:16 (docker or $EARTHGREP_TEST_PG_DSN; skipped without either)."""
 
 import uuid
 
@@ -10,11 +10,11 @@ from earthgrep.db import MIGRATIONS_DIR, migrate
 
 def test_v2_migrations_present() -> None:
     names = sorted(f.name for f in MIGRATIONS_DIR.glob("*.sql"))
-    assert names[3:10] == [
+    assert names[3:11] == [
         "0004_chats.sql", "0005_agent_steps.sql", "0006_llm_calls.sql", "0007_scopes.sql",
         "0008_agent_labels.sql", "0009_chat_files.sql", "0010_results_examples.sql", "0011_years.sql",
     ]  # fmt: skip
-    for name in names[3:10]:
+    for name in names[3:11]:
         sql = (MIGRATIONS_DIR / name).read_text().lower()
         assert "concurrently" not in sql
         assert "create extension" not in sql  # plain postgres:16: no PostGIS, no pgvector
