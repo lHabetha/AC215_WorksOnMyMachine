@@ -106,6 +106,11 @@ def year_layer_writer():
     return write_year_layer
 
 
+@pytest.fixture(scope="module")
+def year_layer_writer_module():
+    return write_year_layer
+
+
 def wait_loaded(client, timeout: float = 30) -> dict:
     """Poll /health until the background loader has the index."""
     t0 = time.time()

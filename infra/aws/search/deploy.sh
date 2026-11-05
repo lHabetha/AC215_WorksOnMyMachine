@@ -2,6 +2,7 @@
 # Deploy the search service to the AWS search box from a laptop, through SSM Run Command (no SSH, no open ports).
 #   infra/aws/search/deploy.sh [ref]   check out ref (default: origin/main, resolved here) on the box, build, up
 #   infra/aws/search/deploy.sh status  deployed commit, containers, /health through the gate, index state
+#   infra/aws/search/deploy.sh history install/start history-sync.service: the change store S3 -> /mnt/index/history
 # The on-box script (vm/deploy-search.sh) is sent with the command, so the box needs nothing pre-installed.
 # Needs `aws login --profile earthgrep-mgmt` (or AWS_PROFILE). Never prints secrets.
 set -euo pipefail
@@ -30,7 +31,13 @@ case ${1:-origin/main} in
   status)
     run "search status" 'cat /opt/earthgrep/search/DEPLOYED; docker ps --format "{{.Names}} {{.Status}}";
       ls /mnt/index; cat /mnt/index/READY 2>/dev/null || echo "index: not ready";
+      echo "history: $(readlink /mnt/index/history/current 2>/dev/null || echo none) ($(systemctl is-active history-sync 2>/dev/null))";
+      journalctl -u history-sync --no-pager -n 3 -o cat 2>/dev/null; df -h /mnt/index | tail -1;
       set -a; . /opt/earthgrep/search/repo/.env; curl -fsS -H "X-Internal-Token: $SEARCH_INTERNAL_TOKEN" "http://$SEARCH_IP:9200/health"'
+    ;;
+  history)
+    script=$(base64 <vm/history-sync.sh | tr -d '\n')
+    run "history sync" "echo $script | base64 -d >/opt/earthgrep/bin/history-sync.sh && chmod 755 /opt/earthgrep/bin/history-sync.sh && /opt/earthgrep/bin/history-sync.sh"
     ;;
   *)
     git fetch -q origin main

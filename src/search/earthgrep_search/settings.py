@@ -46,6 +46,11 @@ class SearchSettings(BaseSettings):
     # anchor-year cells above the line kept per query: New England solar 2018 -> 2023 had 4.5 M in the scanned 10 %
     change_max_cells: int = Field(6_000_000, ge=1000)
     change_top_cells: int = Field(50_000, ge=100)  # cells with the largest change merged into sites
+    # the change store (earthgrep_search.history.store): directories holding its files, searched in order (the NVMe,
+    # then an extra disk); empty = none. With a store, /v1/change answers from it for any two of its years.
+    history_dirs: list[Path] = []
+    history_max_rows: int = Field(50_000_000, ge=1000)  # store rows one change query may read (128 B each)
+    history_threads: int = Field(8, ge=1)
 
     # /v1/vectors
     vectors_source: str = "gcs"  # tile index whose files are read: "gcs" (Google's bucket) or "sourcecoop"
