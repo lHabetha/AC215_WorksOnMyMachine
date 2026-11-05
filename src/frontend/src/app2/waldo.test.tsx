@@ -1,11 +1,11 @@
-// The "find Waldo" easter egg: where the hiker hides, and the chat's buttons under the egg's answer.
+// The "find Waldo" easter egg: the globe's spin, where he turns up, and the chat's button under the egg's answer.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import golf from "../mocks/fixtures/v2/golf-ma.json";
 import waldo from "../mocks/fixtures/v2/waldo.json";
 import { pickFixture } from "../mocks/v2";
 import { foldTurn, type JobEvent } from "./turn";
-import { hideAt, pickSpot, SPOTS } from "./waldo";
+import { easeInOut, pickSpin, pickSpot, spinLon, SPOTS } from "./waldo";
 import WaldoEgg from "./WaldoEgg";
 
 const egg = (job: { events: unknown[] }) => {
@@ -25,20 +25,28 @@ describe("waldo easter egg", () => {
     expect(pickSpot(null, () => 0.99)).toBe(SPOTS.length - 1);
   });
 
-  it("hides 60-160 m from the spot", () => {
-    const at: [number, number] = [-71.1167, 42.3745];
-    for (const r of [0, 0.25, 0.5, 0.75, 0.999]) {
-      const [lon, lat] = hideAt(at, () => r);
-      const dx = (lon - at[0]) * 111_320 * Math.cos((at[1] * Math.PI) / 180);
-      const dy = (lat - at[1]) * 111_320;
-      const m = Math.hypot(dx, dy);
-      expect(m).toBeGreaterThanOrEqual(59.9);
-      expect(m).toBeLessThanOrEqual(160.1);
+  it("spins 2-6 turns in 4-8 s and ends over the spot", () => {
+    for (const r of [0, 0.5, 0.999]) {
+      const { ms, turns } = pickSpin(() => r);
+      expect(ms).toBeGreaterThanOrEqual(4000);
+      expect(ms).toBeLessThan(8000);
+      expect(turns).toBeGreaterThanOrEqual(2);
+      expect(turns).toBeLessThan(6);
     }
+    expect(spinLon(-71.1, 3.25, 1)).toBeCloseTo(-71.1);
+    expect(spinLon(-71.1, 3, 0)).toBeCloseTo(-71.1); // whole turns start over the same place
+    for (let t = 0; t <= 1; t += 0.05) {
+      const lon = spinLon(151.2, 4.7, t);
+      expect(lon).toBeGreaterThanOrEqual(-180);
+      expect(lon).toBeLessThan(180);
+    }
+    expect(easeInOut(0)).toBe(0);
+    expect(easeInOut(0.5)).toBeCloseTo(0.5);
+    expect(easeInOut(1)).toBe(1);
   });
 
-  it("shows its buttons only under the egg's answer", () => {
-    expect(egg(waldo)).toContain("Start looking");
+  it("shows its button only under the egg's answer", () => {
+    expect(egg(waldo)).toContain("Find him again");
     expect(egg(golf)).toBe("");
   });
 
