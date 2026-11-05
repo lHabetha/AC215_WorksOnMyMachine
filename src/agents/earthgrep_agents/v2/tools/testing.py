@@ -2,6 +2,7 @@
 test (or the scripted model) can start from "examples are ready" without running set_scope and find_examples."""
 
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from earthgrep.agent_schemas import (
     CheckLabel,
@@ -28,19 +29,21 @@ async def seed_search(
     regions: tuple[str, ...] = ("US-MA",),
     resolution_m: Resolution = Resolution.m40,
     possible: bool = True,
+    title: str = "Golf courses",
+    **time: Any,
 ) -> Search:
     """Opens s<n> in ctx's chat with a whole-region scope and `examples` accepted (+ `rejected`) example places with
-    Haiku labels. Fills ctx.handles and ctx.search_id."""
-    s = await ctx.store.open_search(ctx.chat_id, "Golf courses", CARD)
+    Haiku labels. Fills ctx.handles and ctx.search_id. `time`: time_kind, year, year_from, direction of the scope."""
+    s = await ctx.store.open_search(ctx.chat_id, title, CARD)
     now = datetime.now(UTC)
     scope = Scope(
         id=new_id(), search_id=s.id, kind="regions", label="Massachusetts", regions=list(regions),
         resolution_m=resolution_m, cells=13_000_000, coverage=1.0, search_possible=possible,
-        reason=None if possible else "outside our countries", created_at=now,
+        reason=None if possible else "outside our countries", created_at=now, **time,
     )  # fmt: skip
     await ctx.store.add_scope(scope)
     s = await ctx.store.update_search(
-        s.id, scope_id=scope.id, resolution_m=resolution_m, search_possible=possible, expected_results=50
+        s.id, scope_id=scope.id, resolution_m=resolution_m, search_possible=possible, expected_results=50, **time
     )
     places, labels = [], []
     for i in range(examples + rejected):

@@ -228,6 +228,7 @@ export const FINAL_WORDS = {
       too_few_cells: "Area too small",
       not_visible: "Not visible in the satellite data",
       change_over_time: "Change over time: not yet",
+      year_not_served: "No data for that year",
       sensitive: "Not searchable",
       nothing_reliable: "Nothing reliable found",
       budget: "Stopped at the limit",

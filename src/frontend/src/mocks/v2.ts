@@ -223,6 +223,7 @@ export function chatDetail(st: MockState, id: string, now: number): S["ChatDetai
               handle: s.handle,
               title: s.title,
               year: 2025,
+              time_kind: "newest",
               potential_results: 100,
               rounds: 0,
               shown: 0,

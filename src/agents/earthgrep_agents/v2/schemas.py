@@ -210,6 +210,7 @@ class FindExamplesOut(ToolOut):
     exists_in_scope: int | None = None  # how many the source knows in the scope
     expected_results: int | None = None  # updated
     examples: list[ExampleBrief] = Field(default_factory=list)
+    existed: int | None = None  # older years and change: accepted examples that already existed in the years searched
 
 
 # ---- search ----------------------------------------------------------------------------------------------------------

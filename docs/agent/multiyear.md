@@ -1,6 +1,8 @@
 # Years and change queries in the v2 agent (multiyear plan, step 4)
 
-**Proposal, 30 Oct 2026 (Anthony), to agree with Linus.** It amends D25 ("year 2025 only") and replaces step 4 of
+**Built 5 Nov 2026 as D35 (`docs/decisions.md`), with Linus's changes: `set_scope(kind=newest|older_year|change)`,
+the whole-world change store instead of New England layers, a change round as `search(type="initial")` on a change
+scope, the second concept as `search(was=...)`.** Original proposal, 30 Oct 2026 (Anthony): It amends D25 ("year 2025 only") and replaces step 4 of
 [`../multiyear-new-england.md`](../multiyear-new-england.md), which was written for the MS2 harness (`set_plan`,
 `HttpSearch`). Nothing here is built yet. Decisions the team has to make are marked **[open]**.
 

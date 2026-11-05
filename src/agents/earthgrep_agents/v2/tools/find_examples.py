@@ -55,11 +55,12 @@ from earthgrep.agent_schemas import (
 )
 from earthgrep.chats import latest_labels
 from earthgrep.runlog import get_logger
+from earthgrep_agents.backends import SearchError
 from earthgrep_agents.v2.api import ToolContext, ToolResult
 from earthgrep_agents.v2.schemas import ExampleBrief, FindExamplesIn, FindExamplesOut, WebPlace
 from earthgrep_agents.v2.tools.checking import check_places, chip_url, coarse_note
 from earthgrep_agents.v2.tools.common import ToolFail, example_refs, fail_result, load_search, result_ref
-from earthgrep_agents.v2.tools.search import RESULT_REF
+from earthgrep_agents.v2.tools.search import RESULT_REF, existed_in
 
 log = get_logger("agents")
 DUPLICATE_M = 200.0
@@ -761,11 +762,13 @@ class FindExamplesTool:
         examples = [p for p in await ctx.store.get_places(search.id) if p.origin is PlaceOrigin.example]
         labels = latest_labels(await ctx.store.labels_for_search(search.id))
         accepted = [p for p in examples if p.accepted]
-        n_areas = areas(accepted)
-        status = examples_status(len(accepted), n_areas)
+        warnings = [found.note] if found.note else []
+        existed = await self._existed(ctx, scope, accepted, warnings)
+        usable = [p for p in accepted if existed is None or p.id in existed]
+        n_areas = areas(usable)
+        status = examples_status(len(usable), n_areas)
         refs = example_refs(examples)
         expected = search.expected_results
-        warnings = [found.note] if found.note else []
         if in_scope and found.exists is not None:
             expected = min(found.exists, search.potential_results)
             if expected != search.expected_results:
@@ -792,8 +795,30 @@ class FindExamplesTool:
                 )
             )
         return FindExamplesOut(
-            status=status, next=_next(status, len(accepted), n_areas, inp.source, search.handle)[:300],
+            status=status, next=_next(status, len(usable), n_areas, inp.source, search.handle)[:300],
             budget=await ctx.budget(), warnings=warnings, search_id=search.handle, added=len(new),
             accepted=sum(bool(p.accepted) for p in new), total_accepted=len(accepted), areas=n_areas,
             exists_in_scope=found.exists if in_scope else None, expected_results=expected, examples=briefs,
+            existed=len(usable) if existed is not None else None,
         )  # fmt: skip
+
+    async def _existed(
+        self, ctx: ToolContext, scope: Scope, accepted: list[Place], warnings: list[str]
+    ) -> set[UUID] | None:
+        """Older-year and change scopes: the accepted examples that already stood there in the years searched (the
+        search tool keeps only those). None for the newest year, or when the vectors cannot be read now."""
+        if scope.time_kind == "newest" or not accepted:
+            return None
+        years = [scope.year] if scope.year_from is None else [scope.year_from, scope.year]
+        try:
+            found = await existed_in(ctx, scope, accepted, years)
+        except (SearchError, ToolFail) as e:
+            warnings.append(f"could not test which examples existed in {', '.join(map(str, years))}: {str(e)[:100]}")
+            return None
+        when = " and ".join(map(str, years))
+        if found.dropped:
+            warnings.append(
+                f"{len(found.kept)} of {len(accepted)} accepted examples already existed in {when}; the search uses "
+                "only those"
+            )
+        return {p.id for p in found.kept}

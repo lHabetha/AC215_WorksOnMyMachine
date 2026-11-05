@@ -6,15 +6,27 @@
 ## Purpose
 
 Runs one round of a search: finds the places most like what the search is looking for, inside its scope, at its
-resolution, for 2025. The round and every result are saved with the search, so `check`, `show` and `find_feedback`
-can read them later.
+resolution, in the scope's year. The round and every result are saved with the search, so `check`, `show` and
+`find_feedback` can read them later. What the round does follows the scope's `kind` (set_scope):
+
+- `newest`: 2025, as described below.
+- `older_year`: the same search on that year's data (it can take a minute or two). Examples are things that exist
+  today, so code keeps only those that already stood there in that year (their data then and in 2025 agree); the
+  output says how many were left out.
+- `change`: what became the thing between `year_from` and `year` (gained), or stopped being it (lost). Code keeps
+  the examples that were the thing in both years, sets the "is it the thing" line of each year from them, and asks
+  the change index for the places that crossed it. A result's score is how much it changed, not a similarity.
 
 ## Inputs
 
 - `search_id`: the search handle, e.g. `s1`.
 - `type`:
   - `initial`: the average of the accepted examples. Places are ranked by how close they are to that average. Needs at least 3 accepted examples.
-  - `refine`: logistic regression (LR) trained on this search's labels (examples, checked results and random background cells from the scope), anchored to the initial direction. Use it after a check when the results look wrong. At most 3 refine rounds per message.
+  - `refine`: logistic regression (LR) trained on this search's labels (examples, checked results and random background cells from the scope), anchored to the initial direction. Use it after a check when the results look wrong. At most 3 refine rounds per message. Newest year only for now.
+- `was` (change searches only, optional): another search of this chat whose accepted examples describe what the
+  places had to be in the earlier year, for questions with two things ("farmland turned into solar farms": the
+  change search is about solar farms, `was` names a search with farmland examples). Open that search with set_scope
+  and fill it with find_examples first; it needs no search round of its own.
 
 Code sets everything else: how many cells to scan, the number of results (the search's potential results: 100 by
 default, at most 500, and only the user can raise it), the scope and the resolution.
@@ -34,10 +46,12 @@ A round's places are not checked yet. Call `check` next.
 - `ok`: the round ran.
 - `refused`: a hard rule refused the call. `gate` says which, and `next` says what to do instead:
   - G1: no scope yet, or the search is not possible.
-  - G2: an initial search with fewer than 3 accepted examples.
+  - G2: an initial search with fewer than 3 accepted examples (older years and change: 3 that already existed then;
+    find older examples, e.g. on Wikidata by inception date or on the web).
   - G3: a refine round without enough positives.
   - G4: a round identical to an earlier one. A new round must differ in examples, scope, resolution, potential results or type. A refine round also counts as new when its labels changed. Running the same thing again gives the same places, so "try again" has to change something real.
-- `error`: the search service failed, too few examples have vectors in our data, or refine is not available.
+- `error`: the search service failed, too few examples have vectors in our data, refine is not available (also on
+  older years and change), or `was` is used outside a change search.
 
 ## When to use
 

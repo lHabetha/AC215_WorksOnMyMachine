@@ -430,3 +430,19 @@ The numbers below live in `earthgrep.agent_schemas` (constants) and `AgentSettin
   current pace (rough).
 - Trade-off: a change that breaks only the compose stack or a Docker build without touching build files is caught the
   next night, not on its PR. If that bites, or the pace grows, the next step is a self-hosted runner on AWS credits.
+
+## D35. Years in the agent: set_scope kind newest | older_year | change [decision, 5 Nov 2026 (Linus, 4 Nov)]
+
+Amends D25 ("year 2025 only"). Built from Linus's plan in the thread "Plan multi-year search from Anthony's work"
+and [`agent/multiyear.md`](agent/multiyear.md):
+- `set_scope(kind=...)`: `newest` (2025, the default), `older_year` (`year` 2017-2024: that year's full layer,
+  read by cluster from S3 on the search box), `change` (`year_from` -> `year`, `direction` gained or lost: the
+  change store on the search box NVMe, 40 m only). Code checks the years (`year_not_served` otherwise).
+- Examples describe the ground today: older-year and change rounds keep only the accepted examples whose vector in
+  each searched year agrees with 2025 (cos >= 0.90, `SAME_THING_COS`), and G2 counts those.
+- A change round is `search(type="initial")` on a change scope (no new search type): q = mean of the kept examples
+  in the year the thing must be in, each year's line = the 10th percentile of q · v over the examples' cells then,
+  `POST /v1/change`. The result score is the change. An optional second concept (`search(was="s2")`) adds the
+  generic condition "was the thing of search s2 in the earlier year", from that search's own examples. Nothing is
+  hardcoded: concepts come from examples only.
+- Refine (LR) stays newest-year only for now.

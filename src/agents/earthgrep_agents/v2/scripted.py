@@ -14,8 +14,8 @@ refused or failed tool result ends the script with a plain reply instead of loop
 
 - cp2: "golf courses in Middlesex County, Massachusetts": set_scope -> set_polygon -> find_examples(osm) ->
   search(initial) -> check -> search(refine) -> check -> show -> final with the scope line and what changed;
-- cant_answer ("solar farms in Kenya"), other_year ("... in 2019": runs 2025 and says so), question ("parks in
-  Georgia": asks back), and a plain reply for anything else;
+- cant_answer ("solar farms in Kenya"), other_year ("... in 2019": an older-year search), since_year ("new ... since
+  2018": a change search), question ("parks in Georgia": asks back), and a plain reply for anything else;
 - in a chat with searches (routing without a click): follow_refine ("refine it": find_feedback twice, refine, check,
   show, on the active search), new_in_chat ("now solar farms in Vermont": a new search), unclear ("what about the
   other ones?": a question back). The script reads the newest <user_message> and "Active search: sN" of the state.
@@ -83,11 +83,13 @@ SOLAR_CARD = {
 }
 
 
-def _scope(title: str, words: str, regions: list[str], card: dict[str, Any], expected: int) -> Callable[[State], dict]:
+def _scope(
+    title: str, words: str, regions: list[str], card: dict[str, Any], expected: int, **time: Any
+) -> Callable[[State], dict]:
     return lambda s: {
         "search_id": "new", "title": title, "user_words": words, "regions": regions, "resolution_m": 40,
         "concept_card": card, "expected_results": expected, "expected_basis": "OSM count in the area",
-        "visible": True, "visible_reason": "Hundreds of metres across with a distinct texture at 10 m.",
+        "visible": True, "visible_reason": "Hundreds of metres across with a distinct texture at 10 m.", **time,
     }  # fmt: skip
 
 
@@ -140,14 +142,27 @@ QUESTION = [
 
 def _other_year(year: str) -> list[Step]:
     return [
-        Step(f"The user asks for {year}; I can only search 2025, so I run 2025 and say so.", "set_scope",
-             _scope("Solar farms", f"solar farms in Rhode Island in {year}", ["Rhode Island"], SOLAR_CARD, 30)),
+        Step(f"The user asks for {year}: an older-year search.", "set_scope",
+             _scope("Solar farms", f"solar farms in Rhode Island in {year}", ["Rhode Island"], SOLAR_CARD, 30,
+                    kind="older_year", year=int(year))),
         Step("Examples from OSM.", "find_examples", _h(source="osm", osm_tags=["power=plant", "plant:source=solar"])),
-        Step("Initial search.", "search", _h(type="initial")),
+        Step("Initial search on that year.", "search", _h(type="initial")),
         Step("Check the results.", "check", _h(target="results")),
         Step("Show them.", "show", _h()),
-        Step("Final message, with the year note.",
-             text=_final_results(f"I can only search the newest year (2025) for now, not {year}.")),
+        Step("Final message, naming the year.", text=_final_results()),
+    ]  # fmt: skip
+
+
+def _since_year(year: str) -> list[Step]:
+    return [
+        Step(f"The user asks what is new since {year}: a change search.", "set_scope",
+             _scope("New solar farms", f"new solar farms in Rhode Island since {year}", ["Rhode Island"], SOLAR_CARD,
+                    30, kind="change", year_from=int(year), direction="gained")),
+        Step("Examples from OSM.", "find_examples", _h(source="osm", osm_tags=["power=plant", "plant:source=solar"])),
+        Step("Change search.", "search", _h(type="initial")),
+        Step("Check the results.", "check", _h(target="results")),
+        Step("Show them.", "show", _h()),
+        Step("Final message, naming both years.", text=_final_results()),
     ]  # fmt: skip
 
 
@@ -208,6 +223,8 @@ def pick(user_text: str) -> tuple[str, list[Step]]:
         return "question", QUESTION
     if re.search(r"\b(pdf|report|spreadsheet|excel|file)\b", t):
         return "file_request", FILE_REQUEST
+    if (m := re.search(r"\bsince (20[12][0-9])\b", t)) and m.group(1) != "2025":
+        return "since_year", _since_year(m.group(1))
     if (m := re.search(r"\b(20[12][0-9])\b", t)) and m.group(1) != "2025":
         return "other_year", _other_year(m.group(1))
     return "plain", PLAIN

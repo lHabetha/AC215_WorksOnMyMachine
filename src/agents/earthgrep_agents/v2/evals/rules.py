@@ -22,6 +22,7 @@ from earthgrep.agent_schemas import (
     MAX_SHOWN,
     SHOW_TIERS,
     YEAR,
+    YEARS,
     CheckLabel,
     EventType,
     FinalKind,
@@ -133,8 +134,9 @@ def check_events(job: Mapping[str, Any], expect: Expect | None = None) -> list[s
         if (last_kind == "polygon") != ex.polygon:
             bad.append(f"last scope kind {last_kind!r}, want {'polygon' if ex.polygon else 'regions'}")
     for s in scopes:
-        if s["scope"].get("year", YEAR) != YEAR:
-            bad.append(f"scope year {s['scope']['year']}, want {YEAR}")
+        sy, sf = s["scope"].get("year", YEAR), s["scope"].get("year_from")
+        if sy not in YEARS or (sf is not None and not (sf in YEARS and sf < sy)):
+            bad.append(f"scope years {sf} -> {sy}, want served years (from before to)")
 
     # rounds: year, caps, ranks, tiers; one search per round
     round_search: dict[str, str] = {}
@@ -145,8 +147,12 @@ def check_events(job: Mapping[str, Any], expect: Expect | None = None) -> list[s
         by_round.setdefault(rid, [])
         if r["type"] not in by_round[rid]:
             by_round[rid].append(r["type"])
-        if r.get("year", YEAR) != YEAR:
-            bad.append(f"round {r['n']}: year {r['year']}, want {YEAR}")
+        last = next((x["scope"] for x in reversed(scopes) if str(x["search_id"]) == str(r["search_id"])), None)
+        if last is not None and (r.get("year", YEAR), r.get("year_from")) != (
+            last.get("year", YEAR),
+            last.get("year_from"),
+        ):
+            bad.append(f"round {r['n']}: years {r.get('year_from')} -> {r.get('year')} differ from its scope's")
         if len(r["results"]) > MAX_POTENTIAL:
             bad.append(f"round {r['n']}: {len(r['results'])} results > {MAX_POTENTIAL}")
         ranks = [x["rank"] for x in r["results"]]
@@ -194,7 +200,10 @@ def check_events(job: Mapping[str, Any], expect: Expect | None = None) -> list[s
     # final message: scope and resolution named
     if kind == FinalKind.results:
         line = final.get("scope_line") or (shows[-1]["scope_line"] if shows else "")
-        if str(YEAR) not in line or not any(f"{m} m" in line for m in (40, 320)):
+        years = [str(rounds[-1].get("year", YEAR))] if rounds else [str(YEAR)]
+        if rounds and rounds[-1].get("year_from"):
+            years.append(str(rounds[-1]["year_from"]))
+        if not all(y in line for y in years) or not any(f"{m} m" in line for m in (40, 320)):
             bad.append(f"scope line {line!r} does not name year and resolution")
         if any(r["type"] == "refine" for r in rounds) and not final.get("changed"):
             bad.append("refined round without a 'changed' line in the final message")
@@ -228,7 +237,7 @@ def check_chat(detail: Mapping[str, Any], job: Mapping[str, Any] | None = None) 
             bad.append(f"agent message kind {mine[-1].get('kind')!r}, final event {finals[-1]['kind']!r}")
     for sd in detail.get("searches", []):
         sid = str(sd["search"]["id"])
-        if sd["search"].get("year", YEAR) != YEAR:
+        if sd["search"].get("year", YEAR) not in YEARS:
             bad.append(f"search {sd['search']['handle']}: year {sd['search']['year']}")
         bad += [
             f"search {sd['search']['handle']}: label of another search ({lab['search_id']})"

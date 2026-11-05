@@ -136,7 +136,17 @@ def test_other_year() -> None:
     outs = OUTS | {"set_scope": {"status": "ok", "search_id": "s1", "search_possible": True}}
     tools, text, _ = converse("solar farms in Rhode Island in 2019", outs)
     assert tools == ["set_scope", "find_examples", "search:initial", "check", "show"]
-    assert "not 2019" in text
+    assert "Scope:" in text
+
+
+def test_since_year_is_a_change_search() -> None:
+    from earthgrep_agents.v2 import scripted
+
+    name, steps = scripted.pick("new solar farms in Rhode Island since 2018")
+    assert name == "since_year"
+    assert steps[0].input is not None
+    args = steps[0].input(None)  # type: ignore[arg-type]
+    assert (args["kind"], args["year_from"], args["direction"]) == ("change", 2018, "gained")
 
 
 def test_question() -> None:

@@ -3,9 +3,9 @@
 
 # set_scope
 
-Opens a search (`search_id="new"`) or changes one: where to search, at 40 or 320 m, what the thing is, how many
-results to expect. It answers first whether the search is possible at all. Every search runs on 2025, the newest
-year; there is no year input.
+Opens a search (`search_id="new"`) or changes one: where to search, at 40 or 320 m, which year or which change
+between years, what the thing is, how many results to expect. It answers first whether the search is possible at
+all. Data exists for every year from 2017 to 2025.
 
 ## When to use
 
@@ -33,22 +33,35 @@ again with that search's handle (`s1`).
 - `potential_results`: places returned and checked, default 100, at most 500. Raise it only when the user asks.
 - `visible` and `visible_reason`: can the thing be seen in yearly 10 m satellite embeddings? Not: indoor use,
   ownership, people, events within a year, things much smaller than 10 m (single benches, houses for sale).
-- `change_over_time`: the user asks about change between years ("new since 2019").
+- `kind`: which time the user asks about.
+  - `newest` (default): 2025. Use it whenever the user names no year.
+  - `older_year`: one earlier year, in `year` ("golf courses in Ohio in 2019").
+  - `change`: what changed between `year_from` and `year` (`year` defaults to 2025). `direction` is `gained` when
+    the places became the thing ("solar farms built since 2018", "new housing between 2017 and 2023") and `lost`
+    when they stopped being it ("forest cleared in Maine since 2020", "wetlands lost since 2017"). "Since 2018"
+    means `year_from=2018`. Change searches run at 40 m.
+  For a change with two things ("farmland turned into solar farms"), this search is about the thing at the end
+  (solar farms); open a second search for the earlier thing (farmland), give it examples, and name it in
+  `search(was=...)`.
+- `year`, `year_from`, `direction`: as above. Code checks the years: 2017 to 2025, the earlier one first.
 
 ## Statuses
 
 | status | meaning | what to do |
 |---|---|---|
 | `ok` | scope set; `scope_line`, `regions`, `cells`, `scan_cells`, `coverage` | find examples |
-| `not_possible` | `reason_code`: outside_coverage, too_few_cells, not_visible, change_over_time | answer the user now with `reason` and the nearest question you can answer |
+| `not_possible` | `reason_code`: outside_coverage, too_few_cells, not_visible, year_not_served | answer the user now with `reason` and the nearest question you can answer |
 | `needs_polygon` | `unresolved_terms` are not whole regions | call set_polygon on the same search |
 | `not_supported` | polygon scopes are switched off | tell the user; offer the enclosing state or country |
 | `ambiguous_place` | `candidates` lists the meanings | ask the user, then call set_scope again on the same search |
 | `error` | e.g. an unknown handle | fix the input |
 
 `warnings` matter for the final message: parts of a group outside our coverage ("Europe" without Luxembourg, ...)
-must be named, and when the user named another year the search still runs on 2025 and the final message says
-"I can only search the newest year (2025) for now, not 2019".
+must be named. A warning on a `newest` scope whose user words name another year means you probably meant
+`older_year` or `change`: call set_scope again on the same search.
+
+The output repeats `kind`, `year`, `year_from` and `direction`, and the scope line names the years:
+"Massachusetts · 2019 · 40 m", "Maine · 2020 → 2025, lost · 40 m".
 
 `security` is always `{flags: [], action: "none"}` for now.
 
@@ -59,3 +72,7 @@ must be named, and when the user named another year the search still runs on 202
 - "solar farms in Kenya" → not_possible, outside_coverage.
 - "golf courses in Georgia" → ambiguous_place: the US state or the country (outside coverage).
 - "golf courses on Cape Cod" → `regions=["Cape Cod"]` → needs_polygon → set_polygon.
+- "golf courses in Ohio in 2019" → `kind="older_year"`, `year=2019`.
+- "solar farms built in New England since 2018" → `kind="change"`, `year_from=2018`, `direction="gained"`.
+- "forest lost in Maine between 2017 and 2023" → `kind="change"`, `year_from=2017`, `year=2023`, `direction="lost"`.
+- "golf courses in 2014" → not_possible, year_not_served (data starts in 2017).

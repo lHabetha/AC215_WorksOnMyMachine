@@ -720,7 +720,7 @@ export interface components {
             lat: number;
         };
         /** @enum {string} */
-        CantAnswerReason: "outside_coverage" | "too_few_cells" | "not_visible" | "change_over_time" | "sensitive" | "nothing_reliable" | "budget";
+        CantAnswerReason: "outside_coverage" | "too_few_cells" | "not_visible" | "change_over_time" | "sensitive" | "nothing_reliable" | "budget" | "year_not_served";
         ChatDetail: {
             chat: components["schemas"]["ChatSummary"];
             messages: components["schemas"]["Message"][];
@@ -1012,6 +1012,19 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** @description What a change round ran with (POST /v1/change between year_from and the round's year). */
+        ChangeInfo: {
+            /** @enum {string} */
+            direction: "gained" | "lost";
+            line_from: number;
+            line_to: number;
+            exact?: boolean | null;
+            mode?: string | null;
+            /** @default 0 */
+            examples_dropped: number;
+            was?: string | null;
+            was_min?: number | null;
+        };
         Round: {
             /** Format: uuid */
             id: string;
@@ -1026,6 +1039,8 @@ export interface components {
             resolution_m: components["schemas"]["Resolution"];
             /** @default 2025 */
             year: number;
+            year_from?: number | null;
+            change?: components["schemas"]["ChangeInfo"] | null;
             potential_results: number;
             direction: number[];
             fingerprint: string;
@@ -1053,6 +1068,8 @@ export interface components {
             resolution_m: components["schemas"]["Resolution"];
             /** @default 2025 */
             year: number;
+            year_from?: number | null;
+            direction?: ("gained" | "lost") | null;
             results: components["schemas"]["ResultItem"][];
             tier_counts?: {
                 [key: string]: number;
@@ -1084,6 +1101,13 @@ export interface components {
             resolution_m: components["schemas"]["Resolution"];
             /** @default 2025 */
             year: number;
+            /**
+             * @default newest
+             * @enum {string}
+             */
+            time_kind: "newest" | "older_year" | "change";
+            year_from?: number | null;
+            direction?: ("gained" | "lost") | null;
             cells: number;
             scan_cells?: number | null;
             coverage: number;
@@ -1117,6 +1141,13 @@ export interface components {
             resolution_m?: components["schemas"]["Resolution"] | null;
             /** @default 2025 */
             year: number;
+            /**
+             * @default newest
+             * @enum {string}
+             */
+            time_kind: "newest" | "older_year" | "change";
+            year_from?: number | null;
+            direction?: ("gained" | "lost") | null;
             /** @default 100 */
             potential_results: number;
             expected_results?: number | null;

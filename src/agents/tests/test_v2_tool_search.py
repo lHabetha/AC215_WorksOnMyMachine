@@ -169,3 +169,130 @@ async def test_search_service_errors_and_missing_vectors() -> None:
     out = _out(await SearchTool().run(ctx, SearchIn(search_id="s1", type=SearchType.initial)))
     assert out.status is ToolStatus.error
     assert "vectors" in out.warnings[0]
+
+
+# ---- older years and change (set_scope kind older_year / change) ----------------------------------------------------
+
+
+async def test_older_year_round_reads_that_years_layer() -> None:
+    ctx = await make_context()
+    s = await seed_search(ctx, time_kind="older_year", year=2019)
+    out = _out(await SearchTool().run(ctx, SearchIn(search_id="s1", type=SearchType.initial)))
+    assert out.status is ToolStatus.ok
+    calls = ctx.search.calls  # type: ignore[attr-defined]
+    assert {c[1].layer for c in calls if c[0] == "vectors"} == {"l40-2019", "l40-2025"}
+    (req,) = [c[1] for c in calls if c[0] == "search"]
+    assert req.layer == "l40-2019"
+    (rnd,) = await ctx.store.list_rounds(s.id)
+    assert (rnd.year, rnd.year_from, rnd.change) == (2019, None, None)
+    assert isinstance(ctx.events, ListSink)
+    assert ctx.events.of(EventType.round)[0].year == 2019  # type: ignore[attr-defined]
+    # refine is not available on older years yet
+    out = _out(
+        await SearchTool({SearchType.refine: initial_scan}).run(ctx, SearchIn(search_id="s1", type=SearchType.refine))
+    )
+    assert out.status is ToolStatus.error
+
+
+class ChangedLater(FakeSearch):
+    """The first `n` examples (by place id order of the request) look different before 2025: built after then."""
+
+    def __init__(self, new: set[str]) -> None:
+        super().__init__()
+        self.new = new
+
+    async def vector_cells(self, req):  # type: ignore[no-untyped-def]
+        out = await super().vector_cells(req)
+        if req.layer != "l40-2025":
+            for it in out["items"]:
+                if str(it["id"]).split("#")[0] in self.new:
+                    it["vector"] = [-x for x in it["vector"]]
+        return out
+
+
+async def test_change_round_keeps_examples_that_existed_and_calls_the_change_store() -> None:
+    ctx = await make_context()
+    s = await seed_search(ctx, time_kind="change", year_from=2018, year=2025, direction="gained")
+    places = [p for p in await ctx.store.get_places(s.id) if p.accepted]
+    new = {str(places[0].id), str(places[1].id)}
+    ctx.search = ChangedLater(new)  # type: ignore[assignment]
+    out = _out(await SearchTool().run(ctx, SearchIn(search_id="s1", type=SearchType.initial)))
+    assert out.status is ToolStatus.ok, out.warnings
+    assert any("2 of 8 examples" in w for w in out.warnings)
+    (req,) = [c[1] for c in ctx.search.calls if c[0] == "change"]
+    assert (req.layer_from, req.layer_to, req.direction) == ("l40-2018", "l40-2025", "gained")
+    assert -1 <= req.line_from <= 1
+    assert -1 <= req.line_to <= 1
+    assert not req.conditions
+    (rnd,) = await ctx.store.list_rounds(s.id)
+    assert (rnd.year_from, rnd.year) == (2018, 2025)
+    assert rnd.change is not None
+    assert rnd.change.direction == "gained"
+    assert rnd.change.examples_dropped == 2
+    assert len(rnd.example_ids) == 6
+    results = await ctx.store.results_for_round(rnd.id)
+    assert results[0].score == 0.5  # the change, not a similarity
+    ev = ctx.events.of(EventType.round)[0]  # type: ignore[union-attr]
+    assert (ev.year_from, ev.year, ev.direction) == (2018, 2025, "gained")  # type: ignore[attr-defined]
+
+
+async def test_change_round_needs_three_examples_that_existed() -> None:
+    ctx = await make_context()
+    s = await seed_search(ctx, examples=4, time_kind="change", year_from=2018, year=2025, direction="lost")
+    ctx.search = ChangedLater({str(p.id) for p in await ctx.store.get_places(s.id)})  # type: ignore[assignment]
+    out = _out(await SearchTool().run(ctx, SearchIn(search_id="s1", type=SearchType.initial)))
+    assert out.status is ToolStatus.refused
+    assert out.gate is Gate.G2
+
+
+async def test_change_round_with_a_was_concept() -> None:
+    ctx = await make_context()
+    await seed_search(ctx, title="Farmland")  # s1: the earlier concept
+    await seed_search(ctx, title="Solar farms", time_kind="change", year_from=2018, year=2024, direction="gained")
+    out = _out(await SearchTool().run(ctx, SearchIn(search_id="s2", type=SearchType.initial, was="s1")))
+    assert out.status is ToolStatus.ok, out.warnings
+    (req,) = [c[1] for c in ctx.search.calls if c[0] == "change"]  # type: ignore[attr-defined]
+    (cond,) = req.conditions
+    assert cond.layer == "from"
+    assert cond.min is not None
+    # a was concept on a one-year search is an error, so is naming itself
+    bad = _out(await SearchTool().run(ctx, SearchIn(search_id="s1", type=SearchType.initial, was="s2")))
+    assert bad.status is ToolStatus.error
+    bad = _out(await SearchTool().run(ctx, SearchIn(search_id="s2", type=SearchType.initial, was="s2")))
+    assert bad.status is ToolStatus.error
+
+
+async def test_polygon_change_scope_keeps_places_inside() -> None:
+    ctx = await make_context()
+    s = await seed_search(ctx, time_kind="change", year_from=2019, year=2025, direction="gained")
+    scope = await ctx.store.get_scope(s.scope_id)  # type: ignore[arg-type]
+    west = {"type": "Polygon", "coordinates": [[[-74, 41], [-71.8, 41], [-71.8, 43], [-74, 43], [-74, 41]]]}
+    poly = scope.model_copy(update={"id": new_id(), "kind": "polygon", "polygon": west})  # type: ignore[union-attr]
+    await ctx.store.add_scope(poly)
+    await ctx.store.update_search(s.id, scope_id=poly.id)
+    out = _out(await SearchTool().run(ctx, SearchIn(search_id="s1", type=SearchType.initial)))
+    assert out.status is ToolStatus.ok
+    (req,) = [c[1] for c in ctx.search.calls if c[0] == "change"]  # type: ignore[attr-defined]
+    assert req.k_sites == 500
+    (rnd,) = await ctx.store.list_rounds(s.id)
+    places = {p.id: p for p in await ctx.store.get_places(s.id)}
+    lons = [places[r.place_id].lon for r in await ctx.store.results_for_round(rnd.id)]
+    assert lons
+    assert all(lon < -71.8 for lon in lons)
+
+
+async def test_find_examples_counts_examples_that_existed() -> None:
+    from earthgrep_agents.v2.tools.find_examples import FindExamplesTool
+
+    ctx = await make_context()
+    s = await seed_search(ctx, time_kind="older_year", year=2019)
+    accepted = [p for p in await ctx.store.get_places(s.id) if p.accepted]
+    ctx.search = ChangedLater({str(accepted[0].id)})  # type: ignore[assignment]
+    scope = await ctx.store.get_scope(s.scope_id)  # type: ignore[arg-type]
+    warnings: list[str] = []
+    kept = await FindExamplesTool()._existed(ctx, scope, accepted, warnings)  # type: ignore[arg-type]
+    assert kept is not None
+    assert len(kept) == len(accepted) - 1
+    assert any("already existed in 2019" in w for w in warnings)
+    newest = scope.model_copy(update={"time_kind": "newest", "year": 2025})  # type: ignore[union-attr]
+    assert await FindExamplesTool()._existed(ctx, newest, accepted, []) is None

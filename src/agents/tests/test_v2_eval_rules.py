@@ -54,7 +54,15 @@ def test_breaches_are_caught() -> None:
     _ev(job, "final")[0]["data"]["scope_line"] = "Massachusetts"
     _ev(job, "final")[0]["data"]["changed"] = None
     bad = " | ".join(check_events(job))
-    for want in ["shows tiers", "year 2019", "does not match label", "> 250", "not in round", "scope line", "changed"]:
+    for want in [
+        "shows tiers",
+        "differ from its scope",
+        "does not match label",
+        "> 250",
+        "not in round",
+        "scope line",
+        "changed",
+    ]:
         assert want in bad
 
 

@@ -76,6 +76,12 @@ k-th best cell, the answer is exact (`stats.exact`). On the search box the store
 `/mnt/index/history/<build_id>/` by `history-sync.service` (`infra/aws/search/deploy.sh history`), at every boot
 after the index.
 
+## In the agent (phase 3)
+
+`set_scope(kind="change", year_from=..., year=..., direction=...)` opens a change search; its `search` round calls
+`POST /v1/change` with the examples' mean and each year's line (docs/decisions.md D35). `kind="older_year"` runs the
+usual search on that year's layer from S3.
+
 ## Phases
 
 1. Infrastructure: the storage test, the build VM, and the scripts for the build and for the search box. Checkpoint

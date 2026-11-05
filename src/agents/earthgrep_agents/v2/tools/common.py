@@ -7,6 +7,7 @@ refusal, still ends with status, next and budget.
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from typing import Any
 from uuid import UUID
 
 from earthgrep.agent_schemas import (
@@ -112,7 +113,7 @@ def scope_line(scope: Scope) -> str:
     return f"{scope.label} · {years_text(scope.year, scope.year_from, scope.direction)} · {int(scope.resolution_m)} m"
 
 
-def round_time(rnd: Round) -> dict[str, object]:
+def round_time(rnd: Round) -> dict[str, Any]:
     """The RoundData fields of a round's years: year, and for a change round year_from and direction."""
     return {"year": rnd.year, "year_from": rnd.year_from, "direction": rnd.change.direction if rnd.change else None}
 
