@@ -2,11 +2,15 @@
 // marks its final message easter_egg: "waldo" (agents v2/easter_eggs.py). Here and in WaldoEgg.tsx: the globe zooms
 // out and spins fast around its axis (2-6 turns in 4-8 s); while it slows down it already zooms in, a spiral that
 // still turns about half a rotation, and lands on a random landmark where Waldo stands (Linus's own picture, white
-// background cut out: waldo.png). He keeps his real size on the map, so he only shows in the last second of the zoom. All of the egg is in these files and waldo.css; it never
+// background cut out: waldo.png). He keeps his real size on the map, so he only shows in the last second of the zoom.
+// The imagery along the way in is fetched while the globe spins (the browser keeps Esri tiles a day), so the last
+// seconds are not black. All of the egg is in these files and waldo.css; it never
 // touches the search. Finding him clears the map of earlier results (they come back with "Show on the map"); results
 // shown again take him away.
 import { useContext, useEffect, useRef, useSyncExternalStore } from "react";
 import { Marker, type MapLibreMap } from "maplibre-gl";
+import { IMAGERY_TILES } from "../lib/imagery";
+import { IMAGERY_FILL_TILES } from "../lib/imageryFill";
 import { MapPadding } from "./mapPadding";
 import { getApp2, setApp2, useApp2 } from "./store";
 import waldoPng from "./waldo.png";
@@ -32,9 +36,8 @@ export const SPOTS: { name: string; at: [number, number] }[] = [
 const GLOBE_ZOOM = 1.6; // the whole Earth in view while it spins
 const ZOOM = 17; // about 1.5 km across a laptop window
 const OUT_MS = 900; // zooming out before the spin
-const IN_MS = 3000; // added to the spin: the zoom-in overlaps its end
+const ZOOM_MS = 7000; // the zoom-in, from the globe to street level; it starts while the spin is slowing down
 const LEFT_TURNS = 0.6; // the globe still turns this much once the zoom-in starts (Linus: "maybe half a rotation")
-const SETTLE = 0.92; // the turning ends a moment before the zoom does, so the last metres are a straight approach
 const WALDO_PX = 120; // his height at ZOOM; at other zooms he scales with the map (half the size per zoom level out)
 
 export const WORDS = {
@@ -73,24 +76,21 @@ export function pickSpot(last: number | null, rnd: () => number = Math.random): 
 }
 
 /** The spin: how long (4-8 s) and how many turns (2-6), picked at random. */
-export function pickSpin(rnd: () => number = Math.random): { ms: number; turns: number } {
+export function pickSpin(rnd: () => number = Math.random): Spin {
   return { ms: 4000 + rnd() * 4000, turns: 2 + rnd() * 4 };
 }
 
 /** Slow start, fast middle, slow stop. */
 export const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
-/** The globe's centre longitude when the turning is `p` (0-1) done, ending over `lon` after `turns` turns. The
- * Earth turns the way it really does (west to east), so the longitude in the middle of the view goes down. */
-export function spinLon(lon: number, turns: number, p: number): number {
-  const x = lon + 360 * turns * (1 - easeInOut(p));
-  return ((((x + 180) % 360) + 360) % 360) - 180;
-}
+/** The zoom-in's pace: quick through the far levels, then a long slow approach (the last 3 zoom levels take half of
+ * it, the last one about a third), so the last seconds show the city coming close instead of a rush. */
+export const zoomEase = (s: number) => 1 - (1 - s ** 1.5) ** 4;
 
-/** When (0-1 of the whole flight) the zoom-in starts: once only LEFT_TURNS turns are left. */
+/** When the zoom-in starts, as a share (0-1) of the spin: once only LEFT_TURNS turns are left. */
 export function zoomStart(turns: number): number {
-  const left = Math.min(1, LEFT_TURNS / turns); // the share of the turning still to come: (2 - 2p)^3 / 2 = left
-  return Math.min(0.85, Math.max(0.3, SETTLE * (1 - Math.cbrt(2 * left) / 2)));
+  const left = Math.min(0.5, LEFT_TURNS / turns); // the share of the turning still to come: (2 - 2p)^3 / 2 = left
+  return 1 - Math.cbrt(2 * left) / 2;
 }
 
 export interface Camera {
@@ -99,20 +99,102 @@ export interface Camera {
   zoom: number;
 }
 
-/** The camera `t` (0-1) into the flight: spinning out at the whole globe, then spiralling in to `at`. */
-export function spiral(at: [number, number], turns: number, t: number): Camera {
-  const z0 = zoomStart(turns);
-  const u = t <= z0 ? 0 : easeInOut((t - z0) / (1 - z0)); // 0-1 through the zoom-in
+export interface Spin {
+  ms: number; // how long the globe turns
+  turns: number;
+}
+
+/** How long the whole flight takes: the spin up to the zoom-in, then the zoom-in. */
+export const flightMs = (spin: Spin) => zoomStart(spin.turns) * spin.ms + ZOOM_MS;
+
+/** The camera `ms` into the flight: spinning out at the whole globe, then spiralling in to `at`. While it zooms, the
+ * distance left to him shrinks with the view (2^-zoom), so he stays within about half a screen and the map never
+ * sweeps across a country at street level (that is what left the last seconds black, Linus 5 Nov). */
+export function spiral(at: [number, number], spin: Spin, ms: number): Camera {
+  const zoomAt = zoomStart(spin.turns) * spin.ms;
+  const s = Math.min(1, Math.max(0, (ms - zoomAt) / ZOOM_MS));
+  const u = zoomEase(s); // 0-1 through the zoom-in
+  const zoom = GLOBE_ZOOM + (ZOOM - GLOBE_ZOOM) * u;
+  const near = 2 ** (GLOBE_ZOOM - zoom) * (1 - u); // 1 when the zoom starts, 0 on landing
+  const spinLeft = (t: number) => 360 * spin.turns * (1 - easeInOut(Math.min(1, Math.max(0, t / spin.ms))));
+  const lonLeft = Math.min(spinLeft(ms), spinLeft(zoomAt) * near); // the spin, until the shrinking distance is shorter
   const lat0 = at[1] * 0.4; // the globe tilted a little towards him while it spins
-  return {
-    lon: spinLon(at[0], turns, Math.min(1, t / SETTLE)),
-    lat: lat0 + (at[1] - lat0) * u,
-    zoom: GLOBE_ZOOM + (ZOOM - GLOBE_ZOOM) * u,
-  };
+  const lon = at[0] + lonLeft;
+  return { lon: ((((lon + 180) % 360) + 360) % 360) - 180, lat: at[1] + (lat0 - at[1]) * near, zoom };
 }
 
 /** His height in pixels at a map zoom: true to the map's scale, capped close up. */
 export const waldoPx = (zoom: number) => Math.min(WALDO_PX * 2.5, WALDO_PX * 2 ** (zoom - ZOOM));
+
+// ---- the imagery on the way in, fetched ahead ----
+
+const MAX_PREFETCH = 900;
+const PREFETCH_AT_ONCE = 12;
+
+const tileX = (lon: number, z: number) => ((lon + 180) / 360) * 2 ** z;
+const tileY = (lat: number, z: number) => {
+  const r = (Math.max(-85, Math.min(85, lat)) * Math.PI) / 180;
+  return ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * 2 ** z;
+};
+
+/** The imagery tiles (z/y/x) the map will draw on the zoom-in, in the order it needs them: the camera path sampled,
+ * at the level MapLibre picks for a 256 px source (one above the map's zoom), over a `w` x `h` px view. */
+export function approachTiles(at: [number, number], spin: Spin, w: number, h: number, maxZ = 19): string[] {
+  const out = new Set<string>();
+  const zoomAt = zoomStart(spin.turns) * spin.ms;
+  for (let i = 0; i <= 400 && out.size < MAX_PREFETCH; i++) {
+    const c = spiral(at, spin, zoomAt + (ZOOM_MS * i) / 400);
+    const z = Math.min(maxZ, Math.floor(c.zoom) + 1);
+    if (z < 4) continue; // the whole globe: loaded while it spins
+    const tilePx = 512 * 2 ** (c.zoom - z); // how wide one of these tiles is drawn
+    const cx = tileX(c.lon, z);
+    const cy = tileY(c.lat, z);
+    const rx = w / 2 / tilePx + 0.5;
+    const ry = h / 2 / tilePx + 0.5;
+    const n = 2 ** z;
+    for (let y = Math.max(0, Math.floor(cy - ry)); y <= Math.min(n - 1, Math.floor(cy + ry)); y++)
+      for (let x = Math.floor(cx - rx); x <= Math.floor(cx + rx); x++) out.add(`${z}/${y}/${((x % n) + n) % n}`);
+  }
+  return [...out].slice(0, MAX_PREFETCH);
+}
+
+/** Fetch them a few at a time, so MapLibre later finds them in the browser's cache; stops when `stopped()`. */
+async function prefetch(tiles: string[], stopped: () => boolean) {
+  let next = 0;
+  const worker = async () => {
+    while (next < tiles.length && !stopped()) {
+      const [z, y, x] = tiles[next++]!.split("/");
+      const url = IMAGERY_TILES.replace("{z}", z!).replace("{y}", y!).replace("{x}", x!);
+      await fetch(url)
+        .then((r) => r.arrayBuffer())
+        .catch(() => undefined);
+    }
+  };
+  await Promise.all(Array.from({ length: PREFETCH_AT_ONCE }, worker));
+}
+
+/** Coarse copies of today's imagery under the map's own (max z8 and z12, so their few tiles stay put while the zoom
+ * races through the levels above): where a sharp tile is not in yet, these show blurred instead of black. */
+const BASES = [
+  { id: "waldo-base-12", maxzoom: 12 },
+  { id: "waldo-base-8", maxzoom: 8 },
+];
+function addBase(map: MapLibreMap) {
+  let above = "imagery";
+  for (const b of BASES) {
+    if (!map.getLayer(above)) return;
+    if (!map.getSource(b.id))
+      map.addSource(b.id, { type: "raster", tiles: [IMAGERY_FILL_TILES], tileSize: 256, maxzoom: b.maxzoom });
+    if (!map.getLayer(b.id)) map.addLayer({ id: b.id, type: "raster", source: b.id }, above);
+    above = b.id;
+  }
+}
+function removeBase(map: MapLibreMap) {
+  for (const b of BASES) {
+    if (map.getLayer(b.id)) map.removeLayer(b.id);
+    if (map.getSource(b.id)) map.removeSource(b.id);
+  }
+}
 
 export const findAgain = () => set({ hides: state.hides + 1, spot: pickSpot(state.spot), arrived: false });
 
@@ -147,6 +229,7 @@ export function useWaldoOnMap(map: MapLibreMap | null) {
     left.current = getApp2().view;
     setApp2({ view: null }); // no earlier search's dots or dimmed outside around him
     marker.current?.remove();
+    addBase(map);
     const el = waldoElement();
     marker.current = new Marker({ element: el, anchor: "bottom" }).setLngLat(where).addTo(map);
     // He is as big as the map's scale makes him, during the flight and after it (zooming out shrinks him again).
@@ -179,18 +262,20 @@ export function useWaldoOnMap(map: MapLibreMap | null) {
       arrive();
     } else {
       // Out to the whole globe, then one frame at a time: the spin, and while it slows down, the spiral in.
-      const { ms, turns } = pickSpin();
-      const start = spiral(where, turns, 0);
+      const spin = pickSpin();
+      const size0 = map.getContainer();
+      void prefetch(approachTiles(where, spin, size0.clientWidth, size0.clientHeight), () => stopped);
+      const start = spiral(where, spin, 0);
       map.easeTo({ center: [start.lon, start.lat], zoom: start.zoom, padding, duration: OUT_MS });
       timer = setTimeout(() => {
         const t0 = performance.now();
-        const total = ms + IN_MS;
+        const total = flightMs(spin);
         const step = (now: number) => {
           if (stopped) return;
-          const t = Math.min(1, (now - t0) / total);
-          const c = spiral(where, turns, t);
+          const t = Math.min(total, now - t0);
+          const c = spiral(where, spin, t);
           map.jumpTo({ center: [c.lon, c.lat], zoom: c.zoom });
-          if (t < 1) frame = requestAnimationFrame(step);
+          if (t < total) frame = requestAnimationFrame(step);
           else {
             stopped = true;
             arrive();
@@ -216,8 +301,9 @@ export function useWaldoOnMap(map: MapLibreMap | null) {
     if (view === null || view === left.current || !marker.current) return;
     marker.current.remove();
     marker.current = null;
+    if (map) removeBase(map);
     set({ spot: null, arrived: false });
-  }, [view]);
+  }, [view, map]);
 
   // The map going away takes him with it.
   useEffect(
