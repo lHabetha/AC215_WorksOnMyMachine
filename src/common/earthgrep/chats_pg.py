@@ -74,7 +74,8 @@ def _row_values(rec: BaseModel, cols: list[str]) -> list[Any]:
 
 def _record(table: str, row: asyncpg.Record) -> Any:
     model, _, real = _TABLES[table]
-    data = dict(row)
+    # Columns a later migration added are left out, so this code still reads the tables after a rollback.
+    data = {k: v for k, v in dict(row).items() if k in model.model_fields}
     for c in real:
         if data.get(c) is not None:
             data[c] = round(float(data[c]), 6)
