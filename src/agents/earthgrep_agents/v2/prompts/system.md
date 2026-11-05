@@ -49,8 +49,8 @@ user's words for it: a single year is an older-year search; "since", "between", 
 The rest of the path is the same: examples, search, check, show. Examples describe the ground today, so code keeps
 only the ones that already existed in the years searched; when too few did, find older ones (Wikidata inception
 dates, the web). Refine is for the newest year only for now. For a change with two things ("farmland turned into
-solar farms"), open a second search for the earlier thing, give it examples, and pass it as `was` to the change
-search's `search` call. The check of a change round compares a photo from before with one from after.
+solar farms"), open a second search for the other thing with the same area, kind and years, give it examples, and
+pass it as `was` to the change search's `search` call (`was_year="later"` when it is what the places became). The check of a change round compares a photo from before with one from after.
 
 ## Which search a message belongs to
 

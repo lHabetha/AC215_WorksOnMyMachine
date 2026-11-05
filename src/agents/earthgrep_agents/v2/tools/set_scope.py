@@ -139,6 +139,11 @@ class SetScopeTool:
             warnings.append(f"change searches run at {CHANGE_RESOLUTIONS[0]} m: resolution set to that")
             inp = inp.model_copy(update={"resolution_m": Resolution(CHANGE_RESOLUTIONS[0])})
         res = int(inp.resolution_m)
+        if inp.kind == "newest" and (inp.year not in (None, YEAR) or inp.year_from is not None):
+            warnings.append(
+                "kind newest ignores year and year_from: this scope is 2025; for another year use kind older_year, "
+                "for a change kind change"
+            )
         if t.kind == "newest" and (y := other_year(inp.user_words)) is not None:
             warnings.append(
                 f"the user named {y}: this scope is {YEAR}; if they mean {y}, call set_scope again with kind "
@@ -178,6 +183,7 @@ class SetScopeTool:
 
         if t.error:
             why = REASONS[CantAnswerReason.year_not_served].format(first=YEARS[0], last=YEARS[-1], why=t.error)
+            t = Years("newest", YEAR)  # the refused years live in the reason only, never on the search
             return await impossible(CantAnswerReason.year_not_served, why)
         if not inp.visible:
             why = inp.visible_reason.rstrip(".") + "."

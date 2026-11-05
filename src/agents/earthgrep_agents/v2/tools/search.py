@@ -8,6 +8,7 @@ row with its fingerprint (G4), results, the `round` event, the `changed` line an
 `plan_fingerprint` is what the G4 gate calls before the tool runs; the tool also refuses an identical round itself.
 """
 
+import asyncio
 import functools
 import hashlib
 import json
@@ -16,6 +17,7 @@ from collections import Counter
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from typing import Literal
 from uuid import UUID
 
 import numpy as np
@@ -198,7 +200,8 @@ async def existed_in(ctx: ToolContext, scope: Scope, examples: list[Place], year
     """Keeps an example when its vector in each of `years` agrees with its 2025 vector (cos >= SAME_THING_COS): it
     stood there then. A solar farm built in 2022 is no example of a solar farm in 2019."""
     want = sorted({*years, YEAR})
-    vecs = {y: await place_vectors(ctx, scope.resolution_m, y, examples) for y in want}
+    got = await asyncio.gather(*(place_vectors(ctx, scope.resolution_m, y, examples) for y in want))
+    vecs = dict(zip(want, got, strict=True))
     kept, dropped = [], []
     for p in examples:
         pid = str(p.id)
@@ -208,14 +211,30 @@ async def existed_in(ctx: ToolContext, scope: Scope, examples: list[Place], year
     return Existed(kept, dropped, vecs)
 
 
-def need_existing(found: Existed, year: int, n: int) -> None:
+def need_existing(found: Existed, years: str, n: int, handle: str | None = None) -> None:
     """G2 on the examples that existed: refuse below MIN_EXAMPLES."""
     if len(found.kept) < MIN_EXAMPLES:
+        on = f" on {handle}" if handle else ""
         raise ToolFail(
-            ToolStatus.refused, f"only {len(found.kept)} of {n} examples already existed in {year}",
-            f"Find examples that already stood in {year} with find_examples (older ones: Wikidata inception, web).",
-            Gate.G2,
+            ToolStatus.refused, f"only {len(found.kept)} of {n} examples{on} already existed in {years}",
+            f"Find examples{on} that already stood there in {years} with find_examples (older ones: Wikidata "
+            "inception dates, the web).", Gate.G2,
         )  # fmt: skip
+
+
+MAX_CHANGE_REGIONS = 60  # POST /v1/change takes at most this many region ids
+
+
+def scope_regions(scope: Scope, most: int | None = None) -> list[str]:
+    """The scope's index regions for a whole-region request (older years and change have no masks yet)."""
+    if not scope.regions:
+        raise ToolFail(ToolStatus.error, "the scope has no index regions", "Call set_scope again on this search.")
+    if most is not None and len(scope.regions) > most:
+        raise ToolFail(
+            ToolStatus.error, f"{len(scope.regions)} regions, a change search takes at most {most}",
+            "Name the area with fewer, larger terms (a country instead of its states) in set_scope.",
+        )  # fmt: skip
+    return scope.regions
 
 
 def inside(sites: list[SiteV2], geometry: dict | None, k: int) -> tuple[list[SiteV2], list[str]]:
@@ -237,11 +256,11 @@ async def older_year_scan(
     """One older year: the examples that existed then, their mean in that year, a scan of that year's layer (read
     from S3 on the search box when it is not on local disk)."""
     found = await existed_in(ctx, scope, examples, [scope.year])
-    need_existing(found, scope.year, len(examples))
+    need_existing(found, str(scope.year), len(examples))
     m = unit_mean([found.vectors[scope.year][str(p.id)] for p in found.kept], len(examples))
     poly = scope.polygon if scope.kind == "polygon" else None
     req = SearchV2Request(
-        regions=scope.regions or ["US"], layer=layer_name(scope.resolution_m, scope.year), vector=m,
+        regions=scope_regions(scope), layer=layer_name(scope.resolution_m, scope.year), vector=m,
         k_sites=MAX_POTENTIAL if poly else search.potential_results, scan_rule=ScanRule.base, return_cells=True,
     )  # fmt: skip
     resp = await ctx.search.search(req)
@@ -257,23 +276,24 @@ async def change_lines(
     """The "is X" line of each year: the CHANGE_LINE_PERCENTILE of q · v over the examples' cells in that year (up to
     20 cells per outline), as in the evaluation (docs/multiyear-new-england.md §4)."""
     points, polygons = example_items(examples)
-    lines = []
-    for y in years:
-        req = VectorsCellsRequest(
+    reqs = [
+        VectorsCellsRequest(
             points=points, polygons=polygons, layer=layer_name(scope.resolution_m, y), cell_vectors=True
         )
-        resp = await ctx.search.vector_cells(req)
+        for y in years
+    ]
+    lines = []
+    for y, resp in zip(years, await asyncio.gather(*(ctx.search.vector_cells(r) for r in reqs)), strict=True):
         scores = [
             float(np.asarray(c["vector"], np.float64) @ q)
             for it in resp.get("items", []) if it.get("valid")
             for c in it.get("cells") or [] if c.get("vector")
         ]  # fmt: skip
-        if not scores:  # no cells came back: the examples' own vectors
-            scores = [
-                float(np.asarray(it["vector"], np.float64) @ q) for it in resp.get("items", []) if it.get("vector")
-            ]
-        if not scores:
-            raise ToolFail(ToolStatus.error, f"no example vectors in {y}", "Add examples inside our coverage.")
+        if not scores:  # a search service without cell vectors would give lines from means: too high, no warning
+            raise ToolFail(
+                ToolStatus.error, f"no example cell vectors for {y} from the search service",
+                "Tell the user change searches are not available right now.",
+            )  # fmt: skip
         lines.append(round(float(np.percentile(scores, CHANGE_LINE_PERCENTILE)), 6))
     return lines
 
@@ -284,17 +304,19 @@ class Was:
 
     handle: str
     examples: list[Place]
+    year: Literal["earlier", "later"] = "earlier"  # the year the places had to be that thing in
 
 
 async def was_condition(ctx: ToolContext, scope: Scope, was: Was, year: int) -> tuple[ChangeCondition, float, int]:
-    """The "was X in the earlier year" condition: the other search's examples that already were X then, their mean
-    in that year, and the line (CHANGE_LINE_PERCENTILE of their cell scores then). Returns it, its line and the
-    examples dropped."""
+    """The "was X in the earlier year" (or "is X in the later year") condition: the other search's examples that
+    were X in `year`, their mean in that year, and the line (CHANGE_LINE_PERCENTILE of their cell scores then).
+    Returns it, its line and the examples dropped."""
     found = await existed_in(ctx, scope, was.examples, [year])
-    need_existing(found, year, len(was.examples))
+    need_existing(found, str(year), len(was.examples), was.handle)
     v = unit_mean([found.vectors[year][str(p.id)] for p in found.kept], len(was.examples))
     (line,) = await change_lines(ctx, scope, np.asarray(v), found.kept, [year])
-    return ChangeCondition(vector=v, layer="from", min=line), line, len(found.dropped)
+    layer = "from" if was.year == "earlier" else "to"
+    return ChangeCondition(vector=v, layer=layer, min=line), line, len(found.dropped)
 
 
 async def change_scan(
@@ -312,18 +334,18 @@ async def change_scan(
     a, b = scope.year_from, scope.year
     direction = scope.direction or "gained"
     found = await existed_in(ctx, scope, examples, [a, b])
-    need_existing(found, a, len(examples))
+    need_existing(found, f"{a} and {b}", len(examples))
     anchor = b if direction == "gained" else a
     q = unit_mean([found.vectors[anchor][str(p.id)] for p in found.kept], len(examples))
     line_from, line_to = await change_lines(ctx, scope, np.asarray(q), found.kept, [a, b])
     poly = scope.polygon if scope.kind == "polygon" else None
     conditions, was_min, was_dropped = [], None, 0
     if was is not None:
-        cond, was_min, was_dropped = await was_condition(ctx, scope, was, a)
+        cond, was_min, was_dropped = await was_condition(ctx, scope, was, a if was.year == "earlier" else b)
         conditions.append(cond)
     req = ChangeRequest(
         vector=q, layer_from=layer_name(scope.resolution_m, a), layer_to=layer_name(scope.resolution_m, b),
-        direction=direction, line_from=line_from, line_to=line_to, regions=scope.regions or ["US"],
+        direction=direction, line_from=line_from, line_to=line_to, regions=scope_regions(scope, MAX_CHANGE_REGIONS),
         k_sites=MAX_POTENTIAL if poly else search.potential_results, conditions=conditions,
     )  # fmt: skip
     resp = await ctx.search.change(req)
@@ -396,7 +418,19 @@ def round_fingerprint(
     return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()[:32]
 
 
-async def plan_fingerprint(store: ChatStore, search_id: UUID, type: SearchType) -> str | None:
+async def was_key(store: ChatStore, chat_id: UUID, was: str | None, was_year: str = "earlier") -> str | None:
+    """What a `was` concept adds to the fingerprint: the other search, its year, and its accepted examples (new
+    examples there make a new round)."""
+    if not was:
+        return None
+    other = next((x for x in await store.list_searches(chat_id) if x.handle == was), None)
+    ids = sorted(str(p.id) for p in accepted_examples(await store.get_places(other.id))) if other else []
+    return f"{was}:{was_year}:{','.join(ids)}"
+
+
+async def plan_fingerprint(
+    store: ChatStore, search_id: UUID, type: SearchType, was: str | None = None, was_year: str = "earlier"
+) -> str | None:
     """The fingerprint the next round of this type would get (None without a scope). For the G4 gate."""
     s = await store.get_search(search_id)
     if s is None or s.scope_id is None or s.resolution_m is None:
@@ -404,7 +438,7 @@ async def plan_fingerprint(store: ChatStore, search_id: UUID, type: SearchType) 
     return round_fingerprint(
         type=type, scope_id=s.scope_id, resolution_m=s.resolution_m, potential_results=s.potential_results,
         example_ids=[p.id for p in accepted_examples(await store.get_places(search_id))],
-        labels=await store.labels_for_search(search_id),
+        labels=await store.labels_for_search(search_id), was=await was_key(store, s.chat_id, was, was_year),
     )  # fmt: skip
 
 
@@ -460,7 +494,10 @@ class SearchTool:
         except ToolFail as f:
             return await fail_result(ctx, SearchOut, f, search_id=inp.search_id)
         except SearchError as e:
-            fail = ToolFail(ToolStatus.error, str(e)[:200], "Try again in a moment, or tell the user search is down.")
+            nxt = "Try again in a moment, or tell the user search is down."
+            if e.status == 501:
+                nxt = "This kind of search is not available on the search service right now: tell the user."
+            fail = ToolFail(ToolStatus.error, str(e)[:200], nxt)
             return await fail_result(ctx, SearchOut, fail, search_id=inp.search_id)
 
     async def _run(self, ctx: ToolContext, inp: SearchIn) -> ToolResult:
@@ -484,7 +521,7 @@ class SearchTool:
             other = (await load_search(ctx, inp.was, need_scope=False)).search
             if other.id == search.id:
                 raise ToolFail(ToolStatus.error, "`was` names this search", "Name the search of the other concept.")
-            was = Was(other.handle, accepted_examples(await ctx.store.get_places(other.id)))
+            was = Was(other.handle, accepted_examples(await ctx.store.get_places(other.id)), inp.was_year)
             if len(was.examples) < MIN_EXAMPLES:
                 raise ToolFail(
                     ToolStatus.refused, f"{other.handle} has {len(was.examples)} accepted examples",
@@ -503,7 +540,7 @@ class SearchTool:
         fp = round_fingerprint(
             type=inp.type, scope_id=scope.id, resolution_m=scope.resolution_m,
             potential_results=search.potential_results, example_ids=[p.id for p in examples], labels=labels,
-            was=inp.was,
+            was=await was_key(ctx.store, ctx.chat_id, inp.was, inp.was_year),
         )  # fmt: skip
         same = next((r for r in rounds if r.fingerprint == fp), None)
         if same is not None:

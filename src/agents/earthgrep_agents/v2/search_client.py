@@ -32,9 +32,10 @@ class HttpSearchV2:
         timeout_s: float = 90.0,
         layer: str = V2_LAYER,
         lr_timeout_s: float = LR_CLIENT_TIMEOUT_S,
-        change_timeout_s: float = 180.0,
+        change_timeout_s: float = 240.0,
     ) -> None:
-        self.change_timeout_s = change_timeout_s  # change queries over a continent read many store rows
+        # change queries over a continent read many store rows; older-year scans and vectors read S3 / cold COGs
+        self.change_timeout_s = change_timeout_s
         self.layer = layer  # v2 always searches 2025: requests without a layer get this one
         self.lr_timeout_s = lr_timeout_s  # POST /v1/lr: the box answers within LR_DEADLINE_S; then it is gone
         self.client = httpx.AsyncClient(
@@ -62,11 +63,16 @@ class HttpSearchV2:
             raise SearchError(f"search service answered {r.status_code}: {r.text[:300]}", r.status_code)
         return r.json()
 
+    def _slow(self, layer: str | None) -> float | None:
+        """Older years come from S3 (layers) or cold COG blocks (vectors): allow minutes, not seconds."""
+        return self.change_timeout_s if layer and layer != self.layer else None
+
     async def search(self, req: SearchV2Request) -> SearchV2Response:
-        return SearchV2Response.model_validate(await self._send("POST", "/v1/search", req))
+        j = await self._send("POST", "/v1/search", req, timeout_s=self._slow(req.layer))
+        return SearchV2Response.model_validate(j)
 
     async def vector_cells(self, req: VectorsCellsRequest) -> dict[str, Any]:
-        return await self._send("POST", "/v1/vectors", req)
+        return await self._send("POST", "/v1/vectors", req, timeout_s=self._slow(req.layer))
 
     async def sample(self, req: SampleRequest) -> SampleResponse:
         return SampleResponse.model_validate(await self._send("POST", "/v1/sample", req))

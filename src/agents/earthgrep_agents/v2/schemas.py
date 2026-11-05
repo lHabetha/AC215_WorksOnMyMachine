@@ -225,6 +225,10 @@ class SearchIn(ToolIn):
         None, pattern=HANDLE, description="change searches only: another search of this chat whose examples the "
         "places must have been in the earlier year (a second concept, e.g. what stood there before)",
     )  # fmt: skip
+    was_year: Literal["earlier", "later"] = Field(
+        "earlier", description="the year the `was` concept must hold in: earlier (what stood there before) or later "
+        "(what it became, for a lost change)",
+    )  # fmt: skip
 
 
 class TopResult(BaseModel):

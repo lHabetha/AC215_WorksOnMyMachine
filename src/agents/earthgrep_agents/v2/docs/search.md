@@ -26,7 +26,10 @@ resolution, in the scope's year. The round and every result are saved with the s
 - `was` (change searches only, optional): another search of this chat whose accepted examples describe what the
   places had to be in the earlier year, for questions with two things ("farmland turned into solar farms": the
   change search is about solar farms, `was` names a search with farmland examples). Open that search with set_scope
-  and fill it with find_examples first; it needs no search round of its own.
+  (the same area, `kind="change"` and the same years, so find_examples counts the examples that existed then) and fill
+  it with find_examples first; it needs no search round of its own.
+- `was_year` (with `was`): `earlier` (default: what the places were before) or `later` (what they became, for a lost
+  change: "forest that became housing" = lost forest, `was` = housing, `was_year="later"`).
 
 Code sets everything else: how many cells to scan, the number of results (the search's potential results: 100 by
 default, at most 500, and only the user can raise it), the scope and the resolution.

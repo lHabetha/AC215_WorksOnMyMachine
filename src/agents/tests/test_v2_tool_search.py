@@ -296,3 +296,41 @@ async def test_find_examples_counts_examples_that_existed() -> None:
     assert any("already existed in 2019" in w for w in warnings)
     newest = scope.model_copy(update={"time_kind": "newest", "year": 2025})  # type: ignore[union-attr]
     assert await FindExamplesTool()._existed(ctx, newest, accepted, []) is None
+
+
+async def test_g4_sees_a_new_was_concept() -> None:
+    from earthgrep_agents.v2.gates import G4
+
+    ctx = await make_context()
+    await seed_search(ctx, title="Farmland", time_kind="change", year_from=2018, year=2024, direction="gained")
+    await seed_search(ctx, title="Solar farms", time_kind="change", year_from=2018, year=2024, direction="gained")
+    tool = SearchTool()
+    assert _out(await tool.run(ctx, SearchIn(search_id="s2", type=SearchType.initial))).status is ToolStatus.ok
+    with_was = SearchIn(search_id="s2", type=SearchType.initial, was="s1")
+    assert await G4()(ctx, "search", with_was) is None  # a new concept is a new round
+    assert _out(await tool.run(ctx, with_was)).status is ToolStatus.ok
+    assert await G4()(ctx, "search", with_was) is not None  # the same again is refused
+    later = SearchIn(search_id="s2", type=SearchType.initial, was="s1", was_year="later")
+    assert await G4()(ctx, "search", later) is None
+    (req,) = [c[1] for c in ctx.search.calls if c[0] == "change"][-1:]  # type: ignore[attr-defined]
+    assert req.conditions[0].layer == "from"
+    assert _out(await tool.run(ctx, later)).status is ToolStatus.ok
+    (req,) = [c[1] for c in ctx.search.calls if c[0] == "change"][-1:]  # type: ignore[attr-defined]
+    assert req.conditions[0].layer == "to"
+
+
+async def test_refused_years_are_not_saved() -> None:
+    from earthgrep.agent_schemas import ConceptCard, Resolution
+    from earthgrep_agents.v2.schemas import SetScopeIn
+    from earthgrep_agents.v2.tools.set_scope import SetScopeTool
+
+    ctx = await make_context()
+    card = ConceptCard(label="Golf course", features=["fairways", "greens"], look_alikes=["park"])
+    inp = SetScopeIn(
+        search_id="new", title="Golf", user_words="golf in 2014", regions=["Massachusetts"],
+        resolution_m=Resolution.m40, concept_card=card, visible=True, visible_reason="big",
+        kind="older_year", year=2014,
+    )  # fmt: skip
+    res = await SetScopeTool().run(ctx, inp)
+    s = await ctx.store.get_search(res.search_id)  # type: ignore[arg-type]
+    assert (s.time_kind, s.year) == ("newest", 2025)  # type: ignore[union-attr]
