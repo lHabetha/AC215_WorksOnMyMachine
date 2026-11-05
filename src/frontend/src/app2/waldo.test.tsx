@@ -49,6 +49,14 @@ describe("waldo easter egg", () => {
       expect(spiral(paris, spin, zoomAt * 0.99).zoom).toBeCloseTo(1.6); // the whole globe while it spins
       // The turning still left once the zoom starts: 0.6 turns (Linus: "maybe half a rotation").
       expect(spin.turns * (1 - easeInOut(zoomStart(spin.turns)))).toBeCloseTo(0.6, 1);
+      // It really spins first (Linus 5 Nov: in #251 it stood still until the zoom): the turns before the zoom-in.
+      let turned = 0;
+      for (let t = 10, last = spiral(paris, spin, 0).lon; t <= zoomAt; t += 10) {
+        const lon = spiral(paris, spin, t).lon;
+        turned += (((last - lon) % 360) + 360) % 360; // westward: the longitude in view goes down
+        last = lon;
+      }
+      expect(turned / 360).toBeCloseTo(spin.turns - 0.6, 0);
       const total = flightMs(spin);
       const end = spiral(paris, spin, total);
       expect(end.lon).toBeCloseTo(paris[0]);

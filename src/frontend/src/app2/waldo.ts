@@ -117,7 +117,8 @@ export function spiral(at: [number, number], spin: Spin, ms: number): Camera {
   const zoom = GLOBE_ZOOM + (ZOOM - GLOBE_ZOOM) * u;
   const near = 2 ** (GLOBE_ZOOM - zoom) * (1 - u); // 1 when the zoom starts, 0 on landing
   const spinLeft = (t: number) => 360 * spin.turns * (1 - easeInOut(Math.min(1, Math.max(0, t / spin.ms))));
-  const lonLeft = Math.min(spinLeft(ms), spinLeft(zoomAt) * near); // the spin, until the shrinking distance is shorter
+  // Before the zoom: the spin alone. Then the spin, until the distance shrinking with the view is shorter.
+  const lonLeft = ms < zoomAt ? spinLeft(ms) : Math.min(spinLeft(ms), spinLeft(zoomAt) * near);
   const lat0 = at[1] * 0.4; // the globe tilted a little towards him while it spins
   const lon = at[0] + lonLeft;
   return { lon: ((((lon + 180) % 360) + 360) % 360) - 180, lat: at[1] + (lat0 - at[1]) * near, zoom };
@@ -173,11 +174,12 @@ async function prefetch(tiles: string[], stopped: () => boolean) {
   await Promise.all(Array.from({ length: PREFETCH_AT_ONCE }, worker));
 }
 
-/** Coarse copies of today's imagery under the map's own (max z8 and z12, so their few tiles stay put while the zoom
+/** Coarse copies of today's imagery under the map's own (max z3, z8 and z12, so their few tiles stay put while the zoom
  * races through the levels above): where a sharp tile is not in yet, these show blurred instead of black. */
 const BASES = [
   { id: "waldo-base-12", maxzoom: 12 },
   { id: "waldo-base-8", maxzoom: 8 },
+  { id: "waldo-base-3", maxzoom: 3 }, // the whole Earth in 64 tiles, loaded while it spins
 ];
 function addBase(map: MapLibreMap) {
   let above = "imagery";
