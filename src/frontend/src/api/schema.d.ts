@@ -795,6 +795,10 @@ export interface components {
             seen?: components["schemas"]["Seen"] | null;
             /** @default false */
             capped: boolean;
+            captured?: string | null;
+            before_chip_id?: string | null;
+            before_chip_url?: string | null;
+            before_captured?: string | null;
         } & {
             [key: string]: unknown;
         };

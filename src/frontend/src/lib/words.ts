@@ -247,6 +247,10 @@ export const VIEWER_WORDS = {
   close: "Close",
   capped: "capped: the image is too coarse to be sure",
   noImage: "No image was kept for this place.",
+  // a change check: the two photos Haiku compared, each with its real capture date ("Before · photo Apr 2018")
+  side: (side: "before" | "after", date: string | null) =>
+    `${side === "before" ? "Before" : "After"}${date ? ` · photo ${date}` : ""}`,
+  photo: (date: string) => `photo ${date}`,
 } as const;
 
 /** The imagery a check saw (check_result.image_source), in words. Unknown names show as they are. */

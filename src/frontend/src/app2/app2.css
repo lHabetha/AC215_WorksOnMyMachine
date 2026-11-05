@@ -803,6 +803,33 @@
     0 0 0 3px var(--tc, transparent);
   user-select: none;
 }
+/* A change check: before and after side by side (stacked on a phone), each scaled to half the frame. */
+.eg2 .viewer-pair {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.eg2 .viewer-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+}
+.eg2 .viewer-pair .viewer-side img {
+  max-width: min(100%, calc(50vw - 24px));
+  max-height: calc(100dvh - 200px);
+}
+@media (max-width: 640px) {
+  .eg2 .viewer-pair .viewer-side img {
+    max-width: calc(100vw - 32px);
+    max-height: calc(50dvh - 110px);
+  }
+}
+.eg2 .viewer-side figcaption {
+  font-size: 13px;
+}
 .eg2 .viewer-fig figcaption {
   display: flex;
   flex-direction: column;
