@@ -28,6 +28,7 @@ from earthgrep.agent_schemas import (
     Search,
     new_id,
 )
+from earthgrep.chats import latest_labels
 from earthgrep_agents.v2.api import CheckItem, CheckRequest, CheckVerdict, ToolContext
 
 COARSE_IMAGE_M = 5.0  # images this coarse (Sentinel-2 10 m) cannot show small things: say so to the agent
@@ -94,6 +95,19 @@ def check_time(search: Search, rnd: Round | None = None, example: bool = False) 
     return CheckTime(None if year == YEAR else year)
 
 
+def label_time(lab: Label) -> CheckTime:
+    """The time a label was checked in, as check_time gives it (the newest year: year None)."""
+    return CheckTime(None if lab.year == YEAR else lab.year, lab.year_from, lab.direction)
+
+
+def labels_at(labels: list[Label], when: dict[UUID, CheckTime]) -> dict[UUID, Label]:
+    """The label that counts per place (latest_labels) among the labels checked in that place's time: a place
+    checked on 2025 photos has no label in a 2019 or a change round, and is checked again there. Places not in
+    `when` keep their latest label of any time."""
+    mine = [lab for lab in labels if lab.place_id not in when or label_time(lab) == when[lab.place_id]]
+    return latest_labels(mine)
+
+
 def chip_url(chip_id: str | None) -> str | None:
     return f"/api/v1/chips/{chip_id}" if chip_id else None
 
@@ -149,6 +163,10 @@ async def check_places(
                 capped=v.cap_reason is not None,
                 image_source=v.image_source,
                 image_gsd_m=v.image_gsd_m,
+                captured=v.captured,
+                before_chip_id=v.before_chip_id,
+                before_chip_url=chip_url(v.before_chip_id),
+                before_captured=v.before_captured,
             ),
         )
 
@@ -173,10 +191,14 @@ async def check_places(
             bias=bias,
             prompt_version=req.prompt_version,
             chip_id=v.chip_id,
+            before_chip_id=v.before_chip_id,
             round_id=round_id,
             message_id=ctx.message_id,
             lon=by_id[v.place_id].lon,
             lat=by_id[v.place_id].lat,
+            year=year or YEAR,
+            year_from=year_from,
+            direction=direction,
             created_at=now,
         )
         for v in verdicts

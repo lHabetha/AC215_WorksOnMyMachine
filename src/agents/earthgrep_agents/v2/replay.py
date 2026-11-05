@@ -24,6 +24,7 @@ from redis.asyncio import Redis
 
 from earthgrep import jobs
 from earthgrep.agent_schemas import (
+    YEAR,
     CheckResultData,
     CostData,
     EventData,
@@ -44,7 +45,7 @@ from earthgrep.chats import ChatStore, latest_labels, utcnow
 from earthgrep.runlog import get_logger
 from earthgrep_agents.settings import AgentSettings
 from earthgrep_agents.v2.api import CheckItem
-from earthgrep_agents.v2.checker import ChipSource, chip_pixels, chip_width
+from earthgrep_agents.v2.checker import ChipSource, chip_pixels, chip_width, outlined, taken
 from earthgrep_agents.v2.tools.checking import chip_url
 from earthgrep_agents.v2.tools.common import scope_line
 from earthgrep_agents.v2.tools.show import shown_round
@@ -132,16 +133,19 @@ async def snapshot(store: ChatStore, agent: Message) -> Snapshot:
     return snap
 
 
-def check_event(lab: Label, chip: dict[str, Any] | None) -> CheckResultData:
-    """The label as the check sent it, with the image fetched now (or none)."""
+def check_event(lab: Label, chip: dict[str, Any] | None, before: dict[str, Any] | None = None) -> CheckResultData:
+    """The label as the check sent it, with the image(s) fetched now (or none): a change pair's before image too."""
     c = chip or {}
     gsd = c.get("effective_gsd_m") or c.get("native_gsd_m") or c.get("gsd_m")
     chip_id = str(c["chip_id"]) if chip else None
+    before_id = str(before["chip_id"]) if before else None
     return CheckResultData(
         search_id=lab.search_id, place_id=lab.place_id, round_id=lab.round_id, label=lab.label, score=lab.score,
         reason=lab.reason, chip_id=chip_id, chip_url=chip_url(chip_id), seen=lab.seen,
         capped=lab.cap_reason is not None, image_source=str(c.get("source") or "") or None,
-        image_gsd_m=round(float(gsd), 2) if gsd else None,
+        image_gsd_m=round(float(gsd), 2) if gsd else None, captured=taken(c.get("captured")),
+        before_chip_id=before_id, before_chip_url=chip_url(before_id),
+        before_captured=taken(before.get("captured")) if before else None,
     )  # fmt: skip
 
 
@@ -168,23 +172,30 @@ async def run_replay(
     sem = asyncio.Semaphore(settings.vision_concurrency)
     fetched = 0
 
-    async def one(lab: Label, item: CheckItem) -> None:
+    async def fetch(item: CheckItem, year: int | None) -> dict[str, Any] | None:
+        """The image of the year the label was checked in (the newest year: the newest image), or None."""
         nonlocal fetched
-        chip = None
-        if chips is not None:
-            size = item.size_m or DEFAULT_CHIP_M
-            try:
-                async with sem:
-                    chip = await asyncio.wait_for(
-                        chips.outlined_chip(item.lon, item.lat, item.geometry, size, chip_pixels(size, settings)),
-                        CHIP_TIMEOUT_S,
-                    )
-                if not chips.stores_chips:  # fakes: GET /api/v1/chips/{id} serves what Redis has
-                    await jobs.store_chip(r, str(chip["chip_id"]), chip["image_bytes"])
-                fetched += 1
-            except Exception as e:  # no image (now), a rate limit or a timeout: the place keeps its label, no picture
-                log.info("replay chip missing", extra={"job_id": job_id, "error": repr(e)[:200]})
-        await _emit(r, job_id, EventType.check_result, check_event(lab, chip))
+        if chips is None:
+            return None
+        size = item.size_m or DEFAULT_CHIP_M
+        try:
+            async with sem:
+                chip = await asyncio.wait_for(
+                    outlined(chips, item, size, chip_pixels(size, settings), None if year == YEAR else year),
+                    CHIP_TIMEOUT_S,
+                )
+            if not chips.stores_chips:  # fakes: GET /api/v1/chips/{id} serves what Redis has
+                await jobs.store_chip(r, str(chip["chip_id"]), chip["image_bytes"])
+            fetched += 1
+            return chip
+        except Exception as e:  # no image (now), a rate limit or a timeout: the place keeps its label, no picture
+            log.info("replay chip missing", extra={"job_id": job_id, "error": repr(e)[:200]})
+            return None
+
+    async def one(lab: Label, item: CheckItem) -> None:
+        chip = await fetch(item, lab.year)
+        before = await fetch(item, lab.year_from) if lab.year_from is not None else None
+        await _emit(r, job_id, EventType.check_result, check_event(lab, chip, before))
 
     await asyncio.gather(*(one(lab, item) for lab, item in snap.checks))
     await jobs.set_status(r, job_id, "done")

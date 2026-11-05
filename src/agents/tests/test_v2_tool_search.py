@@ -330,3 +330,44 @@ async def test_refused_years_are_not_saved() -> None:
     res = await SetScopeTool().run(ctx, inp)
     s = await ctx.store.get_search(res.search_id)  # type: ignore[arg-type]
     assert (s.time_kind, s.year) == ("newest", 2025)  # type: ignore[union-attr]
+
+
+async def test_a_label_of_another_year_is_checked_again() -> None:
+    """A place labelled on 2025 photos has no label in a 2019 round: check checks it again, on 2019 photos."""
+    from earthgrep.agent_schemas import CheckLabel, Label, LabelSource
+    from earthgrep_agents.v2.schemas import CheckIn
+    from earthgrep_agents.v2.tools.check import CheckTool
+
+    ctx = await make_context()
+    s = await seed_search(ctx, time_kind="older_year", year=2019)
+    assert _out(await SearchTool().run(ctx, SearchIn(search_id="s1", type=SearchType.initial))).status is ToolStatus.ok
+    (rnd,) = await ctx.store.list_rounds(s.id)
+    first = min(await ctx.store.results_for_round(rnd.id), key=lambda r: r.rank)
+    p = next(x for x in await ctx.store.get_places(s.id) if x.id == first.place_id)
+    old = Label(
+        id=new_id(), search_id=s.id, place_id=p.id, label=CheckLabel.sure_yes, score=1.0, source=LabelSource.haiku,
+        lon=p.lon, lat=p.lat, year=2025, created_at=datetime.now(UTC),
+    )  # fmt: skip
+    await ctx.store.add_labels([old])
+    out = (await CheckTool().run(ctx, CheckIn(search_id="s1", target="results"))).output
+    assert out.kept_labels == 0  # type: ignore[union-attr]
+    years = {lab.year for lab in await ctx.store.labels_for_search(s.id) if lab.place_id == p.id}
+    assert years == {2025, 2019}
+    again = (await CheckTool().run(ctx, CheckIn(search_id="s1", target="results"))).output
+    assert again.checked == 0  # type: ignore[union-attr]  # the 2019 labels now count
+
+
+async def test_a_polygon_change_scope_over_many_regions_sends_one() -> None:
+    ctx = await make_context()
+    s = await seed_search(ctx, time_kind="change", year_from=2019, year=2025, direction="gained")
+    scope = await ctx.store.get_scope(s.scope_id)  # type: ignore[arg-type]
+    box = {"type": "Polygon", "coordinates": [[[-74, 41], [-71.8, 41], [-71.8, 43], [-74, 43], [-74, 41]]]}
+    many = [f"US-X{i}" for i in range(80)]
+    poly = scope.model_copy(update={"id": new_id(), "kind": "polygon", "polygon": box, "regions": many})  # type: ignore[union-attr]
+    await ctx.store.add_scope(poly)
+    await ctx.store.update_search(s.id, scope_id=poly.id)
+    _out(await SearchTool().run(ctx, SearchIn(search_id="s1", type=SearchType.initial)))
+    reqs = [c[1] for c in ctx.search.calls if c[0] == "change"]  # type: ignore[attr-defined]
+    assert reqs
+    assert reqs[0].scope_id is not None
+    assert len(reqs[0].regions) == 1

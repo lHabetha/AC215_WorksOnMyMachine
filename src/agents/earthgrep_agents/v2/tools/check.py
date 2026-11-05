@@ -33,11 +33,10 @@ from earthgrep.agent_schemas import (
     Tier,
     ToolStatus,
 )
-from earthgrep.chats import latest_labels
 from earthgrep.runlog import get_logger
 from earthgrep_agents.v2.api import ToolContext, ToolResult
 from earthgrep_agents.v2.schemas import CheckIn, CheckOut, Instead, RankBand
-from earthgrep_agents.v2.tools.checking import CheckTime, check_places, check_time, coarse_note
+from earthgrep_agents.v2.tools.checking import CheckTime, check_places, check_time, coarse_note, labels_at
 from earthgrep_agents.v2.tools.common import ToolFail, example_refs, fail_result, load_search, resolve_refs, round_time
 from earthgrep_agents.v2.tools.search import result_item
 
@@ -114,7 +113,11 @@ class CheckTool:
         except ToolFail as f:
             return await fail_result(ctx, CheckOut, f, search_id=inp.search_id)
 
-    async def _targets(self, ctx: ToolContext, search: Search, inp: CheckIn) -> tuple[list[Place], Round | None]:
+    async def _targets(
+        self, ctx: ToolContext, search: Search, inp: CheckIn, own: dict[UUID, Round]
+    ) -> tuple[list[Place], Round | None]:
+        """The places to check and the round checked (None for examples and refs). `own` gets each result ref's
+        own round (r2.15: round 2), whose time it is checked in, as look does."""
         rounds = await ctx.store.list_rounds(search.id)
         places = await ctx.store.get_places(search.id)
         if inp.target == "examples":
@@ -127,6 +130,10 @@ class CheckTool:
                 raise ToolFail(ToolStatus.error, "no places given", "Give refs like e7 or r2.15 in `places`.")
             ranks = {r.n: {x.rank: x.place_id for x in await ctx.store.results_for_round(r.id)} for r in rounds}
             ids = set(resolve_refs(inp.places, example_refs(places), ranks))
+            by_n = {r.n: r for r in rounds}
+            for ref in inp.places:
+                if ref.startswith("r") and (r := by_n.get(int(ref[1:].split(".", 1)[0]))) is not None:
+                    own |= dict.fromkeys(resolve_refs([ref], {}, ranks), r)
             return [p for p in places if p.id in ids], None
         rnd = next((r for r in rounds if r.n == inp.round), None) if inp.round else (rounds[-1] if rounds else None)
         if rnd is None:
@@ -147,8 +154,15 @@ class CheckTool:
             card = card.model_copy(update={"features": inp.features})
         if inp.bias is CheckBias.exclude and not inp.exclude:
             raise ToolFail(ToolStatus.error, "bias=exclude needs `exclude`", "Name the look-alikes to exclude.")
-        targets, rnd = await self._targets(ctx, search, inp)
-        before = latest_labels(await ctx.store.labels_for_search(search.id))
+        own: dict[UUID, Round] = {}
+        targets, rnd = await self._targets(ctx, search, inp, own)
+        # The time each place is checked in (check_time): a result ref in its own round's, the rest (examples) in the
+        # latest round's. Only labels of that time count (labels_at): a label of another year is checked again.
+        latest = rnd or ((await ctx.store.list_rounds(search.id)) or [None])[-1]
+        when = {
+            p.id: check_time(search, own.get(p.id, latest), example=p.origin is PlaceOrigin.example) for p in targets
+        }
+        before = labels_at(await ctx.store.labels_for_search(search.id), when)
 
         def keep(p: Place) -> bool:  # the agent's own label (tool look) counts over any new Haiku label: no re-check
             lab = before.get(p.id)
@@ -157,18 +171,16 @@ class CheckTool:
             return lab is not None and not inp.recheck and (inp.bias is CheckBias.none or lab.bias is inp.bias)
 
         todo = [p for p in targets if not keep(p)]
-        # The time each place is checked in (check_time): refs and examples go with the latest round.
-        latest = rnd or ((await ctx.store.list_rounds(search.id)) or [None])[-1]
         groups: dict[CheckTime, list[Place]] = {}
         for p in todo:
-            groups.setdefault(check_time(search, latest, example=p.origin is PlaceOrigin.example), []).append(p)
+            groups.setdefault(when[p.id], []).append(p)
         verdicts: dict = {}
-        for when, group in groups.items():
+        for at, group in groups.items():
             verdicts |= await check_places(
                 ctx, search.id, card, group, bias=inp.bias, exclude=inp.exclude, round_id=rnd.id if rnd else None,
-                year=when.year, year_from=when.year_from, direction=when.direction,
+                year=at.year, year_from=at.year_from, direction=at.direction,
             )  # fmt: skip
-        labels = latest_labels(await ctx.store.labels_for_search(search.id))
+        labels = labels_at(await ctx.store.labels_for_search(search.id), when)
         if inp.target == "examples" or any(p.origin is PlaceOrigin.example for p in todo):
             for p in todo:
                 if p.origin is PlaceOrigin.example and p.id in verdicts and verdicts[p.id].label is not None:

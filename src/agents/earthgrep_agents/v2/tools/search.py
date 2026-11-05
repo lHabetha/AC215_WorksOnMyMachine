@@ -67,6 +67,7 @@ from earthgrep.search_v2 import (
 from earthgrep_agents.backends import SearchError
 from earthgrep_agents.v2.api import ToolContext, ToolResult
 from earthgrep_agents.v2.schemas import SearchIn, SearchOut, TopResult
+from earthgrep_agents.v2.tools.checking import check_time, labels_at
 from earthgrep_agents.v2.tools.common import (
     ToolFail,
     changed_line,
@@ -226,7 +227,7 @@ MAX_CHANGE_REGIONS = 60  # POST /v1/change takes at most this many region ids
 
 
 def scope_regions(scope: Scope, most: int | None = None) -> list[str]:
-    """The scope's index regions for a whole-region request (older years and change have no masks yet)."""
+    """The scope's index regions for a whole-region request (a polygon scope sends its mask id as well)."""
     if not scope.regions:
         raise ToolFail(ToolStatus.error, "the scope has no index regions", "Call set_scope again on this search.")
     if most is not None and len(scope.regions) > most:
@@ -337,7 +338,9 @@ async def change_scan(
         req = ChangeRequest(
             vector=q, layer_from=layer_name(scope.resolution_m, a), layer_to=layer_name(scope.resolution_m, b),
             direction=direction, line_from=line_from, line_to=line_to,
-            regions=scope_regions(scope, None if scope_id else MAX_CHANGE_REGIONS), scope_id=scope_id,
+            # with a mask id the box reads the mask's regions and ignores these: any one keeps the body valid
+            regions=scope_regions(scope)[:1] if scope_id else scope_regions(scope, MAX_CHANGE_REGIONS),
+            scope_id=scope_id,
             k_sites=search.potential_results, conditions=conditions,
         )  # fmt: skip
         return await ctx.search.change(req)
@@ -574,7 +577,9 @@ class SearchTool:
         prev_examples = set(rounds[-1].example_ids) if rounds else set()
         added_sources = {known[i].source for i in rnd.example_ids if i not in prev_examples} if rounds else set()
         changed = changed_line(rounds[-1] if rounds else None, rnd, {str(s) for s in added_sources})
-        latest = latest_labels(labels)
+        # Only labels of this round's time count (labels_at): a place checked on another year's photos is unchecked.
+        when = {r.place_id: check_time(search, rnd, known[r.place_id].origin is PlaceOrigin.example) for r in results}
+        latest = labels_at(labels, when)
         items = [result_item(r, known[r.place_id], latest.get(r.place_id)) for r in results]
         tiers = dict(Counter(it.tier for it in items))
         await ctx.events.emit(

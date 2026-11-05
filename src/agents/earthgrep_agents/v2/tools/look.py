@@ -10,7 +10,8 @@ min(settings.max_images, settings.look_max_images) images per message. The photo
 (checking.check_time), or of `year`; a change round's result comes as two images, before and after.
 
 `relabel` writes the agent's own Label (source=agent) for places it looked at in this message (ctx.seen). It counts
-over Haiku's (earthgrep.chats.latest_labels), so refine, show and find_feedback use it, and a later check keeps it.
+over Haiku's (earthgrep.chats.latest_labels; per time: checking.labels_at), so refine, show and find_feedback use
+it, and a later check of the same time keeps it.
 Each relabel streams a check_result event and the round event again, so the app's list and map follow. The final
 message says that the agent overrode the image check (system prompt, `next`).
 
@@ -26,6 +27,7 @@ from typing import Any, Literal
 from uuid import UUID
 
 from earthgrep.agent_schemas import (
+    YEAR,
     CheckBias,
     CheckLabel,
     CheckResultData,
@@ -41,7 +43,6 @@ from earthgrep.agent_schemas import (
     new_id,
     tier_of,
 )
-from earthgrep.chats import latest_labels
 from earthgrep.runlog import get_logger
 from earthgrep_agents.backends import ChipUnavailable, ToolError
 from earthgrep_agents.chips import CHIP_MAX_M, CHIP_MIN_M, SOURCE_NAMES, image_type, source_name
@@ -49,7 +50,7 @@ from earthgrep_agents.v2.api import CheckItem, Sight, ToolContext, ToolResult
 from earthgrep_agents.v2.checker import _extent_m
 from earthgrep_agents.v2.prompting import prompt_version
 from earthgrep_agents.v2.schemas import Looked, LookIn, LookLabel, LookOut, Relabelled
-from earthgrep_agents.v2.tools.checking import check_time, chip_url
+from earthgrep_agents.v2.tools.checking import CheckTime, check_time, chip_url, labels_at
 from earthgrep_agents.v2.tools.common import ToolFail, example_refs, fail_result, load_search, resolve_refs, round_time
 from earthgrep_agents.v2.tools.search import result_item
 
@@ -88,6 +89,16 @@ def caption(n: int, ref: str, looked: Looked) -> str:
     return line + ". North is up; the place is outlined in yellow (a ring marks a point)."
 
 
+def look_time(inp: LookIn, search: Search, rounds: list[Round], place: Place, ref: str) -> CheckTime:
+    """The time a ref is looked at: `year` if given, else its own round's (r2.15: round 2), else the latest round's
+    (check_time)."""
+    if inp.year is not None:
+        return CheckTime(None if inp.year == YEAR else inp.year)
+    by_n = {r.n: r for r in rounds}
+    rnd = by_n.get(int(ref[1:].split(".", 1)[0])) if ref.startswith("r") else None
+    return check_time(search, rnd or (rounds[-1] if rounds else None), place.origin is PlaceOrigin.example)
+
+
 class LookTool:
     name = "look"
     input_model = LookIn
@@ -116,7 +127,11 @@ class LookTool:
                 ToolStatus.refused, f"not looked at in this message: {', '.join(unseen[:5])}",
                 "Call look with these refs in `places` first; relabel only what you have seen yourself.",
             )  # fmt: skip
-        labels = latest_labels(await ctx.store.labels_for_search(search.id))
+        # The labels of the time each ref is looked at (or, for a relabel, was seen in): labels_at.
+        when = {refs[r]: look_time(inp, search, rounds, places[refs[r]], r) for r in inp.places}
+        when |= {refs[r.ref]: CheckTime(s.year, s.year_from, s.direction) for r in inp.relabel
+                 if (s := ctx.seen.get(refs[r.ref])) is not None}  # fmt: skip
+        labels = labels_at(await ctx.store.labels_for_search(search.id), when)
         warnings: list[str] = []
         relabelled = await self._relabel(ctx, search, inp.relabel, refs, places, rounds, labels)
         looked, blocks = await self._look(ctx, inp, refs, places, labels, warnings, search, rounds)
@@ -162,17 +177,13 @@ class LookTool:
         labels: dict[UUID, Label], warnings: list[str], search: Search, rounds: list[Round],
     ) -> tuple[list[Looked], list[dict[str, Any]]]:  # fmt: skip
         """Fetches the images (at most what the message has left) and builds the caption + image blocks."""
-        by_n = {r.n: r for r in rounds}
 
         def years(ref: str) -> list[tuple[Side | None, int | None]]:
             """(side, year) per image of the ref: `year` if given, a change round's before/after pair, else the year
             its check looks at (check_time)."""
             if inp.year is not None:
                 return [(None, inp.year)]
-            rnd = by_n.get(int(ref[1:].split(".", 1)[0])) if ref.startswith("r") else None
-            when = check_time(
-                search, rnd or (rounds[-1] if rounds else None), places[refs[ref]].origin is PlaceOrigin.example
-            )
+            when = look_time(inp, search, rounds, places[refs[ref]], ref)
             if when.year_from is not None:
                 return [("before", when.year_from), ("after", when.year)]
             return [(None, when.year)]
@@ -186,6 +197,7 @@ class LookTool:
 
         async def one(ref: str, side: Side | None, year: int | None) -> tuple[Looked, bytes | None, Sight | None]:
             p = places[refs[ref]]
+            when = look_time(inp, search, rounds, p, ref)
             lab = labels.get(p.id)
             base = Looked(
                 ref=ref, lon=round(p.lon, 5), lat=round(p.lat, 5), tier=tier_of(lab.label if lab else None),
@@ -209,7 +221,7 @@ class LookTool:
             return (
                 got,
                 chip["image_bytes"],
-                Sight(chip_id=chip.get("chip_id"), source=got.source, m_per_px=got.m_per_px),
+                Sight(chip_id=chip.get("chip_id"), source=got.source, m_per_px=got.m_per_px, **when._asdict()),
             )
 
         later = [Looked(ref=r, lon=round(places[refs[r]].lon, 5), lat=round(places[refs[r]].lat, 5), side=side,
@@ -254,6 +266,7 @@ class LookTool:
                 source=LabelSource.agent, reason=f"Agent looked ({img}): {r.reason}"[:300], bias=CheckBias.none,
                 prompt_version=prompt_version(), chip_id=sight.chip_id, round_id=rnd.id if rnd else None,
                 message_id=ctx.message_id, lon=places[pid].lon, lat=places[pid].lat, created_at=now,
+                year=sight.year or YEAR, year_from=sight.year_from, direction=sight.direction,
             )  # fmt: skip
             rows.append(lab)
             out.append(Relabelled(ref=r.ref, was=tier_of(was.label if was else None), now=r.label,
@@ -274,9 +287,11 @@ class LookTool:
                     image_source=sight.source, image_gsd_m=sight.m_per_px,
                 ),
             )  # fmt: skip
-        fresh = latest_labels(await ctx.store.labels_for_search(search.id))
+        fresh = await ctx.store.labels_for_search(search.id)
         for n in sorted(touched):
-            await self._round_event(ctx, search, by_n[n], places, fresh)
+            r = by_n[n]
+            at = {pid: check_time(search, r, p.origin is PlaceOrigin.example) for pid, p in places.items()}
+            await self._round_event(ctx, search, r, places, labels_at(fresh, at))
         log.info(
             "v2 relabel",
             extra={"run_id": ctx.run_id, "job_id": ctx.job_id, "search": str(search.id),

@@ -105,6 +105,8 @@ class CheckVerdict(BaseModel):
     seen: Seen | None = None
     chip_id: str | None = None  # a change check: the after image (or the one image that came)
     before_chip_id: str | None = None  # a change check: the before image
+    captured: str | None = None  # "2023-07": when chip_id's photo was taken (None: unknown)
+    before_captured: str | None = None  # the same for the before image
     image_source: str | None = None  # the imagery the check saw: naip, sentinel2, an orthophoto source, ...
     image_gsd_m: float | None = None  # its effective sharpness (metres per pixel the image really shows)
     error: str | None = None
@@ -199,6 +201,11 @@ class Sight:
     chip_id: str | None
     source: str | None
     m_per_px: float | None
+    # The time the image was looked at in (checking.check_time; a pair: the after image's year), so a relabel's
+    # label holds the time it rests on.
+    year: int | None = None
+    year_from: int | None = None
+    direction: Direction | None = None
 
 
 @dataclass

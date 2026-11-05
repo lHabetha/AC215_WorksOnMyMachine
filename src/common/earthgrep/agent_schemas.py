@@ -541,7 +541,10 @@ class Label(Record):
     message_id: UUID | None = None
     lon: float
     lat: float
-    year: int = YEAR
+    year: int = YEAR  # the time checked: year (a change pair: the after year), year_from and direction
+    year_from: int | None = None
+    direction: Direction | None = None
+    before_chip_id: str | None = None  # a change pair: the before image (chip_id is the after image)
     created_at: datetime
 
 
@@ -700,6 +703,12 @@ class CheckResultData(EventData):
     chip_url: str | None = None  # /api/v1/chips/{chip_id}
     seen: Seen | None = None
     capped: bool = False
+    # Older years and change: when the photo was taken ("2019-04"), and for a change pair the before photo too
+    # (chip_id / chip_url are then the after photo).
+    captured: str | None = None
+    before_chip_id: str | None = None
+    before_chip_url: str | None = None
+    before_captured: str | None = None
 
 
 class ResultItem(EventData):

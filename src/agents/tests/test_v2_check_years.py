@@ -218,3 +218,11 @@ async def test_look_year_input_picks_the_photos_year():
     assert [(lk.side, lk.year, lk.captured) for lk in out.looked] == [(None, 2019, "2019-07")]
     out = (await LookTool().run(ctx, LookIn(search_id="s1", places=["r1.4"]))).output
     assert [(lk.year, lk.captured) for lk in out.looked] == [(None, "2023-07")]  # the newest: as before
+
+
+async def test_the_newest_side_of_a_change_pair_is_the_newest_image():
+    """year 2025 asks for the newest image (NAIP, orthophotos), not for a dated year image."""
+    src, meter = FakeChipSource(), RecordingMeter()
+    req = CheckRequest(card=CARD, items=items(1), year=YEAR, year_from=2018, direction="gained")
+    await ck.HaikuChecker(meter, src, settings()).check(CALL, req)
+    assert set(src.years) == {2018, None}

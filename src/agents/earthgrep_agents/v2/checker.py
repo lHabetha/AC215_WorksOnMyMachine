@@ -415,10 +415,12 @@ class HaikuChecker:
                 coarse = max((c for _, _, c in shots), key=lambda c: float(_gsd(c) or 0))
                 src, gsd = str(coarse.get("source") or "") or None, _gsd(coarse)
                 ids = {side: str(c["chip_id"]) for side, _, c in shots}
+                when = {side: taken(c.get("captured")) for side, _, c in shots}
+                main = "after" if "after" in ids else "image" if "image" in ids else "before"
                 img: dict[str, Any] = {
                     "image_source": src, "image_gsd_m": round(float(gsd), 2) if gsd else None,
-                    "chip_id": ids.get("after") or ids.get("image") or ids.get("before"),
-                    "before_chip_id": ids.get("before"),
+                    "chip_id": ids.get(main), "captured": when.get(main),
+                    "before_chip_id": ids.get("before"), "before_captured": when.get("before"),
                 }  # fmt: skip
                 sources[src or "?"] += 1
                 pair = len(shots) == 2

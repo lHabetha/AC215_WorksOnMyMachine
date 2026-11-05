@@ -172,12 +172,12 @@ async def ensure_search_scope(ctx: ToolContext, scope: Scope, force: bool = Fals
 
 
 async def scan_in_scope[T](ctx: ToolContext, scope: Scope, scan: Callable[[str | None], Awaitable[T]]) -> T:
-    """Runs a scan with the scope's live mask id; on a 422 for a polygon scope (the mask is gone) posts the polygon
-    again once and retries."""
+    """Runs a scan with the scope's live mask id; when the box no longer knows the mask (422 "unknown scope_id",
+    e.g. after a restart) posts the polygon again once and retries. Other 422s (too much data, ...) fail at once."""
     sid = await ensure_search_scope(ctx, scope)
     try:
         return await scan(sid)
     except SearchError as e:
-        if e.status != 422 or scope.kind != "polygon":
+        if e.status != 422 or scope.kind != "polygon" or "unknown scope_id" not in str(e):
             raise
         return await scan(await ensure_search_scope(ctx, scope, force=True))
