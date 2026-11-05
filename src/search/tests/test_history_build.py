@@ -42,7 +42,7 @@ def test_build_end_to_end(tmp_path, year_layer_writer):
     truth = make_layers(tmp_path, year_layer_writer)
     out, scratch = tmp_path / "out", tmp_path / "scratch"
     argv = ["build", str(tmp_path), "--out", str(out), "--scratch", str(scratch), "--coarse", "8", "--fine", "4"]
-    argv += ["--dims", "16", "--sample", "2000", "--workers", "2"]
+    argv += ["--dims", "16", "--sample", "2000", "--workers", "2", "--threads", "3", "--chunk", "97"]
     main(argv)
     st = scratch / "store"
     m = json.loads((st / "manifest.json").read_text())
@@ -87,3 +87,50 @@ def test_nearest_and_kmeans():
     lab = build.nearest(x, c)
     assert len(np.unique(lab)) == 3
     assert all(len(np.unique(lab[i * 200 : (i + 1) * 200])) == 1 for i in range(3))
+
+
+def test_fast_decode_matches_aef_decode():
+    rng = np.random.default_rng(2)
+    v = rng.integers(-128, 128, size=(5000, DIM), dtype=np.int8)
+    v[:10, 0] = -128  # masked
+    v[10:12] = 0  # all zero
+    got, want = build.decode(v), decode(v)
+    assert got.dtype == np.float32
+    assert np.abs(got - want).max() < 1e-6
+    assert not got[:12].any()
+    assert np.abs(build.decode(v.reshape(50, 100, DIM)) - want.reshape(50, 100, DIM)).max() < 1e-6
+
+
+def test_select_missing_cells_and_resume_from_copied_sel(tmp_path, year_layer_writer):
+    """A cell missing in an older year keeps its newest vector there; sel/ copied back (as vm.sh does from S3) is
+    reused, and a region whose files are incomplete is selected again."""
+    rng = np.random.default_rng(9)
+    n = 3000
+    ids = np.arange(n, dtype=np.uint64) * 5 + 1
+    vec = {y: quantise(unit(rng.normal(size=(n, DIM)))) for y in YEARS}  # every cell changes
+    gone = np.zeros(n, bool)
+    gone[::7] = True
+    for y in YEARS:
+        rows = ~gone if y == 2019 else np.ones(n, bool)
+        year_layer_writer(tmp_path, y, {"AA-1": (ids[rows], vec[y][rows]), "AA-2": (ids, vec[y])})
+    out, scratch = tmp_path / "out", tmp_path / "scratch"
+    argv = ["build", str(tmp_path), "--out", str(out), "--scratch", str(scratch), "--select-only", "--chunk", "50"]
+    argv += ["--workers", "2", "--threads", "2"]
+    main(argv)
+    sel = scratch / "sel"
+    res = json.loads((sel / "AA-1.json").read_text())
+    assert res["missing_some_year"] == int(gone.sum())
+    assert res["kept"] == n
+    got = np.fromfile(sel / "AA-1.2019", np.int8).reshape(n, DIM)
+    assert np.array_equal(got[gone], vec[YEARS[-1]][gone])  # the newest vector stands in
+    assert np.array_equal(got[~gone], vec[2019][~gone])
+    assert np.array_equal(np.fromfile(sel / "AA-1.ids", "<u8"), ids)
+    # resume: AA-2 loses a year file (an interrupted copy), AA-1 stays
+    (sel / "AA-2.2020").unlink()
+    stamp = (sel / "AA-1.2017").stat().st_mtime_ns
+    assert build.selected_ok(sel, "AA-2", 0.90, YEARS) is None
+    assert build.selected_ok(sel, "AA-1", 0.95, YEARS) is None  # another tau
+    main(argv)
+    assert (sel / "AA-1.2017").stat().st_mtime_ns == stamp
+    assert build.selected_ok(sel, "AA-2", 0.90, YEARS) is not None
+    assert not list(sel.glob(".*"))  # no temporary files left

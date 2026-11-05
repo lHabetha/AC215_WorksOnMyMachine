@@ -34,14 +34,23 @@ IA retrieval plus about $3 for the VM. Results go to `s3://earthgrep-data-094028
 ## Phase 2: the store build (`build`)
 
 ```bash
-infra/aws/ops/run.sh infra/aws/history/history-vm.sh build -- --tau 0.90
+infra/aws/ops/run.sh infra/aws/history/history-vm.sh build --hours 10 -- --tau 0.90
 infra/aws/ops/run.sh status history-vm
 ```
 
+Unattended start: `infra/aws/ops/run.sh infra/aws/history/when-merged.sh <name>` waits on the data box until
+`infra/aws/history/go/<name>` (one line of `history-vm.sh` arguments) is merged into main, then starts that job.
+
 The build runs on an i4i.32xlarge (128 vCPU, 1 TB RAM, 30 TB NVMe striped at `/mnt/nvme`), falling back to
-i7ie.24xlarge and then i4i.16xlarge. The watchdog is 14 h. The VM reads every region of all 9 years once (18 TB;
-roughly $160 of S3 IA retrieval for the 8 older years). It keeps the changed cells on NVMe, trains PCA and the
-two-level k-means on a sample, and writes the store (format: `src/search/earthgrep_search/history/build.py`). Then it
-uploads the store to `s3://earthgrep-data-094028239533-usw2/history/build/<run>/store/`. A rough guess is 2 to 4 h,
-about $25 to $45 of VM time. It has not been measured: the select pass is bound by S3 throughput, and assign by the
-cores.
+i7ie.24xlarge and then i4i.16xlarge. The VM reads every region of all 9 years once (18 TB; roughly $160 of S3 IA
+retrieval for the 8 older years) and joins them in RAM. The changed cells (`scratch/sel/`) are copied to
+`s3://earthgrep-data-094028239533-usw2/history/build/sel/` every 5 minutes and copied back when a build starts, so a
+stopped build resumes where it was. Then it trains PCA and the two-level k-means on a sample and writes the store
+(format: `src/search/earthgrep_search/history/build.py`), uploads it to
+`s3://earthgrep-data-094028239533-usw2/history/build/<run>/store/` and deletes the `sel/` copy. `-- --select-only`
+stops after the first step (a trial) and keeps the copy.
+
+The first build (4 Nov 2026) was stopped after 10 h at 21 % of the select step: it scattered every year into a
+memory-mapped file on NVMe and ran each region on one core. The rewrite (5 Nov) joins in RAM and splits each region
+over threads. Measured on a 4-core container, 5 M cells through select take 24 s (the old code needed more than 12
+minutes); see `docs/multiyear-change-store.md` for the estimate of the world run.
