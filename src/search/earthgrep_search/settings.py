@@ -26,6 +26,12 @@ class SearchSettings(BaseSettings):
     mirror_dir: Path | None = None  # sparse local copies of remote layers; None = index_root / ".remote"
     fetch_threads: int = Field(64, ge=1)  # ranged GETs in flight per query
     max_fetch_gb: float = Field(20.0, gt=0)  # S3 bytes one query may download (else 422: fewer regions or scan less)
+    # The mirrors' disk cache (earthgrep_search.remote.MirrorCache): least recently used pages are evicted beyond the
+    # cap, or when the mirror's file system would drop below the floor. On the search box the NVMe holds the local
+    # layers and the 4.39 TB change store too, so only a few hundred GB are left (docs/multiyear-change-store.md).
+    mirror_max_gb: float = Field(200.0, gt=0)  # bytes all remote-layer mirrors may hold on disk
+    # free space a fetch never takes the mirror's file system below (50 on the box: infra/compose/aws-search.yml)
+    mirror_min_free_gb: float = Field(10.0, ge=0)
 
     # /v1/search
     workers: int = Field(0, ge=0)  # scan processes; 0 = one per CPU

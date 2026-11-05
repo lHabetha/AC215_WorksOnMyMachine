@@ -16,13 +16,23 @@ follows the polygon's area. A start-up thread (warm()) builds every region's gri
 which regions are touched (k-means clusters are not spatial, so the pad errs wide), and a touched region without a
 grid gets one on the spot (up to BUILD_NOW_MAX_CELLS per request). A cell is inside when its centre is
 (rasterized at cell size on the zone's grid, like the build's region labels; huge boxes fall back to point-in-polygon
-tests). Nothing is read from S3: masks need a layer on local disk.
+tests).
+
+Layers read from S3 (earthgrep_search.remote, the older 40 m years): their mirror holds only what queries fetched, so
+their own extents and grids cannot be read. Region ids are the same in every year (cells are labelled by place), so
+the touched regions come from a local layer's extents (`extents`), then `prepare` fetches the ids of those regions
+(1/9 of their bytes, remote.Mirror.fetch_ids) and every id of them is tested (no grid: a remote layer's grid would
+cost 4 bytes per cell of disk the mirror cache needs). The mask has the same format as a local one; the scan then
+fetches only its cells (remote.plan_pages). A scope stored for one layer is found on any other by its id (find()):
+the service makes the same polygon's mask on the asked layer (earthgrep_search.app).
 """
 
 import hashlib
 import json
+import re
 import shutil
 import threading
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -118,6 +128,21 @@ def touches(bounds: list[list[int]], geom: Any, level_m: int) -> bool:
     return False
 
 
+def polygon(geometry: dict) -> Any:
+    """The shapely geometry of a GeoJSON polygon; an invalid one is repaired, keeping its polygonal parts."""
+    from shapely.geometry import shape
+    from shapely.ops import unary_union
+    from shapely.validation import make_valid
+
+    geom = shape(geometry)
+    if not geom.is_valid:
+        geom = unary_union([g for g in getattr(make_valid(geom), "geoms", [make_valid(geom)]) if g.area > 0])
+    return geom
+
+
+SCOPE_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+
+
 def scope_id(geometry: dict, layer: str, build_id: str) -> str:
     key = json.dumps([geometry, layer, build_id], sort_keys=True, separators=(",", ":"))
     return "sc-" + hashlib.sha256(key.encode()).hexdigest()[:24]
@@ -202,33 +227,61 @@ class ScopeStore:
         regions = [build.regions.index(r) for r in info["regions"]]
         return info, Scope(regions, np.load(d / "counts.npy"), d, sid)
 
-    def create(self, build: Build, geometry: dict, name: str | None) -> dict:
-        """Rasterize the polygon to the layer's cells (or return the stored mask); the ScopeInfo dict."""
+    def find(self, sid: str) -> dict | None:
+        """The info (layer, geometry, regions, ...) of a mask stored for any layer, or None."""
+        if not SCOPE_ID_RE.match(sid) or not self.root.is_dir():
+            return None
+        for d in sorted(self.root.iterdir()):
+            f = d / sid / "info.json"
+            if f.is_file():
+                return json.loads(f.read_text())
+        return None
+
+    def create(
+        self,
+        build: Build,
+        geometry: dict,
+        name: str | None,
+        extents: Build | None = None,
+        prepare: Callable[[list[int]], object] | None = None,
+    ) -> dict:
+        """Rasterize the polygon to the layer's cells (or return the stored mask); the ScopeInfo dict. A layer read
+        from S3 passes `extents` (a local layer whose region extents say which regions the polygon touches) and
+        `prepare` (called with those regions before their ids are read: the mirror fetches them)."""
         from pyproj import Geod
-        from shapely.geometry import shape
-        from shapely.ops import unary_union
-        from shapely.validation import make_valid
 
         sid = scope_id(geometry, build.layer, build.build_id)
         got = self.get(build, sid)
         if got is not None:
             return got[0]
-        geom = shape(geometry)
-        if not geom.is_valid:  # keep the polygonal parts of the repaired shape
-            geom = unary_union([g for g in getattr(make_valid(geom), "geoms", [make_valid(geom)]) if g.area > 0])
-        b = self._bounds(build)
-        touched = [build.regions.index(n) for n, ext in b.items() if touches(ext, geom, build.level_m)]
-        missing = [r for r in touched if load_grid(self.grid_dir(build), build.regions[r]) is None]
-        if int(build.counts[missing].sum()) > min(self.max_read, BUILD_NOW_MAX_CELLS):
-            raise ScopeTooBig(f"the spatial index for {len(missing)} regions is still being built; retry in minutes")
-        cand = {r: candidate_rows(self.grid(build, r), geom, build.level_m) for r in touched}
-        if sum(len(c) for c in cand.values()) > self.max_read:
-            raise ScopeTooBig(f"the polygon covers more than {self.max_read:,} cells; use regions")
+        geom = polygon(geometry)
+        ext = extents if extents is not None else build
+        b = self._bounds(ext)
+        touched = [build.regions.index(n) for n, e in b.items() if n in build.regions and touches(e, geom, ext.level_m)]
+        cand: dict[int, np.ndarray] = {}
+        if extents is None:
+            missing = [r for r in touched if load_grid(self.grid_dir(build), build.regions[r]) is None]
+            if int(build.counts[missing].sum()) > min(self.max_read, BUILD_NOW_MAX_CELLS):
+                msg = f"the spatial index for {len(missing)} regions is still being built; retry in minutes"
+                raise ScopeTooBig(msg)
+            cand = {r: candidate_rows(self.grid(build, r), geom, build.level_m) for r in touched}
+            if sum(len(c) for c in cand.values()) > self.max_read:
+                raise ScopeTooBig(f"the polygon covers more than {self.max_read:,} cells; use regions")
+        else:  # remote: every cell of the touched regions is a candidate
+            if int(build.counts[touched].sum()) > self.max_read:
+                raise ScopeTooBig(f"the polygon touches regions with more than {self.max_read:,} cells; use regions")
+            if prepare is not None and touched:
+                prepare(touched)
         rows, counts, regions = {}, [], []
         for r in touched:
             row0 = build.offsets[r] // ROW_BYTES
             parts = []
-            for i in range(0, len(cand[r]), CHUNK_CELLS):
+            if extents is not None:
+                start = 0
+                for ids in region_ids(build, r, CHUNK_CELLS):
+                    parts.append(start + np.flatnonzero(inside(ids, geom, build.level_m)))
+                    start += len(ids)
+            for i in range(0, len(cand.get(r, ())), CHUNK_CELLS):
                 c = cand[r][i : i + CHUNK_CELLS]
                 parts.append(c[inside(ids_at(build, r, c), geom, build.level_m)])
             lst = np.concatenate(parts) if parts else np.empty(0, np.int64)

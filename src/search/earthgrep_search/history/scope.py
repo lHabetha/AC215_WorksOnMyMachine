@@ -1,0 +1,101 @@
+"""Polygon scopes for change queries: the change store's rows inside a stored scope's polygon.
+
+POST /v1/change with a scope_id (a mask stored by POST /v1/scopes, on any layer) reads only the store rows of cells
+inside the polygon. Store rows are in trajectory-cluster order, which says nothing about place, so each store region
+gets the block grid the masks use (earthgrep_search.scopegrid: its rows sorted by 2.56 km block, 4 bytes per row),
+built on first use of the region and kept under <scopes_dir>/history/<build_id>/grid/. A polygon is rasterized at
+block size, the rows of those blocks are tested exactly (scopes.inside, the masks' rule), and the result, sorted row
+numbers per store region, is kept under <scopes_dir>/history/<build_id>/<id>/ for the next query on that polygon.
+HistoryStore.change(rows=...) then reads only those rows of each cluster block, so a county reads its own rows, not
+its state's.
+
+The store regions to look in are the scope's own regions: region ids are the same in the index and the store (the
+store was built from the index's region files, earthgrep_search.history.build), and cell ids are the same in every
+year. Grids and row lists of an older store build are deleted when a new one is first used.
+"""
+
+import json
+import shutil
+import threading
+from pathlib import Path
+
+import numpy as np
+
+from earthgrep.runlog import get_logger
+from earthgrep_search.history.store import HistoryStore
+from earthgrep_search.scopegrid import candidate_rows, load_grid, write_grid
+from earthgrep_search.scopes import CHUNK_CELLS, ScopeTooBig, inside, polygon, scope_id
+from earthgrep_search.sites import unpack_ids
+
+log = get_logger("search")
+
+
+class StoreScopes:
+    def __init__(self, root: Path, max_read: int) -> None:
+        self.root, self.max_read = Path(root), max_read
+        self.lock = threading.Lock()
+        self.grid_locks: dict[tuple[str, str], threading.Lock] = {}
+        self.pruned: set[str] = set()
+
+    def dir(self, hist: HistoryStore) -> Path:
+        with self.lock:
+            if hist.build_id not in self.pruned:  # once per build: drop what older store builds left
+                self.pruned.add(hist.build_id)
+                for old in self.root.glob("*"):
+                    if old.is_dir() and old.name != hist.build_id:
+                        shutil.rmtree(old, ignore_errors=True)
+        return self.root / hist.build_id
+
+    def grid(self, hist: HistoryStore, region: str) -> tuple:
+        """The store region's block grid (scopegrid.load_grid), built first if missing (one build at a time)."""
+        out = self.dir(hist) / "grid"
+        with self.lock:
+            lock = self.grid_locks.setdefault((hist.build_id, region), threading.Lock())
+        with lock:
+            got = load_grid(out, region)
+            if got is None:
+                ids = hist.column(region, "ids")
+                spans = range(0, len(ids), CHUNK_CELLS)
+                write_grid(region, lambda: (np.asarray(ids[a : a + CHUNK_CELLS]) for a in spans), out)
+                log.info("history grid built", extra={"region": region, "rows": len(ids)})
+                got = load_grid(out, region)
+        assert got is not None
+        return got
+
+    def rows(self, hist: HistoryStore, geometry: dict, regions: list[str]) -> dict[str, np.ndarray]:
+        """{store region: sorted row numbers (int64) of its cells inside the polygon}, for the store regions among
+        `regions` (the scope's). Raises ScopeTooBig past max_read candidate rows."""
+        d = self.dir(hist) / scope_id(geometry, "history", hist.build_id)
+        if (d / "info.json").is_file():
+            info = json.loads((d / "info.json").read_text())
+            return {r: np.fromfile(d / f"{r}.rows", "<u4").astype(np.int64) for r in info["regions"]}
+        geom = polygon(geometry)
+        names = [r for r in regions if r in hist.rows]
+        cand = {}
+        for r in names:
+            ids = hist.column(r, "ids")
+            level = int(unpack_ids(np.asarray(ids[:1]))["level_m"][0])
+            cand[r] = (candidate_rows(self.grid(hist, r), geom, level), level)
+        if sum(len(c) for c, _ in cand.values()) > self.max_read:
+            raise ScopeTooBig(f"the polygon covers more than {self.max_read:,} changed cells; use regions")
+        out = {}
+        for r, (c, level) in cand.items():
+            ids = hist.column(r, "ids")
+            parts = [
+                c[i : i + CHUNK_CELLS][inside(np.asarray(ids[c[i : i + CHUNK_CELLS]]), geom, level)]
+                for i in range(0, len(c), CHUNK_CELLS)
+            ]
+            got = np.concatenate(parts) if parts else np.empty(0, np.int64)
+            if len(got):
+                out[r] = got.astype(np.int64)
+        tmp = d.with_name(d.name + f".tmp{threading.get_ident()}")
+        tmp.mkdir(parents=True, exist_ok=True)
+        for r, lst in out.items():
+            lst.astype("<u4").tofile(tmp / f"{r}.rows")
+        info = {"regions": sorted(out), "rows": int(sum(len(x) for x in out.values())), "geometry": geometry}
+        (tmp / "info.json").write_text(json.dumps(info))
+        try:
+            tmp.rename(d)
+        except OSError:  # made meanwhile by another request: same content
+            shutil.rmtree(tmp, ignore_errors=True)
+        return out

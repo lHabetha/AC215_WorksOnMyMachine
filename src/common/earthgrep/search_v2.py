@@ -277,7 +277,8 @@ class ChangeCondition(_M):
 
 class ChangeRequest(_M):
     """POST /v1/change: cells where q · v crosses the "is X" line between two layers of one resolution. gained: X in
-    `layer_to`, not in `layer_from`; lost: the reverse. Whole regions only (no scope_id)."""
+    `layer_to`, not in `layer_from`; lost: the reverse. Over `regions`, or a stored polygon (`scope_id` from
+    POST /v1/scopes on any layer; it wins over regions, and only the polygon's cells are read)."""
 
     vector: list[float] = Field(min_length=EMBED_DIM, max_length=EMBED_DIM)
     layer_from: str = Field(pattern=LAYER_PATTERN)
@@ -285,7 +286,8 @@ class ChangeRequest(_M):
     direction: Literal["gained", "lost"] = "gained"
     line_from: float = Field(ge=-1, le=1)
     line_to: float = Field(ge=-1, le=1)
-    regions: list[str] = Field(min_length=1, max_length=60)
+    regions: list[str] = Field(default_factory=lambda: ["US"], min_length=1, max_length=60)
+    scope_id: str | None = None
     k_sites: int = Field(100, ge=1, le=MAX_POTENTIAL)
     exclude: list[tuple[float, float]] = Field(default_factory=list, max_length=500)
     merge_m: float = Field(120, ge=0, le=2000)
@@ -320,6 +322,7 @@ class ChangeStats(_Out):
     regions: list[str]
     cells_scanned: int
     ms: float
+    scope_id: str | None = None
 
 
 class ChangeResponse(_Out):

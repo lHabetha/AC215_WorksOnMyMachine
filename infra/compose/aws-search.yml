@@ -16,6 +16,10 @@ services:
       EARTHGREP_SCOPES: "1"   # search agent v2 polygon masks (/v1/scopes), under /mnt/index/.scopes (docs/ms2/search.md)
       # the change store for /v1/change (copied by history-sync.service, infra/aws/search/vm/history-sync.sh)
       EARTHGREP_HISTORY_DIRS: '["/mnt/index/history/current"]'
+      # the S3 mirror of the older 40 m years (.remote/) shares the NVMe with the layers and the 4.39 TB change store:
+      # at most 200 GB, and never below 50 GB free (least recently used pages are evicted, earthgrep_search.remote)
+      EARTHGREP_MIRROR_MAX_GB: "200"
+      EARTHGREP_MIRROR_MIN_FREE_GB: "50"
       AWS_REGION: "${AWS_REGION:?}"
     volumes: ["/mnt/index:/mnt/index"]
     ports: !override ["127.0.0.1:9201:9200"]

@@ -1,32 +1,69 @@
-"""Layers that live only in S3 (older 40 m years on AWS), read on demand into a sparse local mirror.
+"""Layers that live only in S3 (older 40 m years on AWS), read on demand into a sparse local mirror with a size cap.
 
-The search box keeps the current year at 40 m and every year at 320 m on its NVMe (infra/aws/boot/search.sh). Any
-other layer under <store>/index/<layer>/<build_id>/ is opened like this:
+The search box keeps the current year at 40 m and every year at 320 m on its NVMe (infra/aws/boot/search.sh), and
+since 5 Nov 2026 the change store too, so only a few hundred GB are left for this mirror. Any other layer under
+<store>/index/<layer>/<build_id>/ is opened like this:
 
   materialize  download manifest.json, centroids.f32 and every region's .offsets (1 MiB each at k = 65,536), and
                create each {REGION}.bin as a sparse file of its full size. load_build() then reads it like a local
                build, and the scan processes memory-map it as usual.
-  fetch        before a scan, download the cluster blocks the plan will read and are not on disk yet (ranged GETs,
-               neighbouring blocks merged into one request), written in place with pwrite. A bitmap per region
-               ({REGION}.have) records which clusters are on disk, so a repeated query reads nothing from S3.
+  fetch        before a scan, download the byte ranges the scan will read and that are not on disk yet, in pages of
+               PAGE bytes (ranged GETs, neighbouring pages merged into one request up to max_gap, at most
+               MAX_REQUEST bytes each), written in place with pwrite. Whole-region plans read whole cluster blocks;
+               a polygon mask (scanv2.Scope with mask_dir) reads only its cells' 64-byte vectors and 8-byte ids, so a
+               county in Texas does not download Texas. fetch_ids() reads only the id part of every cluster block
+               (1/9 of a region), which is what a polygon mask on a remote layer is made from (scopes.ScopeStore).
+               A bitmap per region ({REGION}.pages, bit-packed) records which pages are on disk.
+  evict        every Mirror of the service shares one MirrorCache: a cap on the bytes all mirrors hold
+               (EARTHGREP_MIRROR_MAX_GB) and a floor on the free space of their file system
+               (EARTHGREP_MIRROR_MIN_FREE_GB). Before a download it frees room by punching holes into the least
+               recently used chunks (CHUNK bytes; last use per chunk in {REGION}.used) and clearing their pages, so a
+               later query fetches them again.
 
-Nothing here deletes: the mirror grows with use (the NVMe has ~5 TB to spare after the local layers).
+Safety with the scans: the scan processes memory-map the .bin files and must never read a hole punched under them
+(it reads as zeros, not as an error). So every request that reads a remote layer holds a Lease from fetch to the end
+of its scan: the chunks it fetched or found on disk are pinned (a count per chunk), and eviction only takes chunks
+nobody pins. A chunk is pinned before its pages are downloaded and while they are written, so a download never races
+an eviction of its own pages. If the cap cannot be met because everything else is pinned, the fetch raises CacheFull
+(HTTP 503: retry) and downloads nothing. Files are never truncated (a truncated mapping is a SIGBUS).
+
+Two fetches of one layer run at the same time; a page another fetch is downloading is waited for, not downloaded
+twice. A mirror of an older build or in the old format (one .have bitmap of clusters, before Nov 2026) is deleted at
+start-up; a region whose file holds more blocks than its bitmap accounts for (a crash between write and bitmap) gets
+the unaccounted pages punched out.
 """
 
+import ctypes
+import ctypes.util
 import json
+import math
 import os
 import re
+import shutil
 import threading
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 import numpy as np
 
+from earthgrep.aef import DIM
+from earthgrep.runlog import get_logger
 from earthgrep_search.index import ROW_BYTES, Build, Plan
 
+if TYPE_CHECKING:
+    from earthgrep_search.scanv2 import Scope
+
 LAYER_RE = re.compile(r"^l\d+-\d{4}$")  # l40-2025, l320-2017
+PAGE = 16 << 10  # bytes per fetched page: a county's rows in one cluster block are a few KB
+CHUNK_PAGES = 64  # pages per eviction chunk (1 MiB): LRU times and pins are kept per chunk
+CHUNK = PAGE * CHUNK_PAGES
+MAX_REQUEST = 64 << 20  # bytes per ranged GET (a whole-region plan is one run of the file)
+FORMAT = "2"  # .format of a mirror: 2 = page bitmaps (.pages, .used)
+
+log = get_logger("search")
 
 
 class Store(Protocol):
@@ -119,107 +156,508 @@ def newest_builds(store: Store, prefix: str = "index") -> dict[str, str]:
 
 
 def _runs(starts: np.ndarray, ends: np.ndarray, max_gap: int) -> list[tuple[int, int, int, int]]:
-    """Blocks (sorted by offset) -> requests (first block, last block + 1, start byte, end byte); blocks closer than
-    max_gap bytes share one request (the gap is downloaded too, and is a whole number of other clusters' blocks)."""
-    runs: list[tuple[int, int, int, int]] = []
-    i0 = 0
-    for i in range(1, len(starts) + 1):
-        if i == len(starts) or starts[i] - ends[i - 1] > max_gap:
-            runs.append((i0, i, int(starts[i0]), int(ends[i - 1])))
-            i0 = i
-    return runs
+    """Ranges (sorted by offset) -> requests (first range, last range + 1, start byte, end byte); ranges closer than
+    max_gap bytes share one request (the gap is downloaded too)."""
+    if not len(starts):
+        return []
+    cut = np.flatnonzero(np.asarray(starts[1:]) - np.asarray(ends[:-1]) > max_gap) + 1
+    first = np.concatenate([[0], cut])
+    last = np.concatenate([cut, [len(starts)]])
+    return [(int(a), int(b), int(starts[a]), int(ends[b - 1])) for a, b in zip(first, last, strict=True)]
+
+
+def span_pages(starts: np.ndarray, ends: np.ndarray) -> np.ndarray:
+    """Sorted page numbers (int64) that hold any byte of the ranges [starts, ends) (empty ranges hold none)."""
+    starts, ends = np.asarray(starts, np.int64), np.asarray(ends, np.int64)
+    keep = ends > starts
+    starts, ends = starts[keep], ends[keep]
+    if not len(starts):
+        return np.empty(0, np.int64)
+    p0, p1 = starts // PAGE, (ends - 1) // PAGE + 1
+    n = p1 - p0
+    if int(n.max()) == 1:
+        return np.unique(p0)
+    idx = np.repeat(p0 - np.concatenate([[0], np.cumsum(n)[:-1]]), n) + np.arange(int(n.sum()))
+    return np.unique(idx)
+
+
+def plan_pages(build: Build, p: Plan, scope: Scope | None = None) -> dict[int, np.ndarray]:
+    """{region: pages} a scan of the plan reads: whole cluster blocks, or with a polygon mask only the masked cells'
+    vectors and ids in the plan's clusters (what scanv2.scan_scope and sample.read_sample touch)."""
+    from earthgrep_search.scanv2 import mask_rows
+
+    cl = np.sort(np.asarray(p.clusters, np.int64))
+    in_plan = np.zeros(build.k, bool)
+    in_plan[cl] = True
+    out = {}
+    for r in p.regions:
+        if scope is None or scope.mask_dir is None:
+            c = cl[build.counts[r, cl] > 0]
+            s = build.offsets[r, c]
+            e = s + build.counts[r, c] * ROW_BYTES
+        else:
+            rows = np.asarray(mask_rows(scope.mask_dir, build.regions[r]), np.int64)
+            row0 = build.offsets[r] // ROW_BYTES
+            c = np.searchsorted(row0, rows, side="right") - 1
+            keep = in_plan[c]
+            rows, c = rows[keep], c[keep]
+            j = rows - row0[c]
+            off, n = build.offsets[r, c], build.counts[r, c]
+            vec, ids = off + j * DIM, off + n * DIM + j * 8
+            s, e = np.concatenate([vec, ids]), np.concatenate([vec + DIM, ids + 8])
+        pages = span_pages(s, e)
+        if len(pages):
+            out[r] = pages
+    return out
+
+
+def id_pages(build: Build, regions: list[int]) -> dict[int, np.ndarray]:
+    """{region: pages} holding the cell ids of every cluster block (the last 8 bytes per cell of each block)."""
+    out = {}
+    for r in regions:
+        off, n = build.offsets[r], build.counts[r]
+        pages = span_pages(off + n * DIM, off + n * ROW_BYTES)
+        if len(pages):
+            out[r] = pages
+    return out
 
 
 class TooMuchData(ValueError):
     """A query would download more than the per-request cap from S3."""
 
 
-class Mirror:
-    """A sparse local copy of one S3 build (see the module docstring)."""
+class CacheFull(RuntimeError):
+    """The mirror cache cannot make room: what is left is pinned by running queries, or the disk is at its floor."""
+
+
+_LIBC: list[ctypes.CDLL] = []
+_PUNCH_WARNED: list[bool] = []
+
+
+def punch_hole(fd: int, offset: int, length: int) -> bool:
+    """Free the file's blocks in [offset, offset + length) without changing its size (Linux fallocate with
+    FALLOC_FL_PUNCH_HOLE | FALLOC_FL_KEEP_SIZE; the range reads as zeros afterwards). False where unsupported (macOS:
+    the pages are still forgotten and fetched again, but their disk space is not given back)."""
+    try:
+        if not _LIBC:
+            libc = ctypes.CDLL(ctypes.util.find_library("c"), use_errno=True)
+            libc.fallocate.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_int64, ctypes.c_int64]
+            _LIBC.append(libc)
+        if _LIBC[0].fallocate(fd, 0x02 | 0x01, offset, length) == 0:
+            return True
+        err = os.strerror(ctypes.get_errno())
+    except (AttributeError, OSError) as e:
+        err = repr(e)
+    if not _PUNCH_WARNED:
+        _PUNCH_WARNED.append(True)
+        log.warning("cannot punch holes: evicted pages keep their disk space", extra={"error": err})
+    return False
+
+
+def free_bytes(path: Path) -> int:
+    """Bytes an unprivileged process may still write on path's file system."""
+    st = os.statvfs(path)
+    return st.f_bavail * st.f_frsize
+
+
+def _write(path: Path, data: bytes) -> None:
+    tmp = path.with_name(f".{path.name}.{threading.get_ident()}")
+    tmp.write_bytes(data)
+    tmp.replace(path)
+
+
+class Region:
+    """What is on disk of one sparse {REGION}.bin: present pages, and per chunk the present pages, the last use and
+    the pins of running requests. Changed only under MirrorCache.cond."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path  # the .bin
+        self.size = path.stat().st_size
+        self.pages = -(-self.size // PAGE)
+        self.chunks = -(-self.pages // CHUNK_PAGES)
+        self.have = np.zeros(self.pages, bool)
+        f = self.side("pages")
+        if f.is_file():
+            bits = np.unpackbits(np.fromfile(f, np.uint8))
+            if len(bits) >= self.pages:
+                self.have = bits[: self.pages].astype(bool)
+        self.used = np.zeros(self.chunks, np.float64)  # time.time() of the last request that pinned the chunk
+        f = self.side("used")
+        if f.is_file():
+            u = np.fromfile(f, "<f8")
+            if len(u) == self.chunks:
+                self.used = u.astype(np.float64)
+        self.cnt = np.bincount(np.flatnonzero(self.have) // CHUNK_PAGES, minlength=self.chunks).astype(np.int64)
+        self.pins = np.zeros(self.chunks, np.int64)
+        self.busy = np.zeros(self.pages, bool)  # pages a fetch is downloading now
+        self.dirty = False
+
+    def side(self, what: str) -> Path:
+        return self.path.with_name(self.path.name.removesuffix(".bin") + f".{what}")
+
+    @property
+    def bytes(self) -> int:
+        return int(self.cnt.sum()) * PAGE
+
+    def reclaim(self) -> int:
+        """Punch out the pages the bitmap does not list if the file holds more blocks than it accounts for (a crash
+        between pwrite and the bitmap). Returns the bytes freed (estimated from st_blocks)."""
+        extra = os.stat(self.path).st_blocks * 512 - self.bytes
+        if extra <= CHUNK:
+            return 0
+        edge = np.diff(np.concatenate([[0], (~self.have).astype(np.int8), [0]]))
+        fd = os.open(self.path, os.O_WRONLY)
+        try:
+            for p0, p1 in zip(np.flatnonzero(edge == 1).tolist(), np.flatnonzero(edge == -1).tolist(), strict=True):
+                punch_hole(fd, p0 * PAGE, min(self.size, p1 * PAGE) - p0 * PAGE)
+        finally:
+            os.close(fd)
+        return extra
+
+    def mark(self, p0: int, p1: int) -> int:
+        """Pages [p0, p1) are on disk now; returns the bytes newly accounted."""
+        new = np.flatnonzero(~self.have[p0:p1]) + p0
+        self.have[p0:p1] = True
+        np.add.at(self.cnt, new // CHUNK_PAGES, 1)
+        self.dirty = True
+        return len(new) * PAGE
+
+    def evict(self, chunks: np.ndarray) -> int:
+        """Punch the chunks out of the file and forget their pages; returns the bytes freed."""
+        chunks = np.unique(chunks)
+        freed = int(self.cnt[chunks].sum()) * PAGE
+        sel = np.zeros(self.chunks, bool)
+        sel[chunks] = True
+        self.have &= ~np.repeat(sel, CHUNK_PAGES)[: self.pages]
+        self.cnt[chunks] = 0
+        self.dirty = True
+        fd = os.open(self.path, os.O_WRONLY)
+        try:
+            for _i0, _i1, a, b in _runs(chunks * CHUNK, np.minimum((chunks + 1) * CHUNK, self.size), 0):
+                punch_hole(fd, a, b - a)
+        finally:
+            os.close(fd)
+        return freed
+
+    def save(self) -> None:
+        if self.dirty:
+            _write(self.side("pages"), np.packbits(self.have).tobytes())
+            _write(self.side("used"), self.used.astype("<f8").tobytes())
+            self.dirty = False
+
+
+class Lease:
+    """The chunks one request reads from remote layers, pinned until release(): hold it (a context manager) from the
+    first fetch to the end of the scan. Also counts the request's S3 requests and bytes over all its fetches."""
+
+    def __init__(self, cache: MirrorCache) -> None:
+        self.cache = cache
+        self.held: list[tuple[Region, np.ndarray]] = []
+        self.requests = 0
+        self.bytes = 0
+
+    def pin(self, st: Region, chunks: np.ndarray) -> None:
+        """Under cache.cond."""
+        chunks = np.unique(chunks)
+        st.pins[chunks] += 1
+        st.used[chunks] = time.time()
+        st.dirty = True
+        self.held.append((st, chunks))
+
+    def release(self) -> None:
+        with self.cache.cond:
+            for st, chunks in self.held:
+                st.pins[chunks] -= 1
+            self.held.clear()
+
+    def __enter__(self) -> Lease:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.release()
+
+
+class MirrorCache:
+    """The bytes all mirrors of the service hold: at most max_bytes, and their file system keeps min_free bytes
+    free. Least recently used chunks no lease pins are evicted to make room (module docstring)."""
 
     def __init__(
-        self, store: Store, root: Path, layer: str, build_id: str, threads: int = 64, max_gap: int = 256 << 10
+        self, max_bytes: float = math.inf, min_free: int = 0, free: Callable[[Path], int] = free_bytes
+    ) -> None:
+        self.max_bytes, self.min_free, self.free = max_bytes, min_free, free
+        self.cond = threading.Condition()
+        self.mirrors: list[Mirror] = []
+        self.used = 0  # bytes of the pages on disk, all mirrors
+        self.reserved = 0  # bytes the downloads in flight will add
+        self.evicted = 0  # bytes evicted since start
+
+    def lease(self) -> Lease:
+        return Lease(self)
+
+    def register(self, mirror: Mirror) -> None:
+        with self.cond:
+            self.mirrors.append(mirror)
+            self.used += mirror.load_state()
+
+    def make_room(self, need: int, path: Path) -> int:
+        """Under cond: evict least recently used unpinned chunks until `need` more bytes fit under the cap and above
+        the free-space floor; returns the bytes evicted. Raises CacheFull (evicting nothing) if they are not enough."""
+        if need <= 0:
+            return 0
+        free = self.free(path) - self.reserved
+        excess = max(self.used + self.reserved + need - self.max_bytes, self.min_free + need - free)
+        if excess <= 0:
+            return 0
+        owners: list[tuple[Region, np.ndarray]] = []
+        for m in self.mirrors:
+            for st in m.regions.values():
+                c = np.flatnonzero((st.cnt > 0) & (st.pins == 0))
+                if len(c):
+                    owners.append((st, c))
+        if not owners or sum(int(st.cnt[c].sum()) * PAGE for st, c in owners) < excess:
+            raise CacheFull(
+                f"the S3 cache holds {self.used / 1e9:.1f} GB (cap {self.max_bytes / 1e9:.0f} GB, keeps "
+                f"{self.min_free / 1e9:.0f} GB free; {free / 1e9:.0f} GB free now) and cannot free "
+                f"{excess / 1e9:.2f} GB: the rest is in use by running queries; retry in a minute"
+            )
+        who = np.concatenate([np.full(len(c), i) for i, (_, c) in enumerate(owners)])
+        chunk = np.concatenate([c for _, c in owners])
+        when = np.concatenate([st.used[c] for st, c in owners])
+        size = np.concatenate([st.cnt[c] * PAGE for st, c in owners])
+        order = np.argsort(when, kind="stable")
+        take = order[: int(np.searchsorted(np.cumsum(size[order]), excess)) + 1]
+        freed = 0
+        for i in np.unique(who[take]).tolist():
+            st = owners[i][0]
+            freed += st.evict(chunk[take][who[take] == i])
+            st.save()
+        self.used -= freed
+        self.evicted += freed
+        log.info("mirror evicted", extra={"bytes": freed, "need": need, "used": self.used})
+        return freed
+
+    def stats(self) -> dict:
+        with self.cond:
+            return {
+                "used_gb": round(self.used / 1e9, 3),
+                "used_bytes": self.used,
+                "max_gb": round(self.max_bytes / 1e9, 3) if math.isfinite(self.max_bytes) else None,
+                "min_free_gb": round(self.min_free / 1e9, 3),
+                "evicted_gb": round(self.evicted / 1e9, 3),
+            }
+
+
+def prune(root: Path, keep: dict[str, str]) -> list[Path]:
+    """Delete the mirrors under root that are not {layer: build_id} of `keep` (an older build, or a layer that is on
+    local disk now). Only directories that look like mirrors (.complete, or no manifest.json) are deleted."""
+    gone = []
+    for d in sorted(Path(root).iterdir()) if Path(root).is_dir() else []:
+        if not d.is_dir() or not LAYER_RE.match(d.name):
+            continue
+        for b in sorted(d.iterdir()):
+            mirror_like = (b / ".complete").is_file() or not (b / "manifest.json").is_file()
+            if b.is_dir() and keep.get(d.name) != b.name and mirror_like:
+                shutil.rmtree(b, ignore_errors=True)
+                gone.append(b)
+    if gone:
+        log.info("mirrors pruned", extra={"paths": [str(g) for g in gone]})
+    return gone
+
+
+Job = tuple[Region, int, int, int, int]  # region, start byte, end byte, first page, page end
+
+
+class Mirror:
+    """A sparse local copy of one S3 build (see the module docstring). `cache` is shared by all mirrors of the
+    service; None = a private one without limits."""
+
+    def __init__(
+        self,
+        store: Store,
+        root: Path,
+        layer: str,
+        build_id: str,
+        threads: int = 64,
+        max_gap: int = 256 << 10,
+        cache: MirrorCache | None = None,
     ) -> None:
         self.store, self.layer, self.build_id = store, layer, build_id
         self.key = f"index/{layer}/{build_id}"
         self.path = Path(root) / layer / build_id
         self.threads, self.max_gap = threads, max_gap
-        self.lock = threading.Lock()
-        self._have: dict[int, np.ndarray] = {}
+        self.lock = threading.Lock()  # materialize
+        self.regions: dict[str, Region] = {}
+        self.cache = cache if cache is not None else MirrorCache()
+        self.cache.register(self)
+
+    def load_state(self) -> int:
+        """At registration: delete an old-format mirror, load the bitmaps of a finished one. Returns bytes on disk."""
+        if not (self.path / ".complete").is_file():
+            return 0
+        fmt = self.path / ".format"
+        if not fmt.is_file() or fmt.read_text().strip() != FORMAT:
+            log.info("old mirror format deleted", extra={"path": str(self.path)})
+            shutil.rmtree(self.path, ignore_errors=True)
+            return 0
+        total = 0
+        for f in sorted(self.path.glob("*.bin")):
+            st = Region(f)
+            freed = st.reclaim()
+            if freed:
+                log.info("mirror reclaimed", extra={"path": str(f), "bytes": freed})
+            if st.cnt.any():
+                self.regions[f.name.removesuffix(".bin")] = st
+                total += st.bytes
+        return total
 
     def materialize(self) -> Path:
-        """Download the small files and create the sparse .bin files (once; marker .complete)."""
-        if (self.path / ".complete").is_file():
-            return self.path
-        self.path.mkdir(parents=True, exist_ok=True)
-        manifest = self.store.get(f"{self.key}/manifest.json")
-        regions = json.loads(manifest)["regions"]
-        names = ["centroids.f32"] + [f"{r}.offsets" for r in regions]
-
-        def pull(name: str) -> None:
-            (self.path / name).write_bytes(self.store.get(f"{self.key}/{name}"))
-
-        with ThreadPoolExecutor(self.threads) as pool:
-            list(pool.map(pull, names))
-        for r in regions:
-            off = np.fromfile(self.path / f"{r}.offsets", dtype="<u8").reshape(-1, 2).astype(np.int64)
-            size = int(off[-1, 0] + off[-1, 1] * ROW_BYTES) if len(off) else 0
-            with open(self.path / f"{r}.bin", "ab") as f:
-                f.truncate(size)
-        (self.path / "manifest.json").write_bytes(manifest)  # last: load_build only sees a finished mirror
-        (self.path / ".complete").write_text(time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
-        return self.path
-
-    def _bitmap(self, build: Build, r: int) -> np.ndarray:
-        if r not in self._have:
-            f = self.path / f"{build.regions[r]}.have"
-            self._have[r] = np.fromfile(f, dtype=np.bool_) if f.is_file() else np.zeros(build.k, np.bool_)
-        return self._have[r]
-
-    def fetch(self, build: Build, p: Plan, max_bytes: int | None = None) -> dict:
-        """Download the plan's cluster blocks that are not on disk yet. Returns {requests, bytes, ms}. Raises
-        TooMuchData (and downloads nothing) if that is more than max_bytes."""
-        t0 = time.perf_counter()
-        jobs: list[tuple[int, int, int, np.ndarray]] = []  # (region, start, end, clusters covered)
+        """Download the small files and create the sparse .bin files (once; markers .format, .complete)."""
         with self.lock:
-            for r in p.regions:
-                have = self._bitmap(build, r)
-                cl = np.sort(p.clusters)
-                cl = cl[(build.counts[r, cl] > 0) & ~have[cl]]
-                if not len(cl):
-                    continue
-                # Blocks lie in cluster order within each .bin (load_build checks that the offsets tile the file in
-                # that order), so the clusters between two merged blocks are exactly the bytes between them.
-                starts = build.offsets[r, cl]
-                ends = starts + build.counts[r, cl] * ROW_BYTES
-                for i0, i1, a, b in _runs(starts, ends, self.max_gap):
-                    lo, hi = int(cl[i0]), int(cl[i1 - 1]) + 1  # every cluster in [lo, hi) lies inside [a, b)
-                    jobs.append((r, a, b, np.arange(lo, hi)))
-            need = sum(b - a for _, a, b, _ in jobs)
-            if max_bytes is not None and need > max_bytes:
-                raise TooMuchData(f"{need / 1e9:.1f} GB to read from S3 for {self.layer}, cap {max_bytes / 1e9:.1f} GB")
-            if jobs:
-                self._download(build, jobs)
-                for r in {j[0] for j in jobs}:
-                    self._bitmap(build, r).tofile(self.path / f"{build.regions[r]}.have")
-        stats = {
-            "requests": len(jobs),
-            "bytes": sum(b - a for _, a, b, _ in jobs),
-            "ms": round((time.perf_counter() - t0) * 1e3, 1),
-        }
-        return stats
+            if (self.path / ".complete").is_file():
+                return self.path
+            self.path.mkdir(parents=True, exist_ok=True)
+            manifest = self.store.get(f"{self.key}/manifest.json")
+            regions = json.loads(manifest)["regions"]
+            names = ["centroids.f32"] + [f"{r}.offsets" for r in regions]
 
-    def _download(self, build: Build, jobs: list[tuple[int, int, int, np.ndarray]]) -> None:
-        fds = {r: os.open(self.path / f"{build.regions[r]}.bin", os.O_WRONLY) for r in {j[0] for j in jobs}}
+            def pull(name: str) -> None:
+                (self.path / name).write_bytes(self.store.get(f"{self.key}/{name}"))
+
+            with ThreadPoolExecutor(self.threads) as pool:
+                list(pool.map(pull, names))
+            for r in regions:
+                off = np.fromfile(self.path / f"{r}.offsets", dtype="<u8").reshape(-1, 2).astype(np.int64)
+                size = int(off[-1, 0] + off[-1, 1] * ROW_BYTES) if len(off) else 0
+                with open(self.path / f"{r}.bin", "ab") as f:
+                    f.truncate(size)
+                for side in ("pages", "used"):  # a rerun after a crash: start with nothing accounted
+                    (self.path / f"{r}.{side}").unlink(missing_ok=True)
+            (self.path / "manifest.json").write_bytes(manifest)  # last but the markers: load_build needs it
+            (self.path / ".format").write_text(FORMAT)
+            (self.path / ".complete").write_text(time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+            return self.path
+
+    def region(self, name: str) -> Region:
+        """Under cache.cond."""
+        if name not in self.regions:
+            self.regions[name] = Region(self.path / f"{name}.bin")
+        return self.regions[name]
+
+    def fetch(
+        self,
+        build: Build,
+        p: Plan,
+        max_bytes: int | None = None,
+        scope: Scope | None = None,
+        lease: Lease | None = None,
+    ) -> dict:
+        """Download what a scan of the plan reads (plan_pages: with a masked scope only its cells) and is not on
+        disk yet; its chunks stay pinned by `lease` (None: only during this call). Returns {requests, bytes, evicted,
+        ms}. Raises TooMuchData if that is more than max_bytes, CacheFull if the cache cannot make room; either way
+        before downloading anything."""
+        return self.fetch_pages(build, plan_pages(build, p, scope), max_bytes, lease)
+
+    def fetch_ids(
+        self, build: Build, regions: list[int], max_bytes: int | None = None, lease: Lease | None = None
+    ) -> dict:
+        """Download the cell ids of the regions (what a polygon mask is made from), like fetch()."""
+        return self.fetch_pages(build, id_pages(build, regions), max_bytes, lease)
+
+    def fetch_pages(
+        self, build: Build, pages: dict[int, np.ndarray], max_bytes: int | None = None, lease: Lease | None = None
+    ) -> dict:
+        t0 = time.perf_counter()
+        own = lease is None
+        lease = lease if lease is not None else self.cache.lease()
+        stats = {"requests": 0, "bytes": 0, "evicted": 0}
+        try:
+            first = True
+            while True:
+                waits = self._plan_jobs(build, pages, max_bytes, lease, first, stats)
+                first = False
+                if not waits:
+                    break
+                with self.cache.cond:  # pages another fetch is downloading: wait, then take over what it failed
+                    while any(st.busy[pg].any() for st, pg in waits):
+                        self.cache.cond.wait(1.0)
+        finally:
+            if own:
+                lease.release()
+        lease.requests += stats["requests"]
+        lease.bytes += stats["bytes"]
+        return stats | {"ms": round((time.perf_counter() - t0) * 1e3, 1)}
+
+    def _plan_jobs(
+        self, build: Build, pages: dict[int, np.ndarray], max_bytes: int | None, lease: Lease, first: bool, stats: dict
+    ) -> list[tuple[Region, np.ndarray]]:
+        """One round of fetch_pages: pin, make room, download the missing pages no other fetch is downloading.
+        Returns the pages other fetches were downloading."""
+        cond = self.cache.cond
+        jobs: list[Job] = []
+        waits: list[tuple[Region, np.ndarray]] = []
+        owned: list[tuple[Region, np.ndarray]] = []
+        with cond:
+            regs = [(self.region(build.regions[r]), pg) for r, pg in pages.items()]
+            missing = 0
+            for st, pg in regs:
+                miss = pg[~st.have[pg]]
+                missing += int(np.minimum(st.size - miss * PAGE, PAGE).sum())
+                busy = st.busy[miss]
+                if busy.any():
+                    waits.append((st, miss[busy]))
+                mine = miss[~busy] * PAGE
+                for _i0, _i1, a, b in _runs(mine, np.minimum(mine + PAGE, st.size), self.max_gap):
+                    for a2 in range(a, b, MAX_REQUEST):
+                        b2 = min(b, a2 + MAX_REQUEST)
+                        jobs.append((st, a2, b2, a2 // PAGE, (b2 - 1) // PAGE + 1))
+            if first and max_bytes is not None and missing > max_bytes:
+                cap = f"cap {max_bytes / 1e9:.1f} GB"
+                raise TooMuchData(f"{missing / 1e9:.1f} GB to read from S3 for {self.layer}, {cap}")
+            if first:
+                for st, pg in regs:
+                    lease.pin(st, pg // CHUNK_PAGES)
+            need = 0
+            for st, _a, _b, p0, p1 in jobs:
+                lease.pin(st, np.arange(p0 // CHUNK_PAGES, (p1 - 1) // CHUNK_PAGES + 1))  # gaps are written too
+                take = np.flatnonzero(~st.have[p0:p1] & ~st.busy[p0:p1]) + p0
+                st.busy[take] = True
+                owned.append((st, take))
+                need += len(take) * PAGE
+            try:
+                stats["evicted"] += self.cache.make_room(need, self.path)
+            except CacheFull:
+                for st, take in owned:
+                    st.busy[take] = False
+                cond.notify_all()
+                raise
+            self.cache.reserved += need
+        try:
+            if jobs:
+                self._download(jobs)
+                stats["requests"] += len(jobs)
+                stats["bytes"] += sum(b - a for _, a, b, _, _ in jobs)
+        finally:
+            with cond:
+                for st, take in owned:
+                    st.busy[take] = False
+                self.cache.reserved -= need
+                for st, _ in regs:
+                    st.save()
+                cond.notify_all()
+        return waits
+
+    def _download(self, jobs: list[Job]) -> None:
+        fds = {id(st): os.open(st.path, os.O_WRONLY) for st, *_ in jobs}
         try:
 
-            def one(job: tuple[int, int, int, np.ndarray]) -> None:
-                r, a, b, clusters = job
-                data = self.store.get_range(f"{self.key}/{build.regions[r]}.bin", a, b)
+            def one(job: Job) -> None:
+                st, a, b, p0, p1 = job
+                data = self.store.get_range(f"{self.key}/{st.path.name}", a, b)
                 if len(data) != b - a:
-                    raise OSError(f"{build.regions[r]}.bin: got {len(data)} of {b - a} bytes at {a}")
-                os.pwrite(fds[r], data, a)
-                self._bitmap(build, r)[clusters] = True  # only after the bytes are written
+                    raise OSError(f"{st.path.name}: got {len(data)} of {b - a} bytes at {a}")
+                os.pwrite(fds[id(st)], data, a)
+                with self.cache.cond:  # only after the bytes are written
+                    self.cache.used += st.mark(p0, p1)
 
             with ThreadPoolExecutor(self.threads) as pool:
                 list(pool.map(one, jobs))
