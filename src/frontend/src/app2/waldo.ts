@@ -1,8 +1,8 @@
 // The "find Waldo" easter egg (Linus 5 Nov 2026). The agent answers such a message itself, without searching, and
 // marks its final message easter_egg: "waldo" (agents v2/easter_eggs.py). Here and in WaldoEgg.tsx: the globe zooms
 // out and spins fast around its axis (2-6 turns in 4-8 s); while it slows down it already zooms in, a spiral that
-// still turns about half a rotation, and lands on a random landmark where Waldo stands (Linus's own picture, white
-// background cut out: waldo.png). He keeps his real size on the map, so he only shows in the last second of the zoom.
+// still turns about half a rotation, and lands on a random landmark where Waldo dances (Linus's own animation, 150
+// frames at 25 fps, made 300 px tall for the map: waldo-dance.webp). He keeps his real size on the map, so he only shows in the last second of the zoom.
 // The imagery along the way in is fetched while the globe spins (the browser keeps Esri tiles a day), so the last
 // seconds are not black. All of the egg is in these files and waldo.css; it never
 // touches the search. Finding him clears the map of earlier results (they come back with "Show on the map"); results
@@ -13,7 +13,7 @@ import { IMAGERY_TILES } from "../lib/imagery";
 import { IMAGERY_FILL_TILES } from "../lib/imageryFill";
 import { MapPadding } from "./mapPadding";
 import { getApp2, setApp2, useApp2 } from "./store";
-import waldoPng from "./waldo.png";
+import waldoDance from "./waldo-dance.webp";
 import "./waldo.css";
 
 export const WALDO = "waldo";
@@ -38,7 +38,7 @@ const ZOOM = 17; // about 1.5 km across a laptop window
 const OUT_MS = 900; // zooming out before the spin
 const ZOOM_MS = 7000; // the zoom-in, from the globe to street level; it starts while the spin is slowing down
 const LEFT_TURNS = 0.6; // the globe still turns this much once the zoom-in starts (Linus: "maybe half a rotation")
-const WALDO_PX = 120; // his height at ZOOM; at other zooms he scales with the map (half the size per zoom level out)
+const WALDO_PX = 130; // his height at ZOOM (the dance frames have a little room around him); at other zooms he scales with the map (half the size per zoom level out)
 
 export const WORDS = {
   again: "Find him again",
@@ -208,7 +208,7 @@ function waldoElement(): HTMLElement {
   const el = document.createElement("div");
   el.className = "waldo-figure";
   const img = document.createElement("img");
-  img.src = waldoPng;
+  img.src = waldoDance;
   img.alt = WORDS.waldo;
   img.draggable = false;
   const bubble = document.createElement("span");
