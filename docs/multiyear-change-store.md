@@ -1,7 +1,6 @@
 # Multi-year search: the change store
 
-Status: phase 2 (the store build), 5 Nov 2026. The first world build was stopped after 10 h at 21 % of its first step
-(`infra/aws/history/README.md`); the rewritten build restarts it. Decisions are by Linus (thread "Plan multi-year search
+Status: phase 3 (change search on dev), 5 Nov 2026. The store is built (below). Decisions are by Linus (thread "Plan multi-year search
 from Anthony's work"). Background: Anthony's New England and Netherlands results in `docs/multiyear-new-england.md`
 and `experiments/multiyear-ne/results/`.
 
@@ -56,7 +55,26 @@ Run 20261104T204441Z covered 87 regions in all 43 countries, 10.1 % of the 27.3 
 
 The per-year keyframe at 0.90 would be 2.64 TB. Regions range from 2 % to 60 % kept at 0.90.
 
-Linus chose tau 0.90 with a 2 TB gp3. The split is by year: 2017–2019 (about 1.8 TB) go on the gp3, and 2020–2025, ids, cluster tables and the per-row change score (`<R>.mincos`, which lets a lower tau be cut from the store without a rebuild) stay on the NVMe. A change query reads two years, so at most one of them comes from the gp3. The gp3 is bought once the store exists.
+Linus chose tau 0.90 with a 2 TB gp3 for 2017–2019. The store came out smaller than estimated (below), so on
+5 Nov he chose to put all of it on the search box NVMe without a gp3: a gp3 at its default 125 MB/s would have made
+change queries that touch 2017–2019 about ten times slower.
+
+## The world build (5 Nov 2026)
+
+Run `history-tau0.90-k262144-20261105T182442Z`: 27.31 B cells in 590 regions, 7.50 B kept (27.5 %, below the test's
+34.6 %), store 4.39 TB, PCA keeps 94 % of the trajectory variance. 8.2 h on an i4i.32xlarge: select 6 h (about 60 %
+of it reading S3 Infrequent Access), train 10 min, assign 1.7 h, radius and finish 20 min. Rough cost: $90 of VM time
+and $160 of S3 retrieval. The store is in `s3://earthgrep-data-094028239533-usw2/history/build/<run>/store/`.
+
+## Change queries over the store
+
+`earthgrep_search.history.store` answers `POST /v1/change` whenever the store holds both asked years at that
+resolution (40 m); other requests keep the exact path of `earthgrep_search.change`. For each cluster and year the
+radius bounds every member's score, so clusters that cannot cross both lines are skipped and the rest are read best
+bound first, up to `EARTHGREP_HISTORY_MAX_ROWS` rows (default 50 M, 6.4 GB). When no unread cluster can beat the
+k-th best cell, the answer is exact (`stats.exact`). On the search box the store is copied from S3 to
+`/mnt/index/history/<build_id>/` by `history-sync.service` (`infra/aws/search/deploy.sh history`), at every boot
+after the index.
 
 ## Phases
 

@@ -14,6 +14,8 @@ services:
       EARTHGREP_STORE: "${EARTHGREP_STORE:?}"
       EARTHGREP_BLOCK_CACHE_DISK_GB: "40"
       EARTHGREP_SCOPES: "1"   # search agent v2 polygon masks (/v1/scopes), under /mnt/index/.scopes (docs/ms2/search.md)
+      # the change store for /v1/change (copied by history-sync.service, infra/aws/search/vm/history-sync.sh)
+      EARTHGREP_HISTORY_DIRS: '["/mnt/index/history/current"]'
       AWS_REGION: "${AWS_REGION:?}"
     volumes: ["/mnt/index:/mnt/index"]
     ports: !override ["127.0.0.1:9201:9200"]

@@ -40,6 +40,7 @@ def test_health_loaded(client):
         "build_id": "test-k16-build",
         "layers": ["l40-2024"],
         "remote_layers": [],
+        "history": None,
     }
 
 

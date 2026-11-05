@@ -3,13 +3,15 @@
 Contract: docs/ms2/agent-contracts.md, "Vector space" and "Search service". Design and measurements:
 docs/ms2/search.md.
 
-- GET  /health      {status: ok | loading | error, component, layer, build_id, loaded, layers, remote_layers}; always
-                    HTTP 200 (compose health checks and the api's probe only look at the status code).
+- GET  /health      {status: ok | loading | error, component, layer, build_id, loaded, layers, remote_layers, history};
+                    always HTTP 200 (compose health checks and the api's probe only look at the status code).
 - POST /v1/search   query vector -> sites, over the clustered region shards (earthgrep_search.index, .sites). `layer`
                     picks year and resolution (l40-2025, l320-2017, ...): layers on local disk are loaded at start-up,
                     layers only in EARTHGREP_STORE are read from S3 on demand (earthgrep_search.remote).
-- POST /v1/change   query vector + two layers -> sites that became (or stopped being) like the query between them
-                    (earthgrep_search.change). Both layers must be on local disk.
+- POST /v1/change   query vector + two layers -> sites that became (or stopped being) like the query between them.
+                    From the change store when one is loaded (EARTHGREP_HISTORY_DIRS, earthgrep_search.history.store)
+                    and holds both years at that resolution; else exact (earthgrep_search.change, both layers on
+                    local disk, EARTHGREP_CHANGE=1).
 - POST /v1/vectors  points / polygons -> vectors from the source COGs (earthgrep_search.vectors).
 - POST /search      the old MS1 stub, still 501 (scripts/smoke.sh checks the api's proxy against it).
 
@@ -52,7 +54,8 @@ from earthgrep.search_v2 import (
 )
 from earthgrep_search import lr_scan, sample, scanv2
 from earthgrep_search.cellcache import CellCache, lookup_cells
-from earthgrep_search.change import Condition, RowIndex, change_search
+from earthgrep_search.change import ChangeResult, Condition, RowIndex, change_search
+from earthgrep_search.history.store import HistoryStore
 from earthgrep_search.index import Build, Plan, Scanner, load_build, plan, resolve_build_dir
 from earthgrep_search.remote import LAYER_RE, Mirror, TooMuchData, newest_builds, open_store
 from earthgrep_search.scopes import ScopeStore, ScopeTooBig
@@ -153,6 +156,7 @@ class V1ChangeRequest(BaseModel):
     exclude: list[tuple[float, float]] = Field(default_factory=list, max_length=500)
     merge_m: float = Field(120, ge=0, le=2000)
     conditions: list[ChangeCondition] = Field(default_factory=list, max_length=4)
+    max_rows: int | None = Field(None, ge=1000, le=1_000_000_000)  # change store rows to read (default per box)
 
     @field_validator("vector")
     @classmethod
@@ -178,7 +182,8 @@ class ChangeStats(BaseModel):
     layer_from: str
     layer_to: str
     direction: Literal["gained", "lost"]
-    mode: Literal["clusters", "exact"]
+    mode: Literal["clusters", "exact", "store"]  # store: answered from the change store
+    exact: bool | None = None  # store: every cluster that could beat the k-th best cell was read
     regions: list[str]
     clusters_probed: int
     cells_scanned: int
@@ -275,6 +280,7 @@ class State:
         )  # polygon masks (P20), behind a flag
         self.cells = CellCache(settings.cell_cache)  # cell vectors handed out, for LR (earthgrep_search.cellcache)
         self.rowidx = RowIndex(settings.cache_root / "rowidx")
+        self.history: HistoryStore | None = None  # the change store, loaded in the background (load_history)
         self.stop = threading.Event()
 
     def reader(self, layer: str) -> VectorReader:
@@ -327,6 +333,22 @@ class State:
                 self.error = repr(e)
                 log.error("index load failed", extra={"error": repr(e)})
             self.stop.wait(10)
+
+    def load_history(self) -> None:
+        """The change store, if configured; retried every minute while its manifest is missing (the box copies it
+        from S3 after boot, infra/aws/search/vm/history-sync.sh). Until then /v1/change keeps its exact path."""
+        s = self.settings
+        while s.history_dirs and not self.stop.is_set():
+            try:
+                self.history = HistoryStore(s.history_dirs, s.history_threads)
+                return
+            except FileNotFoundError:
+                pass
+            except Exception as e:  # a broken store: log it, keep retrying (a new copy may land)
+                log.error(
+                    "history store load failed", extra={"dirs": [str(d) for d in s.history_dirs], "error": repr(e)}
+                )
+            self.stop.wait(60)
 
     def warm_scopes(self) -> None:
         """Exact region extents of every local layer for scope masks (once per build, cached on disk)."""
@@ -399,6 +421,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     state = State(settings)
     app.state.search = state
     threading.Thread(target=state.load, name="index-load", daemon=True).start()
+    threading.Thread(target=state.load_history, name="history-load", daemon=True).start()
     if settings.prefetch_tile_index:
         threading.Thread(target=state.prefetch_tiles, name="tile-index", daemon=True).start()
     yield
@@ -427,6 +450,8 @@ def health() -> dict:
     out["build_id"] = b.build_id if b else None
     out["layers"] = sorted(k for k in st.layers if k not in st.remote)
     out["remote_layers"] = sorted(st.remote)
+    h = st.history
+    out["history"] = {"build_id": h.build_id, "years": h.years, "regions": len(h.regions)} if h else None
     if st.error and not b:
         out["detail"] = st.error
     return out
@@ -470,26 +495,28 @@ def v1_search(req: V1SearchRequest) -> V1SearchResponse | SearchV2Response:
     return V1SearchResponse(sites=[Site(**s) for s in sites], stats=stats)
 
 
+def _store_years(st: State, req: V1ChangeRequest) -> tuple[int, int] | None:
+    """The two years when the change store can answer: same resolution as its source layers, both years in it."""
+    h = st.history
+    if h is None:
+        return None
+    (lf, yf), (lt, yt) = (n.split("-") for n in (req.layer_from, req.layer_to))
+    if lf != lt or not all(f"/{lf}-" in f"/{v}" for v in h.manifest["sources"].values()):
+        return None
+    if int(yf) in h.years and int(yt) in h.years:
+        return int(yf), int(yt)
+    return None
+
+
 @app.post("/v1/change", dependencies=[Depends(require_token)])
 def v1_change(req: V1ChangeRequest) -> V1ChangeResponse:
     st = _state()
-    if not st.settings.change:
-        raise HTTPException(501, "change queries are off on this box (EARTHGREP_CHANGE=1 turns them on)")
-    if st.build is None or st.scanner is None:
-        raise HTTPException(503, "index loading")
     if req.layer_from == req.layer_to:
         raise HTTPException(422, "layer_from and layer_to must differ")
     if req.layer_from.split("-")[0] != req.layer_to.split("-")[0]:
         raise HTTPException(422, "layer_from and layer_to must have the same resolution (l40-2018 and l40-2023)")
     t0 = time.perf_counter()
-    layers = {}
-    for name in (req.layer_from, req.layer_to):
-        if name not in st.layers or name in st.remote:  # remote layers are sparse mirrors: no per-cell join
-            local = sorted(k for k in st.layers if k not in st.remote)
-            raise HTTPException(422, f"layer {name!r} is not on local disk; /v1/change needs: {', '.join(local)}")
-        build, scanner, _ = st.get_layer(name)
-        layers[name] = (build, scanner)
-    anchor, other = (req.layer_to, req.layer_from) if req.direction == "gained" else (req.layer_from, req.layer_to)
+    anchor = req.layer_to if req.direction == "gained" else req.layer_from
     q = np.asarray(req.vector, np.float32)
     q /= np.linalg.norm(q)
     conds = tuple(
@@ -497,25 +524,60 @@ def v1_change(req: V1ChangeRequest) -> V1ChangeResponse:
         for c in req.conditions
     )
     s = st.settings
-    try:
-        res = change_search(
-            layers[anchor],
-            layers[other][0],
-            st.rowidx,
-            q,
-            req.regions,
-            direction=req.direction,
-            line_from=req.line_from,
-            line_to=req.line_to,
-            scan_fraction=req.scan_fraction,
-            min_cells=req.min_cells,
-            max_cells=s.change_max_cells,
-            top_cells=s.change_top_cells,
-            conditions=conds,
-        )
-    except KeyError as e:
-        msg = f"unknown region {e.args[0]!r}; use region ids like US-MA, country codes like US, or ALL"
-        raise HTTPException(422, msg) from e
+    years = _store_years(st, req)
+    res: ChangeResult
+    if years is not None and st.history is not None:
+        try:
+            res = st.history.change(
+                q,
+                *years,
+                req.regions,
+                direction=req.direction,
+                line_from=req.line_from,
+                line_to=req.line_to,
+                max_rows=req.max_rows or s.history_max_rows,
+                top_cells=s.change_top_cells,
+                conditions=conds,
+            )
+        except KeyError as e:
+            msg = f"unknown region {e.args[0]!r}; use region ids like US-MA, country codes like US, or ALL"
+            raise HTTPException(422, msg) from e
+        build_ids = (st.history.build_id, st.history.build_id)
+    else:
+        if not s.change:
+            raise HTTPException(
+                501, "no change store for these layers and exact change queries are off (EARTHGREP_CHANGE=1)"
+            )
+        if st.build is None or st.scanner is None:
+            raise HTTPException(503, "index loading")
+        layers = {}
+        for name in (req.layer_from, req.layer_to):
+            if name not in st.layers or name in st.remote:  # remote layers are sparse mirrors: no per-cell join
+                local = sorted(k for k in st.layers if k not in st.remote)
+                raise HTTPException(422, f"layer {name!r} is not on local disk; /v1/change needs: {', '.join(local)}")
+            build, scanner, _ = st.get_layer(name)
+            layers[name] = (build, scanner)
+        other = req.layer_from if req.direction == "gained" else req.layer_to
+        try:
+            res = change_search(
+                layers[anchor],
+                layers[other][0],
+                st.rowidx,
+                q,
+                req.regions,
+                direction=req.direction,
+                line_from=req.line_from,
+                line_to=req.line_to,
+                scan_fraction=req.scan_fraction,
+                min_cells=req.min_cells,
+                max_cells=s.change_max_cells,
+                top_cells=s.change_top_cells,
+                conditions=conds,
+            )
+        except KeyError as e:
+            msg = f"unknown region {e.args[0]!r}; use region ids like US-MA, country codes like US, or ALL"
+            raise HTTPException(422, msg) from e
+        build_ids = (layers[req.layer_from][0].build_id, layers[req.layer_to][0].build_id)
     sites = make_sites(
         res.change,
         res.ids,
@@ -545,7 +607,7 @@ def v1_change(req: V1ChangeRequest) -> V1ChangeResponse:
         layer_to=req.layer_to,
         direction=req.direction,
         ms=round((time.perf_counter() - t0) * 1e3, 1),
-        build_ids=(layers[req.layer_from][0].build_id, layers[req.layer_to][0].build_id),
+        build_ids=build_ids,
         **res.stats,
     )
     log.info("change", extra=stats.model_dump(exclude={"regions"}) | {"sites": len(out)})
