@@ -96,10 +96,10 @@ describe("waldo easter egg", () => {
   });
 
   it("is as big as the map's scale makes him", () => {
-    expect(waldoPx(17)).toBe(120);
-    expect(waldoPx(16)).toBe(60);
+    expect(waldoPx(17)).toBe(130);
+    expect(waldoPx(16)).toBe(65);
     expect(waldoPx(6)).toBeLessThan(0.1); // invisible over a whole country
-    expect(waldoPx(19)).toBe(300); // capped close up
+    expect(waldoPx(19)).toBe(325); // capped close up
   });
 
   it("shows its button only under the egg's answer", () => {

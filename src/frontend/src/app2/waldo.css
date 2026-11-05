@@ -5,7 +5,7 @@
   pointer-events: none;
   filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.6));
 }
-/* --waldo-h follows the map's zoom (waldo.ts): tiny over a whole country, 120 px when landed. */
+/* --waldo-h follows the map's zoom (waldo.ts): tiny over a whole country, 130 px when landed. */
 .waldo-figure img {
   display: block;
   width: auto;
