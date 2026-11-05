@@ -37,7 +37,7 @@ from earthgrep.chats import latest_labels
 from earthgrep.runlog import get_logger
 from earthgrep_agents.v2.api import ToolContext, ToolResult
 from earthgrep_agents.v2.schemas import CheckIn, CheckOut, Instead, RankBand
-from earthgrep_agents.v2.tools.checking import check_places, coarse_note
+from earthgrep_agents.v2.tools.checking import CheckTime, check_places, check_time, coarse_note
 from earthgrep_agents.v2.tools.common import ToolFail, example_refs, fail_result, load_search, resolve_refs, round_time
 from earthgrep_agents.v2.tools.search import result_item
 
@@ -157,9 +157,17 @@ class CheckTool:
             return lab is not None and not inp.recheck and (inp.bias is CheckBias.none or lab.bias is inp.bias)
 
         todo = [p for p in targets if not keep(p)]
-        verdicts = await check_places(
-            ctx, search.id, card, todo, bias=inp.bias, exclude=inp.exclude, round_id=rnd.id if rnd else None
-        )
+        # The time each place is checked in (check_time): refs and examples go with the latest round.
+        latest = rnd or ((await ctx.store.list_rounds(search.id)) or [None])[-1]
+        groups: dict[CheckTime, list[Place]] = {}
+        for p in todo:
+            groups.setdefault(check_time(search, latest, example=p.origin is PlaceOrigin.example), []).append(p)
+        verdicts: dict = {}
+        for when, group in groups.items():
+            verdicts |= await check_places(
+                ctx, search.id, card, group, bias=inp.bias, exclude=inp.exclude, round_id=rnd.id if rnd else None,
+                year=when.year, year_from=when.year_from, direction=when.direction,
+            )  # fmt: skip
         labels = latest_labels(await ctx.store.labels_for_search(search.id))
         if inp.target == "examples" or any(p.origin is PlaceOrigin.example for p in todo):
             for p in todo:

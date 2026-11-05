@@ -25,12 +25,13 @@ from earthgrep.runlog import get_logger
 from earthgrep_tools import cbers, esri, ogc, sentinel2
 from earthgrep_tools.cache import key_hash
 from earthgrep_tools.context import ToolContext, ToolError
-from earthgrep_tools.models import Chip
+from earthgrep_tools.models import Chip, in_year_window
 
 log = get_logger("tools")
 _RATE_LIMITED = re.compile(r"rate limit|\b429\b", re.I)
 
 Fetch = Callable[[ToolContext, float, float, float, int], Awaitable[Chip]]
+FetchYear = Callable[[ToolContext, float, float, float, int, int], Awaitable[Chip]]
 
 
 @dataclass(frozen=True)
@@ -39,12 +40,23 @@ class Source:
     areas: frozenset[str] | None  # country codes ("US") or region ids ("DE-BY") it covers; None = everywhere
     gsd_m: float  # typical native resolution, for the order
     fetch: Fetch
+    fetch_year: FetchYear | None = None  # a chip captured within a year of the given year; None: today's imagery only
 
 
 async def _naip(ctx: ToolContext, lon: float, lat: float, size_m: float, px: int) -> Chip:
     from earthgrep_tools.imagery import naip_chip
 
     return await naip_chip(ctx, lon, lat, size_m, px)
+
+
+async def _naip_year(ctx: ToolContext, lon: float, lat: float, size_m: float, px: int, year: int) -> Chip:
+    from earthgrep_tools.imagery import naip_chip
+
+    return await naip_chip(ctx, lon, lat, size_m, px, year)
+
+
+async def _s2_year(ctx: ToolContext, lon: float, lat: float, size_m: float, px: int, year: int) -> Chip:
+    return await sentinel2.chip(ctx, lon, lat, size_m, px, year=year)
 
 
 def _ortho(src: ogc.OrthoSource) -> Source:
@@ -59,11 +71,11 @@ ESRI_ORDER_M = 3.0  # its place in the order, not its resolution (that depends o
 SOURCES: dict[str, Source] = {
     s.name: s
     for s in (
-        Source("naip", frozenset({"US"}), 0.6, _naip),
+        Source("naip", frozenset({"US"}), 0.6, _naip, _naip_year),
         *(_ortho(o) for o in ogc.ORTHO_SOURCES),
         Source("cbers4a", frozenset({"BR"}), cbers.RES, cbers.chip),
-        Source("esri", None, ESRI_ORDER_M, esri.chip),
-        Source("sentinel2", None, sentinel2.RES, sentinel2.chip),
+        Source("esri", None, ESRI_ORDER_M, esri.chip, esri.wayback_chip),  # a year: Esri Wayback
+        Source("sentinel2", None, sentinel2.RES, sentinel2.chip, _s2_year),
     )
 }
 GROUPS = {"ortho": tuple(o.name for o in ogc.ORTHO_SOURCES)}  # names that stand for several sources
@@ -121,20 +133,30 @@ async def best_gsd_m(lon: float, lat: float, ctx: ToolContext | None = None) -> 
     return sentinel2.RES
 
 
-async def routed_chip(ctx: ToolContext, lon: float, lat: float, size_m: float, px: int) -> Chip:
+async def routed_chip(
+    ctx: ToolContext, lon: float, lat: float, size_m: float, px: int, year: int | None = None
+) -> Chip:
     """The first chip that covers enough of the square, else the best partial chip, else a Chip whose reason lists
     why each source had nothing. A source that fails (ToolError) is skipped, except a rate limit (429, a 403 from the
     sharpest source, "rate limit"): that is raised at once, so the caller backs off and retries the sharp source
     rather than quietly getting a 10 m image. If every source failed, the first error is raised. A chip from a later
-    source than the sharpest is logged ("imagery fallback"), so a broken sharp source shows up in the logs."""
-    sources = route(lon, lat, active_names(ctx))
+    source than the sharpest is logged ("imagery fallback"), so a broken sharp source shows up in the logs.
+    With `year`, only the sources that can pick an image by its capture date (fetch_year: NAIP, Esri Wayback,
+    Sentinel-2) are tried, and a chip whose `captured` is not within models.year_window(year) counts as no imagery."""
+    sources = [s for s in route(lon, lat, active_names(ctx)) if year is None or s.fetch_year is not None]
     best: Chip | None = None
     last: Chip | None = None
     reasons: list[str] = []
     errors: list[ToolError] = []
     for src in sources:
         try:
-            c = await src.fetch(ctx, lon, lat, size_m, px)
+            if year is None:
+                c = await src.fetch(ctx, lon, lat, size_m, px)
+            else:
+                assert src.fetch_year is not None
+                c = await src.fetch_year(ctx, lon, lat, size_m, px, year)
+                if c.ok and not in_year_window(c.captured, year):  # each source checks it; this is the backstop
+                    c = c.model_copy(update={"png_bytes": None, "reason": f"{src.name}: photo of {c.captured}"})
         except ToolError as e:
             log.warning("imagery source failed", extra={"source": src.name, "error": str(e)[:300]})
             if e.status == 429 or (e.status == 403 and src is sources[0]) or _RATE_LIMITED.search(str(e)):
@@ -162,9 +184,13 @@ async def routed_chip(ctx: ToolContext, lon: float, lat: float, size_m: float, p
         if errors:
             raise errors[0]
         cid = key_hash(
-            "none", round(lon, 6), round(lat, 6), round(float(size_m), 1), int(px), ctx.settings.imagery_sources
-        )
+            "none", round(lon, 6), round(lat, 6), round(float(size_m), 1), int(px), ctx.settings.imagery_sources,
+            *(() if year is None else (year,)),
+        )  # fmt: skip
         names = ", ".join(source_names(ctx.settings.imagery_sources))
+        why = f"none of the configured sources ({names}) covers this country"
+        if year is not None:
+            why = f"none of the configured sources ({names}) has dated images from around {year} here"
         return Chip(
             chip_id=cid,
             lon=lon,
@@ -174,6 +200,6 @@ async def routed_chip(ctx: ToolContext, lon: float, lat: float, size_m: float, p
             gsd_m=size_m / px,
             source="none",
             attribution="",
-            reason=f"no imagery here: none of the configured sources ({names}) covers this country",
+            reason=f"no imagery here: {why}",
         )
     return last.model_copy(update={"reason": "; ".join(reasons)})

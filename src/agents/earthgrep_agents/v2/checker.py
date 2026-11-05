@@ -6,10 +6,17 @@ line on the image's source, sharpness and date, never the place's name, coordina
 Code then caps the label by what the image can show (`cap_label`): too coarse for the thing's size, a partial
 image, a "not visible" answer, or an old image of a fast-changing thing. Raw label and cap reason are kept.
 
+The time checked (CheckRequest.year, year_from, direction): an older year is checked on an image taken within a year
+of it (imagery_chip's `year`). A change check fetches two images, before (year_from) and after (year), and asks one
+question about the pair (check_change_<direction>.md): did the place become the thing (gained) or stop being it
+(lost) between them. If only one of the two comes, Haiku answers the plain question on that image, code turns it into
+an answer about the change (`one_side`) and caps it at likely (`one_image_cap`): one image cannot show a change.
+
 Chips are fetched settings.vision_concurrency at a time (a slot is freed once the image is read), Haiku is called
 settings.haiku_concurrency at a time; rate limits back off (chips: chips.ChipFetcher; Haiku: 429 retries). A started
 check always finishes: an item that fails comes back with label None and `error`. One log line per check gives chip
-ms, Haiku ms and 429s. Prompts are DRAFT files in v2/prompts/ (check_system.md, check_bias_<bias>.md).
+ms, Haiku ms and 429s. Prompts are DRAFT files in v2/prompts/ (check_system.md, check_bias_<bias>.md,
+check_change_<direction>.md).
 """
 
 import asyncio
@@ -31,10 +38,19 @@ from typing import Any, Protocol
 
 import anthropic
 
-from earthgrep.agent_schemas import CHECK_SCORES, YEAR, CheckBias, CheckLabel, ConceptCard, LlmPurpose, Seen
+from earthgrep.agent_schemas import (
+    CHECK_SCORES,
+    YEAR,
+    CheckBias,
+    CheckLabel,
+    ConceptCard,
+    Direction,
+    LlmPurpose,
+    Seen,
+)
 from earthgrep.runlog import get_logger
 from earthgrep_agents.backends import ChipUnavailable, ToolError
-from earthgrep_agents.chips import CHIP_MAX_M, CHIP_MIN_M, SOURCE_NAMES, ChipFetcher, image_type
+from earthgrep_agents.chips import CHIP_MAX_M, CHIP_MIN_M, ChipFetcher, image_type, source_name
 from earthgrep_agents.settings import AgentSettings
 from earthgrep_agents.v2.api import CallContext, CheckItem, CheckRequest, CheckVerdict, Meter, OnVerdict
 
@@ -50,7 +66,7 @@ FULL_COVERAGE = 0.95  # less imagery than this in the chip: a partial image
 # were 93 % right (golf and solar 100 %); at 5 that run keeps them, and 10 m (20 m feature = 2 px) stays capped.
 COARSE_PX = 5.0  # default of AgentSettings.check_coarse_px (AGENT_CHECK_COARSE_PX)
 INVISIBLE_PX = 2.0  # ... fewer than this: it cannot be seen, so no "no" either (unsure at most on the no side)
-OLD_IMAGE_YEARS = 2  # a volatile thing on an image this many years older than YEAR: no sure_no
+OLD_IMAGE_YEARS = 2  # a volatile thing on an image this many years from the year searched: no sure_no
 
 VERDICT_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -92,8 +108,17 @@ class ChipSource(Protocol):
     stores_chips: bool
 
     async def outlined_chip(
-        self, lon: float, lat: float, geometry: dict[str, Any] | None, size_m: float, px: int
-    ) -> dict[str, Any]: ...
+        self, lon: float, lat: float, geometry: dict[str, Any] | None, size_m: float, px: int, year: int | None = None
+    ) -> dict[str, Any]:
+        """`year`: an image taken within a year of it (None: the newest)."""
+        ...
+
+
+def outlined(chips: ChipSource, item: CheckItem, size_m: float, px: int, year: int | None) -> Awaitable[dict[str, Any]]:
+    """chips.outlined_chip for the item; `year` is passed only when set, so a source without it still works."""
+    if year is None:
+        return chips.outlined_chip(item.lon, item.lat, item.geometry, size_m, px)
+    return chips.outlined_chip(item.lon, item.lat, item.geometry, size_m, px, year)
 
 
 class ToolsChipSource:
@@ -102,12 +127,12 @@ class ToolsChipSource:
     stores_chips = True
 
     async def outlined_chip(
-        self, lon: float, lat: float, geometry: dict[str, Any] | None, size_m: float, px: int
+        self, lon: float, lat: float, geometry: dict[str, Any] | None, size_m: float, px: int, year: int | None = None
     ) -> dict[str, Any]:
         import earthgrep_tools as t
 
         try:
-            chip = await t.outlined_chip(lon, lat, geometry, size_m=size_m, px=px)
+            chip = await t.outlined_chip(lon, lat, geometry, size_m=size_m, px=px, year=year)
         except t.ToolError as e:
             raise ToolError(str(e)) from e
         if not chip.ok or chip.png_bytes is None:
@@ -171,6 +196,10 @@ def fit_for_haiku(chip: dict[str, Any], size_m: float, s: AgentSettings) -> dict
     return chip | {"image_bytes": buf.getvalue(), "px": s.chip_px, "effective_gsd_m": round(eff, 3)}
 
 
+def _gsd(chip: dict[str, Any]) -> Any:
+    return chip.get("effective_gsd_m") or chip.get("native_gsd_m") or chip.get("gsd_m")
+
+
 # ---- caps ----------------------------------------------------------------------------------------------------------
 
 _BY_SCORE = {v: k for k, v in CHECK_SCORES.items()}
@@ -184,12 +213,17 @@ def _year(captured: Any) -> int | None:
 
 
 def cap_label(
-    raw: CheckLabel, seen: Seen | None, card: ConceptCard, chip: dict[str, Any], coarse_px: float = COARSE_PX
+    raw: CheckLabel,
+    seen: Seen | None,
+    card: ConceptCard,
+    chip: dict[str, Any],
+    coarse_px: float = COARSE_PX,
+    year: int | None = None,
 ) -> tuple[CheckLabel, str | None]:
     """The label code keeps, and why it differs from Haiku's (None if it does not). Sureness is capped when:
     the thing's smallest feature spans < coarse_px effective pixels (+-0.5; < INVISIBLE_PX: no "no" at all), the image
     is partial (+-0.5), Haiku could not see the thing (no "no"), or a volatile thing's image is OLD_IMAGE_YEARS or more
-    older than YEAR (no sure_no)."""
+    from `year`, the year searched (default YEAR, the newest) (no sure_no)."""
     pos_max, neg_max, why = 1.0, 1.0, []
     gsd = chip.get("effective_gsd_m") or chip.get("native_gsd_m") or chip.get("gsd_m")
     feature = card.min_feature_m or card.typical_size_m
@@ -207,15 +241,42 @@ def cap_label(
     if seen is Seen.not_visible and neg_max > 0:
         neg_max = 0.0
         why.append("not visible at this sharpness: cannot say no")
-    year = _year(chip.get("captured"))
-    if card.volatile and year is not None and YEAR - year >= OLD_IMAGE_YEARS:
+    taken, searched = _year(chip.get("captured")), year or YEAR
+    if card.volatile and taken is not None and abs(searched - taken) >= OLD_IMAGE_YEARS:
         neg_max = min(neg_max, 0.5)
-        why.append(f"image from {year}: too old to rule out a fast-changing thing")
+        old = "too old" if taken < searched else "too new"
+        why.append(f"image from {taken}, {old} for {searched} to rule out a fast-changing thing")
     s = CHECK_SCORES[raw]
     capped = min(s, pos_max) if s > 0 else max(s, -neg_max)
     if capped == s:
         return raw, None
     return _BY_SCORE[capped], "; ".join(why)
+
+
+def weakest(caps: list[tuple[CheckLabel, str | None]]) -> tuple[CheckLabel, str | None]:
+    """A change pair: the label of the image that allows the least sureness, with every image's cap reason."""
+    label = min(caps, key=lambda c: abs(CHECK_SCORES[c[0]]))[0]
+    why = "; ".join(dict.fromkeys(w for _, w in caps if w))
+    return label, why or None
+
+
+def flips(side: str, direction: Direction) -> bool:
+    """The thing on the after image fits gained, on the before image it fits lost; the other two flip."""
+    return (side == "after") != (direction == "gained")
+
+
+def one_side(label: CheckLabel, side: str, direction: Direction) -> CheckLabel:
+    """A change check with one image: "it is the thing on this image" as an answer about the change (the thing on
+    the before image of a gained search says it did not become the thing: the answer flips)."""
+    return _BY_SCORE[-CHECK_SCORES[label]] if flips(side, direction) else label
+
+
+def one_image_cap(label: CheckLabel, missing: str) -> tuple[CheckLabel, str | None]:
+    """At most likely_yes when only one image of the pair came: it cannot show that something changed. A "no" stays:
+    one image can show that the place did not change that way."""
+    if CHECK_SCORES[label] <= 0.5:
+        return label, None
+    return CheckLabel.likely_yes, f"no {missing} image: one image cannot show the change"
 
 
 # ---- the checker ---------------------------------------------------------------------------------------------------
@@ -230,14 +291,20 @@ def card_text(card: ConceptCard) -> str:
     return "\n".join(lines)
 
 
-def image_line(chip: dict[str, Any], size_m: float) -> str:
+def taken(captured: Any) -> str | None:
+    """'2023-07' from a date or an ISO string; None when unknown."""
+    if _year(captured) is None:
+        return None
+    return (captured.isoformat() if isinstance(captured, date) else str(captured))[:7]
+
+
+def image_line(chip: dict[str, Any], size_m: float, name: str = "Image") -> str:
     src = str(chip.get("source") or "image")
-    line = f"Image: {SOURCE_NAMES.get(src, src)}, {size_m:.0f} m wide"
+    line = f"{name}: {source_name(src, taken(chip.get('captured')))}, {size_m:.0f} m wide"
     if chip.get("effective_gsd_m"):
         line += f", smallest visible detail about {float(chip['effective_gsd_m']):g} m"
-    captured = chip.get("captured")
-    if _year(captured) is not None:
-        line += f", taken {(captured.isoformat() if isinstance(captured, date) else str(captured))[:7]}"
+    if when := taken(chip.get("captured")):
+        line += f", taken {when}"
     return line + ". North is up. The place is outlined in yellow (a yellow ring marks a point)."
 
 
@@ -246,6 +313,11 @@ def bias_text(bias: CheckBias, exclude: list[str]) -> str:
         return ""
     text = _prompt(f"check_bias_{bias.value}")
     return text.replace("{exclude}", ", ".join(exclude) or "(none named)")
+
+
+def change_text(direction: Direction, year_from: int, year: int) -> str:
+    """The change question, added to the system prompt for a before/after pair."""
+    return _prompt(f"check_change_{direction}").replace("{year_from}", str(year_from)).replace("{year}", str(year))
 
 
 def _content_text(resp: Any) -> str:
@@ -305,47 +377,78 @@ class HaikuChecker:
         retries0 = self.fetcher.retries
         t0 = time.monotonic()
 
+        async def fetch(item: CheckItem, size: float, px: int, year: int | None) -> dict[str, Any]:
+            async with chip_sem:
+                return await self.fetcher.run(
+                    lambda: outlined(self.chips, item, size, px, year), time.monotonic() + CHIP_WAIT_S
+                )
+
+        async def images(item: CheckItem, size: float, px: int) -> list[tuple[str, int | None, dict[str, Any]]]:
+            """(side, year, chip) per image: the one image, or for a change before and after (those that came)."""
+            if not req.change:
+                return [("image", req.year, await fetch(item, size, px, req.year))]
+            sides = [("before", req.year_from), ("after", req.year)]
+            got = await asyncio.gather(*(fetch(item, size, px, y) for _, y in sides), return_exceptions=True)
+            for g in got:
+                if isinstance(g, BaseException) and not isinstance(g, ChipUnavailable):
+                    raise g  # a rate limit or failure: as for one image
+            out = [(side, y, g) for (side, y), g in zip(sides, got, strict=True) if isinstance(g, dict)]
+            if not out:
+                raise next(g for g in reversed(got) if isinstance(g, ChipUnavailable))
+            return out
+
         async def one(item: CheckItem) -> CheckVerdict:
             t = time.monotonic()
             size = chip_width(item, req.card)
             px = chip_pixels(size, self.s)
             try:
-                async with chip_sem:
-                    chip = await self.fetcher.run(
-                        lambda: self.chips.outlined_chip(item.lon, item.lat, item.geometry, size, px),
-                        time.monotonic() + CHIP_WAIT_S,
-                    )
+                shots = await images(item, size, px)
                 stats["chip_ms"] += int((time.monotonic() - t) * 1000)
                 stats["wide_px"] += px > self.s.chip_px
-                stored: bytes = chip["image_bytes"]  # the app shows what was fetched (outlined)
-                chip = fit_for_haiku(chip, size, self.s)
-                data: bytes = chip["image_bytes"]
-                src = str(chip.get("source") or "") or None
-                gsd = chip.get("effective_gsd_m") or chip.get("native_gsd_m") or chip.get("gsd_m")
-                img: dict[str, Any] = {"image_source": src, "image_gsd_m": round(float(gsd), 2) if gsd else None}
-                sources[src or "?"] += 1
                 if not self.chips.stores_chips and self.chip_store is not None:
-                    await self.chip_store(str(chip["chip_id"]), stored)
-                text = "\n\n".join(x for x in (card_text(req.card), image_line(chip, size), extra) if x)
+                    for _, _, c in shots:  # the app shows what was fetched (outlined)
+                        await self.chip_store(str(c["chip_id"]), c["image_bytes"])
+                shots = [(side, y, fit_for_haiku(c, size, self.s)) for side, y, c in shots]
+                coarse = max((c for _, _, c in shots), key=lambda c: float(_gsd(c) or 0))
+                src, gsd = str(coarse.get("source") or "") or None, _gsd(coarse)
+                ids = {side: str(c["chip_id"]) for side, _, c in shots}
+                img: dict[str, Any] = {
+                    "image_source": src, "image_gsd_m": round(float(gsd), 2) if gsd else None,
+                    "chip_id": ids.get("after") or ids.get("image") or ids.get("before"),
+                    "before_chip_id": ids.get("before"),
+                }  # fmt: skip
+                sources[src or "?"] += 1
+                pair = len(shots) == 2
+                sys_text, lines = system, [image_line(shots[0][2], size)]
+                if pair and req.direction and req.year_from and req.year:
+                    sys_text = f"{system}\n\n{change_text(req.direction, req.year_from, req.year)}"
+                    lines = [image_line(c, size, f"Image {k} ({side}, {y})") for k, (side, y, c) in enumerate(shots, 1)]
+                text = "\n\n".join(x for x in (card_text(req.card), *lines, extra) if x)
                 async with llm_sem:
                     th = time.monotonic()
-                    resp = await self._ask(call, system, data, text, stats)
+                    resp = await self._ask(call, sys_text, [c["image_bytes"] for _, _, c in shots], text, stats)
                     stats["haiku_ms"] += int((time.monotonic() - th) * 1000)
                 raw, seen, reason, instead = parse_answer(_content_text(resp))
                 if raw is None:
-                    v = CheckVerdict(
-                        place_id=item.place_id,
-                        label=None,
-                        chip_id=str(chip["chip_id"]),
-                        error="no usable answer",
-                        **img,
-                    )
+                    v = CheckVerdict(place_id=item.place_id, label=None, error="no usable answer", **img)
                 else:
-                    label, why = cap_label(raw, seen, req.card, chip, self.s.check_coarse_px)
+                    cpx = self.s.check_coarse_px
+                    if pair:
+                        label, why = weakest([cap_label(raw, seen, req.card, c, cpx, y) for _, y, c in shots])
+                    else:
+                        side, y, c = shots[0]
+                        label, why = cap_label(raw, seen, req.card, c, cpx, y)
+                        if req.change and req.direction:  # the other image did not come: see one_side
+                            if flips(side, req.direction):
+                                instead = None
+                            raw, label = one_side(raw, side, req.direction), one_side(label, side, req.direction)
+                            other = f"before ({req.year_from})" if side == "after" else f"after ({req.year})"
+                            label, why1 = one_image_cap(label, other)
+                            why = "; ".join(w for w in (why, why1) if w) or None
                     stats["capped"] += why is not None
                     v = CheckVerdict(
                         place_id=item.place_id, label=label, raw_label=raw, cap_reason=why, reason=reason,
-                        instead=instead, seen=seen, chip_id=str(chip["chip_id"]), **img,
+                        instead=instead, seen=seen, **img,
                     )  # fmt: skip
             except (ChipUnavailable, ToolError) as e:
                 v = CheckVerdict(place_id=item.place_id, label=None, error=str(e)[:300])
@@ -364,22 +467,26 @@ class HaikuChecker:
             extra={"job_id": call.job_id, "search_id": str(call.search_id), "items": len(out), "bias": req.bias.value,
                    "model": self.model, "ms": int((time.monotonic() - t0) * 1000),
                    "chip_retries": self.fetcher.retries - retries0, "prompt_version": prompt_version(),
-                   "sources": dict(sources), **stats},
+                   "sources": dict(sources), "year": req.year, "year_from": req.year_from, **stats},
         )  # fmt: skip
         return out
 
-    async def chip(self, item: CheckItem, size_m: float, px: int) -> dict[str, Any]:
+    async def chip(self, item: CheckItem, size_m: float, px: int, year: int | None = None) -> dict[str, Any]:
         """api.PlaceImages: the place's outlined image for the agent's own look, from the same chip source and
         rate-limit cooldown as the checks; a coarse source comes back at chip_px (fit_for_haiku)."""
         chip = await self.fetcher.run(
-            lambda: self.chips.outlined_chip(item.lon, item.lat, item.geometry, size_m, px),
-            time.monotonic() + CHIP_WAIT_S,
+            lambda: outlined(self.chips, item, size_m, px, year), time.monotonic() + CHIP_WAIT_S
         )
         if not self.chips.stores_chips and self.chip_store is not None:
             await self.chip_store(str(chip["chip_id"]), chip["image_bytes"])
         return fit_for_haiku(chip, size_m, self.s)
 
-    async def _ask(self, call: CallContext, system: str, image: bytes, text: str, stats: dict[str, int]) -> Any:
+    async def _ask(self, call: CallContext, system: str, images: list[bytes], text: str, stats: dict[str, int]) -> Any:
+        blocks: list[dict[str, Any]] = [
+            {"type": "image", "source": {"type": "base64", "media_type": image_type(im),
+                                         "data": base64.b64encode(im).decode()}}
+            for im in images
+        ]  # fmt: skip
         params: dict[str, Any] = {
             "max_tokens": MAX_TOKENS,
             "system": system,
@@ -388,17 +495,7 @@ class HaikuChecker:
             "messages": [
                 {
                     "role": "user",
-                    "content": [
-                        {
-                            "type": "image",
-                            "source": {
-                                "type": "base64",
-                                "media_type": image_type(image),
-                                "data": base64.b64encode(image).decode(),
-                            },
-                        },
-                        {"type": "text", "text": text},
-                    ],
+                    "content": [*blocks, {"type": "text", "text": text}],
                 }
             ],
         }

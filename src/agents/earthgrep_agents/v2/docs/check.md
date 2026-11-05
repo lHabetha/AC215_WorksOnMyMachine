@@ -6,7 +6,15 @@
 Haiku looks at one image of each place, with the place outlined in yellow, and scores it from −1 to +1. It sees
 the search's concept card (the thing, its features, its look-alikes) and the image only: never names, coordinates,
 tags or the expected count. Code caps the score when the image is too coarse for the thing's size, partial, or
-too old for a fast-changing thing.
+too far from the year searched for a fast-changing thing.
+
+**Years.** The images come from the year the search looks at: an older-year search checks every place on a photo
+taken within a year of that year. A change round is checked on two images of each place, before (the earlier year)
+and after (the later year), each with its date, and the score answers "did the place become the thing" (gained) or
+"did it stop being the thing" (lost) between them. If only one of the two images exists, Haiku judges that one image
+and the score is at most likely (+0.5) on the yes side, with the reason "one image cannot show the change". Examples
+are checked on one image of the year their thing must be in (a change: the later year when gained, the earlier when
+lost).
 
 | Label | Score | Means |
 |---|---|---|

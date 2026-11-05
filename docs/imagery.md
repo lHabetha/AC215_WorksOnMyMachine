@@ -26,6 +26,25 @@ vision model ("Image: Sentinel-2 satellite image, 1200 m wide, 10 m per pixel, t
 
 `EARTHGREP_IMAGERY_SOURCES=naip` restores the MS2 behaviour (NAIP only).
 
+## Images of a year (`imagery_chip(..., year=2019)`)
+
+Older-year and change searches check places on photos of the year searched (Linus, 4 Nov 2026). With `year`, a chip
+counts only if its real capture date is within a year of it (2018-01-01 to 2020-12-31 for 2019; `models.year_window`);
+the name of a release or mosaic never counts. Only the sources that can pick an image by date are tried, sharpest
+first; a chip without a date or outside the window counts as no imagery. Without `year` nothing changes.
+
+| Source | How it finds the year | Checked live (5 Nov 2026) |
+|---|---|---|
+| `naip` | Planetary Computer STAC search (`pc_stac_url`) for NAIP items over the chip acquired in the window, the campaign nearest the year first (a tie: the newer); the COGs are then read as in the `direct` backend. The footprint index cannot do this: it keeps only the newest item per quarter quad. | Worcester MA lists the 2012, 2014, 2016, 2018, 2021 and 2023 campaigns; a 2017 chip came from 2018-11-07 |
+| `esri` (Wayback) | The World Imagery Wayback releases (`wayback_config_url`), oldest first; each release's metadata layer gives the photo's capture date at the chip's centre (SRC_DATE). A binary search finds the first release with a photo from the year or later; it or the one before wins, whichever photo is nearer the year. Same rules as `esri`: only with `AGENT_CHECK_ESRI`, per-query chips, nothing stored beyond the 24 h chip cache. | Worcester: the "2017" release shows an April 2011 photo; a 2017 chip came from the 2018-06-06 release, photo of 2017-05-04. Munich 2019: photo of 2019-07-04 |
+| `sentinel2` | Scenes of that calendar year only, least cloudy first; within a 5 % cloud bucket the scene nearest local midsummer (1 Jul north, 1 Jan south), so fewer snow scenes | Munich 2018: 2018-07-01 scene; Worcester 2017: 0.2 % cloud scenes |
+
+Orthophotos and CBERS are skipped for a year: they serve one current image without a per-point date. The EOX
+s2cloudless yearly mosaics (also free for non-commercial use) were not needed: a mosaic has no single capture date,
+the STAC scenes do. [verify] Wayback's binary search assumes the photo at a point never gets older from one release
+to the next; where that fails a release can be missed (the chip then comes from Sentinel-2), but the date a chip
+reports is always the one read for its own release.
+
 ## Sources
 
 | Source | Where | GSD | Licence | Module | Status |
@@ -35,7 +54,7 @@ vision model ("Image: Sentinel-2 satellite image, 1200 m wide, 10 m per pixel, t
 | national orthophotos (29 services) | FR + French Guiana, ES, NL, CH, AT, CZ, PL, FI and DK (free keys), Flanders + Brussels, Wallonia, UY, Ontario, Québec; DE: 15 states (all but Bremen) | 0.08–0.5 m | CC BY 4.0, Licence Ouverte, dl-de, OGD, OGL, Dataforsyningen | `ogc.py` (WMS, WMTS/XYZ, ArcGIS export) | live |
 | more orthophotos | Bremen (licence unclear) | 0.1–0.25 m | open | `ogc.py` rows | to add |
 | `cbers4a` | Brazil | 2 m, last 12 months | CC BY 4.0 (INPE) | `cbers.py` (STAC + COG, own cloud screen) | live |
-| `esri` | everywhere, after the sources above, before Sentinel-2; only with `AGENT_CHECK_ESRI` | from the zoom found (~0.5 m where Esri has it), date unknown | see below | `esri.py` (per-chip tiles, placeholder steps a zoom down) | dev |
+| `esri` | everywhere, after the sources above, before Sentinel-2; only with `AGENT_CHECK_ESRI` | from the zoom found (~0.5 m where Esri has it), date unknown (a year: Wayback, dated) | see below | `esri.py` (per-chip tiles, placeholder steps a zoom down) | dev |
 
 All of these except `esri` allow commercial use, keeping chips and sending them to an LLM, with attribution. Not used,
 on purpose: Google and Mapbox tiles (their terms forbid image analysis or ML use) and Planet NICFI (ended 2025,

@@ -22,6 +22,20 @@ ESRI_ATTRIBUTION = "Imagery: Esri, Vantor, Earthstar Geographics, and the GIS Us
 
 BBox = tuple[float, float, float, float]  # west, south, east, north (WGS84)
 
+# A chip asked for a year (imagery_chip(year=...)) must have been captured within this many years of it (Linus, 4 Nov
+# 2026: pick images by their real capture date, within +-1 year; Esri's "2017" release near Worcester is from 2011).
+YEAR_SLACK = 1
+
+
+def year_window(year: int) -> tuple[date, date]:
+    """First and last capture day an image for `year` may have."""
+    return date(year - YEAR_SLACK, 1, 1), date(year + YEAR_SLACK, 12, 31)
+
+
+def in_year_window(captured: date | None, year: int) -> bool:
+    lo, hi = year_window(year)
+    return captured is not None and lo <= captured <= hi
+
 
 class Place(BaseModel):
     osm_id: str  # "way/123456" (type/id: OSM ids are only unique per type)

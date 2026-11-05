@@ -58,7 +58,7 @@ from earthgrep.runlog import get_logger
 from earthgrep_agents.backends import SearchError
 from earthgrep_agents.v2.api import ToolContext, ToolResult
 from earthgrep_agents.v2.schemas import ExampleBrief, FindExamplesIn, FindExamplesOut, WebPlace
-from earthgrep_agents.v2.tools.checking import check_places, chip_url, coarse_note
+from earthgrep_agents.v2.tools.checking import check_places, check_time, chip_url, coarse_note
 from earthgrep_agents.v2.tools.common import ToolFail, example_refs, fail_result, load_search, result_ref
 from earthgrep_agents.v2.tools.search import RESULT_REF, existed_in
 
@@ -613,7 +613,9 @@ class FindExamplesTool:
             if why:
                 found.note = f"{found.note}; {why}" if found.note else why
         await ctx.store.add_places(new)
-        verdicts = await check_places(ctx, search.id, search.concept_card, new)
+        verdicts = await check_places(
+            ctx, search.id, search.concept_card, new, year=check_time(search, example=True).year
+        )
         if note := coarse_note(list(verdicts.values())):
             found.note = f"{found.note}; {note}" if found.note else note
         for p in new:
@@ -668,7 +670,9 @@ class FindExamplesTool:
         left = len(fresh) - len(picked)
         notes = [f"{left} more checked yes results of {src.handle} left (call again for more)"] if left else []
         if recheck and search.concept_card is not None:  # _run refuses a search without one
-            verdicts = await check_places(ctx, search.id, search.concept_card, new)
+            verdicts = await check_places(
+                ctx, search.id, search.concept_card, new, year=check_time(search, example=True).year
+            )
             if note := coarse_note(list(verdicts.values())):
                 notes.append(note)
             for p in new:

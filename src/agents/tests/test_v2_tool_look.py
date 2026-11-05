@@ -208,8 +208,8 @@ async def test_haiku_checker_chip_uses_the_check_pipeline():
     assert stored == [chip["chip_id"]]  # the app can show what the agent saw
 
     class Sentinel2(FakeChipSource):
-        async def outlined_chip(self, lon, lat, geometry, size_m, px):
-            return await super().outlined_chip(lon, lat, geometry, size_m, px) | {"native_gsd_m": 10.0}
+        async def outlined_chip(self, lon, lat, geometry, size_m, px, year=None):
+            return await super().outlined_chip(lon, lat, geometry, size_m, px, year) | {"native_gsd_m": 10.0}
 
     checker = HaikuChecker(FakeMeter(), Sentinel2(), s)
     chip = await checker.chip(item, 1500.0, s.chip_px_wide)

@@ -307,6 +307,10 @@ class LookIn(ToolIn):
     search_id: str = Field(pattern=HANDLE)
     places: list[str] = Field(default_factory=list, max_length=LOOK_PER_CALL, description="Refs to look at: e7, r4.78")
     size_m: int | None = Field(None, ge=200, le=2000, description="Image width in metres; default: the place's size")
+    year: int | None = Field(
+        None, ge=2017, le=2025, description="Photos taken within a year of this year; default: the year the search "
+        "looks at (a change round: a before and an after photo)",
+    )  # fmt: skip
     relabel: list[LookLabel] = Field(
         default_factory=list, max_length=20, description="Your own label for places you looked at in this message"
     )
@@ -321,6 +325,8 @@ class Looked(BaseModel):
     m_per_px: float | None = None  # the smallest detail the image shows
     size_m: float | None = None
     captured: str | None = None  # "2023-06" (None: unknown, e.g. Esri)
+    year: int | None = None  # the year asked for (None: the newest image)
+    side: Literal["before", "after"] | None = None  # a change round's pair
     tier: Tier = Tier.unchecked  # the label that counts now
     label_by: str | None = None  # haiku | agent | user
     reason: str | None = None  # that label's reason

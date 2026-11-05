@@ -247,8 +247,8 @@ class CachingChipSource(FakeChipSource):
         super().__init__()
         self.cache: dict[str, bytes] = {}
 
-    async def outlined_chip(self, lon, lat, geometry, size_m, px):
-        chip = await super().outlined_chip(lon, lat, geometry, size_m, px)
+    async def outlined_chip(self, lon, lat, geometry, size_m, px, year=None):
+        chip = await super().outlined_chip(lon, lat, geometry, size_m, px, year)
         self.cache[str(chip["chip_id"])] = chip["image_bytes"]
         return chip
 
@@ -282,8 +282,8 @@ async def test_verdicts_name_the_imagery_and_coarse_images_are_reported():
             super().__init__()
             self.s2_at = s2_at
 
-        async def outlined_chip(self, lon, lat, geometry, size_m, px):
-            chip = await super().outlined_chip(lon, lat, geometry, size_m, px)
+        async def outlined_chip(self, lon, lat, geometry, size_m, px, year=None):
+            chip = await super().outlined_chip(lon, lat, geometry, size_m, px, year)
             if (lon, lat) == self.s2_at:
                 return chip | {"source": "sentinel2", "native_gsd_m": 10.0, "effective_gsd_m": 10.0}
             return chip | {"source": "naip"}
@@ -309,8 +309,8 @@ async def test_wide_chips_get_1024_px_unless_the_source_is_coarse(source, native
     from PIL import Image
 
     class Src(FakeChipSource):
-        async def outlined_chip(self, lon, lat, geometry, size_m, px):
-            chip = await super().outlined_chip(lon, lat, geometry, size_m, px)
+        async def outlined_chip(self, lon, lat, geometry, size_m, px, year=None):
+            chip = await super().outlined_chip(lon, lat, geometry, size_m, px, year)
             return chip | {"source": source, "native_gsd_m": native, "effective_gsd_m": max(native, size_m / px)}
 
     meter, stored = RecordingMeter(), {}

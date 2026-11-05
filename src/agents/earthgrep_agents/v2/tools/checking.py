@@ -8,19 +8,24 @@ stays in raw_label, the reason in cap_reason. On sharp images, and for search re
 
 from collections import Counter
 from datetime import UTC, datetime
+from typing import NamedTuple
 from uuid import UUID
 
 from earthgrep.agent_schemas import (
+    YEAR,
     CheckBias,
     CheckLabel,
     CheckResultData,
     ConceptCard,
+    Direction,
     EventType,
     Label,
     LabelSource,
     LlmPurpose,
     Place,
     PlaceOrigin,
+    Round,
+    Search,
     new_id,
 )
 from earthgrep_agents.v2.api import CheckItem, CheckRequest, CheckVerdict, ToolContext
@@ -63,6 +68,32 @@ def lenient(v: CheckVerdict, place: Place) -> CheckVerdict:
     return v
 
 
+class CheckTime(NamedTuple):
+    """The time a check looks at (CheckRequest's year, year_from, direction)."""
+
+    year: int | None = None
+    year_from: int | None = None
+    direction: Direction | None = None
+
+
+def check_time(search: Search, rnd: Round | None = None, example: bool = False) -> CheckTime:
+    """The time a check looks at. A change round's results: the before/after pair. An example: the year its thing
+    must be seen in (a change: the later year when gained, the earlier one when lost, as change_scan's anchor).
+    Otherwise the round's or the search's year. The newest year (YEAR) stays year None: the newest image, as before
+    older years existed."""
+    if rnd is not None and rnd.change is not None and rnd.year_from is not None:
+        if not example:
+            return CheckTime(rnd.year, rnd.year_from, rnd.change.direction)
+        year = rnd.year_from if rnd.change.direction == "lost" else rnd.year
+    elif rnd is not None:
+        year = rnd.year
+    elif search.time_kind == "change" and search.direction == "lost" and search.year_from is not None:
+        year = search.year_from
+    else:
+        year = search.year
+    return CheckTime(None if year == YEAR else year)
+
+
 def chip_url(chip_id: str | None) -> str | None:
     return f"/api/v1/chips/{chip_id}" if chip_id else None
 
@@ -76,9 +107,13 @@ async def check_places(
     bias: CheckBias = CheckBias.none,
     exclude: list[str] | None = None,
     round_id: UUID | None = None,
+    year: int | None = None,
+    year_from: int | None = None,
+    direction: Direction | None = None,
 ) -> dict[UUID, CheckVerdict]:
     """Checks the places, streams a check_result event per answer and stores one Label per answered place (a place
-    without an answer keeps no new label: it shows as unchecked). Returns the verdicts by place id."""
+    without an answer keeps no new label: it shows as unchecked). Returns the verdicts by place id. year, year_from,
+    direction: the time checked (check_time; CheckRequest)."""
     if not places:
         return {}
     by_id = {p.id: p for p in places}
@@ -87,6 +122,9 @@ async def check_places(
         items=[CheckItem(place_id=p.id, lon=p.lon, lat=p.lat, geometry=p.geometry) for p in places],
         bias=bias,
         exclude=exclude or [],
+        year=year,
+        year_from=year_from,
+        direction=direction,
     )
 
     relax = ctx.settings.check_lenient_examples
