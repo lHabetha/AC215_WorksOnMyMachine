@@ -39,6 +39,7 @@ from earthgrep.agent_schemas import (
 )
 from earthgrep.runlog import get_logger
 from earthgrep_agents.v2.api import BudgetExceeded, GateVerdict, Tool, ToolContext, ToolResult
+from earthgrep_agents.v2.easter_eggs import easter_egg
 from earthgrep_agents.v2.gates import Phase, phase, refusal_result, run_gates
 from earthgrep_agents.v2.prompting import chat_state, prompt_version, system_prompt, user_turn
 from earthgrep_agents.v2.registry import ToolRegistry, default_registry
@@ -339,6 +340,9 @@ async def run_message(
 ) -> FinalData:
     """Runs one agent turn and emits its `final` event. Raises LLMUnavailable when Anthropic cannot be reached."""
     t0 = time.monotonic()
+    egg = await easter_egg(ctx, text)  # "find Waldo" (Linus 5 Nov): answered without the agent; else no change
+    if egg is not None:
+        return egg
     turn = Turn(ctx, steps, registry or default_registry())
     searches = await ctx.store.list_searches(ctx.chat_id)
     ctx.handles.update({s.handle: s.id for s in searches})

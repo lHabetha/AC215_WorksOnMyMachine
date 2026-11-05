@@ -870,6 +870,7 @@ export interface components {
             new_search: boolean;
             cost_usd?: number | null;
             elapsed_s?: number | null;
+            easter_egg?: string | null;
         } & {
             [key: string]: unknown;
         };

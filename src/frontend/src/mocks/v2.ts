@@ -10,6 +10,7 @@ import places500 from "./fixtures/v2/places-500.json";
 import question from "./fixtures/v2/question.json";
 import refined from "./fixtures/v2/refined.json";
 import report from "./fixtures/v2/report.json";
+import waldo from "./fixtures/v2/waldo.json";
 import reportCsv from "./fixtures/v2/files/earthgrep-golf-courses-round-1.csv?raw";
 import reportPdf from "./fixtures/v2/files/earthgrep-golf-courses-round-1.pdf?inline";
 
@@ -22,12 +23,14 @@ export const FIXTURES = {
   "cant-answer": cantAnswer,
   "places-500": places500,
   report,
+  waldo,
 } as unknown as Record<string, Fixture>;
 export type FixtureName = keyof typeof FIXTURES;
 
 /** Which recorded job answers a message. A follow-up in a chat that already searched replays the refined round. */
 export function pickFixture(text: string, followUp: boolean): FixtureName {
   const t = text.toLowerCase();
+  if (/waldo|wally/.test(t)) return "waldo"; // the easter egg (the real agent asks Haiku after this pre-check)
   if (/\bgeorgia\b/.test(t)) return "question";
   if (/kenya|africa|moon|antarctica/.test(t)) return "cant-answer";
   if (/\b500\b|show (me )?(all|everything)/.test(t)) return "places-500";

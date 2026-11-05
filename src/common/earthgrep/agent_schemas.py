@@ -791,6 +791,7 @@ class FinalData(EventData):
     new_search: bool = False
     cost_usd: float | None = None
     elapsed_s: float | None = None
+    easter_egg: str | None = None  # "waldo": the frontend plays that egg (agents v2/easter_eggs.py); else None
 
 
 EVENT_DATA: dict[EventType, type[EventData]] = {
