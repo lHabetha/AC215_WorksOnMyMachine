@@ -1,0 +1,249 @@
+{
+  "uid": "eg-hosts",
+  "title": "Earthgrep / Hosts",
+  "tags": [
+    "earthgrep",
+    "monitoring"
+  ],
+  "schemaVersion": 41,
+  "version": 1,
+  "editable": false,
+  "timezone": "utc",
+  "refresh": "1m",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "timepicker": {
+    "refresh_intervals": [
+      "1m",
+      "5m",
+      "15m",
+      "1h"
+    ]
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "instance_id",
+        "label": "EC2 instance ID",
+        "type": "textbox",
+        "current": {
+          "text": "set-instance-id",
+          "value": "set-instance-id"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "text",
+      "title": "Host metrics",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 5
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**TEAM OPERATIONS \u00b7 UTC.** Read-only views; no raw prompts, emails, secrets or traces. App/dev are separate sources. A query failure is not a healthy zero. Select an EC2 instance ID. Memory/disk require the optional CloudWatch agent. Local preview has no AWS credentials: CloudWatch panels will show an unavailable/error state, not fabricated metrics."
+      },
+      "id": 1
+    },
+    {
+      "id": 2,
+      "title": "CPU utilization",
+      "type": "timeseries",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "eg-cloudwatch"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "noValue": "No data"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "eg-cloudwatch"
+          },
+          "region": "us-west-2",
+          "namespace": "AWS/EC2",
+          "metricName": "CPUUtilization",
+          "dimensions": {
+            "InstanceId": [
+              "$instance_id"
+            ]
+          },
+          "statistic": "Average",
+          "period": "300",
+          "matchExact": false,
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Memory used",
+      "type": "timeseries",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "eg-cloudwatch"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 5,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "noValue": "No data"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "eg-cloudwatch"
+          },
+          "region": "us-west-2",
+          "namespace": "Earthgrep/Host",
+          "metricName": "mem_used_percent",
+          "dimensions": {
+            "InstanceId": [
+              "$instance_id"
+            ]
+          },
+          "statistic": "Average",
+          "period": "300",
+          "matchExact": false,
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Root disk used",
+      "type": "timeseries",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "eg-cloudwatch"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "noValue": "No data"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "eg-cloudwatch"
+          },
+          "region": "us-west-2",
+          "namespace": "Earthgrep/Host",
+          "metricName": "disk_used_percent",
+          "dimensions": {
+            "InstanceId": [
+              "$instance_id"
+            ],
+            "path": [
+              "/"
+            ]
+          },
+          "statistic": "Average",
+          "period": "300",
+          "matchExact": false,
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "EC2 status checks failed",
+      "type": "timeseries",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "eg-cloudwatch"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 13,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No data"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "eg-cloudwatch"
+          },
+          "region": "us-west-2",
+          "namespace": "AWS/EC2",
+          "metricName": "StatusCheckFailed",
+          "dimensions": {
+            "InstanceId": [
+              "$instance_id"
+            ]
+          },
+          "statistic": "Average",
+          "period": "300",
+          "matchExact": false,
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0
+        }
+      ]
+    }
+  ],
+  "links": [
+    {
+      "type": "dashboards",
+      "tags": [
+        "earthgrep"
+      ],
+      "asDropdown": false,
+      "includeVars": true,
+      "keepTime": true
+    }
+  ]
+}

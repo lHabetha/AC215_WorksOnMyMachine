@@ -1,5 +1,12 @@
 # EARTHGREP — shared context for the team's AI agents
 
+> **Monitoring status (5 Nov 2026, review branch, not merged):** `nic/monitoring-dashboard` adds Grafana monitoring,
+> restricted database views and cached AWS summaries. Nic authorized the separate `earthgrep-monitoring/prod` stack:
+> 38 new AWS resources, zero existing resources changed; CloudTrail delivery and GuardDuty enabled. Restricted views
+> exist in dev, plus an isolated monitoring database. Main `earthgrep/prod` is untouched. Host software installation
+> is deferred to avoid extra persistent server load; local live access uses SSM and restricted encrypted credentials.
+> See D35 and `infra/aws/monitoring/README.md`; source code is not yet merged, and memory/disk metrics remain unavailable.
+
 > **Superseded for MS2 (20 Oct 2026):** this file describes the MS1-era plan (probes, multi-tier ANN, DVC, Cloud Run).
 > What was actually built and why is in [`ms2/ground-truth.md`](ms2/ground-truth.md) (section 14 lists what changed).
 > The status line below starts with v6 (29 Oct, search agent v2); from v5 on it is the MS1-era record: v3.1 of 14 Oct plus the probe work (tests 9–13, PR #9).

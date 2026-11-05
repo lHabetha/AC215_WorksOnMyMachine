@@ -1,0 +1,2 @@
+# Docker and Linux shell entrypoints must also work from Windows checkouts.
+*.sh text eol=lf
