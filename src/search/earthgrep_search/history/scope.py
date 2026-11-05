@@ -3,7 +3,8 @@
 POST /v1/change with a scope_id (a mask stored by POST /v1/scopes, on any layer) reads only the store rows of cells
 inside the polygon. Store rows are in trajectory-cluster order, which says nothing about place, so each store region
 gets the block grid the masks use (earthgrep_search.scopegrid: its rows sorted by 2.56 km block, 4 bytes per row),
-built on first use of the region and kept under <scopes_dir>/history/<build_id>/grid/. A polygon is rasterized at
+built for every region in a start-up thread once the store loads (StoreScopes.warm; a request that comes first builds
+its own regions) and kept under <scopes_dir>/history/<build_id>/grid/. A polygon is rasterized at
 block size, the rows of those blocks are tested exactly (scopes.inside, the masks' rule), and the result, sorted row
 numbers per store region, is kept under <scopes_dir>/history/<build_id>/<id>/ for the next query on that polygon.
 HistoryStore.change(rows=...) then reads only those rows of each cluster block, so a county reads its own rows, not
@@ -17,13 +18,14 @@ year. Grids and row lists of an older store build are deleted when a new one is 
 import json
 import shutil
 import threading
+import time
 from pathlib import Path
 
 import numpy as np
 
 from earthgrep.runlog import get_logger
 from earthgrep_search.history.store import HistoryStore
-from earthgrep_search.scopegrid import candidate_rows, load_grid, write_grid
+from earthgrep_search.scopegrid import candidate_rows, clean_stale, load_grid, write_grid
 from earthgrep_search.scopes import CHUNK_CELLS, ScopeTooBig, inside, polygon, scope_id
 from earthgrep_search.sites import unpack_ids
 
@@ -36,6 +38,7 @@ class StoreScopes:
         self.lock = threading.Lock()
         self.grid_locks: dict[tuple[str, str], threading.Lock] = {}
         self.pruned: set[str] = set()
+        self.progress: dict | None = None  # warm(): {build_id, regions, built, done}, for /health
 
     def dir(self, hist: HistoryStore) -> Path:
         with self.lock:
@@ -45,6 +48,30 @@ class StoreScopes:
                     if old.is_dir() and old.name != hist.build_id:
                         shutil.rmtree(old, ignore_errors=True)
         return self.root / hist.build_id
+
+    def warm(self, hist: HistoryStore, stop: threading.Event | None = None) -> None:
+        """Build every store region's grid once per store build, largest region first (a start-up thread after the
+        store loads: ~30 s per 48 M rows, so a region of 100 M+ rows no longer costs the first scoped /v1/change on it
+        a minute or more). A request that needs a region meanwhile waits for its build if it is running, or builds it
+        itself (the region's lock: never twice). Temp files an interrupted build left are deleted first."""
+        out = self.dir(hist) / "grid"
+        gone = clean_stale(out)
+        if gone:
+            log.info("history grid temp files deleted", extra={"files": len(gone), "dir": str(out)})
+        todo = sorted(hist.regions, key=lambda r: -hist.rows[r])
+        self.progress = {"build_id": hist.build_id, "regions": len(todo), "built": 0, "done": False}
+        t0 = time.time()
+        for r in todo:
+            if stop is not None and stop.is_set():
+                return
+            try:
+                self.grid(hist, r)
+            except Exception as e:  # the request on this region builds it again (and reports a failure)
+                log.error("history grid failed", extra={"region": r, "error": repr(e)})
+                continue
+            self.progress["built"] += 1
+        self.progress["done"] = True
+        log.info("history grids ready", extra=self.progress | {"seconds": round(time.time() - t0, 1)})
 
     def grid(self, hist: HistoryStore, region: str) -> tuple:
         """The store region's block grid (scopegrid.load_grid), built first if missing (one build at a time)."""

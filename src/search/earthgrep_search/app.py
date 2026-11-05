@@ -76,7 +76,7 @@ from earthgrep_search.remote import (
 from earthgrep_search.scopes import ScopeStore, ScopeTooBig
 from earthgrep_search.settings import SearchSettings
 from earthgrep_search.sites import make_sites
-from earthgrep_search.vectors import VectorReader
+from earthgrep_search.vectors import SharedBlocks, VectorReader
 
 LAYER = "l40-2024"
 LR_DISCONNECT_POLL_S = 0.5  # how often a running /v1/lr checks that its client is still there
@@ -287,11 +287,15 @@ class State:
         self.layers: dict[str, tuple[Build, Scanner]] = {}  # every loaded layer, the default one included
         self.remote: dict[str, Mirror] = {}  # layers only in the store, opened on first use
         # the disk all mirrors share: a cap and a free-space floor, least recently used pages evicted
-        self.mirrors = MirrorCache(int(settings.mirror_max_gb * 1e9), int(settings.mirror_min_free_gb * 1e9))
+        self.mirrors = MirrorCache(
+            int(settings.mirror_max_gb * 1e9), int(settings.mirror_min_free_gb * 1e9), root=settings.mirror_root
+        )
         self.layer_lock = threading.Lock()
         self.error: str | None = None
         self.readers: dict[str, VectorReader] = {}
         self.readers_lock = threading.Lock()
+        # one RAM and disk budget for the readers of every layer but the default one (settings.block_cache_other_*)
+        self.other_blocks = SharedBlocks(settings.block_cache_other_ram, settings.block_cache_other_disk_gb)
         self.vectors = self.reader(settings.layer)
         self.scopes = (
             ScopeStore(settings.scopes_root, settings.scope_max_cells, settings.scope_max_read_cells)
@@ -320,8 +324,31 @@ class State:
                     disk_gb=s.block_cache_disk_gb,
                     threads=s.read_threads,
                     band_threads=s.band_threads,
+                    shared=None if layer == s.layer else self.other_blocks,
+                    index_dir=s.cache_root,  # one copy of the tile index (all years) for every reader
                 )
             return self.readers[layer]
+
+    def trim_other_blocks(self) -> None:
+        """Count the block caches that other layers' readers left on disk (also of layers not opened yet, e.g. 40 GB
+        each from before the shared budget) against that budget, and trim them to it (start-up thread)."""
+        s, root = self.settings, self.settings.cache_root
+        mine = self.vectors.blocks.disk_dir
+        for d in [*sorted(root.glob("l*-*/aef-blocks-l*")), *sorted(root.glob("aef-blocks-l*"))]:
+            if d.is_dir() and d != mine and (d.parent == root or LAYER_RE.match(d.parent.name)):
+                self.other_blocks.disk.add(d)
+        t0 = time.time()
+        try:
+            before = self.other_blocks.disk.used()
+            self.other_blocks.disk.evict()
+        except OSError as e:  # the next fetch of an other layer evicts again
+            log.error("block cache trim failed", extra={"error": repr(e)})
+            return
+        log.info(
+            "other layers' block caches trimmed",
+            extra={"bytes_before": before, "cap_gb": s.block_cache_other_disk_gb}
+            | {"seconds": round(time.time() - t0, 1)},
+        )
 
     def load(self) -> None:
         """Load the build (retrying while it is missing), start and warm the scan processes."""
@@ -357,12 +384,13 @@ class State:
 
     def load_history(self) -> None:
         """The change store, if configured; retried every minute while its manifest is missing (the box copies it
-        from S3 after boot, infra/aws/search/vm/history-sync.sh). Until then /v1/change keeps its exact path."""
+        from S3 after boot, infra/aws/search/vm/history-sync.sh). Until then /v1/change keeps its exact path. Then,
+        with scopes on, every store region's grid for scope_id (StoreScopes.warm, same thread)."""
         s = self.settings
         while s.history_dirs and not self.stop.is_set():
             try:
                 self.history = HistoryStore(s.history_dirs, s.history_threads)
-                return
+                break
             except FileNotFoundError:
                 pass
             except Exception as e:  # a broken store: log it, keep retrying (a new copy may land)
@@ -370,6 +398,11 @@ class State:
                     "history store load failed", extra={"dirs": [str(d) for d in s.history_dirs], "error": repr(e)}
                 )
             self.stop.wait(60)
+        if self.history is not None and self.scopes is not None:  # scope_id needs /v1/scopes: grids before asked
+            try:
+                self.store_scopes.warm(self.history, self.stop)
+            except Exception as e:  # requests build the grids they need
+                log.error("history grids failed", extra={"error": repr(e)})
 
     def warm_scopes(self) -> None:
         """Exact region extents of every local layer for scope masks (once per build, cached on disk)."""
@@ -446,6 +479,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     app.state.search = state
     threading.Thread(target=state.load, name="index-load", daemon=True).start()
     threading.Thread(target=state.load_history, name="history-load", daemon=True).start()
+    threading.Thread(target=state.trim_other_blocks, name="block-trim", daemon=True).start()
     if settings.prefetch_tile_index:
         threading.Thread(target=state.prefetch_tiles, name="tile-index", daemon=True).start()
     yield
@@ -475,7 +509,12 @@ def health() -> dict:
     out["layers"] = sorted(k for k in st.layers if k not in st.remote)
     out["remote_layers"] = sorted(st.remote)
     h = st.history
-    out["history"] = {"build_id": h.build_id, "years": h.years, "regions": len(h.regions)} if h else None
+    hist: dict[str, Any] | None = None
+    if h:
+        hist = {"build_id": h.build_id, "years": h.years, "regions": len(h.regions)}
+        if st.store_scopes.progress is not None:  # StoreScopes.warm: built / regions / done
+            hist["scope_grids"] = dict(st.store_scopes.progress)
+    out["history"] = hist
     if st.remote:
         out["mirror"] = st.mirrors.stats()
     if st.error and not b:
@@ -681,6 +720,13 @@ def _regions(build: Build, names: list[str]) -> list[int]:
         raise HTTPException(422, msg) from e
 
 
+def _cache_full(e: CacheFull) -> HTTPException:
+    """503 for a full S3 mirror; Retry-After only when running queries pin it (transient: the agent retries a 503
+    with Retry-After once), never at the disk's free-space floor or past the cap, where a retry does not help."""
+    headers = {"Retry-After": str(e.retry_after)} if e.reason == "pinned" and e.retry_after else None
+    return HTTPException(503, str(e), headers=headers)
+
+
 def _fetch(
     st: State,
     mirror: Mirror | None,
@@ -698,7 +744,7 @@ def _fetch(
     except TooMuchData as e:
         raise HTTPException(422, f"{e}; name fewer regions or lower scan_fraction") from e
     except CacheFull as e:
-        raise HTTPException(503, str(e)) from e
+        raise _cache_full(e) from e
 
 
 def _fetch_ids(st: State, mirror: Mirror, build: Build, regions: list[int], lease: Lease) -> dict:
@@ -708,7 +754,7 @@ def _fetch_ids(st: State, mirror: Mirror, build: Build, regions: list[int], leas
     except TooMuchData as e:
         raise HTTPException(422, f"{e}; a smaller polygon or a layer on local disk") from e
     except CacheFull as e:
-        raise HTTPException(503, str(e)) from e
+        raise _cache_full(e) from e
 
 
 def v2_top(s: SearchSettings, k_sites: int) -> int:

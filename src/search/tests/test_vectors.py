@@ -4,7 +4,7 @@ from pyproj import Transformer
 from shapely.geometry import box, mapping
 
 from earthgrep.aef import DIM, MASKED, decode
-from earthgrep_search.vectors import TileGeo, VectorReader, locate_cells, sample_polygon
+from earthgrep_search.vectors import SharedBlocks, TileGeo, VectorReader, locate_cells, sample_polygon
 
 
 def test_locate_cells_uses_the_zone_band_of_the_cell_centre():
@@ -196,3 +196,24 @@ def test_block_cache_refetches_a_block_evicted_after_exists(tmp_path, monkeypatc
     got = vr.blocks.get_many([b])  # exists() saw the file, load() did not: read it from the source again
     assert got[b][0, 0].tolist() == list(range(1, DIM + 1))
     assert len(calls) == 2 * DIM
+
+
+def test_readers_share_one_ram_and_disk_budget(tmp_path, monkeypatch):
+    """Readers of several years with a SharedBlocks: their RAM and disk together stay within the one budget."""
+    block = 8 * 8 * DIM + 128  # one small .npy
+    shared = SharedBlocks(ram_blocks=2, disk_gb=3 * block / 1e9)
+    readers = [VectorReader(tmp_path / f"l40-{y}", year=y, ram_blocks=99, disk_gb=99, shared=shared) for y in (17, 18)]
+    for vr in readers:
+        _small_blocks(vr, monkeypatch)
+        assert vr.blocks.disk_bytes == shared.disk.bytes
+    for rnd in range(3):
+        for vr in readers:
+            vr.blocks.get_many([(f"u{vr.year}", rnd, c) for c in range(2)])
+    assert len(shared.ram) == 2  # not 2 per reader
+    on_disk = [f for vr in readers if vr.blocks.disk_dir for f in vr.blocks.disk_dir.glob("*.npy")]
+    assert 1 <= len(on_disk) <= 3  # 12 fetched, at most 3 kept over both readers
+    assert shared.disk.used() <= shared.disk.bytes
+    # a reader without the shared budget keeps its own
+    own = VectorReader(tmp_path / "own", ram_blocks=1, disk_gb=1)
+    assert own.blocks.ram is not shared.ram
+    assert own.blocks.disk is not shared.disk

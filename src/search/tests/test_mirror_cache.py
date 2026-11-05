@@ -112,8 +112,11 @@ def test_pinned_pages_are_never_evicted(store, tmp_path):
     with cache.lease() as lease:  # a running scan of 2017
         m17.fetch(b17, p17, lease=lease)
         pinned = {k: st.have.copy() for k, st in m17.regions.items()}
-        with pytest.raises(CacheFull):
+        with pytest.raises(CacheFull) as full:
             m18.fetch(b18, p18)
+        assert full.value.reason == "pinned"  # transient: the app sends Retry-After
+        assert full.value.retry_after == remote.RETRY_AFTER_S
+        assert "pinned by running queries" in str(full.value)
         assert {k: st.have.copy() for k, st in m17.regions.items()}.keys() == pinned.keys()
         for k, st in m17.regions.items():
             np.testing.assert_array_equal(st.have, pinned[k])  # nothing of the pinned scan was touched
@@ -136,8 +139,11 @@ def test_free_space_floor(store, tmp_path):
     got = m17.fetch(b17, plan(b17, -q, b17.region_index(["US"]), 0.5, 0))
     assert got["evicted"] > 0  # made room to stay above the floor
     free["bytes"] = 10_000  # below the floor even with the cache empty
-    with pytest.raises(CacheFull):
+    with pytest.raises(CacheFull) as full:
         m17.fetch(b17, plan(b17, q, b17.region_index(["US"]), 1.0, 0))
+    assert full.value.reason == "floor"  # a retry does not help: no Retry-After
+    assert full.value.retry_after is None
+    assert "free-space floor is reached" in str(full.value)
 
 
 def test_scans_stay_exact_while_another_layer_evicts(store, tmp_path):
@@ -273,3 +279,43 @@ def test_polygon_mask_on_a_remote_layer(store, tmp_path, index_writer):
     u = unpack_ids(res.best[1])
     assert ((u["row"] >= ROW0 + 5) & (u["row"] < ROW0 + 15) & (u["col"] >= 6420) & (u["col"] < 6440)).all()
     assert res.sites == ores.sites
+
+
+def test_stats_report_free_space_without_waiting_for_the_lock(tmp_path):
+    """/health reads the stats while start-up registration or an eviction holds the cache's lock: no waiting."""
+    cache = MirrorCache(max_bytes=10**9, min_free=5_000, free=lambda _p: 4_000, root=tmp_path / "mirror" / "not-yet")
+    held, done = threading.Event(), threading.Event()
+
+    def hold():
+        with cache.cond:
+            held.set()
+            done.wait(5)
+
+    t = threading.Thread(target=hold)
+    t.start()
+    held.wait(5)
+    try:
+        t0 = time.perf_counter()
+        got = cache.stats()
+        assert time.perf_counter() - t0 < 0.5
+    finally:
+        done.set()
+        t.join()
+    assert got["free_bytes"] == 4_000
+    assert got["min_free_bytes"] == 5_000
+    assert got["at_floor"] is True
+    assert got["used_bytes"] == got["reserved_bytes"] == 0
+    assert MirrorCache().stats()["free_bytes"] is None  # no root: unknown
+
+
+def test_cache_full_status_and_retry_after():
+    """503 either way (older agents); Retry-After only for the transient "pinned" case."""
+    from earthgrep_search.app import _cache_full
+
+    pinned = _cache_full(CacheFull("pinned", "pinned", remote.RETRY_AFTER_S))
+    assert pinned.status_code == 503
+    assert pinned.headers == {"Retry-After": str(remote.RETRY_AFTER_S)}
+    for reason in ("floor", "cap"):
+        e = _cache_full(CacheFull(reason, reason))
+        assert e.status_code == 503
+        assert e.headers is None

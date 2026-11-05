@@ -162,6 +162,6 @@ def test_ri_scope_grid_reads_only_near_blocks(ri, tmp_path):
     cand = scopegrid.candidate_rows(grid, parks, 40)
     assert len(cand) < 0.03 * b.cells
     got = cand[scopes.inside(scopegrid.ids_at(b, 0, cand), parks, 40)]
-    full = np.flatnonzero(scopes.inside(np.concatenate(scopes.region_ids(b, 0)), parks, 40))
+    full = np.flatnonzero(scopes.inside(np.concatenate(list(scopes.region_ids(b, 0))), parks, 40))
     assert len(full) > 1000
     assert np.array_equal(got, full)

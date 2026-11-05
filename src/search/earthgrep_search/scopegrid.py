@@ -16,7 +16,8 @@ is three passes over its ids (extent, block counts, scatter) with memory for one
 """
 
 import threading
-from collections.abc import Callable, Iterable
+import time
+from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -27,13 +28,31 @@ from earthgrep_search.index import ROW_BYTES, Build
 from earthgrep_search.sites import unpack_ids
 
 BLOCK = 64  # cells per block side
+STARTED = time.time()  # temp files older than this process were left by an earlier one (clean_stale)
 
 
-def region_ids(build: Build, r: int, chunk: int = 1 << 24) -> list[np.ndarray]:
-    """The region's cell ids in row order, in chunks of about `chunk` (ids are 8-byte aligned in .bin)."""
+def clean_stale(out: Path) -> list[Path]:
+    """Delete the temp files (.{REGION}.{thread}.perm / .npz) a build interrupted by a crash or restart left in a
+    grid directory: up to 4 bytes per row each, never renamed into place. Only files older than this process, so a
+    build running now is never touched. Returns what was deleted."""
+    gone = []
+    for f in [*Path(out).glob(".*.perm"), *Path(out).glob(".*.npz")] if Path(out).is_dir() else []:
+        try:
+            if f.stat().st_mtime < STARTED:
+                f.unlink()
+                gone.append(f)
+        except FileNotFoundError:
+            continue
+    return gone
+
+
+def region_ids(build: Build, r: int, chunk: int = 1 << 24) -> Iterator[np.ndarray]:
+    """The region's cell ids in row order, in chunks of about `chunk` (ids are 8-byte aligned in .bin). A generator:
+    one chunk (plus the next cluster's ids) is in memory at a time, not the region's (3.5-7.6 GB of ids for Texas or
+    Quebec, which a mask on a remote layer used to hold per request)."""
     words = np.memmap(build.path / f"{build.regions[r]}.bin", dtype="<u8", mode="r")
     start, n = (build.offsets[r] + build.counts[r] * 64) // 8, build.counts[r]
-    out, c0 = [], 0
+    c0 = 0
     cum = np.cumsum(n)
     while c0 < len(n):
         c1 = max(c0 + 1, int(np.searchsorted(cum, (cum[c0 - 1] if c0 else 0) + chunk)))
@@ -41,9 +60,8 @@ def region_ids(build: Build, r: int, chunk: int = 1 << 24) -> list[np.ndarray]:
         tot = int(nn.sum())
         if tot:
             idx = np.repeat(ss - np.concatenate([[0], np.cumsum(nn)[:-1]]), nn) + np.arange(tot)
-            out.append(np.asarray(words[idx]))
+            yield np.asarray(words[idx])
         c0 = c1
-    return out
 
 
 def ids_at(build: Build, r: int, rows: np.ndarray) -> np.ndarray:

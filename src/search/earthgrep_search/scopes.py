@@ -42,7 +42,7 @@ import numpy as np
 from earthgrep.grid import E0
 from earthgrep_search.index import ROW_BYTES, Build
 from earthgrep_search.scanv2 import Scope
-from earthgrep_search.scopegrid import build_grid, candidate_rows, ids_at, load_grid, region_ids
+from earthgrep_search.scopegrid import build_grid, candidate_rows, clean_stale, ids_at, load_grid, region_ids
 from earthgrep_search.sites import unpack_ids
 
 RASTER_MAX_PX = 64_000_000  # bigger zone boxes: shapely.contains_xy on the candidate cells instead
@@ -204,6 +204,7 @@ class ScopeStore:
         for old in (self.root / build.layer).glob("grid-*"):
             if old != self.grid_dir(build):
                 shutil.rmtree(old, ignore_errors=True)
+        clean_stale(self.grid_dir(build))  # temp files of a build a restart interrupted
         done = self.grid_dir(build) / "DONE"
         if done.is_file():
             return

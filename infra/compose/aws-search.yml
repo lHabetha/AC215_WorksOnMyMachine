@@ -12,7 +12,12 @@ services:
       EARTHGREP_INDEX_DIR: /mnt/index
       EARTHGREP_LAYER: "${EARTHGREP_LAYER:?}"
       EARTHGREP_STORE: "${EARTHGREP_STORE:?}"
+      # COG block cache of /v1/vectors under /cache (the search-cache volume on the 100 GB root EBS, infra/aws/search.py):
+      # 40 GB for the current year's reader, and ONE 10 GB / 8-block (512 MiB) budget shared by every other year's
+      # and level's reader (without it each older year took 40 GB and 1.5 GB of RAM: nine of them fill the disk)
       EARTHGREP_BLOCK_CACHE_DISK_GB: "40"
+      EARTHGREP_BLOCK_CACHE_OTHER_DISK_GB: "10"
+      EARTHGREP_BLOCK_CACHE_OTHER_RAM: "8"
       EARTHGREP_SCOPES: "1"   # search agent v2 polygon masks (/v1/scopes), under /mnt/index/.scopes (docs/ms2/search.md)
       # the change store for /v1/change (copied by history-sync.service, infra/aws/search/vm/history-sync.sh)
       EARTHGREP_HISTORY_DIRS: '["/mnt/index/history/current"]'

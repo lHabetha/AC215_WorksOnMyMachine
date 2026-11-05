@@ -2,6 +2,8 @@
 files, on a store built from synthetic 9-year layers; plus /v1/change answering from the store."""
 
 import json
+import os
+import threading
 import time
 
 import numpy as np
@@ -285,3 +287,45 @@ def test_v1_change_with_a_scope(monkeypatch, tmp_path, store_dir):
         assert whole["stats"]["scope_id"] is None
         assert whole["stats"]["cells_scanned"] > out["stats"]["cells_scanned"]
         assert c.post("/v1/change", json=body | {"scope_id": "sc-nope"}, headers=TOKEN).status_code == 422
+
+
+def test_store_grids_warm_in_background_once(store_dir, tmp_path, monkeypatch):
+    """StoreScopes.warm builds every region's grid (largest first) after deleting stale temp files; a request racing
+    it waits for the region's build instead of building it a second time."""
+    from earthgrep_search.history import scope as hscope
+
+    path, _ = store_dir
+    st = HistoryStore([path], threads=2)
+    ss = StoreScopes(tmp_path / "h", 10**9)
+    grid = ss.dir(st) / "grid"
+    grid.mkdir(parents=True)
+    stale = [grid / ".AA-1.12345.perm", grid / ".AA-1.12345.npz"]
+    for f in stale:
+        f.write_bytes(b"x" * 100)
+        os.utime(f, (time.time() - 3600, time.time() - 3600))  # left by an earlier process
+    fresh = grid / ".BB-1.999.perm"  # a build of this process, running now: kept
+    fresh.write_bytes(b"x")
+
+    built: list[str] = []
+    real = hscope.write_grid
+
+    def slow(name, chunks, out):
+        built.append(name)
+        time.sleep(0.3)
+        real(name, chunks, out)
+
+    monkeypatch.setattr(hscope, "write_grid", slow)
+    t = threading.Thread(target=ss.warm, args=(st,))
+    t.start()
+    time.sleep(0.1)  # warm is building the largest region now
+    rows = ss.rows(st, HBOX, ["AA-1"])  # waits for (or builds) AA-1's grid; never both
+    t.join()
+    assert sorted(built) == sorted(st.regions)  # every region exactly once
+    assert built[0] == max(st.regions, key=lambda r: st.rows[r])
+    assert not any(f.exists() for f in stale)
+    assert fresh.exists()
+    assert ss.progress == {"build_id": st.build_id, "regions": len(st.regions), "built": len(st.regions), "done": True}
+    ids = np.asarray(st.column("AA-1", "ids"))
+    assert len(rows["AA-1"]) == int(in_hbox(ids).sum())
+    ss.warm(st)  # all on disk: nothing is built again
+    assert len(built) == len(st.regions)

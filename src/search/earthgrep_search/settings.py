@@ -63,6 +63,11 @@ class SearchSettings(BaseSettings):
     cache_dir: Path | None = None  # None = data_dir / "cache"; tile index + block cache (aef-blocks/)
     block_cache_ram: int = Field(24, ge=0)  # raw int8 blocks (1024 x 1024 x 64 = 64 MiB each) kept in RAM
     block_cache_disk_gb: float = Field(20.0, ge=0)  # block cache on local disk; 0 = off
+    # The readers of every other layer (older years, other levels: /v1/vectors with `layer`, cell vectors for LR and
+    # change lines) share ONE budget instead of each taking the two above: on the search box the cache is on the
+    # 100 GB root disk, where nine older years at 40 GB each would fill it (earthgrep_search.vectors.SharedBlocks).
+    block_cache_other_ram: int = Field(8, ge=0)  # blocks (64 MiB each) in RAM over all other layers' readers
+    block_cache_other_disk_gb: float = Field(10.0, ge=0)  # disk over all other layers' readers; 0 = off
     read_threads: int = Field(16, ge=1)  # COG blocks read in parallel
     band_threads: int = Field(64, ge=1)  # band requests in flight over all those blocks (64 bands per block)
     prefetch_tile_index: bool = False  # load the AEF tile index (75 MB download once) at start-up, not on first use

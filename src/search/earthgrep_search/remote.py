@@ -24,8 +24,10 @@ Safety with the scans: the scan processes memory-map the .bin files and must nev
 (it reads as zeros, not as an error). So every request that reads a remote layer holds a Lease from fetch to the end
 of its scan: the chunks it fetched or found on disk are pinned (a count per chunk), and eviction only takes chunks
 nobody pins. A chunk is pinned before its pages are downloaded and while they are written, so a download never races
-an eviction of its own pages. If the cap cannot be met because everything else is pinned, the fetch raises CacheFull
-(HTTP 503: retry) and downloads nothing. Files are never truncated (a truncated mapping is a SIGBUS).
+an eviction of its own pages. If the cap cannot be met, the fetch raises CacheFull and downloads nothing: HTTP 503
+with Retry-After when other running queries pin the rest (transient), without it when the disk's free-space floor is
+reached by other files or the query's own data exceeds the cap (CacheFull.reason). Files are never truncated (a
+truncated mapping is a SIGBUS).
 
 Two fetches of one layer run at the same time; a page another fetch is downloading is waited for, not downloaded
 twice. A mirror of an older build or in the old format (one .have bitmap of clusters, before Nov 2026) is deleted at
@@ -227,7 +229,17 @@ class TooMuchData(ValueError):
 
 
 class CacheFull(RuntimeError):
-    """The mirror cache cannot make room: what is left is pinned by running queries, or the disk is at its floor."""
+    """The mirror cache cannot make room. `reason`: "pinned" (running queries hold what could be evicted, or other
+    downloads have reserved it: transient, retry after `retry_after` seconds), "floor" (other files on the disk leave
+    less than the free-space floor even with the cache empty), "cap" (the request alone needs more than the cap).
+    Only "pinned" carries retry_after (the app's Retry-After header; the agent retries a 503 that has one)."""
+
+    def __init__(self, msg: str, reason: str = "pinned", retry_after: int | None = None) -> None:
+        super().__init__(msg)
+        self.reason, self.retry_after = reason, retry_after
+
+
+RETRY_AFTER_S = 60  # Retry-After of a CacheFull("pinned"): about one query's time (the agent caps it at 60)
 
 
 _LIBC: list[ctypes.CDLL] = []
@@ -382,9 +394,14 @@ class MirrorCache:
     free. Least recently used chunks no lease pins are evicted to make room (module docstring)."""
 
     def __init__(
-        self, max_bytes: float = math.inf, min_free: int = 0, free: Callable[[Path], int] = free_bytes
+        self,
+        max_bytes: float = math.inf,
+        min_free: int = 0,
+        free: Callable[[Path], int] = free_bytes,
+        root: Path | None = None,
     ) -> None:
         self.max_bytes, self.min_free, self.free = max_bytes, min_free, free
+        self.root = Path(root) if root is not None else None  # where the mirrors live (stats: free space there)
         self.cond = threading.Condition()
         self.mirrors: list[Mirror] = []
         self.used = 0  # bytes of the pages on disk, all mirrors
@@ -395,17 +412,24 @@ class MirrorCache:
         return Lease(self)
 
     def register(self, mirror: Mirror) -> None:
+        """Add a new mirror. Its state is loaded (bitmaps read, unaccounted pages punched out, an old format deleted:
+        seconds per layer) before the lock is taken: nobody else sees the mirror yet, and /health's stats() and the
+        other mirrors' fetches must not wait for that."""
+        got = mirror.load_state()
         with self.cond:
             self.mirrors.append(mirror)
-            self.used += mirror.load_state()
+            self.used += got
 
-    def make_room(self, need: int, path: Path) -> int:
+    def make_room(self, need: int, path: Path, lease: Lease | None = None) -> int:
         """Under cond: evict least recently used unpinned chunks until `need` more bytes fit under the cap and above
-        the free-space floor; returns the bytes evicted. Raises CacheFull (evicting nothing) if they are not enough."""
+        the free-space floor; returns the bytes evicted. Raises CacheFull (evicting nothing) if they are not enough
+        (`lease`: the asking request's, so its own pins do not count as "running queries")."""
         if need <= 0:
             return 0
         free = self.free(path) - self.reserved
-        excess = max(self.used + self.reserved + need - self.max_bytes, self.min_free + need - free)
+        cap_excess = self.used + self.reserved + need - self.max_bytes
+        floor_excess = self.min_free + need - free
+        excess = max(cap_excess, floor_excess)
         if excess <= 0:
             return 0
         owners: list[tuple[Region, np.ndarray]] = []
@@ -414,12 +438,9 @@ class MirrorCache:
                 c = np.flatnonzero((st.cnt > 0) & (st.pins == 0))
                 if len(c):
                     owners.append((st, c))
-        if not owners or sum(int(st.cnt[c].sum()) * PAGE for st, c in owners) < excess:
-            raise CacheFull(
-                f"the S3 cache holds {self.used / 1e9:.1f} GB (cap {self.max_bytes / 1e9:.0f} GB, keeps "
-                f"{self.min_free / 1e9:.0f} GB free; {free / 1e9:.0f} GB free now) and cannot free "
-                f"{excess / 1e9:.2f} GB: the rest is in use by running queries; retry in a minute"
-            )
+        evictable = sum(int(st.cnt[c].sum()) * PAGE for st, c in owners)
+        if evictable < excess:
+            raise self._full(need, free, excess, evictable, floor_excess > cap_excess, lease)
         who = np.concatenate([np.full(len(c), i) for i, (_, c) in enumerate(owners)])
         chunk = np.concatenate([c for _, c in owners])
         when = np.concatenate([st.used[c] for st, c in owners])
@@ -436,15 +457,60 @@ class MirrorCache:
         log.info("mirror evicted", extra={"bytes": freed, "need": need, "used": self.used})
         return freed
 
+    def _full(self, need: int, free: int, excess: float, evictable: int, floor: bool, lease: Lease | None) -> CacheFull:
+        """Under cond: why make_room cannot make room. "pinned" when what other running queries pin (or downloads
+        in flight reserve) would make room once released: a retry helps. Else the disk's free-space floor (other
+        files fill the disk) or the cap (this query's own data does not fit): a retry does not."""
+        own: dict[int, np.ndarray] = {}
+        for st, c in lease.held if lease is not None else []:
+            np.add.at(own.setdefault(id(st), np.zeros(st.chunks, np.int64)), c, 1)
+        others = 0
+        for m in self.mirrors:
+            for st in m.regions.values():
+                mine = own.get(id(st))
+                others += int(st.cnt[(st.pins - mine if mine is not None else st.pins) > 0].sum()) * PAGE
+        held = (
+            f"the S3 cache holds {self.used / 1e9:.1f} GB (cap {self.max_bytes / 1e9:.0f} GB, keeps "
+            f"{self.min_free / 1e9:.0f} GB free; {free / 1e9:.0f} GB free now) and cannot free {excess / 1e9:.2f} GB"
+        )
+        if evictable + others + self.reserved >= excess and (others or self.reserved):
+            reserved = f" and {self.reserved / 1e9:.1f} GB reserved by downloads" if self.reserved else ""
+            msg = f"{held}: {others / 1e9:.1f} GB are pinned by running queries{reserved}; retry in {RETRY_AFTER_S} s"
+            return CacheFull(msg, "pinned", RETRY_AFTER_S)
+        if floor:
+            msg = (
+                f"{held}: the disk's free-space floor is reached (other files leave {free / 1e9:.1f} GB free, the "
+                f"floor is {self.min_free / 1e9:.0f} GB, this query needs {need / 1e9:.2f} GB more); free disk space "
+                "or lower EARTHGREP_MIRROR_MIN_FREE_GB"
+            )
+            return CacheFull(msg, "floor")
+        return CacheFull(f"{held}: this query's own data does not fit under the cap; name fewer regions", "cap")
+
     def stats(self) -> dict:
-        with self.cond:
-            return {
-                "used_gb": round(self.used / 1e9, 3),
-                "used_bytes": self.used,
-                "max_gb": round(self.max_bytes / 1e9, 3) if math.isfinite(self.max_bytes) else None,
-                "min_free_gb": round(self.min_free / 1e9, 3),
-                "evicted_gb": round(self.evicted / 1e9, 3),
-            }
+        """For /health: a snapshot read without the lock (start-up registration and evictions may hold it for
+        seconds; the health probe has 2 s). Plain ints, so a value may be one update old, never torn."""
+        used, reserved, evicted = self.used, self.reserved, self.evicted
+        free = None
+        if self.root is not None:
+            d = self.root
+            while not d.exists() and d != d.parent:  # the mirror directory may not exist yet
+                d = d.parent
+            try:
+                free = self.free(d)
+            except OSError:
+                free = None
+        return {
+            "used_gb": round(used / 1e9, 3),
+            "used_bytes": used,
+            "reserved_bytes": reserved,
+            "max_gb": round(self.max_bytes / 1e9, 3) if math.isfinite(self.max_bytes) else None,
+            "min_free_gb": round(self.min_free / 1e9, 3),
+            "min_free_bytes": self.min_free,
+            "free_gb": round(free / 1e9, 3) if free is not None else None,
+            "free_bytes": free,
+            "at_floor": free is not None and free - reserved <= self.min_free,  # fetches must evict (or fail: floor)
+            "evicted_gb": round(evicted / 1e9, 3),
+        }
 
 
 def prune(root: Path, keep: dict[str, str]) -> list[Path]:
@@ -624,7 +690,7 @@ class Mirror:
                 owned.append((st, take))
                 need += len(take) * PAGE
             try:
-                stats["evicted"] += self.cache.make_room(need, self.path)
+                stats["evicted"] += self.cache.make_room(need, self.path, lease)
             except CacheFull:
                 for st, take in owned:
                     st.busy[take] = False

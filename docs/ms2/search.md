@@ -273,7 +273,9 @@ $B vectors --points 20 --polygons 10 --repeat 2   # then again with --seed 7 (bl
 
 `INDEX_DIR` (default `$DATA_DIR/index`), `LAYER` (`l40-2024`), `INDEX_BUILD` (pin a build), `WORKERS` (0 = one per
 CPU), `TOP_CELLS` (20,000), `CHUNK_CELLS` (262,144), `CHANGE_MAX_CELLS` (6,000,000), `CHANGE_TOP_CELLS` (50,000), `VECTORS_SOURCE` (`gcs`), `CACHE_DIR`, `BLOCK_CACHE_RAM` (24),
-`BLOCK_CACHE_DISK_GB` (20), `READ_THREADS` (16), `BAND_THREADS` (64), `PREFETCH_TILE_INDEX`, `ALLOW_NO_TOKEN`; token
+`BLOCK_CACHE_DISK_GB` (20; both for the default layer's reader), `BLOCK_CACHE_OTHER_RAM` (8 blocks) and
+`BLOCK_CACHE_OTHER_DISK_GB` (10: ONE budget shared by the readers of every other layer, older years and other levels;
+start-up trims what they left on disk to it), `READ_THREADS` (16), `BAND_THREADS` (64), `PREFETCH_TILE_INDEX`, `ALLOW_NO_TOKEN`; token
 `SEARCH_INTERNAL_TOKEN`.
 
 ## Search agent v2 additions (P16–P21)
