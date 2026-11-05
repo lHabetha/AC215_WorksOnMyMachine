@@ -20,4 +20,3 @@ INSERT INTO query_runs(job_id,session_id,text,status,user_id,cost_usd,created_at
  ('fixture-done','PRIVATE session','PRIVATE prompt','failed','fixture-user-a',99,now()-interval '2h',now()-interval '119 minutes'),
  ('fixture-legacy','PRIVATE session','PRIVATE prompt','done','fixture-user-b',0.07,now()-interval '4h',now()-interval '239 minutes'),
  ('fixture-legacy-unknown','PRIVATE session','PRIVATE prompt','failed',NULL,NULL,now()-interval '5h',now()-interval '299 minutes');
-
