@@ -25,7 +25,6 @@ import numpy as np
 from earthgrep.agent_schemas import (
     CHANGE_LINE_PERCENTILE,
     MAX_BEST_CELLS,
-    MAX_POTENTIAL,
     MIN_EXAMPLES,
     SAME_THING_COS,
     YEAR,
@@ -57,6 +56,7 @@ from earthgrep.runlog import get_logger
 from earthgrep.search_v2 import (
     ChangeCondition,
     ChangeRequest,
+    ChangeResponse,
     ScanRule,
     ScanStats,
     SearchV2Request,
@@ -237,19 +237,6 @@ def scope_regions(scope: Scope, most: int | None = None) -> list[str]:
     return scope.regions
 
 
-def inside(sites: list[SiteV2], geometry: dict | None, k: int) -> tuple[list[SiteV2], list[str]]:
-    """Polygon scopes searched by region (older years and change have no masks yet): the sites inside, best k."""
-    if not geometry:
-        return sites[:k], []
-    from shapely.geometry import Point, shape
-    from shapely.prepared import prep
-
-    poly = prep(shape(geometry))
-    keep = [s for s in sites if poly.contains(Point(s.lon, s.lat))]
-    warn = [f"{len(keep)} of the {len(sites)} places found in the enclosing regions lie inside the area"]
-    return keep[:k], warn if len(keep) < k else []
-
-
 async def older_year_scan(
     ctx: ToolContext, search: Search, scope: Scope, examples: list[Place], labels: list[Label]
 ) -> RoundScan:
@@ -258,13 +245,16 @@ async def older_year_scan(
     found = await existed_in(ctx, scope, examples, [scope.year])
     need_existing(found, str(scope.year), len(examples))
     m = unit_mean([found.vectors[scope.year][str(p.id)] for p in found.kept], len(examples))
-    poly = scope.polygon if scope.kind == "polygon" else None
-    req = SearchV2Request(
-        regions=scope_regions(scope), layer=layer_name(scope.resolution_m, scope.year), vector=m,
-        k_sites=MAX_POTENTIAL if poly else search.potential_results, scan_rule=ScanRule.base, return_cells=True,
-    )  # fmt: skip
-    resp = await ctx.search.search(req)
-    sites, warnings = inside(resp.sites, poly, search.potential_results)
+
+    async def scan(scope_id: str | None) -> SearchV2Response:
+        req = SearchV2Request(
+            regions=scope_regions(scope), scope_id=scope_id, layer=layer_name(scope.resolution_m, scope.year),
+            vector=m, k_sites=search.potential_results, scan_rule=ScanRule.base, return_cells=True,
+        )  # fmt: skip
+        return await ctx.search.search(req)
+
+    resp = await scan_in_scope(ctx, scope, scan)  # a polygon's mask works on every year's layer
+    sites, warnings = resp.sites, []
     if found.dropped:
         warnings.append(f"{len(found.dropped)} of {len(examples)} examples did not exist yet in {scope.year}: left out")
     return RoundScan(direction=m, sites=sites, stats=resp.stats, warnings=warnings, example_ids=found.kept)
@@ -338,25 +328,29 @@ async def change_scan(
     anchor = b if direction == "gained" else a
     q = unit_mean([found.vectors[anchor][str(p.id)] for p in found.kept], len(examples))
     line_from, line_to = await change_lines(ctx, scope, np.asarray(q), found.kept, [a, b])
-    poly = scope.polygon if scope.kind == "polygon" else None
     conditions, was_min, was_dropped = [], None, 0
     if was is not None:
         cond, was_min, was_dropped = await was_condition(ctx, scope, was, a if was.year == "earlier" else b)
         conditions.append(cond)
-    req = ChangeRequest(
-        vector=q, layer_from=layer_name(scope.resolution_m, a), layer_to=layer_name(scope.resolution_m, b),
-        direction=direction, line_from=line_from, line_to=line_to, regions=scope_regions(scope, MAX_CHANGE_REGIONS),
-        k_sites=MAX_POTENTIAL if poly else search.potential_results, conditions=conditions,
-    )  # fmt: skip
-    resp = await ctx.search.change(req)
-    every = [
+
+    async def run(scope_id: str | None) -> ChangeResponse:
+        req = ChangeRequest(
+            vector=q, layer_from=layer_name(scope.resolution_m, a), layer_to=layer_name(scope.resolution_m, b),
+            direction=direction, line_from=line_from, line_to=line_to,
+            regions=scope_regions(scope, None if scope_id else MAX_CHANGE_REGIONS), scope_id=scope_id,
+            k_sites=search.potential_results, conditions=conditions,
+        )  # fmt: skip
+        return await ctx.search.change(req)
+
+    resp = await scan_in_scope(ctx, scope, run)  # a polygon: only its cells' store rows are read
+    sites = [
         SiteV2(
             site_id=c.site_id, lon=c.lon, lat=c.lat, similarity=c.change, cell_count=c.cell_count, area_m2=c.area_m2,
             region=c.region, bbox=c.bbox,
         )
         for c in resp.sites
     ]  # fmt: skip
-    sites, warnings = inside(every, poly, search.potential_results)
+    warnings: list[str] = []
     if found.dropped:
         warnings.append(
             f"{len(found.dropped)} of {len(examples)} examples were not the same thing in {a} and {b}: left out"
@@ -369,7 +363,7 @@ async def change_scan(
         warnings.append("the change store hit its row budget: a narrower area could find more")
     st = resp.stats
     stats = ScanStats(
-        layer=req.layer_to, mode="exact" if st.exact else "clusters", regions=st.regions,
+        layer=st.layer_to, mode="exact" if st.exact else "clusters", regions=st.regions,
         cells_scanned=st.cells_scanned, clusters_probed=0, ms=st.ms, build_id=str(getattr(st, "build_ids", [""])[0]),
     )  # fmt: skip
     info = ChangeInfo(

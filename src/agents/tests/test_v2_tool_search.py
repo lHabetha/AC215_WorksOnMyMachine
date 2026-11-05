@@ -262,7 +262,7 @@ async def test_change_round_with_a_was_concept() -> None:
     assert bad.status is ToolStatus.error
 
 
-async def test_polygon_change_scope_keeps_places_inside() -> None:
+async def test_polygon_change_scope_sends_the_mask() -> None:
     ctx = await make_context()
     s = await seed_search(ctx, time_kind="change", year_from=2019, year=2025, direction="gained")
     scope = await ctx.store.get_scope(s.scope_id)  # type: ignore[arg-type]
@@ -273,12 +273,8 @@ async def test_polygon_change_scope_keeps_places_inside() -> None:
     out = _out(await SearchTool().run(ctx, SearchIn(search_id="s1", type=SearchType.initial)))
     assert out.status is ToolStatus.ok
     (req,) = [c[1] for c in ctx.search.calls if c[0] == "change"]  # type: ignore[attr-defined]
-    assert req.k_sites == 500
-    (rnd,) = await ctx.store.list_rounds(s.id)
-    places = {p.id: p for p in await ctx.store.get_places(s.id)}
-    lons = [places[r.place_id].lon for r in await ctx.store.results_for_round(rnd.id)]
-    assert lons
-    assert all(lon < -71.8 for lon in lons)
+    assert req.scope_id is not None
+    assert req.k_sites == 100
 
 
 async def test_find_examples_counts_examples_that_existed() -> None:

@@ -191,7 +191,7 @@ class FakeSearch:
 
     async def change(self, req: ChangeRequest) -> ChangeResponse:
         self.calls.append(("change", req))
-        regions = self._regions(req.regions, None)
+        regions = self._regions(req.regions, req.scope_id)
         key = (tuple(req.vector), req.layer_from, req.layer_to, req.direction, tuple(regions), len(req.conditions))
         sites = [
             ChangeSite(
