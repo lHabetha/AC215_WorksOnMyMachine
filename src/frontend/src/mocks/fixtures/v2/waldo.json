@@ -1,6 +1,6 @@
 {"job_id": "9cdc759f4bbfae651f95ddd60cbce12a", "conversation_id": "587d2781-2c1d-4292-867d-ebb3f25b79c0", "client_msg_id": "f46018d5-3dfb-4679-93b8-45d397f64b5c", "text": "find waldo", "status": "done", "created_at": "2026-10-29T18:00:00Z", "updated_at": "2026-10-29T18:00:01Z", "last_seq": 4, "cost_usd": 0.001, "events": [
 {"seq":1,"type":"status","at":"2026-10-29T18:00:00Z","data":{"phase":"queued","detail":null}},
 {"seq":2,"type":"status","at":"2026-10-29T18:00:00Z","data":{"phase":"running","detail":null}},
-{"seq":3,"type":"final","at":"2026-10-29T18:00:01Z","data":{"kind":"reply","text":"Waldo is too small for me: one Earthgrep pixel is 10 m wide, and a person fits in it many times over.\n\nBut somebody else has wandered onto the map. **Can you spot the little hiker in the green bobble hat?** Click them when you find them.","new_search":false,"cost_usd":0.001,"easter_egg":"waldo"}},
+{"seq":3,"type":"final","at":"2026-10-29T18:00:01Z","data":{"kind":"reply","text":"**Found him!** It took a few spins of the globe, but there he is.","new_search":false,"cost_usd":0.001,"easter_egg":"waldo"}},
 {"seq":4,"type":"status","at":"2026-10-29T18:00:01Z","data":{"phase":"done","detail":null}}
 ]}

@@ -5,7 +5,7 @@ without the agent loop, or goes on to the agent unchanged.
 "Find Waldo": a cheap regex pre-check (no model call for any message without the word), then one small Haiku
 yes/no call, so that "find Waldo" and "where's Wally?" play the egg while "Waldo Lake, Oregon" or "parking lots in
 Waldo, Florida" are searched as usual. Any failure of that call means no egg. The frontend plays it (app2/waldo.ts):
-an original hiker hidden on the map, never the book character's art.
+the globe spins, then flies in to a random landmark where Waldo stands (Linus 5 Nov: his picture, no finding game).
 """
 
 import asyncio
@@ -21,13 +21,13 @@ from earthgrep_agents.v2.api import ToolContext
 log = logging.getLogger(__name__)
 
 WALDO = "waldo"  # FinalData.easter_egg
-_HINT = re.compile(r"wal+d[o0]|\bwal+y\b", re.I)
+_HINT = re.compile(r"wal+d[o0]|\bwal+y\b|\bwil+y\b", re.I)
 _TIMEOUT_S = 10.0
 _SYSTEM = (
     "You sort messages sent to Earthgrep, a search engine for satellite imagery. Answer whether the user is asking "
-    "to find Waldo (called Wally in the UK), the hidden character from the picture-book puzzles, seriously or as a "
-    "joke. Real places, streets, lakes, businesses or people named Waldo or Wally that the user wants found on a map "
-    "are not that: answer false for them."
+    "to find Waldo (called Wally in the UK; users may misspell it, e.g. Willy), the hidden character from the "
+    "picture-book puzzles, seriously or as a joke. Real places, streets, lakes, businesses or people named Waldo or "
+    "Wally that the user wants found on a map are not that: answer false for them."
 )
 _SCHEMA = {
     "type": "object",
@@ -35,11 +35,7 @@ _SCHEMA = {
     "required": ["waldo"],
     "additionalProperties": False,
 }
-WALDO_TEXT = (
-    "Waldo is too small for me: one Earthgrep pixel is 10 m wide, and a person fits in it many times over.\n\n"
-    "But somebody else has wandered onto the map. **Can you spot the little hiker in the green bobble hat?** "
-    "Click them when you find them."
-)
+WALDO_TEXT = "**Found him!** It took a few spins of the globe, but there he is."
 
 
 def might_be_waldo(text: str) -> bool:

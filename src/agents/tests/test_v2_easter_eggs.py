@@ -14,7 +14,7 @@ def _says(value: Any) -> dict[str, Any]:
 
 
 def test_pre_check() -> None:
-    for yes in ["find waldo", "Where's WALDO?", "where is wally", "find wald0", "Waldo Lake, Oregon"]:
+    for yes in ["find waldo", "Where's WALDO?", "where is wally", "find willy", "find wald0", "Waldo Lake, Oregon"]:
         assert might_be_waldo(yes), yes
     for no in ["solar farms in Arizona", "walls in Berlin", "golf courses near Wallingford", ""]:
         assert not might_be_waldo(no), no
