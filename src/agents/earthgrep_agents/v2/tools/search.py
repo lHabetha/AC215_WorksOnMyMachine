@@ -8,6 +8,7 @@ row with its fingerprint (G4), results, the `round` event, the `changed` line an
 `plan_fingerprint` is what the G4 gate calls before the tool runs; the tool also refuses an identical round itself.
 """
 
+import functools
 import hashlib
 import json
 import time
@@ -20,9 +21,14 @@ from uuid import UUID
 import numpy as np
 
 from earthgrep.agent_schemas import (
+    CHANGE_LINE_PERCENTILE,
     MAX_BEST_CELLS,
+    MAX_POTENTIAL,
     MIN_EXAMPLES,
+    SAME_THING_COS,
+    YEAR,
     BestCell,
+    ChangeInfo,
     CheckBias,
     EventType,
     ExampleSource,
@@ -46,7 +52,16 @@ from earthgrep.agent_schemas import (
 )
 from earthgrep.chats import ChatStore, latest_labels
 from earthgrep.runlog import get_logger
-from earthgrep.search_v2 import ScanRule, ScanStats, SearchV2Request, SearchV2Response, SiteV2, VectorsCellsRequest
+from earthgrep.search_v2 import (
+    ChangeCondition,
+    ChangeRequest,
+    ScanRule,
+    ScanStats,
+    SearchV2Request,
+    SearchV2Response,
+    SiteV2,
+    VectorsCellsRequest,
+)
 from earthgrep_agents.backends import SearchError
 from earthgrep_agents.v2.api import ToolContext, ToolResult
 from earthgrep_agents.v2.schemas import SearchIn, SearchOut, TopResult
@@ -56,6 +71,7 @@ from earthgrep_agents.v2.tools.common import (
     fail_result,
     load_search,
     result_ref,
+    round_time,
     scan_in_scope,
 )
 
@@ -74,6 +90,8 @@ class RoundScan:
     lr: LrInfo | None = None
     label_count: int = 0  # labels the fit saw (refine)
     warnings: list[str] = field(default_factory=list)
+    change: ChangeInfo | None = None  # a change round
+    example_ids: list[Place] | None = None  # the examples used, when not every accepted one (older years, change)
 
 
 DirectionFn = Callable[[ToolContext, Search, Scope, list[Place], list[Label]], Awaitable[RoundScan]]
@@ -128,27 +146,215 @@ def item_place(item_id: str) -> str:
     return item_id.split("#", 1)[0]
 
 
-async def example_mean(ctx: ToolContext, scope: Scope, examples: list[Place]) -> list[float]:
-    """The initial direction (and LR's anchor m): the normalized mean of the examples' vectors at the scope's
-    resolution, 2025 (POST /v1/vectors, see example_items). Each example counts once: a result example's cells are
-    averaged first."""
+async def place_vectors(ctx: ToolContext, resolution_m: int, year: int, examples: list[Place]) -> dict[str, np.ndarray]:
+    """Each example's unit vector in one year (POST /v1/vectors, see example_items), by place id. A result
+    example's cells are averaged first; examples outside our data are missing."""
     points, polygons = example_items(examples)
     req = VectorsCellsRequest(
-        points=points, polygons=polygons, layer=layer_name(scope.resolution_m, scope.year), return_cells=False
+        points=points, polygons=polygons, layer=layer_name(resolution_m, year), return_cells=False
     )
     resp = await ctx.search.vector_cells(req)
     per_place: dict[str, list[list[float]]] = {}
     for it in resp.get("items", []):
         if it.get("valid") and it.get("vector"):
             per_place.setdefault(item_place(str(it["id"])), []).append(it["vector"])
-    vecs = [np.mean(np.asarray(v, dtype=np.float64), axis=0) for v in per_place.values()]
+    out = {}
+    for pid, v in per_place.items():
+        m = np.mean(np.asarray(v, dtype=np.float64), axis=0)
+        if np.linalg.norm(m) > 0:
+            out[pid] = m / np.linalg.norm(m)
+    return out
+
+
+def unit_mean(vecs: list[np.ndarray], n_examples: int) -> list[float]:
+    """The normalized mean of the examples' vectors: the initial direction (and LR's anchor m)."""
     if len(vecs) < MIN_EXAMPLES:
         raise ToolFail(
-            ToolStatus.error, f"only {len(vecs)} of {len(examples)} examples have vectors in our data",
+            ToolStatus.error, f"only {len(vecs)} of {n_examples} examples have vectors in our data",
             "Add examples inside our coverage with find_examples.",
         )  # fmt: skip
     m = np.mean(np.asarray(vecs, dtype=np.float64), axis=0)
     return (m / np.linalg.norm(m)).round(6).tolist()
+
+
+async def example_mean(ctx: ToolContext, scope: Scope, examples: list[Place]) -> list[float]:
+    """The initial direction: the normalized mean of the examples' vectors at the scope's resolution and year.
+    Each example counts once."""
+    vecs = await place_vectors(ctx, scope.resolution_m, scope.year, examples)
+    return unit_mean(list(vecs.values()), len(examples))
+
+
+@dataclass
+class Existed:
+    """The examples that already looked like themselves in every year a search needs (examples are things that exist
+    now: OSM and Wikidata describe the ground today), with their vectors per year."""
+
+    kept: list[Place]
+    dropped: list[Place]
+    vectors: dict[int, dict[str, np.ndarray]]  # year -> place id -> unit vector
+
+
+async def existed_in(ctx: ToolContext, scope: Scope, examples: list[Place], years: list[int]) -> Existed:
+    """Keeps an example when its vector in each of `years` agrees with its 2025 vector (cos >= SAME_THING_COS): it
+    stood there then. A solar farm built in 2022 is no example of a solar farm in 2019."""
+    want = sorted({*years, YEAR})
+    vecs = {y: await place_vectors(ctx, scope.resolution_m, y, examples) for y in want}
+    kept, dropped = [], []
+    for p in examples:
+        pid = str(p.id)
+        now = vecs[YEAR].get(pid)
+        ok = now is not None and all(pid in vecs[y] and float(vecs[y][pid] @ now) >= SAME_THING_COS for y in years)
+        (kept if ok else dropped).append(p)
+    return Existed(kept, dropped, vecs)
+
+
+def need_existing(found: Existed, year: int, n: int) -> None:
+    """G2 on the examples that existed: refuse below MIN_EXAMPLES."""
+    if len(found.kept) < MIN_EXAMPLES:
+        raise ToolFail(
+            ToolStatus.refused, f"only {len(found.kept)} of {n} examples already existed in {year}",
+            f"Find examples that already stood in {year} with find_examples (older ones: Wikidata inception, web).",
+            Gate.G2,
+        )  # fmt: skip
+
+
+def inside(sites: list[SiteV2], geometry: dict | None, k: int) -> tuple[list[SiteV2], list[str]]:
+    """Polygon scopes searched by region (older years and change have no masks yet): the sites inside, best k."""
+    if not geometry:
+        return sites[:k], []
+    from shapely.geometry import Point, shape
+    from shapely.prepared import prep
+
+    poly = prep(shape(geometry))
+    keep = [s for s in sites if poly.contains(Point(s.lon, s.lat))]
+    warn = [f"{len(keep)} of the {len(sites)} places found in the enclosing regions lie inside the area"]
+    return keep[:k], warn if len(keep) < k else []
+
+
+async def older_year_scan(
+    ctx: ToolContext, search: Search, scope: Scope, examples: list[Place], labels: list[Label]
+) -> RoundScan:
+    """One older year: the examples that existed then, their mean in that year, a scan of that year's layer (read
+    from S3 on the search box when it is not on local disk)."""
+    found = await existed_in(ctx, scope, examples, [scope.year])
+    need_existing(found, scope.year, len(examples))
+    m = unit_mean([found.vectors[scope.year][str(p.id)] for p in found.kept], len(examples))
+    poly = scope.polygon if scope.kind == "polygon" else None
+    req = SearchV2Request(
+        regions=scope.regions or ["US"], layer=layer_name(scope.resolution_m, scope.year), vector=m,
+        k_sites=MAX_POTENTIAL if poly else search.potential_results, scan_rule=ScanRule.base, return_cells=True,
+    )  # fmt: skip
+    resp = await ctx.search.search(req)
+    sites, warnings = inside(resp.sites, poly, search.potential_results)
+    if found.dropped:
+        warnings.append(f"{len(found.dropped)} of {len(examples)} examples did not exist yet in {scope.year}: left out")
+    return RoundScan(direction=m, sites=sites, stats=resp.stats, warnings=warnings, example_ids=found.kept)
+
+
+async def change_lines(
+    ctx: ToolContext, scope: Scope, q: np.ndarray, examples: list[Place], years: list[int]
+) -> list[float]:
+    """The "is X" line of each year: the CHANGE_LINE_PERCENTILE of q · v over the examples' cells in that year (up to
+    20 cells per outline), as in the evaluation (docs/multiyear-new-england.md §4)."""
+    points, polygons = example_items(examples)
+    lines = []
+    for y in years:
+        req = VectorsCellsRequest(
+            points=points, polygons=polygons, layer=layer_name(scope.resolution_m, y), cell_vectors=True
+        )
+        resp = await ctx.search.vector_cells(req)
+        scores = [
+            float(np.asarray(c["vector"], np.float64) @ q)
+            for it in resp.get("items", []) if it.get("valid")
+            for c in it.get("cells") or [] if c.get("vector")
+        ]  # fmt: skip
+        if not scores:  # no cells came back: the examples' own vectors
+            scores = [
+                float(np.asarray(it["vector"], np.float64) @ q) for it in resp.get("items", []) if it.get("vector")
+            ]
+        if not scores:
+            raise ToolFail(ToolStatus.error, f"no example vectors in {y}", "Add examples inside our coverage.")
+        lines.append(round(float(np.percentile(scores, CHANGE_LINE_PERCENTILE)), 6))
+    return lines
+
+
+@dataclass
+class Was:
+    """The second concept of a change search: another search's accepted examples (SearchIn.was)."""
+
+    handle: str
+    examples: list[Place]
+
+
+async def was_condition(ctx: ToolContext, scope: Scope, was: Was, year: int) -> tuple[ChangeCondition, float, int]:
+    """The "was X in the earlier year" condition: the other search's examples that already were X then, their mean
+    in that year, and the line (CHANGE_LINE_PERCENTILE of their cell scores then). Returns it, its line and the
+    examples dropped."""
+    found = await existed_in(ctx, scope, was.examples, [year])
+    need_existing(found, year, len(was.examples))
+    v = unit_mean([found.vectors[year][str(p.id)] for p in found.kept], len(was.examples))
+    (line,) = await change_lines(ctx, scope, np.asarray(v), found.kept, [year])
+    return ChangeCondition(vector=v, layer="from", min=line), line, len(found.dropped)
+
+
+async def change_scan(
+    ctx: ToolContext,
+    search: Search,
+    scope: Scope,
+    examples: list[Place],
+    labels: list[Label],
+    was: Was | None = None,
+) -> RoundScan:
+    """A change round: the examples that were the thing in both years, their mean in the year the thing must be in
+    (gained: the later year; lost: the earlier one), each year's line from the examples, then POST /v1/change (the
+    change store). The score of a result is the change of its thing score between the years."""
+    assert scope.year_from is not None
+    a, b = scope.year_from, scope.year
+    direction = scope.direction or "gained"
+    found = await existed_in(ctx, scope, examples, [a, b])
+    need_existing(found, a, len(examples))
+    anchor = b if direction == "gained" else a
+    q = unit_mean([found.vectors[anchor][str(p.id)] for p in found.kept], len(examples))
+    line_from, line_to = await change_lines(ctx, scope, np.asarray(q), found.kept, [a, b])
+    poly = scope.polygon if scope.kind == "polygon" else None
+    conditions, was_min, was_dropped = [], None, 0
+    if was is not None:
+        cond, was_min, was_dropped = await was_condition(ctx, scope, was, a)
+        conditions.append(cond)
+    req = ChangeRequest(
+        vector=q, layer_from=layer_name(scope.resolution_m, a), layer_to=layer_name(scope.resolution_m, b),
+        direction=direction, line_from=line_from, line_to=line_to, regions=scope.regions or ["US"],
+        k_sites=MAX_POTENTIAL if poly else search.potential_results, conditions=conditions,
+    )  # fmt: skip
+    resp = await ctx.search.change(req)
+    every = [
+        SiteV2(
+            site_id=c.site_id, lon=c.lon, lat=c.lat, similarity=c.change, cell_count=c.cell_count, area_m2=c.area_m2,
+            region=c.region, bbox=c.bbox,
+        )
+        for c in resp.sites
+    ]  # fmt: skip
+    sites, warnings = inside(every, poly, search.potential_results)
+    if found.dropped:
+        warnings.append(
+            f"{len(found.dropped)} of {len(examples)} examples were not the same thing in {a} and {b}: left out"
+        )
+    if was_dropped:
+        warnings.append(
+            f"{was_dropped} examples of {was.handle if was else ''} were not that thing yet in {a}: left out"
+        )
+    if resp.stats.exact is False:
+        warnings.append("the change store hit its row budget: a narrower area could find more")
+    st = resp.stats
+    stats = ScanStats(
+        layer=req.layer_to, mode="exact" if st.exact else "clusters", regions=st.regions,
+        cells_scanned=st.cells_scanned, clusters_probed=0, ms=st.ms, build_id=str(getattr(st, "build_ids", [""])[0]),
+    )  # fmt: skip
+    info = ChangeInfo(
+        direction=direction, line_from=line_from, line_to=line_to, exact=st.exact, mode=st.mode,
+        examples_dropped=len(found.dropped), was=was.handle if was else None, was_min=was_min,
+    )  # fmt: skip
+    return RoundScan(direction=q, sites=sites, stats=stats, warnings=warnings, change=info, example_ids=found.kept)
 
 
 async def initial_scan(
@@ -174,7 +380,7 @@ def current_bias(labels: list[Label]) -> CheckBias:
 
 def round_fingerprint(
     *, type: SearchType, scope_id: UUID, resolution_m: Resolution, potential_results: int,
-    example_ids: list[UUID], labels: list[Label],
+    example_ids: list[UUID], labels: list[Label], was: str | None = None,
 ) -> str:  # fmt: skip
     """G4: a round is new when it differs in scope, resolution, type, potential results or examples; a refine round
     also when the labels it fits on changed (labels and their bias cannot move an initial direction)."""
@@ -182,6 +388,8 @@ def round_fingerprint(
         "type": type.value, "scope": str(scope_id), "res": int(resolution_m), "k": potential_results,
         "examples": sorted(str(i) for i in example_ids),
     }  # fmt: skip
+    if was:
+        body["was"] = was
     if type is not SearchType.initial:
         latest = latest_labels(labels).values()
         body["labels"] = sorted(f"{lab.place_id}:{lab.label.value}:{lab.source.value}" for lab in latest)
@@ -263,6 +471,26 @@ class SearchTool:
         direction_fn = self.directions.get(inp.type)
         if direction_fn is None or (inp.type is SearchType.refine and not ctx.settings.lr_enabled):
             raise ToolFail(ToolStatus.error, f"{inp.type.value} search is not available yet", "Use type=initial.")
+        if scope.time_kind != "newest":
+            if inp.type is not SearchType.initial:
+                raise ToolFail(
+                    ToolStatus.error, f"{inp.type.value} search is not available for older years and change yet",
+                    "Use type=initial; to change the results, change the examples or the check bias.",
+                )  # fmt: skip
+            direction_fn = change_scan if scope.time_kind == "change" else older_year_scan
+        if inp.was is not None:
+            if scope.time_kind != "change":
+                raise ToolFail(ToolStatus.error, "`was` is for change searches", "Leave `was` out.")
+            other = (await load_search(ctx, inp.was, need_scope=False)).search
+            if other.id == search.id:
+                raise ToolFail(ToolStatus.error, "`was` names this search", "Name the search of the other concept.")
+            was = Was(other.handle, accepted_examples(await ctx.store.get_places(other.id)))
+            if len(was.examples) < MIN_EXAMPLES:
+                raise ToolFail(
+                    ToolStatus.refused, f"{other.handle} has {len(was.examples)} accepted examples",
+                    f"Collect examples of that concept on {other.handle} with find_examples first.", Gate.G2,
+                )  # fmt: skip
+            direction_fn = functools.partial(change_scan, was=was)
         places = await ctx.store.get_places(search.id)
         labels = await ctx.store.labels_for_search(search.id)
         examples = accepted_examples(places)
@@ -275,6 +503,7 @@ class SearchTool:
         fp = round_fingerprint(
             type=inp.type, scope_id=scope.id, resolution_m=scope.resolution_m,
             potential_results=search.potential_results, example_ids=[p.id for p in examples], labels=labels,
+            was=inp.was,
         )  # fmt: skip
         same = next((r for r in rounds if r.fingerprint == fp), None)
         if same is not None:
@@ -285,6 +514,7 @@ class SearchTool:
             )  # fmt: skip
 
         scan = await direction_fn(ctx, search, scope, examples, labels)
+        used = scan.example_ids if scan.example_ids is not None else examples
         now = datetime.now(UTC)
         matched = _match(scan.sites, places)
         new_places = [_new_place(search.id, s, now) for s, m in zip(scan.sites, matched, strict=True) if m is None]
@@ -294,8 +524,9 @@ class SearchTool:
         n = len(rounds) + 1
         rnd = Round(
             id=new_id(), search_id=search.id, n=n, type=inp.type, message_id=ctx.message_id, scope_id=scope.id,
-            resolution_m=scope.resolution_m, potential_results=search.potential_results, direction=scan.direction,
-            fingerprint=fp, example_ids=[p.id for p in examples], label_count=scan.label_count,
+            resolution_m=scope.resolution_m, year=scope.year, year_from=scope.year_from, change=scan.change,
+            potential_results=search.potential_results, direction=scan.direction,
+            fingerprint=fp, example_ids=[p.id for p in used], label_count=scan.label_count,
             check_bias=current_bias(labels), lr=scan.lr, cells_in_scope=scan.stats.cells_in_scope,
             cells_scanned=scan.stats.cells_scanned, ms_search=scan.stats.ms, created_at=now,
         )  # fmt: skip
@@ -319,7 +550,7 @@ class SearchTool:
             EventType.round,
             RoundData(
                 search_id=search.id, round_id=rnd.id, n=n, type=inp.type, resolution_m=scope.resolution_m,
-                results=items, tier_counts=tiers, changed=changed,
+                **round_time(rnd), results=items, tier_counts=tiers, changed=changed,
             ),
         )  # fmt: skip
 

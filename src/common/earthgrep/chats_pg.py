@@ -46,7 +46,7 @@ _TABLES: dict[str, tuple[type[BaseModel], frozenset[str], frozenset[str]]] = {
     "searches": (Search, frozenset({"concept_card"}), frozenset()),
     "scopes": (Scope, frozenset({"polygon", "recipe"}), frozenset({"coverage"})),
     "places": (Place, frozenset({"geometry", "best_cells"}), frozenset()),
-    "rounds": (Round, frozenset({"lr"}), frozenset({"ms_search"})),
+    "rounds": (Round, frozenset({"lr", "change"}), frozenset({"ms_search"})),
     "results": (Result, frozenset(), frozenset()),
     "labels": (Label, frozenset(), frozenset({"score"})),
     "agent_steps": (Step, frozenset({"input", "output"}), frozenset()),

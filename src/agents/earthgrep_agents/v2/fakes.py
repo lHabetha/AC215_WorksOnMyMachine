@@ -34,6 +34,10 @@ from earthgrep.chats import ChatStore, InMemoryChatStore
 from earthgrep.regions import us_states
 from earthgrep.search_v2 import (
     Cell,
+    ChangeRequest,
+    ChangeResponse,
+    ChangeSite,
+    ChangeStats,
     LrFit,
     LrRequest,
     LrResponse,
@@ -184,6 +188,24 @@ class FakeSearch:
             stats=self._stats(regions, req.scope_id, ScanRule.lr),
             timings=LrTimings(read_ms=40.0, fit_ms=300.0, scan_ms=1500.0, total_ms=1840.0),
         )  # fmt: skip
+
+    async def change(self, req: ChangeRequest) -> ChangeResponse:
+        self.calls.append(("change", req))
+        regions = self._regions(req.regions, None)
+        key = (tuple(req.vector), req.layer_from, req.layer_to, req.direction, tuple(regions), len(req.conditions))
+        sites = [
+            ChangeSite(
+                **s.model_dump(include={"site_id", "lon", "lat", "cell_count", "area_m2", "region", "bbox"}),
+                change=round(0.5 - 0.002 * i, 4), score_from=0.2, score_to=round(0.7 - 0.002 * i, 4),
+                conditions=[0.6] * len(req.conditions),
+            )
+            for i, s in enumerate(self._sites(key, regions, req.k_sites, False, 0.5))
+        ]  # fmt: skip
+        stats = ChangeStats(
+            layer_from=req.layer_from, layer_to=req.layer_to, direction=req.direction, mode="store", exact=True,
+            regions=regions, cells_scanned=CELLS_PER_STATE * len(regions) // 4, ms=800.0,
+        )  # fmt: skip
+        return ChangeResponse(sites=sites, stats=stats)
 
 
 def _ring(g: dict[str, Any]) -> list[list[float]]:

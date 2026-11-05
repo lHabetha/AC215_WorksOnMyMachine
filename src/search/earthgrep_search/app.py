@@ -37,7 +37,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from starlette.concurrency import run_in_threadpool
 
 from earthgrep import lr
-from earthgrep.agent_schemas import LR_EXAMPLE_CELLS
+from earthgrep.agent_schemas import LR_EXAMPLE_CELLS, MAX_POTENTIAL
 from earthgrep.runlog import get_logger
 from earthgrep.schemas import SearchRequest, SearchResponse
 from earthgrep.search_v2 import (
@@ -150,7 +150,7 @@ class V1ChangeRequest(BaseModel):
     line_from: float = Field(ge=-1, le=1)
     line_to: float = Field(ge=-1, le=1)
     regions: list[str] = Field(default_factory=lambda: ["US"], min_length=1, max_length=60)
-    k_sites: int = Field(100, ge=1, le=100)
+    k_sites: int = Field(100, ge=1, le=MAX_POTENTIAL)
     scan_fraction: float = Field(0.1, gt=0, le=1)  # of the anchor layer (10 %: plan §4, measured on New England)
     min_cells: int = Field(655_360, ge=0)
     exclude: list[tuple[float, float]] = Field(default_factory=list, max_length=500)
@@ -240,6 +240,7 @@ class V1VectorsRequest(BaseModel):
     layer: str | None = Field(None, pattern=LAYER_RE.pattern)  # year + resolution; None = the default layer
     return_cells: bool = False  # v2 (P17): each item's cells closest to its mean; 501 until implemented
     cells_per_item: int = Field(LR_EXAMPLE_CELLS, ge=1, le=LR_EXAMPLE_CELLS)
+    cell_vectors: bool = False  # return_cells: each cell with its 64 numbers (the agent calibrates change lines)
 
 
 class VectorItem(BaseModel):
@@ -714,7 +715,7 @@ def v1_vectors(req: V1VectorsRequest) -> V1VectorsResponse:
         )  # fmt: skip
         for item, (ids, vecs, close) in zip(items, per_item, strict=True):
             st.cells.put(layer, ids, vecs)
-            item["cells"] = sample.cell_dicts(ids, vecs, close, with_vectors=False)
+            item["cells"] = sample.cell_dicts(ids, vecs, close, with_vectors=req.cell_vectors)
     after = vectors.blocks.stats
     stats = {k: round(after[k] - before[k], 3) for k in after} | {"ms": round((time.perf_counter() - t0) * 1e3, 1)}
     log.info("vectors", extra=stats | {"points": len(req.points), "polygons": len(req.polygons)})

@@ -38,9 +38,10 @@ def test_every_tool_has_models_and_a_draft_doc() -> None:
         assert "DRAFT" in (DOCS / f"{name}.md").read_text().splitlines()[0]
 
 
-def test_set_scope_has_no_year_and_caps_potential() -> None:
+def test_set_scope_takes_kind_and_years_and_caps_potential() -> None:
     fields = schemas.SetScopeIn.model_json_schema()["properties"]
-    assert not any("year" in f for f in fields)
+    assert {"kind", "year", "year_from", "direction"} <= set(fields)
+    assert "change_over_time" not in fields
     card = a.ConceptCard(label="Golf course", features=["fairways", "greens"], look_alikes=["park"])
     ok: dict[str, object] = {
         "search_id": "new",
@@ -50,7 +51,7 @@ def test_set_scope_has_no_year_and_caps_potential() -> None:
     }
     ok |= {"resolution_m": 40, "concept_card": card, "visible": True, "visible_reason": "large, distinct"}
     assert schemas.SetScopeIn.model_validate(ok).potential_results == 100
-    for bad in ({"potential_results": 501}, {"search_id": "golf"}, {"year": 2019}, {"resolution_m": 10}):
+    for bad in ({"potential_results": 501}, {"search_id": "golf"}, {"kind": "past"}, {"resolution_m": 10}):
         with pytest.raises(ValidationError):
             schemas.SetScopeIn.model_validate(ok | bad)
 

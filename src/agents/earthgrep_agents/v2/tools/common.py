@@ -9,7 +9,18 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from uuid import UUID
 
-from earthgrep.agent_schemas import Gate, Place, PlaceOrigin, Round, Scope, Search, SearchType, ToolStatus, layer_name
+from earthgrep.agent_schemas import (
+    Gate,
+    Place,
+    PlaceOrigin,
+    Round,
+    Scope,
+    Search,
+    SearchType,
+    ToolStatus,
+    layer_name,
+    years_text,
+)
 from earthgrep.runlog import get_logger
 from earthgrep.search_v2 import ScopeCreate
 from earthgrep_agents.backends import SearchError
@@ -96,8 +107,14 @@ def resolve_refs(refs: list[str], examples: dict[UUID, str], rounds: dict[int, d
 
 
 def scope_line(scope: Scope) -> str:
-    """'63 US national parks · 2025 · 40 m': what the final message and the show event repeat."""
-    return f"{scope.label} · {scope.year} · {int(scope.resolution_m)} m"
+    """'63 US national parks · 2025 · 40 m', 'Maine · 2020 → 2025 · 40 m': what the final message and the show event
+    repeat."""
+    return f"{scope.label} · {years_text(scope.year, scope.year_from, scope.direction)} · {int(scope.resolution_m)} m"
+
+
+def round_time(rnd: Round) -> dict[str, object]:
+    """The RoundData fields of a round's years: year, and for a change round year_from and direction."""
+    return {"year": rnd.year, "year_from": rnd.year_from, "direction": rnd.change.direction if rnd.change else None}
 
 
 def changed_line(prev: Round | None, cur: Round, added_sources: set[str] | None = None) -> str | None:

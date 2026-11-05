@@ -19,8 +19,13 @@ from pydantic import BaseModel, ConfigDict, Field
 # ---- constants (02-build-plan "Choices the contracts freeze"; numbers marked E1/E2 are replaced from experiments) ----
 
 SCHEMA_VERSION = 1  # searches.schema_version: search attributes will change over time
-YEAR = 2025  # every v2 search runs on the newest year; set_scope has no year input
-YEARS = (YEAR,)
+YEAR = 2025  # the newest year: what a search runs on unless set_scope names another (kind older_year or change)
+YEARS = tuple(range(2017, YEAR + 1))  # years the search service serves (AlphaEarth annual layers 2017-2025)
+TimeKind = Literal["newest", "older_year", "change"]  # one year (2025 or older) or change between two years
+Direction = Literal["gained", "lost"]  # change: became X between the years, or stopped being X
+SAME_THING_COS = 0.90  # an example existed in an older year when its vectors then and in 2025 agree this well
+CHANGE_LINE_PERCENTILE = 10  # change: "is X in year Y" = above this percentile of the examples' cell scores in Y
+CHANGE_RESOLUTIONS = (40,)  # the change store is built from the 40 m layers (docs/multiyear-change-store.md)
 EMBED_DIM = 64
 DEFAULT_POTENTIAL = 100  # potential results per round (= places returned and checked)
 MAX_POTENTIAL = 500  # only the user's words can raise potential results, up to this
@@ -127,7 +132,7 @@ class SearchType(StrEnum):
 
     initial = "initial"
     refine = "refine"
-    historic = "historic"  # reserved (change over time); set_scope answers not possible for now
+    historic = "historic"  # reserved; change rounds are type initial on a change scope (Round.change says so)
 
 
 class ShowFilter(StrEnum):
@@ -158,7 +163,8 @@ class CantAnswerReason(StrEnum):
     outside_coverage = "outside_coverage"  # outside our 43 countries / index regions
     too_few_cells = "too_few_cells"  # scope < MIN_SCOPE_CELLS
     not_visible = "not_visible"  # cannot be seen in yearly 10 m embeddings
-    change_over_time = "change_over_time"  # historic search comes later
+    change_over_time = "change_over_time"  # no longer answered (change scopes exist); kept for old rows
+    year_not_served = "year_not_served"  # a year outside YEARS, or a change between years in the wrong order
     sensitive = "sensitive"  # security slot, reserved (empty for now)
     nothing_reliable = "nothing_reliable"  # searched, every place failed the check
     budget = "budget"  # G7 stop before anything could be shown
@@ -361,7 +367,10 @@ class Search(Record):
     concept_card: ConceptCard | None = None
     scope_id: UUID | None = None  # the current scope
     resolution_m: Resolution | None = None
-    year: int = YEAR
+    year: int = YEAR  # the year searched; for a change the later year
+    time_kind: TimeKind = "newest"
+    year_from: int | None = None  # change: the earlier year
+    direction: Direction | None = None  # change: gained or lost
     potential_results: int = Field(DEFAULT_POTENTIAL, ge=1, le=MAX_POTENTIAL)
     expected_results: int | None = Field(None, ge=0)
     search_possible: bool | None = None  # None until set_scope ran
@@ -379,8 +388,15 @@ def search_line(s: Search, scope_label: str | None = None) -> str:
     parts += [f"round {s.rounds}", f"{s.shown} shown"]
     if s.resolution_m:
         parts.append(f"{int(s.resolution_m)} m")
-    parts.append(str(s.year))
+    parts.append(years_text(s.year, s.year_from, s.direction))
     return " · ".join(parts)
+
+
+def years_text(year: int, year_from: int | None = None, direction: str | None = None) -> str:
+    """'2025', '2019', or for a change '2018 → 2025' ('2018 → 2025, lost' when it stopped being the thing)."""
+    if year_from is None:
+        return str(year)
+    return f"{year_from} → {year}" + (", lost" if direction == "lost" else "")
 
 
 class Scope(Record):
@@ -398,7 +414,10 @@ class Scope(Record):
     recipe: dict[str, Any] = Field(default_factory=dict)  # how set_polygon built it (strategy, sources, ops)
     search_scope_id: str | None = None  # POST /v1/scopes id on the search service
     resolution_m: Resolution
-    year: int = YEAR
+    year: int = YEAR  # the year searched; for a change the later year
+    time_kind: TimeKind = "newest"
+    year_from: int | None = None  # change: the earlier year
+    direction: Direction | None = None  # change: gained or lost
     cells: int = Field(ge=0)  # cells in scope at this resolution
     scan_cells: int | None = Field(None, ge=0)  # cells the first search will scan (scan rule)
     coverage: float = Field(ge=0, le=1)  # share of the scope our index covers
@@ -453,6 +472,19 @@ class LrInfo(Record):
     ms_scan: float | None = None
 
 
+class ChangeInfo(Record):
+    """What a change round ran with (Round.change): POST /v1/change between year_from and the round's year."""
+
+    direction: Direction
+    line_from: float  # "is X" in year_from: CHANGE_LINE_PERCENTILE of the examples' cell scores then
+    line_to: float  # ... and in the later year
+    exact: bool | None = None  # the change store read every cluster that could beat the k-th best cell
+    mode: str | None = None  # store | exact | clusters (the service's stats.mode)
+    examples_dropped: int = 0  # examples left out: they did not exist yet in the earlier year (SAME_THING_COS)
+    was: str | None = None  # the handle of the search whose examples the earlier year had to be ("was farmland")
+    was_min: float | None = None  # ... its line in the earlier year
+
+
 class Round(Record):
     id: UUID
     search_id: UUID
@@ -461,7 +493,9 @@ class Round(Record):
     message_id: UUID | None = None
     scope_id: UUID
     resolution_m: Resolution
-    year: int = YEAR
+    year: int = YEAR  # the year searched; for a change the later year
+    year_from: int | None = None  # change: the earlier year
+    change: ChangeInfo | None = None  # a change round (score = the change of the thing's score between the years)
     potential_results: int = Field(ge=1, le=MAX_POTENTIAL)
     direction: list[float] = Field(min_length=EMBED_DIM, max_length=LR_DIRECTION_DIM)  # 64 initial, 65 refine
     fingerprint: str  # hash of examples, labels, check bias, scope, resolution, type (G4)
@@ -694,6 +728,8 @@ class RoundData(EventData):
     type: SearchType
     resolution_m: Resolution
     year: int = YEAR
+    year_from: int | None = None  # change round: the earlier year
+    direction: Direction | None = None  # change round: gained or lost
     results: list[ResultItem] = Field(max_length=MAX_POTENTIAL)
     tier_counts: dict[Tier, int] = Field(default_factory=dict)
     changed: str | None = None  # "Changed since round 1: examples from Wikidata"

@@ -38,7 +38,7 @@ from earthgrep.runlog import get_logger
 from earthgrep_agents.v2.api import ToolContext, ToolResult
 from earthgrep_agents.v2.schemas import CheckIn, CheckOut, Instead, RankBand
 from earthgrep_agents.v2.tools.checking import check_places, coarse_note
-from earthgrep_agents.v2.tools.common import ToolFail, example_refs, fail_result, load_search, resolve_refs
+from earthgrep_agents.v2.tools.common import ToolFail, example_refs, fail_result, load_search, resolve_refs, round_time
 from earthgrep_agents.v2.tools.search import result_item
 
 log = get_logger("agents")
@@ -214,7 +214,7 @@ class CheckTool:
                 EventType.round,
                 RoundData(
                     search_id=search.id, round_id=rnd.id, n=rnd.n, type=rnd.type,
-                    resolution_m=scope.resolution_m if scope else rnd.resolution_m, results=items,
+                    resolution_m=scope.resolution_m if scope else rnd.resolution_m, results=items, **round_time(rnd),
                     tier_counts=dict(Counter(it.tier for it in items)),
                 ),
             )  # fmt: skip

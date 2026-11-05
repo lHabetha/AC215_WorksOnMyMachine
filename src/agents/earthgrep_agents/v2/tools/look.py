@@ -49,7 +49,7 @@ from earthgrep_agents.v2.checker import _extent_m
 from earthgrep_agents.v2.prompting import prompt_version
 from earthgrep_agents.v2.schemas import Looked, LookIn, LookLabel, LookOut, Relabelled
 from earthgrep_agents.v2.tools.checking import chip_url
-from earthgrep_agents.v2.tools.common import ToolFail, example_refs, fail_result, load_search, resolve_refs
+from earthgrep_agents.v2.tools.common import ToolFail, example_refs, fail_result, load_search, resolve_refs, round_time
 from earthgrep_agents.v2.tools.search import result_item
 
 log = get_logger("agents")
@@ -270,7 +270,7 @@ class LookTool:
             EventType.round,
             RoundData(
                 search_id=search.id, round_id=rnd.id, n=rnd.n, type=rnd.type,
-                resolution_m=scope.resolution_m if scope else rnd.resolution_m, results=items,
+                resolution_m=scope.resolution_m if scope else rnd.resolution_m, results=items, **round_time(rnd),
                 tier_counts=dict(Counter(it.tier for it in items)),
             ),
         )  # fmt: skip

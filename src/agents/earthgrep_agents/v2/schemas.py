@@ -27,6 +27,7 @@ from earthgrep.agent_schemas import (
     Complaint,
     ConceptCard,
     Diagnosis,
+    Direction,
     ExampleSource,
     FileFormat,
     Gate,
@@ -35,6 +36,7 @@ from earthgrep.agent_schemas import (
     SearchType,
     ShowFilter,
     Tier,
+    TimeKind,
     ToolStatus,
 )
 
@@ -66,7 +68,7 @@ class ToolOut(BaseModel):
 
 
 class SetScopeIn(ToolIn):
-    """Opens a search (search_id="new") or changes one. No year: code always searches 2025."""
+    """Opens a search (search_id="new") or changes one: where, at which resolution, which year or which change."""
 
     search_id: str = Field(pattern=HANDLE_OR_NEW)
     title: str = Field(min_length=1, max_length=80, description="What is searched, e.g. 'Golf courses'")
@@ -82,7 +84,13 @@ class SetScopeIn(ToolIn):
     potential_results: int = Field(DEFAULT_POTENTIAL, ge=1, le=MAX_POTENTIAL, description="Only from the user's words")
     visible: bool = Field(description="Can the thing be seen in yearly 10 m embeddings at all?")
     visible_reason: str = Field(max_length=200)
-    change_over_time: bool = Field(False, description="The user asks about change between years")
+    kind: TimeKind = Field(
+        "newest", description="newest: 2025; older_year: one earlier year (`year`); change: what changed between "
+        "`year_from` and `year` (`direction`)",
+    )  # fmt: skip
+    year: int | None = Field(None, description="older_year: the year; change: the later year (default 2025)")
+    year_from: int | None = Field(None, description="change: the earlier year ('since 2018' = 2018)")
+    direction: Direction = Field("gained", description="change: gained = became the thing; lost = stopped being it")
 
 
 class Security(BaseModel):
@@ -95,7 +103,11 @@ class SetScopeOut(ToolOut):
     search_possible: bool | None = None  # None while needs_polygon / unresolved / ambiguous
     reason_code: CantAnswerReason | None = None
     reason: str | None = None  # one sentence for the user
-    scope_line: str | None = None  # "Massachusetts · 2025 · 40 m"
+    scope_line: str | None = None  # "Massachusetts · 2025 · 40 m", "Maine · 2020 → 2025 · 40 m"
+    kind: TimeKind = "newest"
+    year: int | None = None  # the year searched (change: the later one)
+    year_from: int | None = None  # change: the earlier year
+    direction: Direction | None = None  # change
     regions: list[str] = Field(default_factory=list)  # index region ids resolved
     unresolved_terms: list[str] = Field(default_factory=list)  # need set_polygon
     candidates: list[str] = Field(default_factory=list)  # ambiguous_place: what the name could mean
@@ -208,6 +220,10 @@ class SearchIn(ToolIn):
 
     search_id: str = Field(pattern=HANDLE)
     type: SearchType
+    was: str | None = Field(
+        None, pattern=HANDLE, description="change searches only: another search of this chat whose examples the "
+        "places must have been in the earlier year (a second concept, e.g. what stood there before)",
+    )  # fmt: skip
 
 
 class TopResult(BaseModel):

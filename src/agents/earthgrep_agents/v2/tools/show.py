@@ -46,6 +46,7 @@ from earthgrep_agents.v2.tools.common import (
     example_refs,
     fail_result,
     load_search,
+    round_time,
     scope_line,
 )
 from earthgrep_agents.v2.tools.search import result_item
@@ -135,7 +136,7 @@ async def shown_round(
         note = f"{note}; {ex_note}" if note else ex_note
     round_data = RoundData(
         search_id=search.id, round_id=rnd.id, n=rnd.n, type=rnd.type, resolution_m=rscope.resolution_m,
-        year=rnd.year, results=items + extra, tier_counts=dict(Counter(it.tier for it in items)),
+        **round_time(rnd), results=items + extra, tier_counts=dict(Counter(it.tier for it in items)),
     )  # fmt: skip
     show = ShowData(
         search_id=search.id, round_id=rnd.id, filter=filter, place_ids=[it.place_id for it in shown],
