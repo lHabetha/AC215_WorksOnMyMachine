@@ -11,6 +11,7 @@ import { IMAGERY_FILL_TILES, registerImageryFill } from "../lib/imageryFill";
 import { AREA_WORDS, FINDS_WORDS, LEGEND_WORDS, TIER_ORDER, TIER_WORDS } from "../lib/words";
 import { shownScope } from "./exportRound";
 import { IconFit } from "./icons";
+import { useImageryPrefetch } from "./imageryPrefetch";
 import { MAP_PADDING, MapPadding } from "./mapPadding";
 import { usePlacesLayer } from "./placesLayer";
 import { tierCounts, tierVar, usePicked } from "./results";
@@ -30,7 +31,9 @@ const TOWNS = "Town names: GeoNames (CC BY 4.0)."; // the results' "6 km NW of A
 /** Without WebGL MapLibre cannot start; the chat and the results still work. */
 export default function MapPane({ onMap }: { onMap?: (m: MapLibreMap | null) => void }) {
   const [map, setMap] = useState<MapLibreMap | null>(null);
-  usePlacesLayer(map, useContext(MapPadding));
+  const padding = useContext(MapPadding);
+  usePlacesLayer(map, padding);
+  useImageryPrefetch(map, padding); // the year slider's imagery around the top results
   useWaldoOnMap(map); // the "find Waldo" easter egg
   return (
     <NoMap>

@@ -88,16 +88,33 @@ const remember = (key: string) => {
 const url = (z: number, y: number, x: number) =>
   IMAGERY_TILES.replace("{z}", String(z)).replace("{y}", String(y)).replace("{x}", String(x));
 
+/** The tiles of today's basemap (release null) or of a Wayback release, for findTile. */
+const getter = (release: number | null, signal: AbortSignal) => async (z: number, y: number, x: number) => {
+  const u = release === null ? url(z, y, x) : waybackTileUrl(release, z, y, x);
+  if (!u) throw new Error(`Wayback release ${release} is not loaded`);
+  const r = await fetch(u, { signal });
+  if (release !== null && r.status === 404) return null; // Wayback: no tile at this zoom
+  if (!r.ok) throw new Error(`Imagery tile ${z}/${y}/${x}: ${r.status}`);
+  return r.arrayBuffer();
+};
+const nsOf = (release: number | null) => (release === null ? "" : `wb${release}:`);
+
+/** Fetches a tile the way the map loads it (a placeholder's coarser tile too) and drops it, so the map later finds it
+ * in the browser's HTTP cache (Esri sends max-age 1 day). Only for the few tiles around a shown result
+ * (app2/imageryPrefetch.ts). */
+export async function warmTile(z: number, y: number, x: number, release: number | null, signal: AbortSignal) {
+  await findTile(z, y, x, getter(release, signal), isPlaceholder, nsOf(release));
+}
+
+/** Web Mercator tile coordinates (fractional) of a longitude / latitude at a zoom. */
+export const tileX = (lon: number, z: number) => ((lon + 180) / 360) * 2 ** z;
+export const tileY = (lat: number, z: number) => {
+  const r = (Math.max(-85, Math.min(85, lat)) * Math.PI) / 180;
+  return ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * 2 ** z;
+};
+
 async function loadTile(z: number, y: number, x: number, signal: AbortSignal, release: number | null = null) {
-  const get = async (zz: number, yy: number, xx: number) => {
-    const u = release === null ? url(zz, yy, xx) : waybackTileUrl(release, zz, yy, xx);
-    if (!u) throw new Error(`Wayback release ${release} is not loaded`);
-    const r = await fetch(u, { signal });
-    if (release !== null && r.status === 404) return null; // Wayback: no tile at this zoom
-    if (!r.ok) throw new Error(`Imagery tile ${zz}/${yy}/${xx}: ${r.status}`);
-    return r.arrayBuffer();
-  };
-  const found = await findTile(z, y, x, get, isPlaceholder, release === null ? "" : `wb${release}:`);
+  const found = await findTile(z, y, x, getter(release, signal), isPlaceholder, nsOf(release));
   if (!found) return { data: await createImageBitmap(new OffscreenCanvas(1, 1)) }; // nothing anywhere: see-through
   if (!found.up) return { data: found.buf };
   // The part of the coarser tile that covers the asked one, enlarged to a whole tile.

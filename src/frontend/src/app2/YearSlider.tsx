@@ -7,12 +7,13 @@
 // change round marks both years on the track and its folded label names both ("2018 → 2024"), with a button that
 // switches between them to compare before and after. It starts on the year that shows the found things (gained: the
 // later year; lost: the earlier one).
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { IControl, Map as MapLibreMap } from "maplibre-gl";
 import { FIRST_YEAR, LATEST_YEAR, YEARS, dateWords } from "../lib/wayback";
 import { YEAR_WORDS } from "../lib/words";
 import { shownRound } from "./exportRound";
+import { usePicked } from "./results";
 import { Retract } from "./retract";
 import { useApp2 } from "./store";
 import { roundYears, startYear, useYearImagery, type Round } from "./yearImagery";
@@ -83,7 +84,11 @@ function YearSlider({ map }: { map: MapLibreMap }) {
     };
   }, [retract]);
 
-  const img = useYearImagery(map, year, open);
+  // A picked place's photo is looked up at its own point (fetched ahead there: imageryPrefetch.ts).
+  const selected = useApp2((s) => s.selected);
+  const pick = usePicked().places.find((p) => p.place_id === selected);
+  const picked = useMemo(() => (pick ? { lat: pick.lat, lon: pick.lon } : null), [pick]);
+  const img = useYearImagery(map, year, open, picked);
   // An older year's photo is being looked up (up to wayback.PROBE_MS; the map still shows the one before).
   const pending = img === null && year !== LATEST_YEAR;
   const words = dateWords(img);
