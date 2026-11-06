@@ -447,7 +447,7 @@ and [`agent/multiyear.md`](agent/multiyear.md):
   hardcoded: concepts come from examples only.
 - Refine (LR) stays newest-year only for now.
 
-## D36. Isolated monitoring with explicit source health [Nic-authorized implementation, unmerged, 5 Nov 2026]
+## D36. Isolated monitoring with explicit source health [decision, 5 Nov 2026 (Nic; team access: Linus)]
 
 - Use Grafana OSS with provisioned dashboards for operations, model/AWS costs, host health and security. It runs
   separately from API/agent requests, with bounded connections, statement timeouts and container resources.

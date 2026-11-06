@@ -1,11 +1,10 @@
 # EARTHGREP — shared context for the team's AI agents
 
-> **Monitoring status (5 Nov 2026, review branch, not merged):** `nic/monitoring-dashboard` adds Grafana monitoring,
-> restricted database views and cached AWS summaries. Nic authorized the separate `earthgrep-monitoring/prod` stack:
-> 38 new AWS resources, zero existing resources changed; CloudTrail delivery and GuardDuty enabled. Restricted views
-> exist in dev, plus an isolated monitoring database. Main `earthgrep/prod` is untouched. Host software installation
-> is deferred to avoid extra persistent server load; local live access uses SSM and restricted encrypted credentials.
-> See D36 and `infra/aws/monitoring/README.md`; source code is not yet merged, and memory/disk metrics remain unavailable.
+> **Monitoring status (5 Nov 2026, live):** Grafana monitoring (Nic, D36) runs on the data box and is open to the
+> team at https://ops.earthgrep.com behind Cloudflare Access (email allowlist; Viewer by default, listed emails
+> Admin). Separate Pulumi project `earthgrep-monitoring/prod` (CloudTrail, GuardDuty, alarms, read role, SG rule
+> data-3300-from-app); restricted views in dev only until the app database's first release. Setup and day-to-day:
+> `infra/aws/monitoring/ops.md`. Memory/disk metrics (no CloudWatch agent) and alert emails remain off.
 
 > **Superseded for MS2 (20 Oct 2026):** this file describes the MS1-era plan (probes, multi-tier ANN, DVC, Cloud Run).
 > What was actually built and why is in [`ms2/ground-truth.md`](ms2/ground-truth.md) (section 14 lists what changed).
