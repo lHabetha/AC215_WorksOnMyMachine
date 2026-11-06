@@ -68,6 +68,43 @@ class MonitoringInfrastructureTests(unittest.TestCase):
         # EC2 rejects other characters in rule descriptions (InvalidParameterValue), e.g. an apostrophe.
         assert re.fullmatch(r"[a-zA-Z0-9. _\-:/()#,@\[\]+=&;{}!$*]{0,255}", rule["description"])
 
+    def test_fleet_agent_is_one_capped_daily_association_with_the_repo_config(self) -> None:
+        result = record(
+            {
+                "monitoringEnabled": True,
+                "monitoringInstances": {"eg-data": "i-0123456789abcdef0"},
+                "monitoringFleetAgent": True,
+                "monitoringAgentRoles": ["eg-lab-luka", "eg-research"],
+            }
+        )
+        by_type: dict[str, list[dict]] = {}
+        for r in result["resources"]:
+            by_type.setdefault(r["type"], []).append(r)
+        (parameter,) = by_type["aws:ssm/parameter:Parameter"]
+        assert parameter["inputs"]["name"] == "AmazonCloudWatch-earthgrep"
+        config = json.loads((HERE.parent / "monitoring/cloudwatch-agent.json").read_text())
+        assert json.loads(parameter["inputs"]["insecureValue"]) == config
+        assert len(parameter["inputs"]["insecureValue"]) < 4096  # Standard tier
+        (association,) = by_type["aws:ssm/association:Association"]
+        inputs = association["inputs"]
+        assert inputs["name"] == "AWS-RunShellScript"
+        assert inputs["targets"] == [{"key": "tag:Project", "values": ["earthgrep"]}]
+        assert inputs["scheduleExpression"] == "rate(1 day)"
+        assert inputs["maxConcurrency"] == "1"
+        script = inputs["parameters"]["commands"]
+        assert "ssm:AmazonCloudWatch-earthgrep" in script
+        assert "CPUQuota=10%%" in script
+        attachments = by_type["aws:iam/rolePolicyAttachment:RolePolicyAttachment"]
+        assert sorted(a["inputs"]["role"] for a in attachments) == ["eg-lab-luka", "eg-research"]
+        assert {a["inputs"]["policyArn"] for a in attachments} == {
+            "arn:aws:iam::aws:policy/CloudWatchAgentServerPolicy"
+        }
+        assert not any(t.startswith(("aws:ec2/", "aws:vpc/")) for t in by_type)
+
+    def test_agent_roles_must_be_earthgrep_role_names(self) -> None:
+        result = record({"monitoringEnabled": True, "monitoringFleetAgent": True, "monitoringAgentRoles": ["admin"]})
+        assert "monitoringAgentRoles" in result["error"]
+
     def test_reader_cannot_read_secrets_or_write_and_only_data_can_assume(self) -> None:
         role = next(
             r
@@ -187,13 +224,17 @@ class MonitoringInfrastructureTests(unittest.TestCase):
             for node in ast.walk(ast.parse(source))
             if isinstance(node, ast.Call)
             and isinstance(node.func, ast.Attribute)
-            and node.func.attr.startswith(("get_", "list_", "lookup_"))
+            and node.func.attr.startswith(("get_", "list_", "lookup_", "describe_"))
         }
         mapping = {
             "get_cost_and_usage": "ce:GetCostAndUsage",
             "get_detector": "guardduty:GetDetector",
             "get_findings_statistics": "guardduty:GetFindingsStatistics",
             "lookup_events": "cloudtrail:LookupEvents",
+            "describe_instances": "ec2:DescribeInstances",
+            "describe_instance_types": "ec2:DescribeInstanceTypes",
+            "list_metrics": "cloudwatch:ListMetrics",
+            "get_metric_data": "cloudwatch:GetMetricData",
         }
         # STS GetCallerIdentity needs no IAM grant; it validates direct temporary-role credentials.
         permission_free = {"get_caller_identity"}

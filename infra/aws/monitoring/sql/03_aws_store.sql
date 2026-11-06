@@ -28,10 +28,14 @@ CREATE SCHEMA IF NOT EXISTS monitoring;
 REVOKE ALL ON SCHEMA monitoring FROM PUBLIC;
 GRANT USAGE ON SCHEMA monitoring TO earthgrep_monitor, earthgrep_monitor_writer;
 CREATE TABLE IF NOT EXISTS monitoring.collection_status (
-  source text PRIMARY KEY CHECK (source IN ('cost', 'guardduty', 'cloudtrail')),
+  source text PRIMARY KEY CHECK (source IN ('cost', 'guardduty', 'cloudtrail', 'fleet')),
   status text NOT NULL CHECK (status IN ('ok', 'error', 'disabled')),
   attempted_at timestamptz NOT NULL, succeeded_at timestamptz, error_code text
 );
+-- Re-runnable upgrade of installs made before the fleet source existed (6 Nov 2026).
+ALTER TABLE monitoring.collection_status DROP CONSTRAINT IF EXISTS collection_status_source_check;
+ALTER TABLE monitoring.collection_status ADD CONSTRAINT collection_status_source_check
+  CHECK (source IN ('cost', 'guardduty', 'cloudtrail', 'fleet'));
 CREATE TABLE IF NOT EXISTS monitoring.aws_cost (
   date date PRIMARY KEY, amount_usd numeric(18,6) NOT NULL, estimated boolean NOT NULL,
   collected_at timestamptz NOT NULL
@@ -44,6 +48,23 @@ CREATE TABLE IF NOT EXISTS monitoring.audit_counts (
   event_source text NOT NULL, event_name text NOT NULL,
   event_count integer NOT NULL CHECK (event_count >= 0), period_start timestamptz NOT NULL,
   collected_at timestamptz NOT NULL, PRIMARY KEY (event_source, event_name)
+);
+-- Fleet: every VM tagged Project=earthgrep (latest snapshot), its CPU/RAM/disk samples (14 days), bucket sizes.
+CREATE TABLE IF NOT EXISTS monitoring.fleet_instances (
+  instance_id text PRIMARY KEY, name text NOT NULL, instance_type text NOT NULL,
+  state text NOT NULL CHECK (state IN ('pending', 'running', 'stopping', 'stopped')),
+  vcpus integer, memory_mib integer, launched_at timestamptz, collected_at timestamptz NOT NULL
+);
+CREATE TABLE IF NOT EXISTS monitoring.fleet_samples (
+  sampled_at timestamptz NOT NULL, instance_id text NOT NULL, name text NOT NULL,
+  metric text NOT NULL CHECK (metric IN ('cpu_percent', 'mem_used_percent', 'disk_used_percent', 'disk_total_bytes')),
+  path text NOT NULL DEFAULT '', value double precision NOT NULL,
+  PRIMARY KEY (instance_id, metric, path, sampled_at)
+);
+CREATE INDEX IF NOT EXISTS fleet_samples_time ON monitoring.fleet_samples (sampled_at);
+CREATE TABLE IF NOT EXISTS monitoring.bucket_sizes (
+  bucket text NOT NULL, storage_type text NOT NULL, size_bytes double precision, object_count double precision,
+  measured_at timestamptz, collected_at timestamptz NOT NULL, PRIMARY KEY (bucket, storage_type)
 );
 GRANT SELECT ON ALL TABLES IN SCHEMA monitoring TO earthgrep_monitor;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA monitoring TO earthgrep_monitor_writer;

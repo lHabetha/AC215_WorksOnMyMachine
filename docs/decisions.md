@@ -463,6 +463,13 @@ and [`agent/multiyear.md`](agent/multiyear.md):
   10.40.1.11:3300, reached by a route on the existing earthgrep-app tunnel (App VMs' connectors, no new connector)
   and one security group rule from the App VMs, owned by the monitoring project. Rejected: admin pages in the app
   (the monitor would fail with the app; app/dev user databases differ). Steps: `infra/aws/monitoring/ops.md`.
+- Fleet view (Linus, 6 Nov 2026): the home dashboard **Earthgrep / Fleet** lists every VM tagged Project=earthgrep
+  (type, vCPU, RAM size and % used, CPU %, disk size and % used per drive) and every us-west-2 bucket's size, in
+  Boston time. The collector's `fleet` source (every 5 min) reads EC2, CloudWatch and S3 daily storage metrics into
+  `earthgrep_monitoring`; samples are kept 14 days. RAM/disk come from the CloudWatch agent, installed on every
+  matching VM by one daily SSM State Manager association (`eg-cloudwatch-agent`, also catches VMs launched later),
+  capped by systemd at 10 % of one CPU and 200 MB. This supersedes the "agent deferred" point below. Rough cost
+  (list prices): ~5 custom metrics per VM plus API calls, ~$15-25/month for the usual fleet.
 - Infrastructure uses a separate `earthgrep-monitoring/prod` Pulumi project, never imported by the main stack.
   Inventory confirmed no existing trails/detectors; authorized deployment created 38 AWS resources and changed
   no existing resources. A refreshed preview converged to zero changes. No new VM or live bootstrap change is introduced. Local fixtures run

@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import pulumi
@@ -17,6 +18,9 @@ import pulumi_aws as aws
 NAMESPACE = "Earthgrep/Host"
 LOG_GROUP = "/earthgrep/monitoring/health"
 ROLE_NAME = "eg-monitoring-read"
+AGENT_PARAMETER = "AmazonCloudWatch-earthgrep"  # the agent's own policy may read SSM parameters AmazonCloudWatch-*
+AGENT_POLICY = "arn:aws:iam::aws:policy/CloudWatchAgentServerPolicy"
+HERE = Path(__file__).resolve().parent
 GRAFANA_PORT = 3300  # compose.production.yml; the tunnel route to ops.earthgrep.com points at DATA_IP:3300
 
 
@@ -31,6 +35,8 @@ class Options:
     create_trail: bool = False
     emails: tuple[str, ...] = ()
     access_route: bool = False
+    fleet_agent: bool = False
+    agent_roles: tuple[str, ...] = ()
 
     @classmethod
     def from_config(cls, config: pulumi.Config) -> Options:
@@ -66,7 +72,23 @@ class Options:
         if any(not isinstance(e, str) or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", e) for e in emails):
             raise ValueError("monitoringAlertEmails contains an invalid address")
         access_route = config.get_bool("monitoringAccessRoute") or False
-        return cls(instances, retention, mode, detector, create_trail, tuple(dict.fromkeys(emails)), access_route)
+        fleet_agent = config.get_bool("monitoringFleetAgent") or False
+        roles = config.get_object("monitoringAgentRoles") or []
+        if not isinstance(roles, list) or any(
+            not isinstance(r, str) or not re.fullmatch(r"eg-[a-z0-9-]{1,40}", r) for r in roles
+        ):
+            raise ValueError("monitoringAgentRoles must list Earthgrep instance role names (eg-...)")
+        return cls(
+            instances,
+            retention,
+            mode,
+            detector,
+            create_trail,
+            tuple(dict.fromkeys(emails)),
+            access_route,
+            fleet_agent,
+            tuple(dict.fromkeys(roles)),
+        )
 
 
 def read_policy(account: str, region: str, detector_id: str | None = None) -> dict[str, Any]:
@@ -84,6 +106,7 @@ def read_policy(account: str, region: str, detector_id: str | None = None) -> di
                     "cloudwatch:ListMetrics",
                     "cloudwatch:DescribeAlarms",
                     "ec2:DescribeInstances",
+                    "ec2:DescribeInstanceTypes",
                     "ec2:DescribeRegions",
                     "ec2:DescribeTags",
                 ],
@@ -153,11 +176,47 @@ def _create_access_route(labels: dict[str, str]) -> None:
     )
 
 
+def _create_fleet_agent(roles: tuple[str, ...], labels: dict[str, str]) -> None:
+    """CloudWatch agent (RAM and disk) on every VM tagged Project=earthgrep, including VMs launched later.
+
+    State Manager runs monitoring/fleet-agent.sh on each matching instance when it registers and then daily; it
+    installs the agent if missing and loads the config from one SSM parameter. Core roles already carry
+    CloudWatchAgentServerPolicy (iam.py); the other instance roles get it as an additional attachment, which the
+    main stack (separate RolePolicyAttachment resources, no exclusive policy lists) leaves alone.
+    """
+    config = json.loads((HERE / "monitoring/cloudwatch-agent.json").read_text())
+    parameter = aws.ssm.Parameter(
+        "eg-cloudwatch-agent-config",
+        name=AGENT_PARAMETER,
+        type="String",
+        tier="Standard",
+        insecure_value=json.dumps(config, separators=(",", ":")),  # not a secret: readable diffs
+        description="CloudWatch agent config for Earthgrep VMs (infra/aws/monitoring/cloudwatch-agent.json)",
+        tags=labels,
+    )
+    attachments = [
+        aws.iam.RolePolicyAttachment(f"{role}-cloudwatch-agent", role=role, policy_arn=AGENT_POLICY) for role in roles
+    ]
+    aws.ssm.Association(
+        "eg-cloudwatch-agent",
+        association_name="eg-cloudwatch-agent",
+        name="AWS-RunShellScript",
+        targets=[aws.ssm.AssociationTargetArgs(key="tag:Project", values=["earthgrep"])],
+        parameters={"commands": (HERE / "monitoring/fleet-agent.sh").read_text(), "executionTimeout": "900"},
+        schedule_expression="rate(1 day)",
+        max_concurrency="1",  # one VM at a time
+        max_errors="100%",  # one VM failing must not stop the others
+        opts=pulumi.ResourceOptions(depends_on=[parameter, *attachments]),
+    )
+
+
 def create_resources(options: Options, account: str, region: str) -> None:
-    """Register resources only; callers must opt in. This does not deploy host agents."""
+    """Register resources only; callers must opt in."""
     labels = {"Project": "earthgrep", "Stack": pulumi.get_stack(), "ManagedBy": "pulumi"}
     if options.access_route:
         _create_access_route(labels)
+    if options.fleet_agent:
+        _create_fleet_agent(options.agent_roles, labels)
     data_role_arn = f"arn:aws:iam::{account}:role/eg-data"
     monitoring_role = aws.iam.Role(
         "eg-monitoring-read",

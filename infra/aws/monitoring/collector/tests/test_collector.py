@@ -18,6 +18,7 @@ from collector import (
     audit_rows,
     cost_rows,
     finding_rows,
+    fleet_rows,
     main,
     safe_error,
 )
@@ -278,3 +279,173 @@ def test_once_exit_status_matches_collection_outcome(monkeypatch, fails, expecte
         assert store.failed.call_args.args[-1] == "ValueError"
     else:
         store.save.assert_called_once()
+
+
+def _dims(**pairs):
+    return [{"Name": k, "Value": v} for k, v in pairs.items()]
+
+
+def test_fleet_lists_every_project_vm_with_size_cpu_ram_disk_and_buckets():
+    ec2, cw = client("ec2"), client("cloudwatch")
+    launched = datetime(2026, 11, 1, tzinfo=UTC)
+    with Stubber(ec2) as e, Stubber(cw) as c:
+        e.add_response(
+            "describe_instances",
+            {
+                "Reservations": [
+                    {
+                        "Instances": [
+                            {
+                                "InstanceId": "i-0123456789abcdef0",
+                                "InstanceType": "r7i.xlarge",
+                                "State": {"Name": "running"},
+                                "LaunchTime": launched,
+                                "Tags": [{"Key": "Name", "Value": "eg-data"}],
+                            },
+                            {
+                                "InstanceId": "i-0fedcba9876543210",
+                                "InstanceType": "t3.large",
+                                "State": {"Name": "stopped"},
+                                "Tags": [{"Key": "Name", "Value": "bad name; DROP"}],
+                            },
+                        ]
+                    }
+                ],
+                "NextToken": "page2",
+            },
+            {
+                "Filters": [
+                    {"Name": "tag:Project", "Values": ["earthgrep"]},
+                    {"Name": "instance-state-name", "Values": ["pending", "running", "stopping", "stopped"]},
+                ],
+                "MaxResults": 100,
+            },
+        )
+        e.add_response(
+            "describe_instances",
+            {"Reservations": []},
+            {
+                "Filters": [
+                    {"Name": "tag:Project", "Values": ["earthgrep"]},
+                    {"Name": "instance-state-name", "Values": ["pending", "running", "stopping", "stopped"]},
+                ],
+                "MaxResults": 100,
+                "NextToken": "page2",
+            },
+        )
+        e.add_response(
+            "describe_instance_types",
+            {
+                "InstanceTypes": [
+                    {"InstanceType": "r7i.xlarge", "VCpuInfo": {"DefaultVCpus": 4}, "MemoryInfo": {"SizeInMiB": 32768}},
+                    {"InstanceType": "t3.large", "VCpuInfo": {"DefaultVCpus": 2}, "MemoryInfo": {"SizeInMiB": 8192}},
+                ]
+            },
+            {"InstanceTypes": ["r7i.xlarge", "t3.large"]},
+        )
+        root = _dims(InstanceId="i-0123456789abcdef0", path="/", fstype="xfs")
+        c.add_response(
+            "list_metrics",
+            {
+                "Metrics": [
+                    {
+                        "Namespace": "Earthgrep/Host",
+                        "MetricName": "mem_used_percent",
+                        "Dimensions": _dims(InstanceId="i-0123456789abcdef0"),
+                    },
+                    {"Namespace": "Earthgrep/Host", "MetricName": "disk_used_percent", "Dimensions": root},
+                    {"Namespace": "Earthgrep/Host", "MetricName": "disk_total", "Dimensions": root},
+                    # stopped VM, foreign dimension set and unsafe path are all ignored
+                    {
+                        "Namespace": "Earthgrep/Host",
+                        "MetricName": "mem_used_percent",
+                        "Dimensions": _dims(InstanceId="i-0fedcba9876543210"),
+                    },
+                    {
+                        "Namespace": "Earthgrep/Host",
+                        "MetricName": "mem_used_percent",
+                        "Dimensions": _dims(InstanceId="i-0123456789abcdef0", host="x"),
+                    },
+                    {
+                        "Namespace": "Earthgrep/Host",
+                        "MetricName": "disk_used_percent",
+                        "Dimensions": _dims(InstanceId="i-0123456789abcdef0", path="/a b", fstype="xfs"),
+                    },
+                ]
+            },
+            {"Namespace": "Earthgrep/Host", "RecentlyActive": "PT3H"},
+        )
+        older, newer = datetime(2026, 11, 5, 11, 45, tzinfo=UTC), datetime(2026, 11, 5, 11, 55, tzinfo=UTC)
+        c.add_response(
+            "get_metric_data",
+            {
+                "MetricDataResults": [
+                    {"Id": "q0", "Timestamps": [newer, older], "Values": [37.5, 10.0]},
+                    {"Id": "q1", "Timestamps": [newer], "Values": [61.0]},
+                    {"Id": "q2", "Timestamps": [newer], "Values": [44.0]},
+                    {"Id": "q3", "Timestamps": [newer], "Values": [1.0e11]},
+                ]
+            },
+        )
+        bucket = _dims(BucketName="earthgrep-data-1-usw2", StorageType="StandardStorage")
+        c.add_response(
+            "list_metrics",
+            {"Metrics": [{"Namespace": "AWS/S3", "MetricName": "BucketSizeBytes", "Dimensions": bucket}]},
+            {"Namespace": "AWS/S3", "MetricName": "BucketSizeBytes"},
+        )
+        c.add_response(
+            "list_metrics",
+            {
+                "Metrics": [
+                    {
+                        "Namespace": "AWS/S3",
+                        "MetricName": "NumberOfObjects",
+                        "Dimensions": _dims(BucketName="earthgrep-data-1-usw2", StorageType="AllStorageTypes"),
+                    },
+                ]
+            },
+            {"Namespace": "AWS/S3", "MetricName": "NumberOfObjects"},
+        )
+        day = datetime(2026, 11, 4, tzinfo=UTC)
+        c.add_response(
+            "get_metric_data",
+            {
+                "MetricDataResults": [
+                    {"Id": "b0", "Timestamps": [day], "Values": [2.5e12]},
+                    {"Id": "b1", "Timestamps": [day], "Values": [1234.0]},
+                ]
+            },
+        )
+        rows = fleet_rows(ec2, cw, NOW)
+    assert rows["instances"] == [
+        ("i-0123456789abcdef0", "eg-data", "r7i.xlarge", "running", 4, 32768, launched),
+        ("i-0fedcba9876543210", "i-0fedcba9876543210", "t3.large", "stopped", 2, 8192, None),
+    ]
+    assert rows["samples"] == [
+        ("i-0123456789abcdef0", "eg-data", "cpu_percent", "", 37.5),
+        ("i-0123456789abcdef0", "eg-data", "mem_used_percent", "", 61.0),
+        ("i-0123456789abcdef0", "eg-data", "disk_used_percent", "/", 44.0),
+        ("i-0123456789abcdef0", "eg-data", "disk_total_bytes", "/", 1.0e11),
+    ]
+    assert rows["buckets"] == [
+        ("earthgrep-data-1-usw2", "AllStorageTypes", None, 1234.0, day),
+        ("earthgrep-data-1-usw2", "StandardStorage", 2.5e12, None, day),
+    ]
+
+
+def test_fleet_with_no_vms_is_an_empty_snapshot_not_a_failure():
+    ec2, cw = client("ec2"), client("cloudwatch")
+    with Stubber(ec2) as e, Stubber(cw) as c:
+        e.add_response("describe_instances", {"Reservations": []})
+        c.add_response("list_metrics", {"Metrics": []})
+        c.add_response("list_metrics", {"Metrics": []})
+        c.add_response("list_metrics", {"Metrics": []})
+        rows = fleet_rows(ec2, cw, NOW)
+    assert rows == {"instances": [], "samples": [], "buckets": []}
+
+
+def test_fleet_endless_pagination_is_an_error():
+    ec2 = Mock()
+    ec2.describe_instances.return_value = {"Reservations": [], "NextToken": "again"}
+    with pytest.raises(CollectionFailure):
+        fleet_rows(ec2, Mock(), NOW)

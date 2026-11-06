@@ -8,7 +8,7 @@
   "schemaVersion": 41,
   "version": 1,
   "editable": false,
-  "timezone": "utc",
+  "timezone": "America/New_York",
   "refresh": "1m",
   "time": {
     "from": "now-24h",
@@ -50,7 +50,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "**TEAM OPERATIONS \u00b7 UTC.** Read-only views; no raw prompts, emails, secrets or traces. App/dev are separate sources. A query failure is not a healthy zero. LLM spend uses the append-only v2 ledger plus non-overlapping v1 rows. Cost views retain 93 days. AWS cost is cached daily, includes today's bucket if available, and may be estimated; it is not a live bill. User keys are pseudonymous, not names. Unknown cost is not free."
+        "content": "**TEAM OPERATIONS \u00b7 BOSTON TIME.** Read-only views; no raw prompts, emails, secrets or traces. App/dev are separate sources. A query failure is not a healthy zero. LLM spend uses the append-only v2 ledger plus non-overlapping v1 rows. Cost views retain 93 days. AWS cost is cached daily, includes today's bucket if available, and may be estimated; it is not a live bill. User keys are pseudonymous, not names. Unknown cost is not free."
       },
       "id": 1
     },

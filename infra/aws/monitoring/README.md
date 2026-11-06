@@ -15,7 +15,8 @@ for the completed tests, restored access and read-only AWS inventory.
 - App versus dev: jobs, completions, failures, in-progress v2 jobs and elapsed time.
 - Model spend: the v2 billing ledger plus non-overlapping legacy job costs, broken down by opaque user identifier,
   model and purpose. A job is not necessarily a new geographic search.
-- Host health: EC2 CPU and status checks; memory/disk after the supplied CloudWatch agent config is installed.
+- Fleet (home dashboard): every project VM with CPU, RAM and per-drive disk, plus bucket sizes (collector `fleet`).
+- Host health: EC2 CPU and status checks; memory/disk from the CloudWatch agent on every VM.
 - AWS spend and security: cached Cost Explorer totals, GuardDuty severity counts and recent CloudTrail action counts.
 - Data health: collection errors, disabled sources and the timestamp of the last successful collection.
 
@@ -66,8 +67,9 @@ bootstrap and private connection. Do not copy Nic's credentials or private key t
    explicit adoption or reference; do not create duplicate audit billing or replace someone's existing detector.
 5. Run the explicitly documented database setup with an administrator, one database at a time. Index changes are
    separate concurrent operations, not application-startup migrations. Check permissions and query plans afterward.
-6. Host CloudWatch agent installation is deferred. CPU/network/status metrics already exist; memory/disk and
-   container-health log panels must show their missing source honestly. The Pulumi change alone does not install agents.
+6. Host CloudWatch agent: installed on every VM tagged Project=earthgrep by the SSM association
+   `eg-cloudwatch-agent` (`fleet-agent.sh`, config `cloudwatch-agent.json` in SSM parameter
+   `AmazonCloudWatch-earthgrep`), applied by `scripts/deploy-ops.sh`. The Fleet dashboard shows it (`ops.md`).
 7. A persistent, resource-limited monitoring Compose stack on the data box remains a future approved deployment.
    For the present local live mode, use the dedicated launcher and restricted credentials; synthetic fixture mode
    remains separate. The data box currently has application tables in `earthgrep_dev` only, so live provisioning

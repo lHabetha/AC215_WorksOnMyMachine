@@ -8,7 +8,7 @@
   "schemaVersion": 41,
   "version": 1,
   "editable": false,
-  "timezone": "utc",
+  "timezone": "America/New_York",
   "refresh": "1m",
   "time": {
     "from": "now-24h",
@@ -47,7 +47,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "**TEAM OPERATIONS \u00b7 UTC.** Read-only views; no raw prompts, emails, secrets or traces. App/dev are separate sources. A query failure is not a healthy zero. Select an EC2 instance ID. Memory/disk require the optional CloudWatch agent. Local preview has no AWS credentials: CloudWatch panels will show an unavailable/error state, not fabricated metrics."
+        "content": "**TEAM OPERATIONS \u00b7 BOSTON TIME.** Read-only views; no raw prompts, emails, secrets or traces. App/dev are separate sources. A query failure is not a healthy zero. Select an EC2 instance ID. Memory/disk come from the CloudWatch agent (all VMs at once: Earthgrep / Fleet). Local preview has no AWS credentials: CloudWatch panels will show an unavailable/error state, not fabricated metrics."
       },
       "id": 1
     },

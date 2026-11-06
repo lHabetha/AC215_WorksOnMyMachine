@@ -173,7 +173,7 @@
               "model": {
                 "refId": "A",
                 "rawQuery": true,
-                "rawSql": "SELECT count(*)::float8 AS value FROM (VALUES ('cost'),('guardduty'),('cloudtrail')) s(source) LEFT JOIN monitoring.collection_status c ON c.source=s.source WHERE c.source IS NULL OR c.status='error' OR (c.status='ok' AND (c.succeeded_at IS NULL OR c.succeeded_at < now()- CASE WHEN s.source='cost' THEN interval '26 hours' WHEN s.source='cloudtrail' THEN interval '70 minutes' ELSE interval '20 minutes' END))",
+                "rawSql": "SELECT count(*)::float8 AS value FROM (VALUES ('cost'),('guardduty'),('cloudtrail'),('fleet')) s(source) LEFT JOIN monitoring.collection_status c ON c.source=s.source WHERE c.source IS NULL OR c.status='error' OR (c.status='ok' AND (c.succeeded_at IS NULL OR c.succeeded_at < now()- CASE WHEN s.source='cost' THEN interval '26 hours' WHEN s.source='cloudtrail' THEN interval '70 minutes' ELSE interval '20 minutes' END))",
                 "format": "table",
                 "datasource": {
                   "type": "grafana-postgresql-datasource",

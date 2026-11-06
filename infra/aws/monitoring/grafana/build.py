@@ -101,7 +101,7 @@ def dashboard(uid: str, title: str, panels: list[dict], app: bool = False) -> di
         "schemaVersion": 41,
         "version": 1,
         "editable": False,
-        "timezone": "utc",
+        "timezone": "America/New_York",  # the team reads Boston time; never UTC (Linus, 26 Oct 2026)
         "refresh": "1m",
         "time": {"from": "now-24h", "to": "now"},
         "timepicker": {"refresh_intervals": ["1m", "5m", "15m", "1h"]},
@@ -113,13 +113,182 @@ def dashboard(uid: str, title: str, panels: list[dict], app: bool = False) -> di
     }
 
 
+FLEET_FRESH = (
+    "EXISTS (SELECT 1 FROM monitoring.collection_status WHERE source='fleet' AND status='ok' "
+    "AND succeeded_at > now()-interval '20 minutes')"
+)
+LEVELS = [{"color": "green", "value": None}, {"color": "orange", "value": 70}, {"color": "red", "value": 90}]
+
+
+def column(name: str, unit: str | None = None, levels: bool = False, width: int | None = None) -> dict:
+    """Per-column table settings: unit, a green/orange/red cell at 70/90 %, width."""
+    properties: list[dict] = []
+    if unit:
+        properties.append({"id": "unit", "value": unit})
+    if levels:
+        properties += [
+            {"id": "color", "value": {"mode": "thresholds"}},
+            {"id": "thresholds", "value": {"mode": "absolute", "steps": LEVELS}},
+            {"id": "custom.cellOptions", "value": {"type": "color-background", "mode": "basic"}},
+            {"id": "decimals", "value": 0},
+        ]
+    if width:
+        properties.append({"id": "custom.width", "value": width})
+    return {"matcher": {"id": "byName", "options": name}, "properties": properties}
+
+
+def fleet_dashboard(banner: str) -> dict:
+    """One view of every project VM (CPU, RAM, disk per drive) and every bucket's size."""
+    vms = sql_panel(
+        "Every VM in the project",
+        "WITH latest AS (SELECT DISTINCT ON (instance_id,metric,path) instance_id,metric,path,value "
+        "FROM monitoring.fleet_samples WHERE sampled_at > now()-interval '20 minutes' "
+        "ORDER BY instance_id,metric,path,sampled_at DESC), "
+        "disks AS (SELECT u.instance_id,max(u.value) AS fullest,string_agg(u.path||' '||round(u.value::numeric)"
+        "||'% of '||coalesce(round((t.value/1e9)::numeric)::text,'?')||' GB',', ' ORDER BY u.path) AS drives "
+        "FROM latest u LEFT JOIN latest t ON t.instance_id=u.instance_id AND t.path=u.path "
+        "AND t.metric='disk_total_bytes' WHERE u.metric='disk_used_percent' GROUP BY u.instance_id) "
+        'SELECT i.name AS "VM",i.state AS "State",i.instance_type AS "Type",i.vcpus AS "vCPU",'
+        'round(i.memory_mib/1024.0,1) AS "RAM GiB",cpu.value AS "CPU %",mem.value AS "RAM used %",'
+        'round((i.memory_mib/1024.0*mem.value/100)::numeric,1) AS "RAM used GiB",'
+        'd.fullest AS "Fullest disk %",d.drives AS "Disks",i.launched_at AS "Launched",'
+        'i.instance_id AS "Instance" FROM monitoring.fleet_instances i '
+        "LEFT JOIN latest cpu ON cpu.instance_id=i.instance_id AND cpu.metric='cpu_percent' "
+        "LEFT JOIN latest mem ON mem.instance_id=i.instance_id AND mem.metric='mem_used_percent' "
+        f"LEFT JOIN disks d ON d.instance_id=i.instance_id WHERE {FLEET_FRESH} "
+        "ORDER BY i.state<>'running',i.name",
+        "table",
+        0,
+        8,
+        24,
+        10,
+        datasource=AWS,
+        description="Latest 5-minute values. RAM and disk come from the CloudWatch agent, which installs itself "
+        "on every VM tagged Project=earthgrep within a day of it starting; blank means no agent data yet.",
+    )
+    vms["fieldConfig"]["overrides"] = [
+        column("CPU %", "percent", levels=True, width=80),
+        column("RAM used %", "percent", levels=True, width=100),
+        column("Fullest disk %", "percent", levels=True, width=110),
+        column("Disks", width=380),
+        column("vCPU", width=60),
+        column("RAM GiB", width=80),
+        column("RAM used GiB", width=110),
+    ]
+    vms["fieldConfig"]["defaults"].update(decimals=None, noValue="-")
+    buckets = sql_panel(
+        "Buckets (S3, us-west-2)",
+        'SELECT bucket AS "Bucket",sum(size_bytes) AS "Size",max(object_count) AS "Objects",'
+        "string_agg(storage_type||' '||pg_size_pretty(size_bytes::bigint),', ' ORDER BY size_bytes DESC) "
+        'FILTER (WHERE size_bytes IS NOT NULL) AS "By storage class",max(measured_at) AS "Measured" '
+        f"FROM monitoring.bucket_sizes WHERE {FLEET_FRESH} GROUP BY bucket ORDER BY 2 DESC NULLS LAST",
+        "table",
+        0,
+        34,
+        24,
+        8,
+        datasource=AWS,
+        description="S3 reports bucket size once a day, so 'Measured' lags by one to two days.",
+    )
+    buckets["fieldConfig"]["overrides"] = [column("Size", "bytes", width=110), column("Objects", "short", width=100)]
+
+    def trend(title: str, metric: str, label: str, x: int, y: int) -> dict:
+        panel = sql_panel(
+            title,
+            f"SELECT sampled_at AS time,{label} AS metric,value FROM monitoring.fleet_samples "
+            f"WHERE metric='{metric}' AND $__timeFilter(sampled_at) ORDER BY 1",
+            "timeseries",
+            x,
+            y,
+            unit="percent",
+            datasource=AWS,
+            thresholds=LEVELS,
+        )
+        panel["fieldConfig"]["defaults"]["color"] = {"mode": "palette-classic"}
+        panel["fieldConfig"]["defaults"]["min"] = 0
+        panel["fieldConfig"]["defaults"]["max"] = 100
+        return panel
+
+    def side_note(title: str, text: str) -> dict:
+        panel = note(title, text, 26, 8)
+        panel["gridPos"].update(x=12, w=12)
+        return panel
+
+    return dashboard(
+        "eg-fleet",
+        "Earthgrep / Fleet",
+        [
+            note(
+                "Fleet",
+                banner + " Every VM tagged Project=earthgrep (core, lab, research, history builds) and every "
+                "bucket, refreshed every 5 minutes. Green under 70 %, orange 70-90 %, red above 90 %.",
+            ),
+            sql_panel(
+                "VMs running",
+                f"SELECT count(*) AS running FROM monitoring.fleet_instances WHERE state='running' AND {FLEET_FRESH}",
+                "stat",
+                0,
+                3,
+                6,
+                5,
+                datasource=AWS,
+            ),
+            sql_panel(
+                "vCPUs running",
+                f"SELECT sum(vcpus) AS vcpus FROM monitoring.fleet_instances WHERE state='running' AND {FLEET_FRESH}",
+                "stat",
+                6,
+                3,
+                6,
+                5,
+                datasource=AWS,
+            ),
+            sql_panel(
+                "RAM running (GiB)",
+                "SELECT round(sum(memory_mib)/1024.0) AS gib FROM monitoring.fleet_instances "
+                f"WHERE state='running' AND {FLEET_FRESH}",
+                "stat",
+                12,
+                3,
+                6,
+                5,
+                datasource=AWS,
+            ),
+            sql_panel(
+                "Stored in buckets",
+                f"SELECT sum(size_bytes) AS bytes FROM monitoring.bucket_sizes WHERE {FLEET_FRESH}",
+                "stat",
+                18,
+                3,
+                6,
+                5,
+                unit="bytes",
+                datasource=AWS,
+            ),
+            vms,
+            trend("CPU % per VM", "cpu_percent", "name", 0, 18),
+            trend("RAM used % per VM", "mem_used_percent", "name", 12, 18),
+            trend("Disk used % per drive", "disk_used_percent", "name||' '||path", 0, 26),
+            side_note(
+                "Where the numbers come from",
+                "CPU: EC2's own CPUUtilization. RAM and disk: CloudWatch agent (namespace Earthgrep/Host), "
+                "installed by the SSM association eg-cloudwatch-agent, capped at 10 % of one CPU and 200 MB. "
+                "Buckets: S3 daily storage metrics. Collected by the monitoring collector into the "
+                "earthgrep_monitoring database; samples are kept 14 days. Older per-instance graphs: "
+                "Earthgrep / Hosts.",
+            ),
+            buckets,
+        ],
+    )
+
+
 def build(destination: Path = ROOT / "dashboards", demo: bool = False) -> None:
     """Write deterministic JSON, optionally marked as isolated synthetic test data."""
     banner = (
         "**LOCAL FIXTURES · SYNTHETIC DATA.** This is an isolated test stack, not live Earthgrep. "
         "No AWS credentials are used and no notifications are sent."
         if demo
-        else "**TEAM OPERATIONS · UTC.** Read-only views; no raw prompts, emails, secrets or traces. "
+        else "**TEAM OPERATIONS · BOSTON TIME.** Read-only views; no raw prompts, emails, secrets or traces. "
         "App/dev are separate sources. A query failure is not a healthy zero."
     )
     operations = dashboard(
@@ -299,7 +468,7 @@ def build(destination: Path = ROOT / "dashboards", demo: bool = False) -> None:
                 "Security interpretation",
                 banner + " Findings are signals for investigation, not proof of misuse. "
                 "Missing, disabled, stale and failed collection are displayed separately from zero findings. "
-                "Freshness limits: GuardDuty 20 min, CloudTrail 70 min, cost 26 h. "
+                "Freshness limits: GuardDuty and fleet 20 min, CloudTrail 70 min, cost 26 h. "
                 "No raw CloudTrail events, IP addresses, query text or identities are exposed.",
             ),
             sql_panel(
@@ -308,7 +477,7 @@ def build(destination: Path = ROOT / "dashboards", demo: bool = False) -> None:
                 "WHEN c.status <> 'ok' THEN c.status WHEN c.succeeded_at IS NULL THEN 'missing' "
                 f"WHEN c.succeeded_at < now() - {SOURCE_FRESHNESS} THEN 'stale' ELSE 'ok' END AS health,"
                 "c.attempted_at,c.succeeded_at,c.error_code FROM "
-                "(VALUES ('cost'),('guardduty'),('cloudtrail')) s(source) "
+                "(VALUES ('cost'),('guardduty'),('cloudtrail'),('fleet')) s(source) "
                 "LEFT JOIN monitoring.collection_status c ON c.source=s.source ORDER BY 1",
                 "table",
                 0,
@@ -357,7 +526,8 @@ def build(destination: Path = ROOT / "dashboards", demo: bool = False) -> None:
         [
             note(
                 "Host metrics",
-                banner + " Select an EC2 instance ID. Memory/disk require the optional CloudWatch agent. "
+                banner + " Select an EC2 instance ID. Memory/disk come from the CloudWatch agent "
+                "(all VMs at once: Earthgrep / Fleet). "
                 "Local preview has no AWS credentials: CloudWatch panels will show an unavailable/error state, "
                 "not fabricated metrics.",
             )
@@ -408,9 +578,10 @@ def build(destination: Path = ROOT / "dashboards", demo: bool = False) -> None:
                 ],
             }
         )
+    fleet = fleet_dashboard(banner)
     destination.mkdir(parents=True, exist_ok=True)
-    for item in [operations, costs, security, hosts]:
-        if item["uid"] in {"eg-costs", "eg-security", "eg-hosts"}:
+    for item in [fleet, operations, costs, security, hosts]:
+        if item["uid"] in {"eg-fleet", "eg-costs", "eg-security", "eg-hosts"}:
             # Keep the longer source/freshness explanation visible at laptop widths.
             item["panels"][0]["gridPos"]["h"] = 5
             for panel in item["panels"][1:]:
@@ -440,7 +611,7 @@ def build(destination: Path = ROOT / "dashboards", demo: bool = False) -> None:
             "eg-source-health",
             "AWS collector missing stale or failed",
             "eg-aws",
-            "SELECT count(*)::float8 AS value FROM (VALUES ('cost'),('guardduty'),('cloudtrail')) s(source) "
+            "SELECT count(*)::float8 AS value FROM (VALUES ('cost'),('guardduty'),('cloudtrail'),('fleet')) s(source) "
             "LEFT JOIN monitoring.collection_status c ON c.source=s.source WHERE c.source IS NULL OR "
             "c.status='error' OR (c.status='ok' AND (c.succeeded_at IS NULL OR c.succeeded_at < now()- "
             f"{SOURCE_FRESHNESS}))",

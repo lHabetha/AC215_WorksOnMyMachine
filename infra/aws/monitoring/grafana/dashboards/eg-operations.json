@@ -8,7 +8,7 @@
   "schemaVersion": 41,
   "version": 1,
   "editable": false,
-  "timezone": "utc",
+  "timezone": "America/New_York",
   "refresh": "1m",
   "time": {
     "from": "now-24h",
@@ -50,7 +50,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "**TEAM OPERATIONS \u00b7 UTC.** Read-only views; no raw prompts, emails, secrets or traces. App/dev are separate sources. A query failure is not a healthy zero. Jobs cover 31 days. V1 is logged only after completion; active counts describe v2 only. These are agent jobs, not necessarily geographic searches."
+        "content": "**TEAM OPERATIONS \u00b7 BOSTON TIME.** Read-only views; no raw prompts, emails, secrets or traces. App/dev are separate sources. A query failure is not a healthy zero. Jobs cover 31 days. V1 is logged only after completion; active counts describe v2 only. These are agent jobs, not necessarily geographic searches."
       },
       "id": 1
     },

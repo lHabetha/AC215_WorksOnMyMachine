@@ -113,6 +113,8 @@ def initialize() -> None:
             sql(database, (ROOT / "sql/03_aws_store.sql").read_text(encoding="utf-8"))
             if sql(database, "SELECT count(*) FROM monitoring.collection_status;").strip() == "0":
                 sql(database, (ROOT / "sql/05_aws_fixture.sql").read_text(encoding="utf-8"))
+            if sql(database, "SELECT count(*) FROM monitoring.fleet_instances;").strip() == "0":
+                sql(database, (ROOT / "sql/06_fleet_fixture.sql").read_text(encoding="utf-8"))
 
 
 def request(path: str, payload: dict | None = None, authenticated: bool = True) -> tuple[int, dict]:
@@ -260,6 +262,29 @@ def smoke() -> None:
             "earthgrep_monitoring",
             f"UPDATE monitoring.collection_status SET succeeded_at='{old}'::timestamptz WHERE source='guardduty';",
         )
+    fleet = json.loads((LOCAL / "dashboards/eg-fleet.json").read_text(encoding="utf-8"))
+    vms = next(p for p in fleet["panels"] if p["title"] == "Every VM in the project")
+    status, response = query(vms["targets"][0], "eg-aws")
+    assert status == 200, response
+    shown = values(response)
+    assert {"demo-search", "demo-app-1", "demo-lab"} <= set(shown), "Fleet table is missing a VM"
+    assert "/ 40% of 107 GB, /mnt/nvme 91% of 7500 GB" in shown, "Per-drive disk summary is wrong"
+    checks += 1
+    old_fleet = sql(
+        "earthgrep_monitoring", "SELECT succeeded_at FROM monitoring.collection_status WHERE source='fleet';"
+    ).strip()
+    try:
+        sql(
+            "earthgrep_monitoring",
+            "UPDATE monitoring.collection_status SET succeeded_at=now()-interval '1 hour' WHERE source='fleet';",
+        )
+        assert not values(query(vms["targets"][0], "eg-aws")[1]), "A stale fleet snapshot was shown as current"
+        checks += 1
+    finally:
+        sql(
+            "earthgrep_monitoring",
+            f"UPDATE monitoring.collection_status SET succeeded_at='{old_fleet}'::timestamptz WHERE source='fleet';",
+        )
     report = {
         "status": "passed",
         "checks": checks,
@@ -294,9 +319,7 @@ def main() -> None:
             time.sleep(2)
         else:
             raise RuntimeError("Grafana did not become healthy in 90 seconds")
-        print(
-            f"Local SYNTHETIC preview: {URL}/d/eg-operations; username nic; password file {LOCAL / 'grafana_password'}"
-        )
+        print(f"Local SYNTHETIC preview: {URL}/d/eg-fleet; username nic; password file {LOCAL / 'grafana_password'}")
     else:
         smoke()
 
