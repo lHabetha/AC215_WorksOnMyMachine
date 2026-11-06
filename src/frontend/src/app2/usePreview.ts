@@ -1,5 +1,6 @@
 // The hover / focus timing of the results sidebar's image preview (ResultPreview.tsx draws it).
 import { useCallback, useEffect, useRef, useState, type FocusEvent, type PointerEvent } from "react";
+import { prefetchFirst } from "./imageryPrefetch";
 import { canHover, PREVIEW_DELAY_MS, PREVIEW_ID, previewSpot } from "./preview";
 import type { Listed } from "./turn";
 
@@ -25,6 +26,8 @@ export function useResultPreview() {
       hide();
       timer.current = window.setTimeout(() => {
         if (!el.isConnected) return;
+        prefetchFirst(p.place_id); // likely picked next: its year imagery first
+
         const r = el.getBoundingClientRect();
         // Beside the sidebar (pinned or peeking), level with the row.
         const left = el.closest(".pane.results")?.getBoundingClientRect().left ?? r.left;

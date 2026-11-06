@@ -1,6 +1,6 @@
 // What the map's year slider (YearSlider.tsx) shows: the years of the round on the map, and the year's imagery under
 // the places (lib/wayback.ts picks it; here it goes on the map as a raster layer just above today's basemap).
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { MapSourceDataEvent, Map as MapLibreMap, RasterSourceSpecification } from "maplibre-gl";
 import type { components } from "../api/schema";
 import { waybackFillTiles } from "../lib/imageryFill";
@@ -95,11 +95,34 @@ export function showImagery(m: MapLibreMap, img: YearImagery | null) {
 const MOVE_MS = 400; // after the map stops: the photo at the new centre
 const YEAR_MS = 150; // after the thumb stops
 
-/** The imagery for the year at the map centre, put on the map; null while it is looked up (the old year's layer
- * stays until then, and the slider says it is looking). Today's basemap needs no lookup, only the photo date while
- * the slider is open. A lookup superseded by a newer one (the map moved again, another year) is aborted. */
-export function useYearImagery(map: MapLibreMap, year: number, open: boolean): YearImagery | null {
+export interface Point {
+  lat: number;
+  lon: number;
+}
+
+/** Where the year's photo is looked up: the picked result's own point while it is in view (the point the prefetch
+ * asked for, imageryPrefetch.ts, so the answer is already cached; a fitted outline's centre is not the point), else
+ * the map centre. */
+export function lookupPoint(center: Point, picked: Point | null, inView: (p: Point) => boolean): Point {
+  return picked && inView(picked) ? picked : center;
+}
+
+/** The imagery for the year at the map centre (or the picked result, `picked`), put on the map; null while it is
+ * looked up (the old year's layer stays until then, and the slider says it is looking). Today's basemap needs no
+ * lookup, only the photo date while the slider is open. A lookup superseded by a newer one (the map moved again,
+ * another year) is aborted. */
+export function useYearImagery(
+  map: MapLibreMap,
+  year: number,
+  open: boolean,
+  picked: Point | null = null,
+): YearImagery | null {
   const [shown, setShown] = useState<{ year: number; img: YearImagery } | null>(null);
+  // Read when a lookup runs (a pick moves the map, and its moveend looks up there).
+  const anchor = useRef(picked);
+  useEffect(() => {
+    anchor.current = picked;
+  });
   useEffect(() => {
     let seq = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -115,8 +138,11 @@ export function useYearImagery(map: MapLibreMap, year: number, open: boolean): Y
         return;
       }
       const c = map.getCenter();
+      const at = lookupPoint({ lat: c.lat, lon: c.lng }, anchor.current, (p) =>
+        map.getBounds().contains([p.lon, p.lat]),
+      );
       const ctrl = (asking = new AbortController());
-      void imageryFor(year, c.lat, c.lng, map.getZoom(), undefined, undefined, ctrl.signal).then((img) => {
+      void imageryFor(year, at.lat, at.lon, map.getZoom(), undefined, undefined, ctrl.signal).then((img) => {
         if (mine !== seq || ctrl.signal.aborted) return;
         showImagery(map, img);
         setShown({ year, img });
