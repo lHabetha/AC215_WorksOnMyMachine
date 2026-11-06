@@ -5,6 +5,7 @@ import {
   closest,
   dateWords,
   imageryFor,
+  knownImagery,
   metadataLayer,
   parseCapture,
   parseReleases,
@@ -262,6 +263,55 @@ describe("imageryFor", () => {
     // Nothing aborted stays cached: the next lookup there asks Esri again and gets the photo.
     get.mockImplementation((url) => ok(url));
     expect(await imageryFor(2017, 42.27, -71.8, 16, get)).toMatchObject({ capture: { date: "2017-05-04" } });
+  });
+
+  it("knows at once what it chose at a spot, also after zooming in there (Linus, 6 Nov)", async () => {
+    const get = fakeFetch((r) => photoOn(r.date));
+    expect(knownImagery(2017, 42.27, -71.8, 16)).toBeNull();
+    expect(knownImagery(2017, 42.27, -71.8, 9)).toMatchObject({ kind: "sentinel", why: "zoomed-out" });
+    expect(knownImagery(2025, 42.27, -71.8, 16)).toEqual({ kind: "today", capture: null }); // no date yet
+    const img = await imageryFor(2017, 42.27, -71.8, 16, get);
+    expect(knownImagery(2017, 42.2701, -71.8, 16)).toBe(img);
+    expect(knownImagery(2017, 42.27, -71.8, 18.2)).toBe(img); // another zoom's layer: the same release for now
+    expect(knownImagery(2018, 42.27, -71.8, 16)).toBeNull();
+    await imageryFor(2025, 42.27, -71.8, 16, get);
+    expect(knownImagery(2025, 42.27, -71.8, 16)).toEqual({
+      kind: "today",
+      capture: { date: "2025-03-18", provider: "Maxar" },
+    });
+  });
+
+  it("shows the best photo so far while slow releases are still asked", async () => {
+    const ok = fakeFetch((r) => photoOn(r.date));
+    let release!: () => void;
+    const gate = new Promise<void>((go) => (release = go));
+    // every release but the 2018-06-06 one (May 2017 photo) answers at once
+    const get = vi.fn<Fetch>((url) => (url.includes("/r1078/") ? gate.then(() => ok(url)) : ok(url)));
+    const early = vi.fn();
+    const asked = imageryFor(2017, 42.27, -71.8, 16, get, 5000, undefined, early);
+    await vi.waitFor(() => expect(early).toHaveBeenCalled());
+    expect(early.mock.calls.at(-1)![0]).toMatchObject({ kind: "wayback" });
+    release();
+    expect(await asked).toMatchObject({ capture: { date: "2017-05-04" } });
+    expect(
+      early.mock.calls.every(([img]) => img.capture.date !== "2017-05-04" || img.release.date !== "2018-06-06"),
+    ).toBe(true); // the final answer comes from the lookup itself, not from early
+  });
+
+  it("answers a spot chosen without a slow release at once next time, and takes the slow one in behind it", async () => {
+    const ok = fakeFetch((r) => photoOn(r.date));
+    let release!: () => void;
+    const gate = new Promise<void>((go) => (release = go));
+    const get = vi.fn<Fetch>((url) => (url.includes("/r1089/") ? gate.then(() => ok(url)) : ok(url)));
+    const first = await imageryFor(2017, 42.27, -71.8, 16, get, 50);
+    expect(first).toMatchObject({ release: { date: "2018-10-17" } }); // without the slow 2019-01-09 release
+    release(); // its answer comes in later
+    const t = performance.now();
+    expect(await imageryFor(2017, 42.27, -71.8, 16, get, 5000)).toBe(first); // no wait for the slow one again
+    expect(performance.now() - t).toBeLessThan(40);
+    await vi.waitFor(() =>
+      expect(knownImagery(2017, 42.27, -71.8, 16)).toMatchObject({ release: { date: "2019-01-09" } }),
+    );
   });
 
   it("2025 is today's basemap, dated by the newest release's photo", async () => {

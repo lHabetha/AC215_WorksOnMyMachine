@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { MapSourceDataEvent, Map as MapLibreMap, RasterSourceSpecification } from "maplibre-gl";
 import type { components } from "../api/schema";
 import { waybackFillTiles } from "../lib/imageryFill";
-import { FIRST_YEAR, LATEST_YEAR, imageryFor, waybackCredit, type YearImagery } from "../lib/wayback";
+import { FIRST_YEAR, LATEST_YEAR, imageryFor, knownImagery, waybackCredit, type YearImagery } from "../lib/wayback";
 
 export type Round = components["schemas"]["RoundData"];
 
@@ -141,11 +141,22 @@ export function useYearImagery(
       const at = lookupPoint({ lat: c.lat, lon: c.lng }, anchor.current, (p) =>
         map.getBounds().contains([p.lon, p.lat]),
       );
-      const ctrl = (asking = new AbortController());
-      void imageryFor(year, at.lat, at.lon, map.getZoom(), undefined, undefined, ctrl.signal).then((img) => {
-        if (mine !== seq || ctrl.signal.aborted) return;
+      const zoom = map.getZoom();
+      const put = (img: YearImagery) => {
         showImagery(map, img);
         setShown({ year, img });
+      };
+      // What is known already goes on the map at once (today's basemap, a release chosen here before, also at
+      // another zoom); else the first photo that answers, until every release has.
+      const known = knownImagery(year, at.lat, at.lon, zoom);
+      if (known) put(known);
+      const ctrl = (asking = new AbortController());
+      const early = (img: YearImagery) => {
+        if (mine === seq && !ctrl.signal.aborted && !known) put(img);
+      };
+      void imageryFor(year, at.lat, at.lon, zoom, undefined, undefined, ctrl.signal, early).then((img) => {
+        if (mine !== seq || ctrl.signal.aborted) return;
+        put(img);
       });
     };
     const later = (ms: number) => {
