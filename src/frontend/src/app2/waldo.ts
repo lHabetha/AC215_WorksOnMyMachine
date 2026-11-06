@@ -2,11 +2,11 @@
 // marks its final message easter_egg: "waldo" (agents v2/easter_eggs.py). Here and in WaldoEgg.tsx: the globe zooms
 // out and spins fast around its axis (2-6 turns in 4-8 s); while it slows down it already zooms in, a spiral that
 // still turns about half a rotation, and lands on a random landmark where Waldo dances (Linus's own animation, 150
-// frames at 25 fps, made 300 px tall for the map: waldo-dance.webp). He keeps his real size on the map, so he only shows in the last second of the zoom.
-// The imagery along the way in is fetched while the globe spins (the browser keeps Esri tiles a day), so the last
-// seconds are not black. All of the egg is in these files and waldo.css; it never
-// touches the search. Finding him clears the map of earlier results (they come back with "Show on the map"); results
-// shown again take him away.
+// frames at 25 fps, made 260 px tall for the map, 1.7 MB: waldo-dance.webp). He keeps his real size on the map, so
+// he only shows in the last second of the zoom. The dance loads first, then the imagery along the way in (the
+// browser keeps Esri tiles a day), so neither the dance nor the last seconds of the map lag. All of the egg is in
+// these files and waldo.css; it never touches the search. Finding him clears the map of earlier results (they come
+// back with "Show on the map"); results shown again take him away.
 import { useContext, useEffect, useRef, useSyncExternalStore } from "react";
 import { Marker, type MapLibreMap } from "maplibre-gl";
 import { IMAGERY_TILES } from "../lib/imagery";
@@ -38,7 +38,9 @@ const ZOOM = 17; // about 1.5 km across a laptop window
 const OUT_MS = 900; // zooming out before the spin
 const ZOOM_MS = 7000; // the zoom-in, from the globe to street level; it starts while the spin is slowing down
 const LEFT_TURNS = 0.6; // the globe still turns this much once the zoom-in starts (Linus: "maybe half a rotation")
-const WALDO_PX = 130; // his height at ZOOM (the dance frames have a little room around him); at other zooms he scales with the map (half the size per zoom level out)
+// His height at ZOOM (the dance frames have a little room around him); at other zooms he scales with the map (half
+// the size per zoom level out).
+const WALDO_PX = 130;
 
 export const WORDS = {
   again: "Find him again",
@@ -202,6 +204,21 @@ export const findAgain = () => set({ hides: state.hides + 1, spot: pickSpot(stat
 
 // ---- on the map ----
 
+/** The dance, downloaded and decoded once, before anything else the egg loads: an animated image still coming in
+ * plays slowly until it is complete (Linus 5 Nov: slow motion for the first 5-10 s while the tiles took the line). */
+let dance: Promise<void> | null = null;
+export function loadDance(): Promise<void> {
+  dance ??= new Promise((done) => {
+    const img = new Image();
+    img.setAttribute("fetchpriority", "high");
+    img.src = waldoDance;
+    img.decode().then(done, done); // a failed decode still lets the tiles go
+  });
+  return dance;
+}
+/** The tiles wait for the dance, at most this long. */
+const DANCE_FIRST_MS = 6000;
+
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function waldoElement(): HTMLElement {
@@ -231,6 +248,7 @@ export function useWaldoOnMap(map: MapLibreMap | null) {
     left.current = getApp2().view;
     setApp2({ view: null }); // no earlier search's dots or dimmed outside around him
     marker.current?.remove();
+    void loadDance(); // first in line
     addBase(map);
     const el = waldoElement();
     marker.current = new Marker({ element: el, anchor: "bottom" }).setLngLat(where).addTo(map);
@@ -266,7 +284,9 @@ export function useWaldoOnMap(map: MapLibreMap | null) {
       // Out to the whole globe, then one frame at a time: the spin, and while it slows down, the spiral in.
       const spin = pickSpin();
       const size0 = map.getContainer();
-      void prefetch(approachTiles(where, spin, size0.clientWidth, size0.clientHeight), () => stopped);
+      const tiles = approachTiles(where, spin, size0.clientWidth, size0.clientHeight);
+      const wait = new Promise((done) => setTimeout(done, DANCE_FIRST_MS));
+      void Promise.race([loadDance(), wait]).then(() => prefetch(tiles, () => stopped));
       const start = spiral(where, spin, 0);
       map.easeTo({ center: [start.lon, start.lat], zoom: start.zoom, padding, duration: OUT_MS });
       timer = setTimeout(() => {
