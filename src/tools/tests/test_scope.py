@@ -163,6 +163,11 @@ def test_pick_admin():
     assert len(two) == 2
     assert "osm_relation 1" in one.label()
     assert pick_admin([]) is None
+    city = AdminCandidate(3, "Barnstable", "8", 160.0, "US-MA")
+    assert pick_admin([one, city], "Barnstable County, Massachusetts") is one  # the query names the county
+    assert isinstance(pick_admin([one, city], "Barnstable, Massachusetts"), list)  # the bare name still asks
+    state = AdminCandidate(4, "New York", "4", 141000.0, "US-NY")
+    assert isinstance(pick_admin([state, AdminCandidate(5, "New York", "5", 780.0, "US-NY")], "New York"), list)
 
 
 # ---- fetchers on a fake database -------------------------------------------------------------------------------------
