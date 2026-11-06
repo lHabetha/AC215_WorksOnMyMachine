@@ -220,16 +220,26 @@ class AdminCandidate:
         return f"{self.name} ({', '.join(b for b in bits if b)}, osm_relation {self.osm_id})"
 
 
-def pick_admin(cands: list[AdminCandidate]) -> AdminCandidate | list[AdminCandidate] | None:
+def pick_admin(cands: list[AdminCandidate], query: str = "") -> AdminCandidate | list[AdminCandidate] | None:
     """One clear match, a list to ask about, or None. Same name in the same region at different levels (a city and
-    its county of one name) still asks; one candidate per region and level counts once."""
+    its county of one name) still asks; one candidate per region and level counts once. The query's own name (before
+    the first comma) settles it when exactly one candidate has that full name and every other name is part of it:
+    "X County, State" means the county, not the city X; "X, State" still asks."""
     seen: dict[tuple[str | None, str | None], AdminCandidate] = {}
     for c in cands:
         seen.setdefault((c.region, c.admin_level), c)
     uniq = list(seen.values())
     if not uniq:
         return None
-    return uniq[0] if len(uniq) == 1 else uniq
+    if len(uniq) == 1:
+        return uniq[0]
+    said = query.split(",", 1)[0].strip().casefold()
+    exact = [c for c in uniq if (c.name or "").casefold() == said]
+    if said and len(exact) == 1:
+        rest = [(c.name or "").casefold() for c in uniq if c is not exact[0]]
+        if all(n and n != said and n in said for n in rest):
+            return exact[0]
+    return uniq
 
 
 @dataclass
@@ -262,7 +272,7 @@ async def fetch_admin(conn: Any, query: str, country: str | None, regions: list[
         for t, i, n, lvl, a, reg in rows
         if t == "R"
     ]
-    got = pick_admin(cands)
+    got = pick_admin(cands, query)
     log.info("admin lookup", extra={"query": query, "country": country, "candidates": len(cands)})
     if got is None:
         return PartGeom(0, note=f"no admin boundary named {query!r}")

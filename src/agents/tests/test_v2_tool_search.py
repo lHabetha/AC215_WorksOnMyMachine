@@ -371,3 +371,23 @@ async def test_a_polygon_change_scope_over_many_regions_sends_one() -> None:
     assert reqs
     assert reqs[0].scope_id is not None
     assert len(reqs[0].regions) == 1
+
+
+async def test_a_change_round_to_the_newest_year_counts_its_own_labels() -> None:
+    """Regression (dev, 5 Nov): labels of a 2018 -> 2025 round were stored with year 2025 and looked up as the newest
+    year (None): check reported found 0 and the round's tiers stayed unchecked."""
+    from earthgrep_agents.v2.schemas import CheckIn
+    from earthgrep_agents.v2.tools.check import CheckTool
+
+    ctx = await make_context()
+    s = await seed_search(ctx, time_kind="change", year_from=2018, year=2025, direction="gained")
+    assert _out(await SearchTool().run(ctx, SearchIn(search_id="s1", type=SearchType.initial))).status is ToolStatus.ok
+    out = (await CheckTool().run(ctx, CheckIn(search_id="s1", target="results"))).output
+    assert out.checked > 0  # type: ignore[union-attr]
+    assert out.found > 0  # type: ignore[union-attr]
+    assert sum(out.tier_counts.values()) == out.checked  # type: ignore[union-attr]
+    assert "unchecked" not in {t.value for t in out.tier_counts}  # type: ignore[union-attr]
+    again = (await CheckTool().run(ctx, CheckIn(search_id="s1", target="results"))).output
+    assert again.checked == 0  # type: ignore[union-attr]
+    assert again.kept_labels == out.checked  # type: ignore[union-attr]
+    del s

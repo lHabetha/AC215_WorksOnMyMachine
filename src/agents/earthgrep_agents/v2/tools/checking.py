@@ -104,8 +104,13 @@ def labels_at(labels: list[Label], when: dict[UUID, CheckTime]) -> dict[UUID, La
     """The label that counts per place (latest_labels) among the labels checked in that place's time: a place
     checked on 2025 photos has no label in a 2019 or a change round, and is checked again there. Places not in
     `when` keep their latest label of any time."""
-    mine = [lab for lab in labels if lab.place_id not in when or label_time(lab) == when[lab.place_id]]
+    mine = [lab for lab in labels if lab.place_id not in when or same_time(label_time(lab), when[lab.place_id])]
     return latest_labels(mine)
+
+
+def same_time(a: CheckTime, b: CheckTime) -> bool:
+    """The newest year may be None (single year) or YEAR (a change pair's after year): the same time."""
+    return (a.year or YEAR, a.year_from, a.direction) == (b.year or YEAR, b.year_from, b.direction)
 
 
 def chip_url(chip_id: str | None) -> str | None:
