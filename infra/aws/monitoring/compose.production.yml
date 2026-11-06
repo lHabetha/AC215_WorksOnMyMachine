@@ -1,0 +1,92 @@
+# Data-box deployment (scripts/deploy_host.sh, started from the Mac by scripts/deploy-ops.sh). Grafana listens on
+# MONITOR_GRAFANA_HTTP_ADDR: loopback by default, the data box's VPC address (10.40.1.11) for ops.earthgrep.com, where
+# only the App VMs may connect (security group rule data-3300-from-app) and their cloudflared forwards requests that
+# Cloudflare Access let through. With MONITOR_ACCESS_ENABLED=true Grafana also checks the Access JWT itself
+# (signature from the team's JWKS, issuer and the application's AUD tag) and signs the person in by email; the
+# password login stays as the break-glass path over SSM port forwarding.
+name: earthgrep-monitoring
+services:
+  collector:
+    image: "${MONITOR_COLLECTOR_IMAGE:-earthgrep-monitoring-collector:local}"
+    build:
+      context: ../../..
+      dockerfile: infra/aws/monitoring/collector/Dockerfile
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      MONITORING_DSN_FILE: /run/secrets/collector_dsn
+      MONITOR_AWS_ROLE_ARN: "${MONITOR_AWS_ROLE_ARN:?Set the monitoring read role ARN from Pulumi}"
+      AWS_REGION: us-west-2
+      MONITOR_GUARDDUTY_DETECTOR_ID: "${MONITOR_GUARDDUTY_DETECTOR_ID:-}"
+    secrets: [collector_dsn]
+    mem_limit: 256m
+    cpus: 0.25
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    logging: {driver: json-file, options: {max-size: 5m, max-file: "2"}}
+  grafana:
+    image: grafana/grafana:13.3.0
+    entrypoint: [/bin/sh, /etc/earthgrep/entrypoint.sh]
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      GF_SERVER_HTTP_ADDR: "${MONITOR_GRAFANA_HTTP_ADDR:-127.0.0.1}"
+      GF_SERVER_HTTP_PORT: "3300"
+      GF_SERVER_ROOT_URL: "${MONITOR_GRAFANA_ROOT_URL:-http://localhost:3301}"
+      # Cloudflare Access sign-in (https://developers.cloudflare.com/cloudflare-one/identity/authorization-cookie/
+      # validating-json/ and https://grafana.com/docs/grafana/latest/setup-grafana/configure-security/
+      # configure-authentication/jwt/). Everyone on the Access allowlist gets a Viewer account on first visit;
+      # MONITOR_ACCESS_ROLE_PATH makes the listed admin emails Admin.
+      GF_AUTH_JWT_ENABLED: "${MONITOR_ACCESS_ENABLED:-false}"
+      GF_AUTH_JWT_HEADER_NAME: Cf-Access-Jwt-Assertion
+      GF_AUTH_JWT_EMAIL_CLAIM: email
+      GF_AUTH_JWT_USERNAME_CLAIM: email
+      GF_AUTH_JWT_JWK_SET_URL: "${MONITOR_ACCESS_JWKS_URL:-}"
+      GF_AUTH_JWT_CACHE_TTL: 60m
+      GF_AUTH_JWT_EXPECT_CLAIMS: "${MONITOR_ACCESS_EXPECT_CLAIMS:-}"
+      GF_AUTH_JWT_AUTO_SIGN_UP: "true"
+      GF_AUTH_JWT_ROLE_ATTRIBUTE_PATH: "${MONITOR_ACCESS_ROLE_PATH:-}"
+      GF_AUTH_JWT_ALLOW_ASSIGN_GRAFANA_ADMIN: "false"
+      GF_AUTH_SIGNOUT_REDIRECT_URL: "${MONITOR_ACCESS_LOGOUT_URL:-}"
+      GF_USERS_AUTO_ASSIGN_ORG_ROLE: Viewer
+      GF_SECURITY_ADMIN_USER: "${MONITOR_GRAFANA_ADMIN_USER:?Set a team administrator username}"
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_password
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_USERS_ALLOW_ORG_CREATE: "false"
+      GF_USERS_DEFAULT_THEME: dark
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+      GF_SECURITY_COOKIE_SAMESITE: strict
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_DASHBOARDS_MIN_REFRESH_INTERVAL: 1m
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/eg-operations.json
+      GF_LOG_LEVEL: warn
+      MONITOR_PG_HOST: 127.0.0.1:5432
+      MONITOR_DB_PASSWORD_FILE: /run/secrets/monitor_db_password
+      MONITOR_AWS_ROLE_ARN: "${MONITOR_AWS_ROLE_ARN:?Set the monitoring read role ARN from Pulumi}"
+      AWS_REGION: us-west-2
+    secrets: [grafana_password, monitor_db_password]
+    volumes:
+      - grafana:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - ./grafana/entrypoint.sh:/etc/earthgrep/entrypoint.sh:ro
+    mem_limit: 512m
+    cpus: 0.5
+    healthcheck:
+      test: [CMD-SHELL, "wget -qO- http://${MONITOR_GRAFANA_HTTP_ADDR:-127.0.0.1}:3300/api/health | grep -q '\"ok\"'"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 90s
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    logging: {driver: json-file, options: {max-size: 5m, max-file: "2"}}
+secrets:
+  collector_dsn: {file: "${MONITOR_SECRETS_DIR:?Set protected secrets directory}/collector_dsn"}
+  grafana_password: {file: "${MONITOR_SECRETS_DIR:?Set protected secrets directory}/grafana_password"}
+  monitor_db_password: {file: "${MONITOR_SECRETS_DIR:?Set protected secrets directory}/monitor_db_password"}
+volumes:
+  grafana:

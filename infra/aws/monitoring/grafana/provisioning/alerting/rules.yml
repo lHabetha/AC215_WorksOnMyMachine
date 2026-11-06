@@ -1,0 +1,277 @@
+{
+  "apiVersion": 1,
+  "groups": [
+    {
+      "orgId": 1,
+      "name": "earthgrep-review",
+      "folder": "Earthgrep",
+      "interval": "1m",
+      "rules": [
+        {
+          "uid": "eg-app-failures",
+          "title": "App failures above 20% with at least 5 finished jobs",
+          "condition": "B",
+          "for": "5m",
+          "noDataState": "NoData",
+          "execErrState": "Error",
+          "isPaused": false,
+          "labels": {
+            "earthgrep": "monitoring"
+          },
+          "annotations": {
+            "summary": "App failures above 20% with at least 5 finished jobs",
+            "description": "Initial proposed threshold. Notifications muted pending team review."
+          },
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 900,
+                "to": 0
+              },
+              "datasourceUid": "eg-app",
+              "model": {
+                "refId": "A",
+                "rawQuery": true,
+                "rawSql": "SELECT CASE WHEN count(*) FILTER (WHERE status IN ('done','failed')) >= 5 THEN 100.0*count(*) FILTER (WHERE status='failed') / NULLIF(count(*) FILTER (WHERE status IN ('done','failed')),0) ELSE 0 END AS value FROM monitoring.jobs WHERE created_at > now()-interval '15 minutes'",
+                "format": "table",
+                "datasource": {
+                  "type": "grafana-postgresql-datasource",
+                  "uid": "eg-app"
+                }
+              }
+            },
+            {
+              "refId": "B",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "B",
+                "type": "threshold",
+                "expression": "A",
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "type": "gt",
+                      "params": [
+                        20
+                      ]
+                    },
+                    "operator": {
+                      "type": "and"
+                    },
+                    "query": {
+                      "params": [
+                        "B"
+                      ]
+                    },
+                    "reducer": {
+                      "type": "last"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "uid": "eg-app-spend",
+          "title": "App LLM spend above 10 USD in one hour",
+          "condition": "B",
+          "for": "5m",
+          "noDataState": "NoData",
+          "execErrState": "Error",
+          "isPaused": false,
+          "labels": {
+            "earthgrep": "monitoring"
+          },
+          "annotations": {
+            "summary": "App LLM spend above 10 USD in one hour",
+            "description": "Initial proposed threshold. Notifications muted pending team review."
+          },
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 900,
+                "to": 0
+              },
+              "datasourceUid": "eg-app",
+              "model": {
+                "refId": "A",
+                "rawQuery": true,
+                "rawSql": "SELECT coalesce(sum(cost_usd),0)::float8 AS value FROM monitoring.cost_events WHERE created_at > now()-interval '1 hour'",
+                "format": "table",
+                "datasource": {
+                  "type": "grafana-postgresql-datasource",
+                  "uid": "eg-app"
+                }
+              }
+            },
+            {
+              "refId": "B",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "B",
+                "type": "threshold",
+                "expression": "A",
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "type": "gt",
+                      "params": [
+                        10
+                      ]
+                    },
+                    "operator": {
+                      "type": "and"
+                    },
+                    "query": {
+                      "params": [
+                        "B"
+                      ]
+                    },
+                    "reducer": {
+                      "type": "last"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "uid": "eg-source-health",
+          "title": "AWS collector missing stale or failed",
+          "condition": "B",
+          "for": "5m",
+          "noDataState": "NoData",
+          "execErrState": "Error",
+          "isPaused": false,
+          "labels": {
+            "earthgrep": "monitoring"
+          },
+          "annotations": {
+            "summary": "AWS collector missing stale or failed",
+            "description": "Initial proposed threshold. Notifications muted pending team review."
+          },
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 900,
+                "to": 0
+              },
+              "datasourceUid": "eg-aws",
+              "model": {
+                "refId": "A",
+                "rawQuery": true,
+                "rawSql": "SELECT count(*)::float8 AS value FROM (VALUES ('cost'),('guardduty'),('cloudtrail')) s(source) LEFT JOIN monitoring.collection_status c ON c.source=s.source WHERE c.source IS NULL OR c.status='error' OR (c.status='ok' AND (c.succeeded_at IS NULL OR c.succeeded_at < now()- CASE WHEN s.source='cost' THEN interval '26 hours' WHEN s.source='cloudtrail' THEN interval '70 minutes' ELSE interval '20 minutes' END))",
+                "format": "table",
+                "datasource": {
+                  "type": "grafana-postgresql-datasource",
+                  "uid": "eg-aws"
+                }
+              }
+            },
+            {
+              "refId": "B",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "B",
+                "type": "threshold",
+                "expression": "A",
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "type": "gt",
+                      "params": [
+                        0
+                      ]
+                    },
+                    "operator": {
+                      "type": "and"
+                    },
+                    "query": {
+                      "params": [
+                        "B"
+                      ]
+                    },
+                    "reducer": {
+                      "type": "last"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "contactPoints": [
+    {
+      "orgId": 1,
+      "name": "eg-review-only",
+      "receivers": [
+        {
+          "uid": "eg-review-only",
+          "type": "webhook",
+          "disableResolveMessage": true,
+          "settings": {
+            "url": "http://127.0.0.1:9/discard"
+          }
+        }
+      ]
+    }
+  ],
+  "muteTimes": [
+    {
+      "orgId": 1,
+      "name": "eg-review-only",
+      "time_intervals": [
+        {
+          "weekdays": [
+            "sunday:saturday"
+          ]
+        }
+      ]
+    }
+  ],
+  "policies": [
+    {
+      "orgId": 1,
+      "receiver": "eg-review-only",
+      "group_by": [
+        "grafana_folder",
+        "alertname"
+      ],
+      "routes": [
+        {
+          "receiver": "eg-review-only",
+          "object_matchers": [
+            [
+              "earthgrep",
+              "=",
+              "monitoring"
+            ]
+          ],
+          "mute_time_intervals": [
+            "eg-review-only"
+          ]
+        }
+      ]
+    }
+  ]
+}

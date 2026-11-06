@@ -1,0 +1,80 @@
+# LOCAL LIVE data through an authenticated SSM tunnel. No server containers or host agents.
+name: earthgrep-monitoring-live
+services:
+  grafana:
+    image: grafana/grafana:13.3.0
+    entrypoint: [/bin/sh, /etc/earthgrep/entrypoint.sh]
+    environment:
+      GF_SECURITY_ADMIN_USER: nic
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_password
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_AUTH_LOGIN_COOKIE_NAME: earthgrep_live_session
+      GF_AWS_ALLOWED_AUTH_PROVIDERS: credentials
+      GF_AWS_ASSUME_ROLE_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_USERS_ALLOW_ORG_CREATE: "false"
+      GF_USERS_DEFAULT_THEME: dark
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+      GF_SECURITY_COOKIE_SAMESITE: strict
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_DASHBOARDS_MIN_REFRESH_INTERVAL: 1m
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/eg-operations.json
+      GF_SERVER_ROOT_URL: http://localhost:3301
+      GF_LOG_LEVEL: warn
+      MONITOR_PG_HOST: host.docker.internal:15433
+      MONITOR_DB_PASSWORD_FILE: /run/secrets/monitor_db_password
+      MONITOR_AWS_ROLE_ARN: ""
+      AWS_SHARED_CREDENTIALS_FILE: /home/grafana/.aws/credentials
+      AWS_PROFILE: default
+      AWS_REGION: us-west-2
+      AWS_SDK_LOAD_CONFIG: "true"
+      AWS_EC2_METADATA_DISABLED: "true"
+    secrets: [grafana_password, monitor_db_password]
+    ports: ["127.0.0.1:3301:3000"]
+    volumes:
+      - grafana-live:/var/lib/grafana
+      - ./.local/live-provisioning:/etc/grafana/provisioning:ro
+      - ./.local/live-dashboards:/var/lib/grafana/dashboards:ro
+      - ./grafana/entrypoint.sh:/etc/earthgrep/entrypoint.sh:ro
+      - "${MONITOR_LIVE_SECRETS_DIR:?Protected local secrets folder required}/scoped-aws:/home/grafana/.aws:ro"
+    mem_limit: 512m
+    cpus: 0.5
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    healthcheck:
+      test: [CMD-SHELL, "wget -qO- http://127.0.0.1:3000/api/health | grep -q '\"ok\"'"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 90s
+    logging: {driver: json-file, options: {max-size: 5m, max-file: "2"}}
+  collector:
+    image: earthgrep-monitoring-collector:live
+    build:
+      context: ../../..
+      dockerfile: infra/aws/monitoring/collector/Dockerfile
+    environment:
+      MONITORING_DSN_FILE: /run/secrets/collector_dsn
+      MONITOR_AWS_ROLE_ARN: arn:aws:iam::094028239533:role/eg-monitoring-read
+      MONITOR_AWS_DIRECT_ROLE: "true"
+      MONITOR_GUARDDUTY_DETECTOR_ID: 06cb928913254345af4822bb79431477
+      AWS_SHARED_CREDENTIALS_FILE: /run/scoped-aws/credentials
+      AWS_PROFILE: default
+      AWS_REGION: us-west-2
+      AWS_EC2_METADATA_DISABLED: "true"
+    secrets: [collector_dsn]
+    volumes:
+      - "${MONITOR_LIVE_SECRETS_DIR:?Protected local secrets folder required}/scoped-aws:/run/scoped-aws:ro"
+    mem_limit: 256m
+    cpus: 0.25
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    logging: {driver: json-file, options: {max-size: 5m, max-file: "2"}}
+secrets:
+  grafana_password: {file: "${MONITOR_LIVE_SECRETS_DIR:?Protected local secrets folder required}/live_grafana_password"}
+  monitor_db_password: {file: "${MONITOR_LIVE_SECRETS_DIR:?Protected local secrets folder required}/monitor_db_password"}
+  collector_dsn: {file: "${MONITOR_LIVE_SECRETS_DIR:?Protected local secrets folder required}/collector_dsn"}
+volumes:
+  grafana-live:

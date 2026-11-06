@@ -1,0 +1,57 @@
+name: Monitoring (isolated)
+
+# No AWS credentials, live databases, notifications or deployments. Runs only for this feature's paths.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - infra/aws/monitoring/**
+      - infra/aws/monitoring.py
+      - infra/aws/monitoring_infra_tests/**
+      - .github/workflows/monitoring.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: monitoring-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with: {version: "0.12.24", enable-cache: true}
+      - name: Lint and formatting
+        run: |
+          uvx ruff check infra/aws/monitoring.py infra/aws/monitoring infra/aws/monitoring_infra_tests
+          uvx ruff format --check infra/aws/monitoring.py infra/aws/monitoring infra/aws/monitoring_infra_tests
+      - name: Infrastructure mocks (no provider access)
+        run: uv run --project infra/aws --frozen python -m unittest discover -s infra/aws/monitoring_infra_tests -v
+      - name: Collector tests (stubbed AWS)
+        run: uv run --project infra/aws/monitoring/collector --frozen pytest -c infra/aws/monitoring/collector/pyproject.toml infra/aws/monitoring/collector/tests
+      - name: Build and check the isolated collector image
+        run: |
+          docker build -f infra/aws/monitoring/collector/Dockerfile -t earthgrep-monitoring-collector:test .
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges earthgrep-monitoring-collector:test /app/.venv/bin/python -c "import os, collector; assert os.getuid() == 65532"
+      - name: Start isolated database and authenticated Grafana
+        run: python3 infra/aws/monitoring/scripts/local.py up
+      - name: Verify real PostgreSQL permissions, accounting and concurrent collection claims
+        run: uv run --project infra/aws/monitoring/collector --frozen python infra/aws/monitoring/collector/tests/pg_integration.py
+      - name: Exercise actual dashboard queries, authentication and database permissions
+        run: python3 infra/aws/monitoring/scripts/local.py test
+      - name: Save test receipt only (no credentials)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: monitoring-test-receipt
+          path: infra/aws/monitoring/.local/test-report.json
+          if-no-files-found: ignore
+      - name: Stop only the isolated test project
+        if: always()
+        run: python3 infra/aws/monitoring/scripts/local.py down
