@@ -77,3 +77,30 @@ def test_atomic_claim_only_one_collector_and_failures_preserve_success():
         ] == Decimal("1.234567")
     assert not store.claim("cost", now + timedelta(hours=23))
     assert store.claim("cost", now + timedelta(hours=25))
+
+
+def test_fleet_snapshot_replaces_vms_and_buckets_and_prunes_old_samples():
+    store = Store(AWS)
+    now = datetime.now(UTC)
+    first = {
+        "instances": [("i-0aaaaaaaaaaaaaaa9", "gone", "t3.large", "running", 2, 8192, now)],
+        "samples": [("i-0aaaaaaaaaaaaaaa9", "gone", "cpu_percent", "", 5.0)],
+        "buckets": [("old-bucket", "StandardStorage", 1.0, None, now)],
+    }
+    store.save("fleet", first, now - timedelta(days=20))
+    second = {
+        "instances": [("i-0bbbbbbbbbbbbbbb1", "eg-data", "r7i.xlarge", "running", 4, 32768, now)],
+        "samples": [
+            ("i-0bbbbbbbbbbbbbbb1", "eg-data", "mem_used_percent", "", 61.0),
+            ("i-0bbbbbbbbbbbbbbb1", "eg-data", "disk_used_percent", "/", 44.0),
+        ],
+        "buckets": [("new-bucket", "StandardStorage", 2.5e12, None, now)],
+    }
+    store.save("fleet", second, now)
+    with psycopg.connect(AWS) as conn:
+        assert conn.execute("SELECT name FROM monitoring.fleet_instances").fetchall() == [("eg-data",)]
+        assert conn.execute("SELECT bucket FROM monitoring.bucket_sizes").fetchall() == [("new-bucket",)]
+        assert conn.execute("SELECT count(*) FROM monitoring.fleet_samples").fetchone()[0] == 2
+        assert conn.execute("SELECT status FROM monitoring.collection_status WHERE source='fleet'").fetchone() == (
+            "ok",
+        )

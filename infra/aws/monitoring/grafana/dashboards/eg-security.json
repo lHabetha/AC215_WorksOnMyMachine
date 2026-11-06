@@ -8,7 +8,7 @@
   "schemaVersion": 41,
   "version": 1,
   "editable": false,
-  "timezone": "utc",
+  "timezone": "America/New_York",
   "refresh": "1m",
   "time": {
     "from": "now-24h",
@@ -37,7 +37,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "**TEAM OPERATIONS \u00b7 UTC.** Read-only views; no raw prompts, emails, secrets or traces. App/dev are separate sources. A query failure is not a healthy zero. Findings are signals for investigation, not proof of misuse. Missing, disabled, stale and failed collection are displayed separately from zero findings. Freshness limits: GuardDuty 20 min, CloudTrail 70 min, cost 26 h. No raw CloudTrail events, IP addresses, query text or identities are exposed."
+        "content": "**TEAM OPERATIONS \u00b7 BOSTON TIME.** Read-only views; no raw prompts, emails, secrets or traces. App/dev are separate sources. A query failure is not a healthy zero. Findings are signals for investigation, not proof of misuse. Missing, disabled, stale and failed collection are displayed separately from zero findings. Freshness limits: GuardDuty and fleet 20 min, CloudTrail 70 min, cost 26 h. No raw CloudTrail events, IP addresses, query text or identities are exposed."
       },
       "id": 1
     },
@@ -63,7 +63,7 @@
             "uid": "eg-aws"
           },
           "rawQuery": true,
-          "rawSql": "SELECT s.source, CASE WHEN c.source IS NULL THEN 'missing' WHEN c.status <> 'ok' THEN c.status WHEN c.succeeded_at IS NULL THEN 'missing' WHEN c.succeeded_at < now() - CASE WHEN s.source='cost' THEN interval '26 hours' WHEN s.source='cloudtrail' THEN interval '70 minutes' ELSE interval '20 minutes' END THEN 'stale' ELSE 'ok' END AS health,c.attempted_at,c.succeeded_at,c.error_code FROM (VALUES ('cost'),('guardduty'),('cloudtrail')) s(source) LEFT JOIN monitoring.collection_status c ON c.source=s.source ORDER BY 1",
+          "rawSql": "SELECT s.source, CASE WHEN c.source IS NULL THEN 'missing' WHEN c.status <> 'ok' THEN c.status WHEN c.succeeded_at IS NULL THEN 'missing' WHEN c.succeeded_at < now() - CASE WHEN s.source='cost' THEN interval '26 hours' WHEN s.source='cloudtrail' THEN interval '70 minutes' ELSE interval '20 minutes' END THEN 'stale' ELSE 'ok' END AS health,c.attempted_at,c.succeeded_at,c.error_code FROM (VALUES ('cost'),('guardduty'),('cloudtrail'),('fleet')) s(source) LEFT JOIN monitoring.collection_status c ON c.source=s.source ORDER BY 1",
           "format": "table"
         }
       ],

@@ -1,0 +1,877 @@
+{
+  "uid": "eg-fleet",
+  "title": "Earthgrep / Fleet",
+  "tags": [
+    "earthgrep",
+    "monitoring"
+  ],
+  "schemaVersion": 41,
+  "version": 1,
+  "editable": false,
+  "timezone": "America/New_York",
+  "refresh": "1m",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "timepicker": {
+    "refresh_intervals": [
+      "1m",
+      "5m",
+      "15m",
+      "1h"
+    ]
+  },
+  "templating": {
+    "list": []
+  },
+  "panels": [
+    {
+      "type": "text",
+      "title": "Fleet",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 5
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**TEAM OPERATIONS \u00b7 BOSTON TIME.** Read-only views; no raw prompts, emails, secrets or traces. App/dev are separate sources. A query failure is not a healthy zero. Every VM tagged Project=earthgrep (core, lab, research, history builds) and every bucket, refreshed every 5 minutes. Green under 70 %, orange 70-90 %, red above 90 %."
+      },
+      "id": 1
+    },
+    {
+      "title": "VMs running",
+      "type": "stat",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 6,
+        "h": 5
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "eg-aws"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "eg-aws"
+          },
+          "rawQuery": true,
+          "rawSql": "SELECT count(*) AS running FROM monitoring.fleet_instances WHERE state='running' AND EXISTS (SELECT 1 FROM monitoring.collection_status WHERE source='fleet' AND status='ok' AND succeeded_at > now()-interval '20 minutes')",
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No data",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "decimals": null
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "showHeader": true
+      },
+      "id": 2
+    },
+    {
+      "title": "vCPUs running",
+      "type": "stat",
+      "description": "",
+      "gridPos": {
+        "x": 6,
+        "y": 5,
+        "w": 6,
+        "h": 5
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "eg-aws"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "eg-aws"
+          },
+          "rawQuery": true,
+          "rawSql": "SELECT sum(vcpus) AS vcpus FROM monitoring.fleet_instances WHERE state='running' AND EXISTS (SELECT 1 FROM monitoring.collection_status WHERE source='fleet' AND status='ok' AND succeeded_at > now()-interval '20 minutes')",
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No data",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "decimals": null
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "showHeader": true
+      },
+      "id": 3
+    },
+    {
+      "title": "RAM running (GiB)",
+      "type": "stat",
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 5,
+        "w": 6,
+        "h": 5
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "eg-aws"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "eg-aws"
+          },
+          "rawQuery": true,
+          "rawSql": "SELECT round(sum(memory_mib)/1024.0) AS gib FROM monitoring.fleet_instances WHERE state='running' AND EXISTS (SELECT 1 FROM monitoring.collection_status WHERE source='fleet' AND status='ok' AND succeeded_at > now()-interval '20 minutes')",
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No data",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "decimals": null
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "showHeader": true
+      },
+      "id": 4
+    },
+    {
+      "title": "Stored in buckets",
+      "type": "stat",
+      "description": "",
+      "gridPos": {
+        "x": 18,
+        "y": 5,
+        "w": 6,
+        "h": 5
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "eg-aws"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "eg-aws"
+          },
+          "rawQuery": true,
+          "rawSql": "SELECT sum(size_bytes) AS bytes FROM monitoring.bucket_sizes WHERE EXISTS (SELECT 1 FROM monitoring.collection_status WHERE source='fleet' AND status='ok' AND succeeded_at > now()-interval '20 minutes')",
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "noValue": "No data",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "decimals": null
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "showHeader": true
+      },
+      "id": 5
+    },
+    {
+      "title": "Every VM in the project",
+      "type": "table",
+      "description": "Latest 5-minute values. RAM and disk come from the CloudWatch agent, which installs itself on every VM tagged Project=earthgrep within a day of it starting; blank means no agent data yet.",
+      "gridPos": {
+        "x": 0,
+        "y": 10,
+        "w": 24,
+        "h": 10
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "eg-aws"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "eg-aws"
+          },
+          "rawQuery": true,
+          "rawSql": "WITH latest AS (SELECT DISTINCT ON (instance_id,metric,path) instance_id,metric,path,value FROM monitoring.fleet_samples WHERE sampled_at > now()-interval '20 minutes' ORDER BY instance_id,metric,path,sampled_at DESC), disks AS (SELECT u.instance_id,max(u.value) AS fullest,string_agg(u.path||' '||round(u.value::numeric)||'% of '||coalesce(round((t.value/1e9)::numeric)::text,'?')||' GB',', ' ORDER BY u.path) AS drives FROM latest u LEFT JOIN latest t ON t.instance_id=u.instance_id AND t.path=u.path AND t.metric='disk_total_bytes' WHERE u.metric='disk_used_percent' GROUP BY u.instance_id) SELECT i.name AS \"VM\",i.state AS \"State\",i.instance_type AS \"Type\",i.vcpus AS \"vCPU\",round(i.memory_mib/1024.0,1) AS \"RAM GiB\",cpu.value AS \"CPU %\",mem.value AS \"RAM used %\",round((i.memory_mib/1024.0*mem.value/100)::numeric,1) AS \"RAM used GiB\",d.fullest AS \"Fullest disk %\",d.drives AS \"Disks\",i.launched_at AS \"Launched\",i.instance_id AS \"Instance\" FROM monitoring.fleet_instances i LEFT JOIN latest cpu ON cpu.instance_id=i.instance_id AND cpu.metric='cpu_percent' LEFT JOIN latest mem ON mem.instance_id=i.instance_id AND mem.metric='mem_used_percent' LEFT JOIN disks d ON d.instance_id=i.instance_id WHERE EXISTS (SELECT 1 FROM monitoring.collection_status WHERE source='fleet' AND status='ok' AND succeeded_at > now()-interval '20 minutes') ORDER BY i.state<>'running',i.name",
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "-",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "decimals": null
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "CPU %"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 70
+                    },
+                    {
+                      "color": "red",
+                      "value": 90
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.width",
+                "value": 80
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "RAM used %"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 70
+                    },
+                    {
+                      "color": "red",
+                      "value": 90
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Fullest disk %"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 70
+                    },
+                    {
+                      "color": "red",
+                      "value": 90
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Disks"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 380
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "vCPU"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 60
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "RAM GiB"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 80
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "RAM used GiB"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "showHeader": true
+      },
+      "id": 6
+    },
+    {
+      "title": "CPU % per VM",
+      "type": "timeseries",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "eg-aws"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "eg-aws"
+          },
+          "rawQuery": true,
+          "rawSql": "SELECT sampled_at AS time,name AS metric,value FROM monitoring.fleet_samples WHERE metric='cpu_percent' AND $__timeFilter(sampled_at) ORDER BY 1",
+          "format": "time_series"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 70
+              },
+              {
+                "color": "red",
+                "value": 90
+              }
+            ]
+          },
+          "decimals": null,
+          "min": 0,
+          "max": 100
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "showHeader": true
+      },
+      "id": 7
+    },
+    {
+      "title": "RAM used % per VM",
+      "type": "timeseries",
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 20,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "eg-aws"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "eg-aws"
+          },
+          "rawQuery": true,
+          "rawSql": "SELECT sampled_at AS time,name AS metric,value FROM monitoring.fleet_samples WHERE metric='mem_used_percent' AND $__timeFilter(sampled_at) ORDER BY 1",
+          "format": "time_series"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 70
+              },
+              {
+                "color": "red",
+                "value": 90
+              }
+            ]
+          },
+          "decimals": null,
+          "min": 0,
+          "max": 100
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "showHeader": true
+      },
+      "id": 8
+    },
+    {
+      "title": "Disk used % per drive",
+      "type": "timeseries",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 28,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "eg-aws"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "eg-aws"
+          },
+          "rawQuery": true,
+          "rawSql": "SELECT sampled_at AS time,name||' '||path AS metric,value FROM monitoring.fleet_samples WHERE metric='disk_used_percent' AND $__timeFilter(sampled_at) ORDER BY 1",
+          "format": "time_series"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 70
+              },
+              {
+                "color": "red",
+                "value": 90
+              }
+            ]
+          },
+          "decimals": null,
+          "min": 0,
+          "max": 100
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "showHeader": true
+      },
+      "id": 9
+    },
+    {
+      "type": "text",
+      "title": "Where the numbers come from",
+      "gridPos": {
+        "x": 12,
+        "y": 28,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "CPU: EC2's own CPUUtilization. RAM and disk: CloudWatch agent (namespace Earthgrep/Host), installed by the SSM association eg-cloudwatch-agent, capped at 10 % of one CPU and 200 MB. Buckets: S3 daily storage metrics. Collected by the monitoring collector into the earthgrep_monitoring database; samples are kept 14 days. Older per-instance graphs: Earthgrep / Hosts."
+      },
+      "id": 10
+    },
+    {
+      "title": "Buckets (S3, us-west-2)",
+      "type": "table",
+      "description": "S3 reports bucket size once a day, so 'Measured' lags by one to two days.",
+      "gridPos": {
+        "x": 0,
+        "y": 36,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "eg-aws"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "eg-aws"
+          },
+          "rawQuery": true,
+          "rawSql": "SELECT bucket AS \"Bucket\",sum(size_bytes) AS \"Size\",max(object_count) AS \"Objects\",string_agg(storage_type||' '||pg_size_pretty(size_bytes::bigint),', ' ORDER BY size_bytes DESC) FILTER (WHERE size_bytes IS NOT NULL) AS \"By storage class\",max(measured_at) AS \"Measured\" FROM monitoring.bucket_sizes WHERE EXISTS (SELECT 1 FROM monitoring.collection_status WHERE source='fleet' AND status='ok' AND succeeded_at > now()-interval '20 minutes') GROUP BY bucket ORDER BY 2 DESC NULLS LAST",
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "decimals": null
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Size"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              },
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Objects"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "showHeader": true
+      },
+      "id": 11
+    }
+  ],
+  "links": [
+    {
+      "type": "dashboards",
+      "tags": [
+        "earthgrep"
+      ],
+      "asDropdown": false,
+      "includeVars": true,
+      "keepTime": true
+    }
+  ]
+}

@@ -41,12 +41,28 @@ Do 1 before 2, so the hostname is never reachable without Access.
    ```bash
    infra/aws/monitoring/scripts/deploy-ops.sh you@example.com,nicbohm@g.harvard.edu
    ```
-   (the emails that become Grafana Admin). It creates one security group rule (Pulumi project
-   `earthgrep-monitoring`, targeted), uploads a checksum-verified bundle and starts Grafana + collector on eg-data
+   (the emails that become Grafana Admin). It applies, targeted in Pulumi project `earthgrep-monitoring`, one
+   security group rule and the fleet's CloudWatch agent (SSM parameter, SSM association, agent policy on the lab,
+   research, history and OSM build roles), uploads a checksum-verified bundle and starts Grafana + collector on eg-data
    (capped at 0.5 + 0.25 CPU, 768 MB), then runs `live_verify.py`. It reads the Access team domain and AUD tag from
    the login redirect; if that fails, the AUD tag is in Access controls → Applications → the app → Edit →
    Additional settings, and you run it again with `MONITOR_ACCESS_TEAM=<team>.cloudflareaccess.com
    MONITOR_ACCESS_AUD=<tag>` in front.
+
+## Fleet: every VM and bucket on one page
+
+The home dashboard **Earthgrep / Fleet** has one row per VM tagged `Project=earthgrep` (core, lab, Anthony's
+research VM, history and OSM builds while they run): state, type, vCPU, RAM size and % used, CPU %, the fullest
+drive and every drive's % used and size, launch time. Cells turn orange at 70 % and red at 90 %. Below: CPU, RAM and
+disk history per VM (14 days kept) and the size of every us-west-2 bucket (S3 measures once a day, 1-2 days behind).
+
+- CPU is EC2's own metric. RAM and disk need the CloudWatch agent, which the SSM association `eg-cloudwatch-agent`
+  installs on every matching VM when it registers and re-checks daily (`fleet-agent.sh`; systemd caps it at 10 % of
+  one CPU and 200 MB). A new VM shows `-` for RAM/disk until then.
+- The collector reads it every 5 minutes. If the collector stops, the table empties after 20 minutes instead of
+  showing old numbers, and the source-health alert fires.
+- Rough cost (list prices): ~5 custom metrics per VM at $0.30 each per month plus API calls, so ~$15-25/month for
+  the usual fleet.
 
 ## Day to day
 

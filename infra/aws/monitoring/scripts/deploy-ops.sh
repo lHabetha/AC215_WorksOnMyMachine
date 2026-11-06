@@ -5,7 +5,8 @@
 # Before: the Access application for ops.earthgrep.com and the tunnel route exist (infra/aws/monitoring/ops.md).
 # The Access team domain and the application's AUD tag are read from Access's login redirect; set
 # MONITOR_ACCESS_TEAM / MONITOR_ACCESS_AUD to skip that. What it does:
-#   1. Pulumi project earthgrep-monitoring, targeted: creates only the security group rule data-3300-from-app
+#   1. Pulumi project earthgrep-monitoring, targeted: the security group rule data-3300-from-app and the fleet's
+#      CloudWatch agent (SSM parameter + daily SSM association + CloudWatchAgentServerPolicy on the VM roles)
 #   2. builds the checksum-verified bundle (scripts/bundle.py) and uploads it to the ops bucket
 #   3. runs scripts/deploy_host.sh on eg-data through SSM Run Command (no SSH) and prints its result
 # Nothing on the App VMs, the app/dev stacks or their databases changes. --replace stops an earlier monitoring
@@ -16,7 +17,17 @@ source infra/aws/common.sh
 OPS_HOST=ops.earthgrep.com
 DATA_ID=i-020e2d328aaa680f5   # eg-data; also in stack/Pulumi.prod.yaml and the dashboards' host panels
 OPS_BUCKET=earthgrep-ops-$ACCOUNT-usw2
-URN='urn:pulumi:prod::earthgrep-monitoring::aws:vpc/securityGroupIngressRule:SecurityGroupIngressRule::data-3300-from-app'
+# Targeted: only these resources of the monitoring project (security group rule; fleet CloudWatch agent).
+P='urn:pulumi:prod::earthgrep-monitoring'
+TARGETS=(
+  "$P::aws:vpc/securityGroupIngressRule:SecurityGroupIngressRule::data-3300-from-app"
+  "$P::aws:ssm/parameter:Parameter::eg-cloudwatch-agent-config"
+  "$P::aws:ssm/association:Association::eg-cloudwatch-agent"
+  "$P::aws:iam/rolePolicy:RolePolicy::eg-monitoring-read"   # collector: + ec2:DescribeInstanceTypes
+)
+for role in eg-lab-luka eg-research eg-history-build eg-osm-build; do  # = monitoringAgentRoles (core roles: main stack)
+  TARGETS+=("$P::aws:iam/rolePolicyAttachment:RolePolicyAttachment::$role-cloudwatch-agent")
+done
 
 admins=${1:?usage: deploy-ops.sh <admin email>[,<admin email>...] [--replace]}
 replace=0
@@ -43,10 +54,12 @@ echo "Access: team $team, AUD ${aud:0:8}..."
 running=$(aws ec2 describe-instances --instance-ids "$DATA_ID" --query 'Reservations[].Instances[].State.Name' --output text)
 [ "$running" = running ] || { echo "eg-data ($DATA_ID) is $running" >&2; exit 1; }
 
-echo "== 1/3 security group rule (data box port 3300, from the App VMs only)"
+echo "== 1/3 security group rule + CloudWatch agent on every VM (targeted Pulumi)"
 uv sync -q --project infra/aws --frozen   # the monitoring project runs on infra/aws/.venv
 pulumi login "$PULUMI_BACKEND_URL" >/dev/null
-(cd infra/aws/monitoring/stack && pulumi stack select prod && pulumi up --yes --target "$URN")
+target_args=()
+for urn in "${TARGETS[@]}"; do target_args+=(--target "$urn"); done
+(cd infra/aws/monitoring/stack && pulumi stack select prod && pulumi up --yes "${target_args[@]}")
 
 echo "== 2/3 bundle"
 receipt=$(uv run -q --no-project --python 3.14 python infra/aws/monitoring/scripts/bundle.py \

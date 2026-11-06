@@ -106,6 +106,13 @@ set +a
 cd "$release/infra/aws/monitoring"
 python3 scripts/production_setup.py
 docker compose --env-file "$release/runtime.env" -f compose.production.yml config --quiet
+# The AWS cache schema is re-runnable (IF NOT EXISTS, constraint upgrade), so each release brings its new tables.
+for f in monitor_db_password collector_password; do test -f "$MONITOR_SECRETS_DIR/$f"; done
+MONITOR_DB_PASSWORD=$(cat "$MONITOR_SECRETS_DIR/monitor_db_password") \
+MONITOR_COLLECTOR_PASSWORD=$(cat "$MONITOR_SECRETS_DIR/collector_password") \
+  docker exec -i -e MONITOR_DB_PASSWORD -e MONITOR_COLLECTOR_PASSWORD pg \
+  psql -X -q -U postgres -d earthgrep_monitoring -v ON_ERROR_STOP=1 <sql/03_aws_store.sql >/dev/null
+echo "earthgrep_monitoring schema up to date"
 cd "$release"
 DOCKER_BUILDKIT=0 docker build --memory 1g --cpu-period 100000 --cpu-quota 50000 \
   -f infra/aws/monitoring/collector/Dockerfile -t "$MONITOR_COLLECTOR_IMAGE" .
