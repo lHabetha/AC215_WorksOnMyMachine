@@ -2,6 +2,7 @@
 
 import ast
 import json
+import re
 import subprocess
 import sys
 import unittest
@@ -64,6 +65,8 @@ class MonitoringInfrastructureTests(unittest.TestCase):
         assert (rule["fromPort"], rule["toPort"], rule["ipProtocol"]) == (3300, 3300, "tcp")
         assert "cidrIpv4" not in rule
         assert "cidrIpv6" not in rule
+        # EC2 rejects other characters in rule descriptions (InvalidParameterValue), e.g. an apostrophe.
+        assert re.fullmatch(r"[a-zA-Z0-9. _\-:/()#,@\[\]+=&;{}!$*]{0,255}", rule["description"])
 
     def test_reader_cannot_read_secrets_or_write_and_only_data_can_assume(self) -> None:
         role = next(

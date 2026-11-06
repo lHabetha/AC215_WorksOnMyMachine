@@ -148,7 +148,7 @@ def _create_access_route(labels: dict[str, str]) -> None:
         ip_protocol="tcp",
         from_port=GRAFANA_PORT,
         to_port=GRAFANA_PORT,
-        description="Grafana for ops.earthgrep.com via the App VMs' Cloudflare tunnel",
+        description="Grafana for ops.earthgrep.com via the Cloudflare tunnel on the App VMs",
         tags={**labels, "Name": "data-3300-from-app"},
     )
 
