@@ -181,11 +181,21 @@ def run_lr(
         rule_cells = scan_cells(ScanRule.lr, box.scope_cells, scan_n)
         rate = RATE.value
         cells = scan_budget(rule_cells, box.scope_cells, scan_n, deadline - LR_SCAN_TAIL_S - t_fit, rate)
-        sites, stats = box.find_sites(
-            model.weights.astype(np.float32), cells=cells, score_offset=model.b, extra_clusters=extra, req=req
-        )
+        if req.scan:
+            sites, stats = box.find_sites(
+                model.weights.astype(np.float32), cells=cells, score_offset=model.b, extra_clusters=extra, req=req
+            )
+        else:  # fit only: the caller scans with the direction itself (a change query)
+            rule_cells = cells = 0
+            build = getattr(box, "build", None)
+            sites, stats = [], ScanStats(
+                layer=getattr(build, "layer", None) or req.layer or "", mode="clusters", scan_rule=ScanRule.lr,
+                regions=req.regions, scope_id=req.scope_id, cells_scanned=0, clusters_probed=0, ms=0.0,
+                build_id=getattr(build, "build_id", ""),
+            )  # fmt: skip
         t_scan = time.perf_counter()
-        RATE.update(stats.cells_scanned, t_scan - t_fit)
+        if req.scan:
+            RATE.update(stats.cells_scanned, t_scan - t_fit)
     finally:
         _SLOTS.release()
     ms = {

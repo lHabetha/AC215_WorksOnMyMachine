@@ -227,6 +227,7 @@ class LrRequest(Where):
     return_cells: bool = True
     exclude: list[tuple[float, float]] = Field(default_factory=list, max_length=500)
     merge_m: float = Field(120, ge=0, le=2000)
+    scan: bool = True  # False: fit only (no sites; the direction and the fit), e.g. to refine a change query
 
     @field_validator("anchor")
     @classmethod
@@ -292,6 +293,7 @@ class ChangeRequest(_M):
     exclude: list[tuple[float, float]] = Field(default_factory=list, max_length=500)
     merge_m: float = Field(120, ge=0, le=2000)
     conditions: list[ChangeCondition] = Field(default_factory=list, max_length=4)
+    return_cells: bool = False  # each site's best <= MAX_BEST_CELLS cells (by change), e.g. to refine on its labels
 
     @field_validator("vector")
     @classmethod
@@ -311,6 +313,7 @@ class ChangeSite(_Out):
     area_m2: float
     region: str
     bbox: tuple[float, float, float, float]
+    cells: list[Cell] | None = Field(None, max_length=MAX_BEST_CELLS)  # return_cells: best first, score = change
 
 
 class ChangeStats(_Out):

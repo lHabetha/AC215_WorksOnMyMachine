@@ -67,6 +67,13 @@ Wayback is skipped for `wayback_breaker_s` (90 s). A failed lookup (also a 429) 
 limit the agent waits for; when releases did not answer and none of the others has a photo, the chip is not cached as
 "no photo". The map keeps the release it showed at a spot when a lookup there times out.
 
+The map looks a picked result up at the result's own point (not the map centre, which for a fitted outline is the
+box's middle), and fetches it ahead for older-year and change rounds (`src/frontend/src/app2/imageryPrefetch.ts`): for
+the first 20 listed results and any one picked or hovered, each year's release is chosen there and the 3 x 3 tiles
+around it at the zoom the map shows it at are fetched once, at most 4 requests at a time, aborted when the round goes;
+nothing is stored beyond the browser's HTTP cache (Esri tiles: max-age 1 day). Per query, on the results shown, as
+the `esri` rule allows; the cost is at most ~10 metadata requests and ~9 tiles per result and year.
+
 ## Sources
 
 | Source | Where | GSD | Licence | Module | Status |

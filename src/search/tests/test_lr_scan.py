@@ -238,3 +238,14 @@ def test_scan_rate_learns():
     assert r.value == pytest.approx(7.5e6)
     r.update(10, 1.0)  # too small to count
     assert r.value == pytest.approx(7.5e6)
+
+
+def test_lr_fit_only_returns_the_direction_without_scanning(box):
+    b, cells = box
+    body = request(cells, n_yes=12, n_no=12, scan=False)
+    res = lr_scan.run_lr(lr_request(body), b)
+    assert res.sites == []
+    assert res.stats.cells_scanned == 0
+    w, bias = np.array(res.direction[:64]), res.direction[64]
+    yes = decode(cells(np.array(body["places"][0]["cell_ids"], dtype=np.uint64))[0])
+    assert (yes @ w + bias).mean() > 0

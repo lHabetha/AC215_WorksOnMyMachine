@@ -226,3 +226,30 @@ async def test_the_newest_side_of_a_change_pair_is_the_newest_image():
     req = CheckRequest(card=CARD, items=items(1), year=YEAR, year_from=2018, direction="gained")
     await ck.HaikuChecker(meter, src, settings()).check(CALL, req)
     assert set(src.years) == {2018, None}
+
+
+def test_a_two_year_old_photo_keeps_a_sure_no():
+    """The newest NAIP (2023) on a 2025 search: no old-photo cap (Linus 6 Nov); three years still caps."""
+    volatile = CARD.model_copy(update={"volatile": True})
+    two = {"effective_gsd_m": 0.6, "captured": f"{YEAR - 2}-08-01"}
+    assert ck.cap_label(CheckLabel.sure_no, Seen.clear, volatile, two) == (CheckLabel.sure_no, None)
+    three = {"effective_gsd_m": 0.6, "captured": f"{YEAR - 3}-08-01"}
+    assert ck.cap_label(CheckLabel.sure_no, Seen.clear, volatile, three)[0] is CheckLabel.likely_no
+
+
+def test_only_sharpness_caps_count_as_coarse_imagery():
+    from datetime import UTC, datetime
+
+    from earthgrep.agent_schemas import Label, LabelSource
+    from earthgrep_agents.v2.tools.check import image_capped
+
+    def lab(reason):
+        return Label(
+            id=uuid.uuid4(), search_id=uuid.uuid4(), place_id=uuid.uuid4(), label=CheckLabel.likely_no, score=-0.5,
+            source=LabelSource.haiku, cap_reason=reason, lon=0, lat=0, created_at=datetime.now(UTC),
+        )  # fmt: skip
+
+    assert not image_capped(lab("image from 2020, too old for 2025 to rule out a fast-changing thing"))
+    assert not image_capped(lab("no after (2025) image: one image cannot show the change"))
+    assert image_capped(lab("partial image (60% covered); image from 2020, too old for 2025"))
+    assert image_capped(lab("image too coarse: a 5 m feature is 0.5 px at 10 m"))

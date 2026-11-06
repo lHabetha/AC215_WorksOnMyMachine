@@ -41,7 +41,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from starlette.concurrency import run_in_threadpool
 
 from earthgrep import lr
-from earthgrep.agent_schemas import LR_EXAMPLE_CELLS, MAX_POTENTIAL
+from earthgrep.agent_schemas import LR_EXAMPLE_CELLS, MAX_BEST_CELLS, MAX_POTENTIAL
 from earthgrep.runlog import get_logger
 from earthgrep.schemas import SearchRequest, SearchResponse
 from earthgrep.search_v2 import (
@@ -75,7 +75,7 @@ from earthgrep_search.remote import (
 )
 from earthgrep_search.scopes import ScopeStore, ScopeTooBig
 from earthgrep_search.settings import SearchSettings
-from earthgrep_search.sites import make_sites
+from earthgrep_search.sites import cell_centres, make_sites
 from earthgrep_search.vectors import SharedBlocks, VectorReader
 
 LAYER = "l40-2024"
@@ -173,6 +173,7 @@ class V1ChangeRequest(BaseModel):
     conditions: list[ChangeCondition] = Field(default_factory=list, max_length=4)
     max_rows: int | None = Field(None, ge=1000, le=1_000_000_000)  # change store rows to read (default per box)
     scope_id: str | None = None  # a stored polygon (POST /v1/scopes, any layer): only its cells; `regions` ignored
+    return_cells: bool = False  # each site's best <= MAX_BEST_CELLS cells by change (to refine on their labels)
 
     @field_validator("vector")
     @classmethod
@@ -192,6 +193,7 @@ class ChangeSite(BaseModel):
     area_m2: float
     region: str
     bbox: tuple[float, float, float, float]
+    cells: list[Cell] | None = None  # return_cells: the best <= MAX_BEST_CELLS cells, score = change, best first
 
 
 class ChangeStats(BaseModel):
@@ -665,11 +667,21 @@ def v1_change(req: V1ChangeRequest) -> V1ChangeResponse:
         exclude=req.exclude,
         exclude_m=EXCLUDE_M,
         layer=anchor,
+        best_cells=MAX_BEST_CELLS if req.return_cells else 0,
     )
     at = {int(i): n for n, i in enumerate(res.ids.tolist())}
     out = []
     for site in sites:
         n = at[int(site["site_id"].rsplit(":", 1)[1])]
+        best = site.pop("_best", None)
+        if best is not None:  # indices into res (the input), best first
+            idx = np.asarray(best, np.int64)
+            lon, lat, _ = cell_centres(np.asarray(res.ids)[idx])
+            site["cells"] = [
+                {"cell_id": int(res.ids[i]), "lon": round(float(x), 6), "lat": round(float(y), 6),
+                 "score": round(float(res.change[i]), 6)}
+                for i, x, y in zip(idx.tolist(), lon, lat, strict=True)
+            ]  # fmt: skip
         change = site.pop("similarity")
         out.append(
             ChangeSite(

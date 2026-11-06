@@ -66,7 +66,9 @@ FULL_COVERAGE = 0.95  # less imagery than this in the chip: a partial image
 # were 93 % right (golf and solar 100 %); at 5 that run keeps them, and 10 m (20 m feature = 2 px) stays capped.
 COARSE_PX = 5.0  # default of AgentSettings.check_coarse_px (AGENT_CHECK_COARSE_PX)
 INVISIBLE_PX = 2.0  # ... fewer than this: it cannot be seen, so no "no" either (unsure at most on the no side)
-OLD_IMAGE_YEARS = 2  # a volatile thing on an image this many years from the year searched: no sure_no
+# A volatile thing on an image this many years from the year searched: no sure_no. 3, not 2: the newest NAIP is
+# 2023, so at 2 every sure no on a 2025 search was capped (Linus 6 Nov: drop the cap for a 2-year-old photo).
+OLD_IMAGE_YEARS = 3
 
 VERDICT_SCHEMA: dict[str, Any] = {
     "type": "object",

@@ -61,3 +61,10 @@ older years from Esri World Imagery Wayback (credited per release) or, where Esr
 chosen one, the EOX Sentinel-2 cloudless mosaic of that year (credited "EOX IT Services GmbH, contains modified
 Copernicus Sentinel data", CC BY-NC-SA 4.0). In `dev:mock`, a message naming years tries it: "golf courses in
 Massachusetts in 2019" (an older-year round), "... built between 2018 and 2024" (a change round).
+
+For an older-year or change round the map fetches the slider's years ahead around the top results
+(`src/app2/imageryPrefetch.ts`): for the first 20 listed places, and any place picked or hovered, it chooses each
+year's imagery at the place's own point and zoom (the key the slider's lookup uses on a picked place) and fetches the
+3 x 3 tiles around it once, so switching years on a result paints at once. It stays polite to Esri: at most 4
+requests at a time, only the shown round, aborted when another round or chat is shown, nothing fetched twice, nothing
+stored beyond the browser's HTTP cache.

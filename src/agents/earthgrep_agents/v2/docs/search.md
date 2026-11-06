@@ -22,7 +22,7 @@ resolution, in the scope's year. The round and every result are saved with the s
 - `search_id`: the search handle, e.g. `s1`.
 - `type`:
   - `initial`: the average of the accepted examples. Places are ranked by how close they are to that average. Needs at least 3 accepted examples.
-  - `refine`: logistic regression (LR) trained on this search's labels (examples, checked results and random background cells from the scope), anchored to the initial direction. Use it after a check when the results look wrong. At most 3 refine rounds per message. Newest year only for now.
+  - `refine`: logistic regression (LR) trained on this search's labels (examples, checked results and random background cells from the scope), anchored to the initial direction. Use it after a check when the results look wrong. At most 3 refine rounds per message. Works on the newest year and on change searches (there it learns from the results checked on the before/after photos, e.g. to drop look-alikes such as fallow fields or graded lots, and keeps the year lines from the examples); not on a single older year yet.
 - `was` (change searches only, optional): another search of this chat whose accepted examples describe what the
   places had to be in the earlier year, for questions with two things ("farmland turned into solar farms": the
   change search is about solar farms, `was` names a search with farmland examples). Open that search with set_scope
@@ -54,7 +54,7 @@ A round's places are not checked yet. Call `check` next.
   - G3: a refine round without enough positives.
   - G4: a round identical to an earlier one. A new round must differ in examples, scope, resolution, potential results or type. A refine round also counts as new when its labels changed. Running the same thing again gives the same places, so "try again" has to change something real.
 - `error`: the search service failed, too few examples have vectors in our data, refine is not available (also on
-  older years and change), or `was` is used outside a change search.
+  a single older year), or `was` is used outside a change search.
 
 ## When to use
 

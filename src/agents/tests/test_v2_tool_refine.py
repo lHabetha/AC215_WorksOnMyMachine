@@ -2,10 +2,12 @@
 
 from datetime import UTC, datetime
 
+import numpy as np
+
 from earthgrep.agent_schemas import CheckLabel, Gate, Label, LabelSource, Search, SearchType, ToolStatus, new_id
-from earthgrep.search_v2 import LrRequest
+from earthgrep.search_v2 import LrRequest, LrResponse
 from earthgrep_agents.v2.api import ToolContext
-from earthgrep_agents.v2.fakes import make_context
+from earthgrep_agents.v2.fakes import FakeSearch, make_context
 from earthgrep_agents.v2.schemas import SearchIn, SearchOut
 from earthgrep_agents.v2.tools.refine import refine_scan
 from earthgrep_agents.v2.tools.search import SearchTool
@@ -116,3 +118,84 @@ async def test_g3_refine_needs_three_yes_places() -> None:
     out = _out(await TOOL.run(ctx, SearchIn(search_id="s1", type=SearchType.refine)))
     assert out.status is ToolStatus.refused
     assert out.gate is Gate.G3
+
+
+async def _label_at(ctx: ToolContext, s: Search, labels: list[CheckLabel], year: int, year_from: int | None) -> None:
+    """Labels the first results of the latest round as checked on a before/after pair (or one year)."""
+    rnd = (await ctx.store.list_rounds(s.id))[-1]
+    ids = [r.place_id for r in await ctx.store.results_for_round(rnd.id)][: len(labels)]
+    places = await ctx.store.get_places(s.id, ids)
+    await ctx.store.add_labels([
+        Label(
+            id=new_id(), search_id=s.id, place_id=p.id, label=lab, score=lab.score, source=LabelSource.haiku,
+            lon=p.lon, lat=p.lat, round_id=rnd.id, created_at=datetime.now(UTC), year=year, year_from=year_from,
+            direction="gained" if year_from else None,
+        )
+        for p, lab in zip(places, labels, strict=True)
+    ])  # fmt: skip
+
+
+TILTED = [1.0] + [0.0] * 63
+
+
+class _Tilted(FakeSearch):
+    """LR that answers with a fixed direction w + gamma*m (TILTED), then b."""
+
+    async def lr(self, req: LrRequest) -> LrResponse:
+        resp = await super().lr(req)
+        return resp.model_copy(update={"direction": [*TILTED, -0.5]})
+
+
+async def test_a_change_refine_fits_in_the_anchor_year_and_queries_the_change_store_with_it() -> None:
+    """Linus, 6 Nov 2026: change rounds refine on their checked results (look-alikes such as fallow farmland)."""
+    ctx = await make_context()
+    ctx.search = _Tilted()  # type: ignore[assignment]
+    s = await seed_search(ctx, time_kind="change", year_from=2018, year=2025, direction="gained")
+    assert _out(await TOOL.run(ctx, SearchIn(search_id="s1", type=SearchType.initial))).status is ToolStatus.ok
+    (first,) = [r for name, r in ctx.search.calls if name == "change"]  # type: ignore[attr-defined]
+    assert first.return_cells  # results keep best cells: refine trains on them
+    r1 = (await ctx.store.list_rounds(s.id))[0]
+    places = {p.id: p for p in await ctx.store.get_places(s.id)}
+    assert all(places[r.place_id].best_cells for r in await ctx.store.results_for_round(r1.id))
+    await _label_at(ctx, s, [CheckLabel.sure_yes] * 3 + [CheckLabel.sure_no] * 5, 2025, 2018)
+    await _label_at(ctx, s, [CheckLabel.sure_no] * 10, 2025, None)  # checked on 2025 photos alone: not counted
+    out = _out(await TOOL.run(ctx, SearchIn(search_id="s1", type=SearchType.refine)))
+    assert out.status is ToolStatus.ok, out.warnings
+    assert out.round == 2
+    req = _lr_req(ctx)
+    assert (req.layer, req.scan, req.return_cells) == ("l40-2025", False, False)
+    assert req.background.n == 20_000  # the newest year is on local disk
+    checked = [p for p in req.places if p.place_id not in {str(i) for i in r1.example_ids}]
+    assert sorted(p.y for p in checked) == [-1] * 5 + [1] * 3
+    second = [r for name, r in ctx.search.calls if name == "change"][-1]  # type: ignore[attr-defined]
+    assert second.vector == [round(v, 6) for v in (np.asarray(TILTED) / np.linalg.norm(TILTED)).tolist()]
+    assert second.vector != first.vector
+    rnd = (await ctx.store.list_rounds(s.id))[1]
+    assert rnd.type is SearchType.refine
+    assert rnd.change is not None
+    assert rnd.lr is not None
+    assert rnd.lr.negatives == 5
+    assert len(rnd.direction) == 64
+    assert ctx.refine_rounds == 1
+
+
+async def test_a_lost_change_refine_fits_on_the_older_year_with_a_small_background() -> None:
+    ctx = await make_context()
+    s = await seed_search(ctx, time_kind="change", year_from=2018, year=2025, direction="lost")
+    await TOOL.run(ctx, SearchIn(search_id="s1", type=SearchType.initial))
+    out = _out(await TOOL.run(ctx, SearchIn(search_id="s1", type=SearchType.refine)))
+    assert out.status is ToolStatus.ok, out.warnings
+    req = _lr_req(ctx)
+    assert req.layer == "l40-2018"
+    assert req.background.n == 2_000
+    rnd = (await ctx.store.list_rounds(s.id))[1]
+    assert rnd.lr is not None
+    assert rnd.lr.forced  # no checked results yet
+
+
+async def test_refine_on_an_older_year_is_refused() -> None:
+    ctx = await make_context()
+    await seed_search(ctx, time_kind="older_year", year=2019)
+    out = _out(await TOOL.run(ctx, SearchIn(search_id="s1", type=SearchType.refine)))
+    assert out.status is ToolStatus.error
+    assert any("older years" in w for w in out.warnings)

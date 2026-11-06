@@ -17,7 +17,7 @@ from collections import Counter
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Literal, cast
 from uuid import UUID
 
 import numpy as np
@@ -290,6 +290,19 @@ async def change_lines(
 
 
 @dataclass
+class ChangeFit:
+    """What a change refine round's fit gives change_scan (refine.change_fit): the direction to query with."""
+
+    direction: list[float]  # 64, unit
+    lr: LrInfo
+    label_count: int
+    warnings: list[str] = field(default_factory=list)
+
+
+ChangeRefit = Callable[[ToolContext, Search, Scope, list[Place], list[Label], list[float], int], Awaitable[ChangeFit]]
+
+
+@dataclass
 class Was:
     """The second concept of a change search: another search's accepted examples (SearchIn.was)."""
 
@@ -317,10 +330,12 @@ async def change_scan(
     examples: list[Place],
     labels: list[Label],
     was: Was | None = None,
+    refit: ChangeRefit | None = None,
 ) -> RoundScan:
     """A change round: the examples that were the thing in both years, their mean in the year the thing must be in
     (gained: the later year; lost: the earlier one), each year's line from the examples, then POST /v1/change (the
-    change store). The score of a result is the change of its thing score between the years."""
+    change store). The score of a result is the change of its thing score between the years. A refine round
+    (`refit`, refine.change_fit) swaps the mean for the LR direction fitted in that year on the checked results."""
     assert scope.year_from is not None
     a, b = scope.year_from, scope.year
     direction = scope.direction or "gained"
@@ -328,6 +343,9 @@ async def change_scan(
     need_existing(found, f"{a} and {b}", len(examples))
     anchor = b if direction == "gained" else a
     q = unit_mean([found.vectors[anchor][str(p.id)] for p in found.kept], len(examples))
+    fitted = await refit(ctx, search, scope, found.kept, labels, q, anchor) if refit is not None else None
+    if fitted is not None:
+        q = fitted.direction
     line_from, line_to = await change_lines(ctx, scope, np.asarray(q), found.kept, [a, b])
     conditions, was_min, was_dropped = [], None, 0
     if was is not None:
@@ -341,7 +359,7 @@ async def change_scan(
             # with a mask id the box reads the mask's regions and ignores these: any one keeps the body valid
             regions=scope_regions(scope)[:1] if scope_id else scope_regions(scope, MAX_CHANGE_REGIONS),
             scope_id=scope_id,
-            k_sites=search.potential_results, conditions=conditions,
+            k_sites=search.potential_results, conditions=conditions, return_cells=True,
         )  # fmt: skip
         return await ctx.search.change(req)
 
@@ -349,11 +367,11 @@ async def change_scan(
     sites = [
         SiteV2(
             site_id=c.site_id, lon=c.lon, lat=c.lat, similarity=c.change, cell_count=c.cell_count, area_m2=c.area_m2,
-            region=c.region, bbox=c.bbox,
+            region=c.region, bbox=c.bbox, cells=c.cells,  # best cells: matching later rounds, refine's training cells
         )
         for c in resp.sites
     ]  # fmt: skip
-    warnings: list[str] = []
+    warnings: list[str] = [*fitted.warnings] if fitted else []
     if found.dropped:
         warnings.append(
             f"{len(found.dropped)} of {len(examples)} examples were not the same thing in {a} and {b}: left out"
@@ -373,7 +391,10 @@ async def change_scan(
         direction=direction, line_from=line_from, line_to=line_to, exact=st.exact, mode=st.mode,
         examples_dropped=len(found.dropped), was=was.handle if was else None, was_min=was_min,
     )  # fmt: skip
-    return RoundScan(direction=q, sites=sites, stats=stats, warnings=warnings, change=info, example_ids=found.kept)
+    return RoundScan(
+        direction=q, sites=sites, stats=stats, warnings=warnings, change=info, example_ids=found.kept,
+        lr=fitted.lr if fitted else None, label_count=fitted.label_count if fitted else 0,
+    )  # fmt: skip
 
 
 async def initial_scan(
@@ -505,13 +526,16 @@ class SearchTool:
         direction_fn = self.directions.get(inp.type)
         if direction_fn is None or (inp.type is SearchType.refine and not ctx.settings.lr_enabled):
             raise ToolFail(ToolStatus.error, f"{inp.type.value} search is not available yet", "Use type=initial.")
-        if scope.time_kind != "newest":
+        if scope.time_kind == "older_year":
             if inp.type is not SearchType.initial:
                 raise ToolFail(
-                    ToolStatus.error, f"{inp.type.value} search is not available for older years and change yet",
+                    ToolStatus.error, f"{inp.type.value} search is not available for older years yet",
                     "Use type=initial; to change the results, change the examples or the check bias.",
                 )  # fmt: skip
-            direction_fn = change_scan if scope.time_kind == "change" else older_year_scan
+            direction_fn = older_year_scan
+        elif scope.time_kind == "change" and inp.type is SearchType.initial:
+            direction_fn = change_scan  # refine: the registered refine function handles change scopes itself
+        was: Was | None = None
         if inp.was is not None:
             if scope.time_kind != "change":
                 raise ToolFail(ToolStatus.error, "`was` is for change searches", "Leave `was` out.")
@@ -524,7 +548,8 @@ class SearchTool:
                     ToolStatus.refused, f"{other.handle} has {len(was.examples)} accepted examples",
                     f"Collect examples of that concept on {other.handle} with find_examples first.", Gate.G2,
                 )  # fmt: skip
-            direction_fn = functools.partial(change_scan, was=was)
+            with_was = cast("Callable[..., Awaitable[RoundScan]]", direction_fn)  # change_scan, refine_scan take `was`
+            direction_fn = functools.partial(with_was, was=was)
         places = await ctx.store.get_places(search.id)
         labels = await ctx.store.labels_for_search(search.id)
         examples = accepted_examples(places)

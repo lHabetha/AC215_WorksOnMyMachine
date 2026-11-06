@@ -10,7 +10,7 @@
 import { useContext, useEffect, useRef, useSyncExternalStore } from "react";
 import { Marker, type MapLibreMap } from "maplibre-gl";
 import { IMAGERY_TILES } from "../lib/imagery";
-import { IMAGERY_FILL_TILES } from "../lib/imageryFill";
+import { IMAGERY_FILL_TILES, tileX, tileY } from "../lib/imageryFill";
 import { MapPadding } from "./mapPadding";
 import { getApp2, setApp2, useApp2 } from "./store";
 import waldoDance from "./waldo-dance.webp";
@@ -133,12 +133,6 @@ export const waldoPx = (zoom: number) => Math.min(WALDO_PX * 2.5, WALDO_PX * 2 *
 
 const MAX_PREFETCH = 900;
 const PREFETCH_AT_ONCE = 12;
-
-const tileX = (lon: number, z: number) => ((lon + 180) / 360) * 2 ** z;
-const tileY = (lat: number, z: number) => {
-  const r = (Math.max(-85, Math.min(85, lat)) * Math.PI) / 180;
-  return ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * 2 ** z;
-};
 
 /** The imagery tiles (z/y/x) the map will draw on the zoom-in, in the order it needs them: the camera path sampled,
  * at the level MapLibre picks for a 256 px source (one above the map's zoom), over a `w` x `h` px view. */
