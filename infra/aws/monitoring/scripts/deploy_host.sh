@@ -45,8 +45,12 @@ release="$release_parent/${bundle_name%.tar.gz}"
 mkdir -p "$release_parent"
 mkdir "$release"
 archive="$release_parent/$bundle_name"
+# The eg-data role may read logs/data/* (s3:GetObject) but not specific versions (s3:GetObjectVersion). The
+# bundle name is unique (timestamp + commit) and the SHA256 check below pins the exact bytes; the version id is
+# only recorded.
+echo "bundle $bundle_name, S3 version $version_id"
 aws s3api get-object --region us-west-2 --bucket earthgrep-ops-094028239533-usw2 \
-  --key "logs/data/monitoring-deploy/$bundle_name" --version-id "$version_id" "$archive" >/dev/null
+  --key "logs/data/monitoring-deploy/$bundle_name" "$archive" >/dev/null
 printf '%s  %s\n' "$expected_sha256" "$archive" | sha256sum -c -
 tar -xzf "$archive" -C "$release" --no-same-owner --no-same-permissions
 python3 - "$release" <<'PY'
