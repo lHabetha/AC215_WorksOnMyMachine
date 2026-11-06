@@ -1,0 +1,36 @@
+apiVersion: 1
+datasources:
+  - name: Earthgrep app
+    uid: eg-app
+    type: grafana-postgresql-datasource
+    access: proxy
+    url: $MONITOR_PG_HOST
+    user: earthgrep_monitor
+    isDefault: true
+    editable: false
+    jsonData: {database: earthgrep_app, sslmode: disable, postgresVersion: 1600, maxOpenConns: 1, maxIdleConns: 1, connMaxLifetime: 60}
+    secureJsonData: {password: $MONITOR_DB_PASSWORD}
+  - name: Earthgrep dev
+    uid: eg-dev
+    type: grafana-postgresql-datasource
+    access: proxy
+    url: $MONITOR_PG_HOST
+    user: earthgrep_monitor
+    editable: false
+    jsonData: {database: earthgrep_dev, sslmode: disable, postgresVersion: 1600, maxOpenConns: 1, maxIdleConns: 1, connMaxLifetime: 60}
+    secureJsonData: {password: $MONITOR_DB_PASSWORD}
+  - name: Earthgrep AWS cache
+    uid: eg-aws
+    type: grafana-postgresql-datasource
+    access: proxy
+    url: $MONITOR_PG_HOST
+    user: earthgrep_monitor
+    editable: false
+    jsonData: {database: earthgrep_monitoring, sslmode: disable, postgresVersion: 1600, maxOpenConns: 1, maxIdleConns: 1, connMaxLifetime: 60}
+    secureJsonData: {password: $MONITOR_DB_PASSWORD}
+  - name: Earthgrep CloudWatch
+    uid: eg-cloudwatch
+    type: cloudwatch
+    access: proxy
+    editable: false
+    jsonData: {authType: default, defaultRegion: us-west-2, assumeRoleArn: $MONITOR_AWS_ROLE_ARN}

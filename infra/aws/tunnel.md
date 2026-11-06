@@ -13,6 +13,7 @@ certificate change) shared by both stacks:
 |---|---|---|
 | `app.earthgrep.com` | `http://127.0.0.1:9000` | app (pinned release tag) |
 | `dev.earthgrep.com` | `http://127.0.0.1:9001` | dev (newest `main`) |
+| `ops.earthgrep.com` | `http://10.40.1.11:3300` | monitoring Grafana on the data box, behind Cloudflare Access (`infra/aws/monitoring/ops.md`) |
 
 Both App VMs run the same connector token, so Cloudflare spreads requests over them and drops a VM that is down.
 The old `/whoami` route is deleted. Routes are edited only in the Cloudflare dashboard, never in DNS by hand: the

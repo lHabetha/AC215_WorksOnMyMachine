@@ -1,5 +1,11 @@
 # EARTHGREP — shared context for the team's AI agents
 
+> **Monitoring status (5 Nov 2026, live):** Grafana monitoring (Nic, D36) runs on the data box and is open to the
+> team at https://ops.earthgrep.com behind Cloudflare Access (email allowlist; Viewer by default, listed emails
+> Admin). Separate Pulumi project `earthgrep-monitoring/prod` (CloudTrail, GuardDuty, alarms, read role, SG rule
+> data-3300-from-app); restricted views in dev only until the app database's first release. Setup and day-to-day:
+> `infra/aws/monitoring/ops.md`. Memory/disk metrics (no CloudWatch agent) and alert emails remain off.
+
 > **Superseded for MS2 (20 Oct 2026):** this file describes the MS1-era plan (probes, multi-tier ANN, DVC, Cloud Run).
 > What was actually built and why is in [`ms2/ground-truth.md`](ms2/ground-truth.md) (section 14 lists what changed).
 > The status line below starts with v6 (29 Oct, search agent v2); from v5 on it is the MS1-era record: v3.1 of 14 Oct plus the probe work (tests 9–13, PR #9).

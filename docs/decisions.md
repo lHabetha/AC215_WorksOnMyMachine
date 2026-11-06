@@ -446,3 +446,29 @@ and [`agent/multiyear.md`](agent/multiyear.md):
   generic condition "was the thing of search s2 in the earlier year", from that search's own examples. Nothing is
   hardcoded: concepts come from examples only.
 - Refine (LR) stays newest-year only for now.
+
+## D36. Isolated monitoring with explicit source health [decision, 5 Nov 2026 (Nic; team access: Linus)]
+
+- Use Grafana OSS with provisioned dashboards for operations, model/AWS costs, host health and security. It runs
+  separately from API/agent requests, with bounded connections, statement timeouts and container resources.
+- Support app/dev databases through restricted monitoring views; the inspected live app database has no application
+  schema, so current live provisioning enables dev only. Prefer v2 messages for job state and `llm_calls`
+  for v2 spending; include legacy rows only without v2 overlap. Unknown costs remain unknown. No raw prompts, user
+  emails, traces or secrets are exposed. An opaque identifier permits per-user cost grouping.
+- A separate collector stores cached AWS summaries in a dedicated monitoring database. Source errors/disabled
+  collection/staleness are displayed explicitly. Cost Explorer is not called on dashboard refresh.
+- Team access (Linus, 5 Nov 2026): **https://ops.earthgrep.com** behind Cloudflare Access with an email allowlist
+  (teammates and mentor sign in with a one-time code or Google; no Cloudflare account), Grafana verifying the Access
+  JWT (JWKS, issuer, AUD) and auto-creating Viewers, listed emails Admin. Grafana runs on the data box at
+  10.40.1.11:3300, reached by a route on the existing earthgrep-app tunnel (App VMs' connectors, no new connector)
+  and one security group rule from the App VMs, owned by the monitoring project. Rejected: admin pages in the app
+  (the monitor would fail with the app; app/dev user databases differ). Steps: `infra/aws/monitoring/ops.md`.
+- Infrastructure uses a separate `earthgrep-monitoring/prod` Pulumi project, never imported by the main stack.
+  Inventory confirmed no existing trails/detectors; authorized deployment created 38 AWS resources and changed
+  no existing resources. A refreshed preview converged to zero changes. No new VM or live bootstrap change is introduced. Local fixtures run
+  without production credentials. See `infra/aws/monitoring/README.md` and the component test instructions.
+- Nic prioritized avoiding additional server load, so persistent CloudWatch agent and Grafana/collector host
+  installation remains deferred. The local live dashboard uses SSM and restricted encrypted credential handoff;
+  its collection requires the laptop to run. Memory/disk metrics and external notification delivery are not claimed.
+  These are Nic-authorized implementation choices, not a merged team decision. Cloudflare analytics, Security Hub
+  and automated query-risk classification remain out of this first version.

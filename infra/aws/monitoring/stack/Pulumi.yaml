@@ -1,0 +1,6 @@
+name: earthgrep-monitoring
+description: Independent Earthgrep monitoring state; does not own application resources.
+runtime:
+  name: python
+  options:
+    virtualenv: ../../.venv
