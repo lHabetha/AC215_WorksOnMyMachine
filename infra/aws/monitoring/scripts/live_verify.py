@@ -14,6 +14,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def _pairs(fields: list, columns: list) -> list:
+    """zip(..., strict=True) without needing Python 3.10: the data box runs Amazon Linux's python3 (3.9)."""
+    if len(fields) != len(columns):
+        raise ValueError(f"Grafana frame has {len(fields)} fields but {len(columns)} value columns")
+    return list(zip(fields, columns))  # noqa: B905 (strict= is Python 3.10+)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", default="http://127.0.0.1:3300")
@@ -107,7 +114,7 @@ def main() -> None:
                             value
                             for item in result.get("results", {}).values()
                             for frame in item.get("frames", [])
-                            for field, column in zip(frame["schema"]["fields"], frame["data"]["values"], strict=True)
+                            for field, column in _pairs(frame["schema"]["fields"], frame["data"]["values"])
                             if field["type"] == "number"
                             for value in column
                             if isinstance(value, (int, float)) and math.isfinite(value)
