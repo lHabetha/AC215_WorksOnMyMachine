@@ -86,7 +86,7 @@ def diagnose(ranked: list[tuple[int, Label | None]], expected: int | None) -> tu
     instead = Counter((lab.instead or "").strip().lower() for lab in neg if lab.instead)
     top = [Instead(what=w, count=c) for w, c in instead.most_common(5)]
     found = sum(lab.label in YES for lab in labs)
-    coarse = sum(lab.cap_reason is not None or lab.seen is Seen.not_visible for lab in labs)
+    coarse = sum(image_capped(lab) for lab in labs)
     top10, top20 = _yes_rate(ranked, 10), _yes_rate(ranked, 20)
     if labs and coarse / len(labs) >= IMAGERY_SHARE:
         return Diagnosis.imagery, top
@@ -100,6 +100,15 @@ def diagnose(ranked: list[tuple[int, Label | None]], expected: int | None) -> tu
     if near and (top10 or 0) >= ON_TARGET_TOP10:
         return Diagnosis.on_target, top
     return Diagnosis.ranking, top
+
+
+IMAGE_CAPS = ("image too coarse", "partial image", "not visible")  # cap_label's reasons that are about sharpness
+
+
+def image_capped(lab: Label) -> bool:
+    """The image was too coarse or partial to be sure (not an old photo, a missing pair image or a lenient example)."""
+    parts = (lab.cap_reason or "").split("; ")
+    return lab.seen is Seen.not_visible or any(p.startswith(IMAGE_CAPS) for p in parts)
 
 
 class CheckTool:
