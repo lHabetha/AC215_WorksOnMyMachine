@@ -178,7 +178,7 @@ class FakeSearch:
         self.calls.append(("lr", req))
         regions = self._regions(req.regions, req.scope_id)
         key = (tuple(req.anchor), len(req.places), tuple(regions))
-        sites = self._sites(key, regions, req.k_sites, req.return_cells, 0.97)
+        sites = self._sites(key, regions, req.k_sites, req.return_cells, 0.97) if req.scan else []
         pos = sum(p.y == 1 for p in req.places)
         fit = LrFit(
             gamma=1.0, b=-0.5, c=1.0, positives=pos, negatives=len(req.places) - pos, background=req.background.n
@@ -195,11 +195,11 @@ class FakeSearch:
         key = (tuple(req.vector), req.layer_from, req.layer_to, req.direction, tuple(regions), len(req.conditions))
         sites = [
             ChangeSite(
-                **s.model_dump(include={"site_id", "lon", "lat", "cell_count", "area_m2", "region", "bbox"}),
+                **s.model_dump(include={"site_id", "lon", "lat", "cell_count", "area_m2", "region", "bbox", "cells"}),
                 change=round(0.5 - 0.002 * i, 4), score_from=0.2, score_to=round(0.7 - 0.002 * i, 4),
                 conditions=[0.6] * len(req.conditions),
             )
-            for i, s in enumerate(self._sites(key, regions, req.k_sites, False, 0.5))
+            for i, s in enumerate(self._sites(key, regions, req.k_sites, req.return_cells, 0.5))
         ]  # fmt: skip
         stats = ChangeStats(
             layer_from=req.layer_from, layer_to=req.layer_to, direction=req.direction, mode="store", exact=True,

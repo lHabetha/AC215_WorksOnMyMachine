@@ -176,6 +176,14 @@ def test_v1_change_from_store(monkeypatch, tmp_path, store_dir):
         assert changes == sorted(changes, reverse=True)
         s0 = out["sites"][0]
         assert s0["score_to"] >= 0.5 > s0["score_from"]
+        assert s0.get("cells") is None  # only when asked for
+        r = c.post("/v1/change", json=body | {"return_cells": True}, headers=TOKEN)
+        assert r.status_code == 200, r.text
+        for site in r.json()["sites"]:
+            cells = site["cells"]
+            assert 1 <= len(cells) <= 10
+            assert cells[0]["score"] == pytest.approx(site["change"])  # best first: the site's best cell
+            assert [c["score"] for c in cells] == sorted((c["score"] for c in cells), reverse=True)
         # a resolution the store was not built from: exact path, off on this box
         r = c.post("/v1/change", json=body | {"layer_from": "l320-2019", "layer_to": "l320-2024"}, headers=TOKEN)
         assert r.status_code == 501
