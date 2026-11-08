@@ -25,6 +25,7 @@ import argparse
 import importlib
 import json
 import os
+import re
 import statistics
 import sys
 import time
@@ -89,6 +90,7 @@ def run_set(
 ) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     spent = 0.0
+    failed_in_a_row = 0
     for r in range(repeat):
         chats: dict[str, str] = {}  # a new conversation per repeat
         for p in prompts:
@@ -99,6 +101,11 @@ def run_set(
             code, detail = c("GET", f"/chats/{chat_id}")
             active = detail.get("chat", {}).get("active_search_id") if code == 200 and p.click else None
             job = lp.run_prompt(c, p, chat_id, active, timeout)
+            if (wait := _retry_after(job)) is not None:  # the API's jobs-per-hour limit: wait it out, once
+                print(f"rate limited: waiting {wait} s before {p.name}")
+                time.sleep(min(wait, 3600) + 1)
+                job = lp.run_prompt(c, p, chat_id, active, timeout)
+            failed_in_a_row = failed_in_a_row + 1 if job.get("status") == "failed" else 0
             tools = lp._tools(job) if "events" in job else []
             fails = list(job.get("failures", []))
             quality: dict[str, Any] = {}
@@ -124,9 +131,20 @@ def run_set(
             print(f"{'PASS' if not fails else 'FAIL'} {p.name:<17} #{r} {row['seconds']} s ${cost:.3f}{pr} {tools}")
             if on_row:
                 on_row(row)
+            if failed_in_a_row >= 3:
+                print("stop: three jobs in a row failed (the agent or the API key is down)")
+                return rows
             for f in fails:
                 print(f"     - {f}")
     return rows
+
+
+def _retry_after(job: dict[str, Any]) -> int | None:
+    """Seconds to wait when the job could not be created because of the API's rate limit (429), else None."""
+    for f in job.get("failures", []) if "status" not in job else []:
+        if f.startswith("create job: 429") and (m := re.search(r"'retry_after_s': (\d+)", f)):
+            return int(m.group(1))
+    return None
 
 
 def _pct(x: float | None) -> str:
