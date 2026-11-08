@@ -105,7 +105,8 @@ uv run python scripts/bench.py spend                       # every run's cost ag
 aws s3 sync bench-runs/ s3://earthgrep-data-094028239533-usw2/lab/luka/bench/   # keep runs
 ```
 
-A core run (8 queries × 2) is about $2.5 and 20 min; the full set with 3 repeats about $10–12 and an hour, with your
+Always target the https address, even from the VM: the session cookie is secure-only, so `http://127.0.0.1:9000`
+logs in and then gets 401 on every job. A core run (8 queries × 2) is about $2.5 and 20 min; the full set with 3 repeats about $10–12 and an hour, with your
 worker at 2 jobs at a time. Truth and the search box are reachable only from the VM; `run` itself works from a laptop.
 
 ## 5. Setup (Linus, once)
