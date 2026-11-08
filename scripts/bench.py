@@ -76,7 +76,7 @@ def run_set(
                     quality = qm.score(job["events"], features, spec, places if code == 200 else ()).row()
             cost = float(job.get("cost_usd") or 0)
             spent += cost
-            final = lp._final(job)
+            final = lp._final(job) if "events" in job else {}  # no events: the job was never created
             row = {"name": p.name, "repeat": r, "text": p.text, "job_id": job.get("job_id"), "pass": not fails,
                    "failures": fails, "seconds": job.get("seconds"), "cost_usd": cost, "kind": final.get("kind"),
                    "tools": tools, "final": final.get("text", ""), "events": job.get("events", [])}  # fmt: skip
