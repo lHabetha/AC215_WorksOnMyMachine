@@ -494,8 +494,8 @@ and [`agent/multiyear.md`](agent/multiyear.md):
   simplified to 50 vertices) plus `manifest.json` (counts, sha256, OSM import date); the manifest's sha is the truth
   version in every run. A bucket path is not a version (course L13). Rebuilt only on purpose, with a new version.
 - Query set: `scripts/bench_queries.py`, 20 new searches in the US and the EU (golf, solar incl. Texas, airports,
-  campgrounds, quarries, nuclear plants in France, military, wind, landfills, marinas, prisons, wastewater, data
-  centres); a CORE of 8 for iteration (2 repeats ≈ $2.5), the full set with 3 repeats (≈ $10–12) for baseline and
+  campgrounds, quarries, nuclear plants in France, military, cemeteries, landfills, marinas, prisons, wastewater,
+  data centres); a CORE of 8 for iteration (2 repeats ≈ $2.5), the full set with 3 repeats (≈ $10–12) for baseline and
   final runs. Luca's budget for the whole effort is about $75 on his own key (`bench.py spend`).
 - Tracking: Weights & Biases (the course's tool), opt-in (`--wandb`, `scripts/bench_wandb.py`): one W&B run per bench
   run with build sha, prompt hash, truth version and flags as config, macro metrics as the summary, a per-query table

@@ -39,7 +39,7 @@ QUERIES: list[tuple[str, str, str, tuple[str, ...], float, float]] = [
     ("nuclear_fr", "nuclear power plants in France", "FR", ("power=plant,plant:source=nuclear",), 0, 150),
     ("military_nv", "military bases in Nevada", "US-NV", MILITARY, 100_000, 150),
     ("military_fr_ges", "military sites in Grand Est, France", "FR-GES", MILITARY, 100_000, 150),
-    ("wind_ia", "wind farms in Iowa", "US-IA", ("power=plant,plant:source=wind",), 0, 150),
+    ("cemetery_ri", "cemeteries in Rhode Island", "US-RI", ("landuse=cemetery",), 5_000, 150),
     ("landfill_oh", "landfills in Ohio", "US-OH", ("landuse=landfill",), 20_000, 150),
     ("marina_ma", "marinas in Massachusetts", "US-MA", ("leisure=marina",), 0, 300),
     ("prison_tx", "prisons in Texas", "US-TX", ("amenity=prison",), 20_000, 150),
