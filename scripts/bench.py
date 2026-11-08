@@ -17,7 +17,8 @@ Result quality (D35): a prompt module may also export TRUTH (prompt name -> Trut
 the held-out OSM truth in --truth-dir (earthgrep_agents.v2.evals.quality), run.json the per-query aggregate, the truth
 version (manifest sha) and the local checkout's prompt version. `truth` builds the truth files from PostGIS
 (EARTHGREP_OSM_DSN; the lab VM reaches it), `spend` sums the cost of every run in --dir against the budget, and
---wandb uploads a finished run with scripts/bench_wandb.py.
+--wandb opens a live W&B run before the first prompt and logs each prompt as it finishes (scripts/bench_wandb.py
+also uploads a finished run directory on its own).
 """
 
 import argparse
@@ -25,16 +26,17 @@ import importlib
 import json
 import os
 import statistics
-import subprocess
 import sys
 import time
 import uuid
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, os.path.dirname(__file__))
+import bench_wandb as bw
 import live_prompts as lp
 from e2e_v2 import Client
 
@@ -46,8 +48,44 @@ BOSTON = ZoneInfo("America/New_York")
 Truth = dict[str, tuple[qm.TruthSpec, list[dict[str, Any]]]]  # prompt name -> (spec, truth features)
 
 
+class Tracker:
+    """A live W&B run: opened before the first prompt, one point per finished prompt (its scores, cost and time plus
+    the running totals), and at the end the summary, the per-prompt table and the run files."""
+
+    def __init__(self, project: str, entity: str | None, name: str, config: dict[str, Any], out: Path) -> None:
+        import wandb
+
+        self.run = wandb.init(project=project, entity=entity, name=name, config=config, dir=str(out))
+        self.rows: list[dict[str, Any]] = []
+        print(f"W&B: {self.run.url}")
+
+    def row(self, row: dict[str, Any]) -> None:
+        self.rows.append(row)
+        agg = qm.aggregate(self.rows)
+        point = {
+            k: (int(row[k]) if isinstance(row[k], bool) else row[k]) for k in bw.LIVE_KEYS if row.get(k) is not None
+        }
+        point |= {"prompt": f"{row['name']} #{row['repeat']}", "done": len(self.rows),
+                  "spent_usd": round(sum(r["cost_usd"] for r in self.rows), 4),
+                  "pass_rate": sum(r["pass"] for r in self.rows) / len(self.rows),
+                  "macro_precision": agg["macro_precision"], "macro_recall": agg["macro_recall"]}  # fmt: skip
+        self.run.log({k: v for k, v in point.items() if v is not None})
+
+    def finish(self, meta: dict[str, Any], out: Path) -> str:
+        bw.fill(self.run, meta, self.rows, out)
+        url = str(self.run.url)
+        self.run.finish()
+        return url
+
+
 def run_set(
-    c: Client, prompts: list[lp.Prompt], repeat: int, max_usd: float, timeout: float, truth: Truth | None = None
+    c: Client,
+    prompts: list[lp.Prompt],
+    repeat: int,
+    max_usd: float,
+    timeout: float,
+    truth: Truth | None = None,
+    on_row: Callable[[dict[str, Any]], None] | None = None,
 ) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     spent = 0.0
@@ -84,6 +122,8 @@ def run_set(
             rows.append(row)
             pr = f" P {_pct(quality['precision'])} R {_pct(quality['recall'])}" if quality else ""
             print(f"{'PASS' if not fails else 'FAIL'} {p.name:<17} #{r} {row['seconds']} s ${cost:.3f}{pr} {tools}")
+            if on_row:
+                on_row(row)
             for f in fails:
                 print(f"     - {f}")
     return rows
@@ -124,24 +164,26 @@ def cmd_run(a: argparse.Namespace) -> int:
     name = f"{started:%Y%m%d-%H%M}-{build}" + (f"-{a.label}" if a.label else "")
     out = Path(a.dir) / name
     out.mkdir(parents=True, exist_ok=False)
+    meta: dict[str, Any] = {"target": a.base, "build": build, "label": a.label, "started": started.isoformat(),
+                            "features": session.get("features"), "prompts_module": a.prompts,
+                            "prompts": [p.name for p in prompts], "repeat": a.repeat, "truth_version": truth_ver,
+                            "prompt_version_local": prompt_version()}  # fmt: skip
+    tracker = Tracker(a.wandb_project, a.wandb_entity, name, bw.config_of(meta), out) if a.wandb else None
     t0 = time.monotonic()
-    rows = run_set(c, prompts, a.repeat, a.max_usd, a.timeout, truth)
+    rows = run_set(c, prompts, a.repeat, a.max_usd, a.timeout, truth, tracker.row if tracker else None)
     with (out / "results.jsonl").open("w") as f:
         for row in rows:
             f.write(json.dumps(row) + "\n")
     quality = qm.aggregate(rows)
-    meta = {"target": a.base, "build": build, "label": a.label, "started": started.isoformat(),
-            "minutes": round((time.monotonic() - t0) / 60, 1), "features": session.get("features"),
-            "prompts_module": a.prompts, "prompts": [p.name for p in prompts], "repeat": a.repeat, "runs": len(rows),
-            "passed": sum(r["pass"] for r in rows), "cost_usd": round(sum(r["cost_usd"] for r in rows), 4),
-            "truth_version": truth_ver, "prompt_version_local": prompt_version(), "quality": quality}  # fmt: skip
+    meta |= {"minutes": round((time.monotonic() - t0) / 60, 1), "runs": len(rows),
+             "passed": sum(r["pass"] for r in rows), "cost_usd": round(sum(r["cost_usd"] for r in rows), 4),
+             "quality": quality}  # fmt: skip
     (out / "run.json").write_text(json.dumps(meta, indent=1))
+    if tracker:
+        meta["wandb_url"] = tracker.finish(meta, out)
+        (out / "run.json").write_text(json.dumps(meta, indent=1))
     pr = f", P {_pct(quality['macro_precision'])} R {_pct(quality['macro_recall'])}" if truth else ""
     print(f"{meta['passed']}/{meta['runs']} pass{pr}, ${meta['cost_usd']:.2f}, {meta['minutes']} min -> {out}")
-    if a.wandb:
-        cmd = [sys.executable, str(Path(__file__).with_name("bench_wandb.py")), str(out), "--project", a.wandb_project]
-        cmd += ["--entity", a.wandb_entity] if a.wandb_entity else []
-        subprocess.run(cmd, check=False)
     return 0 if meta["passed"] == meta["runs"] else 1
 
 
@@ -243,7 +285,7 @@ def main() -> int:
     r.add_argument("--dir", default="bench-runs")
     r.add_argument("--core", action="store_true", help="only the module's CORE prompts (the cheap subset)")
     r.add_argument("--truth-dir", default=str(Path(__file__).with_name("truth")))
-    r.add_argument("--wandb", action="store_true", help="upload the run with bench_wandb.py when it is done")
+    r.add_argument("--wandb", action="store_true", help="live W&B run: a point per finished prompt, table at the end")
     r.add_argument("--wandb-project", default="earthgrep-bench")
     r.add_argument("--wandb-entity", default=None)
     c = sub.add_parser("compare")

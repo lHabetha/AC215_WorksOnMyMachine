@@ -94,7 +94,7 @@ P52) before deploying to dev.
   scores each of the 20 new-search queries of `scripts/bench_queries.py` for precision of the shown places and recall
   against the held-out OSM truth frozen in `scripts/truth/` (`v2/evals/quality.py`; truth built on the lab VM with
   `bench.py truth`, `v2/evals/truth_osm.py`). Runs are kept in `bench-runs/`, compared with `bench.py compare`, and
-  uploaded to Weights & Biases with `--wandb` (`scripts/bench_wandb.py`). Runbook: `infra/aws/lab/README.md` §4b.
+  tracked live in Weights & Biases with `--wandb` (a point per finished prompt; `scripts/bench_wandb.py` re-uploads a finished run). Runbook: `infra/aws/lab/README.md` §4b.
 - **Live prompts** (CP3): a new search, a follow-up, try again, LR refine, a polygon, can't answer, another year.
 - **E1** scan speed on the search box (sets `n` and the LR cap), **E2** LR quality (golf MA, solar TX, runways CO),
   **E3** check calibration (sets the sureness caps). P53 applies E1 and E2 to settings.
