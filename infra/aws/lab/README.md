@@ -84,17 +84,19 @@ Once, on the VM (as `ubuntu`; the root checkout at `/opt/earthgrep/lab/repo` is 
 is root-only, so work in your own clone):
 
 ```bash
-git clone /opt/earthgrep/lab/repo ~/repo && cd ~/repo && git checkout <your branch>   # later: git pull
+git config --global --add safe.directory /opt/earthgrep/lab/repo      # the root checkout is the clone's origin
+git clone /opt/earthgrep/lab/repo ~/repo && cd ~/repo
+git fetch origin +refs/remotes/origin/<your branch>:refs/heads/<your branch> && git checkout <your branch>
 uv sync --all-packages --group bench                       # uv downloads Python 3.14; bench = wandb
-set -a; . /opt/earthgrep/vm.env; set +a                    # EG_DATA_HOST, EG_SEARCH_HOST
-export EARTHGREP_OSM_DSN="postgresql://osm_reader:$(aws secretsmanager get-secret-value \
-    --secret-id earthgrep/shared/OSM_READER_PASSWORD --query SecretString --output text)@$EG_DATA_HOST:5433/osm"
 uv run wandb login                                         # once; the key lands in ~/.netrc
 ```
 
-Then, in `tmux` (so a run survives a closed laptop):
+The root checkout only fetches GitHub on a deploy; to see a newer push without one, `sudo git -C /opt/earthgrep/lab/repo
+fetch origin`, then `git fetch origin refs/remotes/origin/<your branch> && git reset --hard FETCH_HEAD` in your clone.
+Each session (or in `tmux`, so a run survives a closed laptop):
 
 ```bash
+cd ~/repo && . infra/aws/lab/bench-env.sh                  # EG_* hosts and EARTHGREP_OSM_DSN (secret, never printed)
 uv run python scripts/bench.py truth                       # builds scripts/truth/ from PostGIS ($0); commit it
 EG_PASSWORD=... uv run python -u scripts/bench.py run https://luka.earthgrep.com --email you@example.com \
     --prompts bench_queries --core --repeat 2 --max-usd 4 --label my-change --wandb --wandb-entity <team>
