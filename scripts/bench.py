@@ -12,8 +12,12 @@ The agent is not deterministic, so --repeat runs each prompt (each chat) several
 median time and median cost per prompt side by side. Keep runs on S3: the lab VM may write
 s3://earthgrep-data-094028239533-usw2/lab/<name>/bench/ (aws s3 sync bench-runs/ <that>).
 
-This is the scaffold; the scoring is meant to grow (result quality against OSM, more prompts): add prompts and checks
-in scripts/live_prompts.py PROMPTS, or pass another module with --prompts.
+Result quality (D35): a prompt module may also export TRUTH (prompt name -> TruthSpec) and CORE (the cheap subset,
+--core); scripts/bench_queries.py does. Each such row then carries precision of the shown places and recall against
+the held-out OSM truth in --truth-dir (earthgrep_agents.v2.evals.quality), run.json the per-query aggregate, the truth
+version (manifest sha) and the local checkout's prompt version. `truth` builds the truth files from PostGIS
+(EARTHGREP_OSM_DSN; the lab VM reaches it), `spend` sums the cost of every run in --dir against the budget, and
+--wandb uploads a finished run with scripts/bench_wandb.py.
 """
 
 import argparse
@@ -21,6 +25,7 @@ import importlib
 import json
 import os
 import statistics
+import subprocess
 import sys
 import time
 import uuid
@@ -33,12 +38,17 @@ sys.path.insert(0, os.path.dirname(__file__))
 import live_prompts as lp
 from e2e_v2 import Client
 
+from earthgrep_agents.v2.evals import quality as qm
 from earthgrep_agents.v2.evals.rules import check_chat, check_events
+from earthgrep_agents.v2.prompting import prompt_version
 
 BOSTON = ZoneInfo("America/New_York")
+Truth = dict[str, tuple[qm.TruthSpec, list[dict[str, Any]]]]  # prompt name -> (spec, truth features)
 
 
-def run_set(c: Client, prompts: list[lp.Prompt], repeat: int, max_usd: float, timeout: float) -> list[dict[str, Any]]:
+def run_set(
+    c: Client, prompts: list[lp.Prompt], repeat: int, max_usd: float, timeout: float, truth: Truth | None = None
+) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     spent = 0.0
     for r in range(repeat):
@@ -53,29 +63,59 @@ def run_set(c: Client, prompts: list[lp.Prompt], repeat: int, max_usd: float, ti
             job = lp.run_prompt(c, p, chat_id, active, timeout)
             tools = lp._tools(job) if "events" in job else []
             fails = list(job.get("failures", []))
+            quality: dict[str, Any] = {}
             if "status" in job:
                 fails += check_events(job, p.expect)
                 code, detail = c("GET", f"/chats/{chat_id}")
                 fails += check_chat(detail, job) if code == 200 else [f"GET /chats {code}"]
                 for chk in p.checks:
                     fails += chk(job, tools)
+                if truth and p.name in truth:
+                    spec, features = truth[p.name]
+                    places = [pl for s in (detail.get("searches") or []) for pl in s.get("places") or []]
+                    quality = qm.score(job["events"], features, spec, places if code == 200 else ()).row()
             cost = float(job.get("cost_usd") or 0)
             spent += cost
             final = lp._final(job)
             row = {"name": p.name, "repeat": r, "text": p.text, "job_id": job.get("job_id"), "pass": not fails,
                    "failures": fails, "seconds": job.get("seconds"), "cost_usd": cost, "kind": final.get("kind"),
                    "tools": tools, "final": final.get("text", ""), "events": job.get("events", [])}  # fmt: skip
+            row |= quality
             rows.append(row)
-            print(f"{'PASS' if not fails else 'FAIL'} {p.name:<17} #{r} {row['seconds']} s ${cost:.3f} {tools}")
+            pr = f" P {_pct(quality['precision'])} R {_pct(quality['recall'])}" if quality else ""
+            print(f"{'PASS' if not fails else 'FAIL'} {p.name:<17} #{r} {row['seconds']} s ${cost:.3f}{pr} {tools}")
             for f in fails:
                 print(f"     - {f}")
     return rows
 
 
+def _pct(x: float | None) -> str:
+    return f"{x:.0%}" if x is not None else "  -"
+
+
+def load_truth(mod: Any, names: list[str], truth_dir: Path) -> tuple[Truth, str | None]:
+    """(prompt name -> (spec, features), truth version) for the prompts the module has truth for; a missing file is
+    an error (build it with `truth` on the lab VM)."""
+    specs: dict[str, qm.TruthSpec] = getattr(mod, "TRUTH", {})
+    out: Truth = {}
+    for name in names:
+        if name in specs:
+            path = truth_dir / f"{name}.geojson.gz"
+            if not path.exists():
+                sys.exit(f"no truth file {path}: run `bench.py truth --prompts {mod.__name__}` on the lab VM")
+            out[name] = (specs[name], qm.load_truth(path))
+    manifest = truth_dir / "manifest.json"
+    return out, qm.truth_version(manifest) if out and manifest.exists() else None
+
+
 def cmd_run(a: argparse.Namespace) -> int:
-    prompts: list[lp.Prompt] = importlib.import_module(a.prompts).PROMPTS
+    mod = importlib.import_module(a.prompts)
+    prompts: list[lp.Prompt] = mod.PROMPTS
+    if a.core:
+        prompts = [p for p in prompts if p.name in getattr(mod, "CORE", frozenset())]
     if a.only:
         prompts = [p for p in prompts if p.name in a.only]
+    truth, truth_ver = load_truth(mod, [p.name for p in prompts], Path(a.truth_dir))
     c = Client(a.base)
     session = c.login(a.email, lp.password(a.keychain))
     code, health = c("GET", "/health")
@@ -85,17 +125,60 @@ def cmd_run(a: argparse.Namespace) -> int:
     out = Path(a.dir) / name
     out.mkdir(parents=True, exist_ok=False)
     t0 = time.monotonic()
-    rows = run_set(c, prompts, a.repeat, a.max_usd, a.timeout)
+    rows = run_set(c, prompts, a.repeat, a.max_usd, a.timeout, truth)
     with (out / "results.jsonl").open("w") as f:
         for row in rows:
             f.write(json.dumps(row) + "\n")
+    quality = qm.aggregate(rows)
     meta = {"target": a.base, "build": build, "label": a.label, "started": started.isoformat(),
             "minutes": round((time.monotonic() - t0) / 60, 1), "features": session.get("features"),
-            "prompts": [p.name for p in prompts], "repeat": a.repeat, "runs": len(rows),
-            "passed": sum(r["pass"] for r in rows), "cost_usd": round(sum(r["cost_usd"] for r in rows), 4)}  # fmt: skip
+            "prompts_module": a.prompts, "prompts": [p.name for p in prompts], "repeat": a.repeat, "runs": len(rows),
+            "passed": sum(r["pass"] for r in rows), "cost_usd": round(sum(r["cost_usd"] for r in rows), 4),
+            "truth_version": truth_ver, "prompt_version_local": prompt_version(), "quality": quality}  # fmt: skip
     (out / "run.json").write_text(json.dumps(meta, indent=1))
-    print(f"{meta['passed']}/{meta['runs']} pass, ${meta['cost_usd']:.2f}, {meta['minutes']} min -> {out}")
+    pr = f", P {_pct(quality['macro_precision'])} R {_pct(quality['macro_recall'])}" if truth else ""
+    print(f"{meta['passed']}/{meta['runs']} pass{pr}, ${meta['cost_usd']:.2f}, {meta['minutes']} min -> {out}")
+    if a.wandb:
+        cmd = [sys.executable, str(Path(__file__).with_name("bench_wandb.py")), str(out), "--project", a.wandb_project]
+        cmd += ["--entity", a.wandb_entity] if a.wandb_entity else []
+        subprocess.run(cmd, check=False)
     return 0 if meta["passed"] == meta["runs"] else 1
+
+
+def cmd_truth(a: argparse.Namespace) -> int:
+    from earthgrep_agents.v2.evals.truth_osm import fetch_truth, import_date
+
+    dsn = os.environ.get("EARTHGREP_OSM_DSN")
+    if not dsn:
+        sys.exit("set EARTHGREP_OSM_DSN (postgresql://osm_reader:...@<data box>:5433/osm); only the lab VM reaches it")
+    specs: dict[str, qm.TruthSpec] = importlib.import_module(a.prompts).TRUTH
+    out = Path(a.truth_dir)
+    manifest_path = out / "manifest.json"
+    manifest: dict[str, Any] = json.loads(manifest_path.read_text()) if manifest_path.exists() else {}
+    for name, spec in specs.items():
+        if a.only and name not in a.only:
+            continue
+        t0 = time.monotonic()
+        features = fetch_truth(dsn, spec)
+        sha = qm.write_truth(out / f"{name}.geojson.gz", features)
+        small = sum(bool(f["properties"]["small"]) for f in features)
+        manifest[name] = {"region": spec.region, "tags": list(spec.tags), "min_area_m2": spec.min_area_m2,
+                          "match_m": spec.match_m, "count": len(features), "small": small, "sha256": sha,
+                          "osm_import": import_date(dsn), "built": datetime.now(BOSTON).isoformat()}  # fmt: skip
+        print(f"{name:<16} {len(features):>6} features ({small} small) {time.monotonic() - t0:5.1f} s")
+    manifest_path.write_text(json.dumps(dict(sorted(manifest.items())), indent=1, sort_keys=True) + "\n")
+    print(f"truth version {qm.truth_version(manifest_path)} -> {manifest_path}")
+    return 0
+
+
+def cmd_spend(a: argparse.Namespace) -> int:
+    total = 0.0
+    for run in sorted(Path(a.dir).glob("*/run.json")):
+        meta = json.loads(run.read_text())
+        total += float(meta.get("cost_usd") or 0)
+        print(f"{run.parent.name:<50} {meta.get('runs', 0):>3} runs ${float(meta.get('cost_usd') or 0):6.2f}")
+    print(f"total ${total:.2f} of ${a.budget:.0f} ({total / a.budget:.0%}), ${a.budget - total:.2f} left")
+    return 0
 
 
 def _per_prompt(run: Path) -> dict[str, dict[str, float]]:
@@ -108,21 +191,39 @@ def _per_prompt(run: Path) -> dict[str, dict[str, float]]:
             "s": statistics.median(r["seconds"] or 0 for r in mine),
             "usd": statistics.median(r["cost_usd"] for r in mine),
         }
+        for m in ("precision", "recall"):
+            vals = [float(r[m]) for r in mine if r.get(m) is not None]
+            out[name][m] = statistics.fmean(vals) if vals else float("nan")
+            out[name][m + "_range"] = (max(vals) - min(vals)) if vals else 0.0
     return out
+
+
+def _delta(x: dict[str, float], y: dict[str, float], m: str) -> str:
+    """'A -> B' for a quality metric, with '~' when the change is within the repeats' spread of either run."""
+    a, b = x[m], y[m]
+    if a != a or b != b:  # nan: no quality for this prompt in one of the runs
+        return f"{'-' if a != a else f'{a:.0%}':>4} {'-' if b != b else f'{b:.0%}':>5}"
+    noise = abs(b - a) <= max(x[m + "_range"], y[m + "_range"])
+    return f"{a:>4.0%} {b:>4.0%}{'~' if noise else ' '}"
 
 
 def cmd_compare(a: argparse.Namespace) -> int:
     runs = [Path(a.a), Path(a.b)]
     left, right = (_per_prompt(r) for r in runs)
     print(f"A = {runs[0].name}\nB = {runs[1].name}\n")
-    print(f"{'prompt':<18} {'pass A':>6} {'pass B':>6} {'s A':>6} {'s B':>6} {'$ A':>6} {'$ B':>6}")
+    print(
+        f"{'prompt':<18} {'pass A':>6} {'pass B':>6} {'s A':>6} {'s B':>6} {'$ A':>6} {'$ B':>6}  P A  P B   R A  R B"
+    )
     for name in dict.fromkeys([*left, *right]):
         x, y = left.get(name), right.get(name)
         if not (x and y):
             print(f"{name:<18} only in {'A' if x else 'B'}")
             continue
         cols = f"{x['pass']:>6.0%} {y['pass']:>6.0%} {x['s']:>6.0f} {y['s']:>6.0f}"
-        print(f"{name:<18} {cols} {x['usd']:>6.3f} {y['usd']:>6.3f}")
+        print(
+            f"{name:<18} {cols} {x['usd']:>6.3f} {y['usd']:>6.3f}  {_delta(x, y, 'precision')} {_delta(x, y, 'recall')}"
+        )
+    print("(~ = the change is within the spread of the repeats)")
     return 0
 
 
@@ -140,11 +241,23 @@ def main() -> int:
     r.add_argument("--timeout", type=float, default=1260)
     r.add_argument("--label", default="")
     r.add_argument("--dir", default="bench-runs")
+    r.add_argument("--core", action="store_true", help="only the module's CORE prompts (the cheap subset)")
+    r.add_argument("--truth-dir", default=str(Path(__file__).with_name("truth")))
+    r.add_argument("--wandb", action="store_true", help="upload the run with bench_wandb.py when it is done")
+    r.add_argument("--wandb-project", default="earthgrep-bench")
+    r.add_argument("--wandb-entity", default=None)
     c = sub.add_parser("compare")
     c.add_argument("a")
     c.add_argument("b")
+    t = sub.add_parser("truth", help="build the truth files from PostGIS (lab VM)")
+    t.add_argument("--prompts", default="bench_queries")
+    t.add_argument("--only", nargs="*")
+    t.add_argument("--truth-dir", default=str(Path(__file__).with_name("truth")))
+    sp = sub.add_parser("spend", help="API spend over every run in --dir")
+    sp.add_argument("--dir", default="bench-runs")
+    sp.add_argument("--budget", type=float, default=75)
     a = ap.parse_args()
-    return cmd_run(a) if a.cmd == "run" else cmd_compare(a)
+    return {"run": cmd_run, "compare": cmd_compare, "truth": cmd_truth, "spend": cmd_spend}[a.cmd](a)
 
 
 if __name__ == "__main__":

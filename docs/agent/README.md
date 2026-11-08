@@ -85,12 +85,16 @@ P52) before deploying to dev.
 
 ## Evals and experiments
 
-- **Evals** (P52): a fixed query set with OSM truth held out of the examples, offline with recorded tool outputs and
-  live on dev. Results: precision of the shown places and recall against held-out OSM, before and after refine. Rules
-  checked on every run: no label crosses searches; "sure no" hidden by default; ≤ 250 shown and ≤ 500 potential;
-  year 2025; no tool call after `search_possible=false`; "try again" changes something; the final message names scope
-  and resolution. Follow-ups: which search was picked and the diagnosis. Can't answer: a clear answer and no search
-  spend. Cost and time per message from the ledger.
+- **Rules** (P52, `v2/evals/rules.py`): checked on every live run: no label crosses searches; "sure no" hidden by
+  default; ≤ 250 shown and ≤ 500 potential; the year; no tool call after `search_possible=false`; "try again" changes
+  something; the final message names scope and resolution. Follow-ups: which search was picked and the diagnosis.
+  Can't answer: a clear answer and no search spend. Cost and time per message from the ledger. Offline on the scripted
+  model: `python -m earthgrep_agents.v2.evals.policy` (plumbing only; the prompts are never read).
+- **Quality benchmark** (D37, 8 Nov 2026): `scripts/bench.py run <lab> --prompts bench_queries [--core] --repeat 3`
+  scores each of the 20 new-search queries of `scripts/bench_queries.py` for precision of the shown places and recall
+  against the held-out OSM truth frozen in `scripts/truth/` (`v2/evals/quality.py`; truth built on the lab VM with
+  `bench.py truth`, `v2/evals/truth_osm.py`). Runs are kept in `bench-runs/`, compared with `bench.py compare`, and
+  uploaded to Weights & Biases with `--wandb` (`scripts/bench_wandb.py`). Runbook: `infra/aws/lab/README.md` §4b.
 - **Live prompts** (CP3): a new search, a follow-up, try again, LR refine, a polygon, can't answer, another year.
 - **E1** scan speed on the search box (sets `n` and the LR cap), **E2** LR quality (golf MA, solar TX, runways CO),
   **E3** check calibration (sets the sureness caps). P53 applies E1 and E2 to settings.

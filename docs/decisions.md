@@ -479,3 +479,27 @@ and [`agent/multiyear.md`](agent/multiyear.md):
   its collection requires the laptop to run. Memory/disk metrics and external notification delivery are not claimed.
   These are Nic-authorized implementation choices, not a merged team decision. Cloudflare analytics, Security Hub
   and automated query-risk classification remain out of this first version.
+
+## D37. Agent result quality = precision of the shown places and recall against frozen OSM truth, tracked in W&B [decision, 8 Nov 2026 (Luca)]
+
+- The v2 agent had no end-to-end quality number: `scripts/bench.py` judged spec rules only, and the live set went
+  4/10 then 9/10 on the same build (`Agents_Docs/agent-overview.html` §5). Seed and prompt work needs a metric first.
+- Metric per query (one new search, one message): **precision** = shown places (the last `show`, minus the examples
+  the show adds) whose centre lies in or within 150 m (300 m for small things) of any OSM object of the concept;
+  **recall** = distinct held-out OSM objects hit / held-out objects, where held-out = the truth minus the agent's own
+  examples (by OSM id, and anything within 200 m of an example centre for Wikidata and web examples) minus objects
+  under the concept's `min_area_m2` (they still count for precision). Also `precision_yes` over the places Haiku
+  labelled sure_yes / likely_yes. Code: `earthgrep_agents.v2.evals.quality`.
+- Truth is frozen in git: `scripts/truth/<query>.geojson.gz` (every matching object from the team's PostGIS, outlines
+  simplified to 50 vertices) plus `manifest.json` (counts, sha256, OSM import date); the manifest's sha is the truth
+  version in every run. A bucket path is not a version (course L13). Rebuilt only on purpose, with a new version.
+- Query set: `scripts/bench_queries.py`, 20 new searches in the US and the EU (golf, solar incl. Texas, airports,
+  campgrounds, quarries, nuclear plants in France, military, wind, landfills, marinas, prisons, wastewater, data
+  centres); a CORE of 8 for iteration (2 repeats ≈ $2.5), the full set with 3 repeats (≈ $10–12) for baseline and
+  final runs. Luca's budget for the whole effort is about $75 on his own key (`bench.py spend`).
+- Tracking: Weights & Biases (the course's tool), opt-in (`--wandb`, `scripts/bench_wandb.py`): one W&B run per bench
+  run with build sha, prompt hash, truth version and flags as config, macro metrics as the summary, a per-query table
+  and the run files as an artifact. Vertex AI was not chosen: GCP is retired and the lab runs on AWS.
+- Known limits: OSM under-tags new solar farms and many quarries, so precision is a floor (unmatched shown places are
+  kept per row for spot checks); the agent is not deterministic, so `compare` marks changes within the repeats'
+  spread with `~`; PostGIS and the search box are reachable only from the lab VM, so truth is built there.

@@ -73,20 +73,38 @@ and password: that makes you the admin. Then you can invite others from the app.
 
 ## 4b. Benchmark
 
-[`scripts/bench.py`](../../scripts/bench.py) runs the live prompt set (`scripts/live_prompts.py` `PROMPTS`, judged by
-the v2 rules in `src/agents/earthgrep_agents/v2/evals/rules.py`) against your site and keeps every run in its own
-directory, `<Boston time>-<build>[-label]` with `run.json` and `results.jsonl` (pass/fail, time, cost, tools, final
-text and all job events per prompt). The agent is not deterministic, so repeat prompts and compare runs:
+[`scripts/bench.py`](../../scripts/bench.py) runs a prompt set against your site, judged by the v2 rules
+(`src/agents/earthgrep_agents/v2/evals/rules.py`), and keeps every run in its own directory,
+`bench-runs/<Boston time>-<build>[-label]` with `run.json` and `results.jsonl` (pass/fail, time, cost, tools, final
+text and all job events per prompt). Two prompt sets: `live_prompts` (the 15 CP3 prompts: follow-ups, routing, files)
+and `bench_queries` (D37: 20 new searches scored for **precision of the shown places and recall against frozen OSM
+truth**; `--core` is the cheap subset of 8). The agent is not deterministic, so repeat prompts and compare runs.
+
+Once, on the VM (as `ubuntu`; the root checkout at `/opt/earthgrep/lab/repo` is not writable for you and its `.env`
+is root-only, so work in your own clone):
 
 ```bash
-EG_PASSWORD=... uv run python -u scripts/bench.py run https://luka.earthgrep.com --email you@example.com \
-    --repeat 3 --max-usd 10 --label baseline                 # ~$0.10-0.25 per prompt (rough), on your key
-uv run python scripts/bench.py compare bench-runs/<run A> bench-runs/<run B>   # pass rate, median s and $ per prompt
-aws s3 sync bench-runs/ s3://earthgrep-data-094028239533-usw2/lab/luka/bench/   # from the VM: keep runs
+git clone /opt/earthgrep/lab/repo ~/repo && cd ~/repo && git checkout <your branch>   # later: git pull
+uv sync --all-packages --group bench                       # uv downloads Python 3.14; bench = wandb
+set -a; . /opt/earthgrep/vm.env; set +a                    # EG_DATA_HOST, EG_SEARCH_HOST
+export EARTHGREP_OSM_DSN="postgresql://osm_reader:$(aws secretsmanager get-secret-value \
+    --secret-id earthgrep/shared/OSM_READER_PASSWORD --query SecretString --output text)@$EG_DATA_HOST:5433/osm"
+uv run wandb login                                         # once; the key lands in ~/.netrc
 ```
 
-It is a scaffold for your benchmark: add prompts and checks (e.g. result quality against OSM) in your own module and
-pass it with `--prompts`. Run it on the VM (`tmux`, so it survives a closed laptop) or from your laptop.
+Then, in `tmux` (so a run survives a closed laptop):
+
+```bash
+uv run python scripts/bench.py truth                       # builds scripts/truth/ from PostGIS ($0); commit it
+EG_PASSWORD=... uv run python -u scripts/bench.py run https://luka.earthgrep.com --email you@example.com \
+    --prompts bench_queries --core --repeat 2 --max-usd 4 --label my-change --wandb --wandb-entity <team>
+uv run python scripts/bench.py compare bench-runs/<run A> bench-runs/<run B>   # pass, s, $, precision, recall
+uv run python scripts/bench.py spend                       # every run's cost against the $75 budget
+aws s3 sync bench-runs/ s3://earthgrep-data-094028239533-usw2/lab/luka/bench/   # keep runs
+```
+
+A core run (8 queries × 2) is about $2.5 and 20 min; the full set with 3 repeats about $10–12 and an hour, with your
+worker at 2 jobs at a time. Truth and the search box are reachable only from the VM; `run` itself works from a laptop.
 
 ## 5. Setup (Linus, once)
 
