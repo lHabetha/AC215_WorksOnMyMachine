@@ -126,6 +126,9 @@ PROMPTS = [
 ]  # fmt: skip
 
 
+API_DOWN_S = 600.0  # give a job up after this long without one usable answer from GET /jobs/{id}
+
+
 def password(service: str) -> str:
     if os.environ.get("EG_PASSWORD"):
         return os.environ["EG_PASSWORD"]
@@ -142,13 +145,22 @@ def run_prompt(c: Client, p: Prompt, chat_id: str, search_id: str | None, timeou
     if code != 202:
         return {"failures": [f"create job: {code} {job}"]}
     after, events, j = 0, [], {"status": "queued"}
+    down_since: float | None = None  # first failed poll of the current API outage
     while j["status"] not in ("done", "failed", "cancelled"):
         if time.monotonic() - t0 > timeout:
             return {"job_id": job["job_id"], "failures": [f"timeout after {timeout:.0f} s"], "events": events}
         time.sleep(1.5)
-        code, j = c("GET", f"/jobs/{job['job_id']}?after={after}")
-        if code != 200:
+        try:
+            code, got = c("GET", f"/jobs/{job['job_id']}?after={after}")
+        except (OSError, ValueError) as e:  # connection refused, read timeout, non-JSON body
+            code, got = 0, {"error": str(e)[:200]}
+        if code != 200 or "status" not in got:  # the API is hurting (Redis restarting, ...): wait, never crash
+            down_since = down_since or time.monotonic()
+            if time.monotonic() - down_since > API_DOWN_S:
+                fail = f"API unavailable for {API_DOWN_S:.0f} s: {code} {str(got)[:200]}"
+                return {"job_id": job["job_id"], "failures": [fail], "events": events}
             continue
+        down_since, j = None, got
         events += j["events"]
         after = j["last_seq"]
     return j | {"events": events, "seconds": round(time.monotonic() - t0, 1)}

@@ -100,6 +100,8 @@ cd ~/repo && . infra/aws/lab/bench-env.sh                  # EG_* hosts and EART
 uv run python scripts/bench.py truth                       # builds scripts/truth/ from PostGIS ($0); commit it
 EG_PASSWORD=... uv run python -u scripts/bench.py run https://luka.earthgrep.com --email you@example.com \
     --prompts bench_queries --core --repeat 2 --max-usd 4 --label my-change --wandb --wandb-entity <team>
+EG_PASSWORD=... uv run python -u scripts/bench.py run https://luka.earthgrep.com --email you@example.com \
+    --wandb --resume bench-runs/<dead run>                 # continue it: finished rows skipped, W&B run resumed
 uv run python scripts/bench.py compare bench-runs/<run A> bench-runs/<run B>   # pass, s, $, precision, recall
 uv run python scripts/bench.py spend                       # every run's cost against the $75 budget
 aws s3 sync bench-runs/ s3://earthgrep-data-094028239533-usw2/lab/luka/bench/   # keep runs

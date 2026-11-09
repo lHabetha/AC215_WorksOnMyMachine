@@ -8,6 +8,9 @@ of scripts/live_prompts.py, judged by the v2 rules, with every run kept in its o
 The password comes from $EG_PASSWORD or the macOS Keychain (--keychain); it is never printed. A run directory
 `<Boston time>-<build>[-label]` holds run.json (target, build from /api/v1/health, label, prompt set, totals) and
 results.jsonl (one row per prompt and repeat: pass, failures, seconds, cost, kind, tools, final text, the job events).
+run.json is written before the first prompt and results.jsonl is appended as each prompt finishes, so a run that dies
+(API outage, closed laptop) is continued with `run --resume <run dir>`: same base and email, the prompts and repeat
+come from run.json, finished rows are skipped and a live W&B run is resumed.
 The agent is not deterministic, so --repeat runs each prompt (each chat) several times; compare shows the pass rate,
 median time and median cost per prompt side by side. Keep runs on S3: the lab VM may write
 s3://earthgrep-data-094028239533-usw2/lab/<name>/bench/ (aws s3 sync bench-runs/ <that>).
@@ -30,7 +33,7 @@ import statistics
 import sys
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Collection, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -53,11 +56,13 @@ class Tracker:
     """A live W&B run: opened before the first prompt, one point per finished prompt (its scores, cost and time plus
     the running totals), and at the end the summary, the per-prompt table and the run files."""
 
-    def __init__(self, project: str, entity: str | None, name: str, config: dict[str, Any], out: Path) -> None:
+    def __init__(self, project: str, entity: str | None, name: str, config: dict[str, Any], out: Path,
+                 rows: Sequence[dict[str, Any]] = (), run_id: str | None = None) -> None:  # fmt: skip
         import wandb
 
-        self.run = wandb.init(project=project, entity=entity, name=name, config=config, dir=str(out))
-        self.rows: list[dict[str, Any]] = []
+        self.run = wandb.init(project=project, entity=entity, name=name, config=config, dir=str(out), id=run_id,
+                              resume="must" if run_id else None)  # fmt: skip
+        self.rows: list[dict[str, Any]] = list(rows)  # a resumed run continues the running totals
         print(f"W&B: {self.run.url}")
 
     def row(self, row: dict[str, Any]) -> None:
@@ -87,6 +92,7 @@ def run_set(
     timeout: float,
     truth: Truth | None = None,
     on_row: Callable[[dict[str, Any]], None] | None = None,
+    done: Collection[tuple[str, int]] = frozenset(),
 ) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     spent = 0.0
@@ -94,6 +100,8 @@ def run_set(
     for r in range(repeat):
         chats: dict[str, str] = {}  # a new conversation per repeat
         for p in prompts:
+            if (p.name, r) in done:  # --resume: already in results.jsonl
+                continue
             if spent >= max_usd:
                 print(f"stop: ${spent:.2f} spent (--max-usd {max_usd})")
                 return rows
@@ -105,7 +113,7 @@ def run_set(
                 print(f"rate limited: waiting {wait} s before {p.name}")
                 time.sleep(min(wait, 3600) + 1)
                 job = lp.run_prompt(c, p, chat_id, active, timeout)
-            failed_in_a_row = failed_in_a_row + 1 if job.get("status") == "failed" else 0
+            failed_in_a_row = 0 if job.get("status") in ("done", "cancelled") else failed_in_a_row + 1  # or API down
             tools = lp._tools(job) if "events" in job else []
             fails = list(job.get("failures", []))
             quality: dict[str, Any] = {}
@@ -166,7 +174,16 @@ def load_truth(mod: Any, names: list[str], truth_dir: Path) -> tuple[Truth, str 
     return out, qm.truth_version(manifest) if out and manifest.exists() else None
 
 
+def _rows(run: Path) -> list[dict[str, Any]]:
+    path = run / "results.jsonl"
+    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()] if path.exists() else []
+
+
 def cmd_run(a: argparse.Namespace) -> int:
+    resume = Path(a.resume) if a.resume else None
+    meta: dict[str, Any] = json.loads((resume / "run.json").read_text()) if resume else {}
+    if resume:  # same prompts and repeat as the run being continued
+        a.prompts, a.only, a.repeat, a.core = meta["prompts_module"], meta["prompts"], meta["repeat"], False
     mod = importlib.import_module(a.prompts)
     prompts: list[lp.Prompt] = mod.PROMPTS
     if a.core:
@@ -178,22 +195,39 @@ def cmd_run(a: argparse.Namespace) -> int:
     session = c.login(a.email, lp.password(a.keychain))
     code, health = c("GET", "/health")
     build = str(health.get("version") or "unknown") if code == 200 else "unknown"
-    started = datetime.now(BOSTON)
-    name = f"{started:%Y%m%d-%H%M}-{build}" + (f"-{a.label}" if a.label else "")
-    out = Path(a.dir) / name
-    out.mkdir(parents=True, exist_ok=False)
-    meta: dict[str, Any] = {"target": a.base, "build": build, "label": a.label, "started": started.isoformat(),
-                            "features": session.get("features"), "prompts_module": a.prompts,
-                            "prompts": [p.name for p in prompts], "repeat": a.repeat, "truth_version": truth_ver,
-                            "prompt_version_local": prompt_version()}  # fmt: skip
-    tracker = Tracker(a.wandb_project, a.wandb_entity, name, bw.config_of(meta), out) if a.wandb else None
+    if resume:
+        out, prior = resume, _rows(resume)
+        newer = f" (build now {build}, was {meta['build']})" if build != meta["build"] else ""
+        print(f"resuming {out.name}: {len(prior)} rows done{newer}")
+    else:
+        started = datetime.now(BOSTON)
+        out = Path(a.dir) / (f"{started:%Y%m%d-%H%M}-{build}" + (f"-{a.label}" if a.label else ""))
+        out.mkdir(parents=True, exist_ok=False)
+        meta = {"target": a.base, "build": build, "label": a.label, "started": started.isoformat(),
+                "features": session.get("features"), "prompts_module": a.prompts,
+                "prompts": [p.name for p in prompts], "repeat": a.repeat, "truth_version": truth_ver,
+                "prompt_version_local": prompt_version()}  # fmt: skip
+        prior = []
+    tracker = None
+    if a.wandb:
+        tracker = Tracker(
+            a.wandb_project, a.wandb_entity, out.name, bw.config_of(meta), out, prior, meta.get("wandb_id")
+        )
+        meta["wandb_id"] = tracker.run.id
+    (out / "run.json").write_text(json.dumps(meta, indent=1))  # before the first prompt: a dead run can be resumed
+    done = {(r["name"], r["repeat"]) for r in prior}
     t0 = time.monotonic()
-    rows = run_set(c, prompts, a.repeat, a.max_usd, a.timeout, truth, tracker.row if tracker else None)
-    with (out / "results.jsonl").open("w") as f:
-        for row in rows:
+    with (out / "results.jsonl").open("a") as f:
+
+        def on_row(row: dict[str, Any]) -> None:  # on disk the moment the prompt is finished
             f.write(json.dumps(row) + "\n")
+            f.flush()
+            if tracker:
+                tracker.row(row)
+
+        rows = prior + run_set(c, prompts, a.repeat, a.max_usd, a.timeout, truth, on_row, done)
     quality = qm.aggregate(rows)
-    meta |= {"minutes": round((time.monotonic() - t0) / 60, 1), "runs": len(rows),
+    meta |= {"minutes": round(meta.get("minutes", 0) + (time.monotonic() - t0) / 60, 1), "runs": len(rows),
              "passed": sum(r["pass"] for r in rows), "cost_usd": round(sum(r["cost_usd"] for r in rows), 4),
              "quality": quality}  # fmt: skip
     (out / "run.json").write_text(json.dumps(meta, indent=1))
@@ -242,7 +276,7 @@ def cmd_spend(a: argparse.Namespace) -> int:
 
 
 def _per_prompt(run: Path) -> dict[str, dict[str, float]]:
-    rows = [json.loads(line) for line in (run / "results.jsonl").read_text().splitlines() if line.strip()]
+    rows = _rows(run)
     out: dict[str, dict[str, float]] = {}
     for name in dict.fromkeys(r["name"] for r in rows):
         mine = [r for r in rows if r["name"] == name]
@@ -306,6 +340,9 @@ def main() -> int:
     r.add_argument("--wandb", action="store_true", help="live W&B run: a point per finished prompt, table at the end")
     r.add_argument("--wandb-project", default="earthgrep-bench")
     r.add_argument("--wandb-entity", default=None)
+    r.add_argument(
+        "--resume", metavar="DIR", help="continue this run directory (its prompts and repeat; done rows skipped)"
+    )
     c = sub.add_parser("compare")
     c.add_argument("a")
     c.add_argument("b")
