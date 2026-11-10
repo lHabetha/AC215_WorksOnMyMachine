@@ -42,16 +42,20 @@ def wandb_run(a: argparse.Namespace, config: dict) -> object | None:
     if not key:
         log("wandb off", reason="no API key")
         return None
-    import wandb
+    try:
+        import wandb
 
-    wandb.login(key=key, relogin=True)
-    return wandb.init(
-        entity=a.wandb_entity or None,
-        project=a.wandb_project,
-        name=os.environ.get("TRAINING_JOB_NAME") or None,
-        job_type="train",
-        config=config,
-    )
+        wandb.login(key=key, relogin=True)
+        return wandb.init(
+            entity=a.wandb_entity or None,
+            project=a.wandb_project,
+            name=os.environ.get("TRAINING_JOB_NAME") or None,
+            job_type="train",
+            config=config,
+        )
+    except Exception as e:  # bad key, not in the team, W&B down: train anyway
+        log("wandb off", reason=f"{type(e).__name__}: {e}"[:200])
+        return None
 
 
 def train(
