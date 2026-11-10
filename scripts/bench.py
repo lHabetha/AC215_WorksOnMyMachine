@@ -74,7 +74,8 @@ class Tracker:
         point |= {"prompt": f"{row['name']} #{row['repeat']}", "done": len(self.rows),
                   "spent_usd": round(sum(r["cost_usd"] for r in self.rows), 4),
                   "pass_rate": sum(r["pass"] for r in self.rows) / len(self.rows),
-                  "macro_precision": agg["macro_precision"], "macro_recall": agg["macro_recall"]}  # fmt: skip
+                  "macro_precision": agg["macro_precision"], "macro_recall": agg["macro_recall"],
+                  "macro_recall_ceiling": agg["macro_recall_ceiling"]}  # fmt: skip
         self.run.log({k: v for k, v in point.items() if v is not None})
 
     def finish(self, meta: dict[str, Any], out: Path) -> str:
@@ -135,7 +136,8 @@ def run_set(
                    "tools": tools, "final": final.get("text", ""), "events": job.get("events", [])}  # fmt: skip
             row |= quality
             rows.append(row)
-            pr = f" P {_pct(quality['precision'])} R {_pct(quality['recall'])}" if quality else ""
+            pr = f" P {_pct(quality['precision'])} R {_pct(quality['recall'])}/{_pct(quality['recall_ceiling'])}"
+            pr = pr if quality else ""  # R x/y: recall / the ceiling k allows (shown / held-out)
             print(f"{'PASS' if not fails else 'FAIL'} {p.name:<17} #{r} {row['seconds']} s ${cost:.3f}{pr} {tools}")
             if on_row:
                 on_row(row)
@@ -234,7 +236,8 @@ def cmd_run(a: argparse.Namespace) -> int:
     if tracker:
         meta["wandb_url"] = tracker.finish(meta, out)
         (out / "run.json").write_text(json.dumps(meta, indent=1))
-    pr = f", P {_pct(quality['macro_precision'])} R {_pct(quality['macro_recall'])}" if truth else ""
+    p_, r_, rc = (quality.get(k) for k in ("macro_precision", "macro_recall", "macro_recall_ceiling"))
+    pr = f", P {_pct(p_)} R {_pct(r_)}/{_pct(rc)}" if truth else ""
     print(f"{meta['passed']}/{meta['runs']} pass{pr}, ${meta['cost_usd']:.2f}, {meta['minutes']} min -> {out}")
     return 0 if meta["passed"] == meta["runs"] else 1
 
@@ -285,7 +288,7 @@ def _per_prompt(run: Path) -> dict[str, dict[str, float]]:
             "s": statistics.median(r["seconds"] or 0 for r in mine),
             "usd": statistics.median(r["cost_usd"] for r in mine),
         }
-        for m in ("precision", "recall"):
+        for m in ("precision", "recall", "recall_ceiling"):
             vals = [float(r[m]) for r in mine if r.get(m) is not None]
             out[name][m] = statistics.fmean(vals) if vals else float("nan")
             out[name][m + "_range"] = (max(vals) - min(vals)) if vals else 0.0
@@ -306,7 +309,8 @@ def cmd_compare(a: argparse.Namespace) -> int:
     left, right = (_per_prompt(r) for r in runs)
     print(f"A = {runs[0].name}\nB = {runs[1].name}\n")
     print(
-        f"{'prompt':<18} {'pass A':>6} {'pass B':>6} {'s A':>6} {'s B':>6} {'$ A':>6} {'$ B':>6}  P A  P B   R A  R B"
+        f"{'prompt':<18} {'pass A':>6} {'pass B':>6} {'s A':>6} {'s B':>6} {'$ A':>6} {'$ B':>6}  P A  P B   R A  R B "
+        "  Rc A Rc B"
     )
     for name in dict.fromkeys([*left, *right]):
         x, y = left.get(name), right.get(name)
@@ -316,8 +320,9 @@ def cmd_compare(a: argparse.Namespace) -> int:
         cols = f"{x['pass']:>6.0%} {y['pass']:>6.0%} {x['s']:>6.0f} {y['s']:>6.0f}"
         print(
             f"{name:<18} {cols} {x['usd']:>6.3f} {y['usd']:>6.3f}  {_delta(x, y, 'precision')} {_delta(x, y, 'recall')}"
+            f" {_delta(x, y, 'recall_ceiling')}"
         )
-    print("(~ = the change is within the spread of the repeats)")
+    print("(~ = the change is within the spread of the repeats; Rc = recall ceiling, shown / held-out)")
     return 0
 
 

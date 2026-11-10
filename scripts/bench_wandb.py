@@ -16,8 +16,9 @@ import sys
 from pathlib import Path
 from typing import Any
 
-COLUMNS = ("name", "repeat", "pass", "precision", "recall", "precision_yes", "shown", "hits", "held_out", "examples",
-           "examples_accepted", "rounds", "unresolved", "seconds", "cost_usd", "kind", "job_id")  # fmt: skip
+COLUMNS = ("name", "repeat", "pass", "precision", "recall", "recall_ceiling", "precision_yes", "shown", "hits",
+           "held_out", "examples", "examples_accepted", "rounds", "unresolved", "seconds", "cost_usd", "kind",
+           "job_id")  # fmt: skip
 CONFIG_KEYS = (
     "target",
     "build",
@@ -28,7 +29,7 @@ CONFIG_KEYS = (
     "repeat",
     "features",
 )
-LIVE_KEYS = ("pass", "precision", "recall", "precision_yes", "shown", "hits", "seconds", "cost_usd")  # per prompt
+LIVE_KEYS = ("pass", "precision", "recall", "recall_ceiling", "precision_yes", "shown", "hits", "seconds", "cost_usd")
 
 
 def config_of(meta: dict[str, Any]) -> dict[str, Any]:
@@ -44,6 +45,7 @@ def fill(run: Any, meta: dict[str, Any], rows: list[dict[str, Any]], run_dir: Pa
         "pass_rate": meta["passed"] / meta["runs"] if meta.get("runs") else None,
         "macro_precision": quality.get("macro_precision"),
         "macro_recall": quality.get("macro_recall"),
+        "macro_recall_ceiling": quality.get("macro_recall_ceiling"),
         "macro_precision_yes": quality.get("macro_precision_yes"),
         "cost_usd": meta.get("cost_usd"),
         "minutes": meta.get("minutes"),

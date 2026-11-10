@@ -52,6 +52,7 @@ class Quality:
     yes_hits: int = 0
     precision_yes: float | None = None
     held_out: int = 0  # held-out features that count for recall (non-small)
+    recall_ceiling: float | None = None  # shown / held_out, capped at 1: the most recall k allowed (E4, 10 Nov)
     examples: int = 0
     examples_accepted: int = 0
     rounds: int = 0
@@ -217,6 +218,7 @@ def score(
     q.precision = q.hits / q.shown if q.shown else None
     q.precision_yes = q.yes_hits / q.yes_shown if q.yes_shown else None
     q.recall = len(found) / len(counted) if counted else None
+    q.recall_ceiling = min(1.0, q.shown / len(counted)) if counted else None
     return q
 
 
@@ -239,10 +241,10 @@ def aggregate(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         mine = [r for r in rows if r["name"] == name]
         queries[name] = {
             m: _stats([float(r[m]) for r in mine if r.get(m) is not None])
-            for m in ("precision", "recall", "precision_yes")
+            for m in ("precision", "recall", "precision_yes", "recall_ceiling")
         } | {"repeats": len(mine), "shown": statistics.fmean(int(r.get("shown") or 0) for r in mine)}
     out: dict[str, Any] = {"queries": queries, "n_queries": len(queries)}
-    for m in ("precision", "recall", "precision_yes"):
+    for m in ("precision", "recall", "precision_yes", "recall_ceiling"):
         means = [q[m]["mean"] for q in queries.values() if q[m]]
         out[f"macro_{m}"] = statistics.fmean(means) if means else None
     return out

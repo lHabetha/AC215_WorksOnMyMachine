@@ -122,6 +122,7 @@ def test_score():
     assert (r.shown, r.hits) == (5, 3)  # p1 in W1, p2 120 m from W2, p4 in the small W4; p3 at 400 m and p5 miss
     assert r.precision == pytest.approx(0.6)
     assert (r.held_out, r.recall) == (3, pytest.approx(2 / 3))  # W1, W2 found; N3 not; W4 is small
+    assert r.recall_ceiling == 1.0  # 5 shown against 3 held-out: k did not bind
     assert (r.yes_shown, r.yes_hits, r.precision_yes) == (2, 2, 1.0)
     assert (r.examples, r.examples_accepted, r.rounds, r.unresolved) == (2, 1, 1, 0)
     assert [u["place_id"] for u in r.unmatched] == ["p3", "p5"]
@@ -139,9 +140,9 @@ def test_score_yes_from_check_score_without_labels():
 
 def test_score_nothing_shown_or_no_truth():
     r = q.score(events([]), TRUTH, SPEC)
-    assert (r.shown, r.precision, r.precision_yes, r.recall) == (0, None, None, 0.0)
+    assert (r.shown, r.precision, r.precision_yes, r.recall, r.recall_ceiling) == (0, None, None, 0.0, 0.0)
     r = q.score(events(SHOWN), [], SPEC)
-    assert (r.precision, r.recall, r.held_out) == (0.0, None, 0)
+    assert (r.precision, r.recall, r.held_out, r.recall_ceiling) == (0.0, None, 0, None)
 
 
 def test_truth_round_trip_and_version(tmp_path):
@@ -157,8 +158,8 @@ def test_truth_round_trip_and_version(tmp_path):
 
 def test_aggregate():
     rows = [
-        {"name": "golf", "precision": 0.5, "recall": 0.2, "precision_yes": None, "shown": 10},
-        {"name": "golf", "precision": 1.0, "recall": 0.4, "precision_yes": 1.0, "shown": 20},
+        {"name": "golf", "precision": 0.5, "recall": 0.2, "precision_yes": None, "shown": 10, "recall_ceiling": 0.5},
+        {"name": "golf", "precision": 1.0, "recall": 0.4, "precision_yes": 1.0, "shown": 20, "recall_ceiling": 1.0},
         {"name": "solar", "precision": None, "recall": 0.2, "precision_yes": None, "shown": 0},
         {"name": "rules_only", "pass": True},
     ]
@@ -172,4 +173,6 @@ def test_aggregate():
     assert a["macro_precision"] == 0.75
     assert a["macro_recall"] == pytest.approx((0.3 + 0.2) / 2)
     assert a["macro_precision_yes"] == 1.0
+    assert a["queries"]["golf"]["recall_ceiling"]["mean"] == 0.75
+    assert a["macro_recall_ceiling"] == 0.75  # solar has none
     assert q.aggregate([])["macro_precision"] is None
