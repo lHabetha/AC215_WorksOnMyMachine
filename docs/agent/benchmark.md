@@ -76,3 +76,55 @@ Summary numbers (in `run.json`, the experiment log and W&B):
 - `bench.py compare <run A> <run B>` puts two runs side by side per query: pass rate, median seconds, median $, and
   mean P, R, Rc for A and B. A `~` means the change is smaller than the spread between repeats, i.e. probably noise
   (about 0.1 for most queries, 0.3–0.5 for military and landfill).
+
+## How precision is computed, and its two blind spots
+
+`score()` in `src/agents/earthgrep_agents/v2/evals/quality.py`:
+
+1. **Shown places** = the place ids of the agent's last `show` event, minus its own starting examples. Each is
+   reduced to its centre point (lon/lat from the job's `round` events).
+2. **Hit** = that centre lies inside a truth outline, or within the query's match distance (150 m or 300 m) of the
+   outline's edge (or of a truth point). Every truth object counts here, including small ones and the examples' own.
+3. **precision = hits / shown** per row; empty when nothing was shown. Places are counted, not objects: three shown
+   places on one golf course are three hits.
+
+**Blind spot 1: it is a lower bound.** A real site that is missing from OSM, or tagged differently, counts as a miss.
+The misses are kept per row in `unmatched` (place id, lon/lat, chip id, Haiku label) for checking by hand.
+
+**Blind spot 2: only the centre point counts.** A shown place whose outline covers a truth site, but whose centre is
+more than the match distance from it, is a miss.
+
+### How big are they? (measured 10 Nov, $0)
+
+Over every stored row with events: baseline-r2 (15 of its 60 rows; the rest were saved without events), seeds (16)
+and censorv2 (6). That is 1,227 shown places, 624 hits, 603 misses (pooled P = 0.51). Method: rescore each row (it
+reproduces the stored `hits`), then for each miss measure the distance to the nearest truth object, test whether the
+place's own outline, widened by the match distance, touches a truth object, and read its Haiku label. To reproduce,
+or to check a new run:
+
+```bash
+uv run python scripts/bench_precision_check.py bench-runs/20261108-1625-8bb624b-baseline-r2 bench-runs/20261110-1050-301347e-seeds bench-runs/20261110-1150-e556cf5-censorv2
+```
+
+| finding | count | effect |
+|---|---|---|
+| Misses whose own outline touches a truth object (blind spot 2) | 33 of 603 | pooled P 0.51 -> 0.54 if they counted. Mostly quarry_vt (17; 0.51 -> 0.58), airports_co (3 of 30), quarry_es_gal (3 of 28), military_nv (4 of 84). |
+| Misses more than 2 km from any truth object | 476 of 603 (79 %) | Most misses are not near-misses: the agent is somewhere else. |
+| Misses within 500 m | 29 of 603 | |
+| Misses Haiku labelled sure_yes / likely_yes | 122 of 603 | Where an OSM gap is plausible (not verified). Mostly quarry_vt (79) and marina_ma (18). |
+
+Not a scoring artefact: prison_tx showed 91 places with 0 hits. Its places sit a median of 36 km from the nearest of
+Texas's 270 OSM prisons, and Haiku mostly said unsure / likely_no.
+
+### How to read precision because of this
+
+- **Compare runs, not absolute values.** Both blind spots apply the same way to every run on the same truth version, so
+  a change between two runs is fair. Comparing precision across queries is not: quarry_vt and marina_ma are probably
+  hurt more by OSM gaps than golf_ma.
+- **Blind spot 2 is small (about +0.03 pooled), so the metric stays as it is.** Switching to outline overlap would
+  break comparison with the 45 baseline-r2 rows that have no events and cannot be rescored. If it is ever changed,
+  rescore every run that has events and re-run the baseline.
+- **Blind spot 1 is checked by hand where it matters.** For a query where `unmatched` holds many Haiku-yes places
+  (quarry_vt, marina_ma), open a sample of them (chip + map) and count real sites. Report that next to P as "P (by
+  hand)" with the sample size, never in place of P.
+- **A big drop in P with places more than 2 km from any truth object is a real failure**, not a scoring effect.
