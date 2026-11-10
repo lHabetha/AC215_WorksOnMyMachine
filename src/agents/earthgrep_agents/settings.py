@@ -70,6 +70,8 @@ class AgentSettings(Settings):
     check_lenient_examples: bool = Field(True, validation_alias="AGENT_CHECK_LENIENT_EXAMPLES")
     # check: Haiku unsure on an image it calls censored (pixelated site): one more look at twice the width (E1, 10 Nov)
     check_censored_retry: bool = Field(True, validation_alias="AGENT_CHECK_CENSORED_RETRY")
+    # find_examples(osm): ask for 3x the candidates and keep the ones nearest the card's typical size (E2, 10 Nov)
+    examples_sized: bool = Field(True, validation_alias="AGENT_EXAMPLES_SIZED")
     lr_enabled: bool = Field(True, validation_alias="AGENT_LR")  # search(type="refine"); off = "not available"
     # POST /v1/lr: the search box answers within LR_DEADLINE_S (40 s); this is the agent's HTTP timeout for it
     lr_timeout_s: float = Field(LR_CLIENT_TIMEOUT_S, gt=0, validation_alias="AGENT_LR_TIMEOUT_S")

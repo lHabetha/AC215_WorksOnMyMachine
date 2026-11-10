@@ -623,7 +623,8 @@ class FindExamplesTool:
             return await self._from_results(ctx, inp, search, scope, t0)
         small = is_small(search.concept_card) and inp.source is not ExampleSource.places
         pool = min(2 * inp.limit, MAX_EXAMPLES_PER_CALL) if small else inp.limit  # small: twice, for prefer_sharp
-        typical = search.concept_card.typical_size_m if inp.source is ExampleSource.osm else None
+        sized = ctx.settings.examples_sized and inp.source is ExampleSource.osm
+        typical = search.concept_card.typical_size_m if sized else None
         ask = inp.model_copy(update={"limit": OSM_POOL * pool if typical else pool})  # osm: 3x, for prefer_sized
         found, in_scope = await self._find(ctx, ask, scope)
         old = [p for p in await ctx.store.get_places(search.id) if p.origin is PlaceOrigin.example]

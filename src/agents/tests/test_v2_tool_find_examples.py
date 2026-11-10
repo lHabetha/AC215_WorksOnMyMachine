@@ -467,6 +467,14 @@ async def test_osm_examples_are_the_ones_sized_like_the_thing():
     src2 = Mixed()
     await FindExamplesTool(src2).run(ctx, FindExamplesIn(**OSM, limit=6))
     assert src2.asked == 6
+    # the setting off (AGENT_EXAMPLES_SIZED=false, the E2 bisect): the typical size is ignored
+    off = await make_context(settings=AgentSettings(_env_file=None, examples_sized=False))
+    s_off = await seed_search(off, examples=0, rejected=0)
+    await off.store.update_search(s_off.id, concept_card=card)
+    src3 = Mixed()
+    out3 = (await FindExamplesTool(src3).run(off, FindExamplesIn(**OSM, limit=6))).output
+    assert src3.asked == 6
+    assert not any("nearest the typical size" in w for w in out3.warnings)
 
 
 # ---- places never block a turn (dev, 30 Oct: 15 wind farms x ~42 s each, one after another) -------------------------
