@@ -161,6 +161,22 @@ spread with the same accepted examples in all three repeats: datacenter_va 0.49 
 seed mean on mid-size objects. Bisect: `AGENT_EXAMPLES_SIZED=false` (E2 off, everything else on) on datacenter_va,
 solar_ma, landfill_oh, quarry_vt; result below.
 
+### E2 bisect (`e2off`, 10 Nov, 4 queries x 3, $1.91; build 06051d4 = final with AGENT_EXAMPLES_SIZED=false)
+
+| query | baseline | final (E2 on) | E2 off | examples accepted, E2 on -> off |
+|---|---|---|---|---|
+| solar_ma | 0.78 (0.78–0.78) | 0.71 (0.70–0.72) | 0.80 (0.79–0.81) | 70 % -> 83 % |
+| datacenter_va | 0.49 (0.41–0.58) | 0.27 (0.19–0.36) | 0.41 (0.31–0.56) | 60 % -> 63 % |
+| quarry_vt | 0.52 (0.43–0.63) | 0.45 (0.44–0.46) | 0.52 (0.43–0.69) | 96 % -> 80 % |
+| landfill_oh | 0.30 (0.07–0.61) | 0.18 (0.14–0.21) | 0.11 (0.03–0.25) | noise either way |
+
+Turning E2 off brings solar_ma, datacenter_va and quarry_vt back to the baseline. Picking the candidates nearest
+one size makes the OSM examples the same in every repeat and all of one size, and the seed mean then sits on
+mid-size objects; the random sample's spread of sizes was a feature. On solar it even lowered example acceptance
+(Sonnet's typical size does not match what OSM maps). Decision: E2 off by default (`examples_sized` stays as an
+opt-in switch); whether it is worth keeping for the military concepts, where the random sample is motor pools and
+range parcels, is answered by `e2offmil` below.
+
 ### Loop collapse (seen, not fixed)
 
 4 of 16 seeds rows and 3 of 24 baseline rows show nothing (nuclear_fr, military_nv, prison_tx, airports_co). The
