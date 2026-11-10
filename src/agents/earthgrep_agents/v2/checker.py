@@ -362,11 +362,17 @@ class HaikuChecker:
     the source does not serve itself (fakes: Redis chip:{id}, where GET /api/v1/chips looks)."""
 
     def __init__(
-        self, meter: Meter, chips: ChipSource, settings: AgentSettings, chip_store: ChipStore | None = None
+        self,
+        meter: Meter,
+        chips: ChipSource,
+        settings: AgentSettings,
+        chip_store: ChipStore | None = None,
+        system_prompt: str | None = None,
     ) -> None:
         self.meter, self.chips, self.s, self.chip_store = meter, chips, settings, chip_store
         self.model = settings.vision_model
         self.fetcher = ChipFetcher()
+        self.system_prompt = system_prompt  # None: the packaged check_system.md (evals compare prompt variants)
 
     async def check(
         self, call: CallContext, req: CheckRequest, on_verdict: OnVerdict | None = None
@@ -376,7 +382,7 @@ class HaikuChecker:
         llm_sem = asyncio.Semaphore(self.s.haiku_concurrency)
         sources: Counter[str] = Counter()  # imagery per check, in the log line (which source answered where)
         stats = {"chip_ms": 0, "haiku_ms": 0, "rate_limited": 0, "capped": 0, "errors": 0, "wide_px": 0}
-        system = _prompt("check_system")
+        system = self.system_prompt or _prompt("check_system")
         extra = bias_text(req.bias, req.exclude)
         retries0 = self.fetcher.retries
         t0 = time.monotonic()

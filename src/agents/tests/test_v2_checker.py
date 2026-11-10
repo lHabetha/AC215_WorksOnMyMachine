@@ -86,6 +86,7 @@ async def test_haiku_sees_card_and_image_but_never_name_or_coordinates():
     assert params["output_config"]["format"]["schema"] == ck.VERDICT_SCHEMA
     assert "DRAFT" not in params["system"]
     assert "sure_no" in params["system"]
+    assert "Censored imagery" in params["system"]  # the pixelated-site rule (E1, 10 Nov)
     image, text = params["messages"][0]["content"]
     assert base64.b64decode(image["source"]["data"])[:3] == b"\xff\xd8\xff"
     assert image["source"]["media_type"] == "image/jpeg"
@@ -192,6 +193,17 @@ def test_chip_width():
     assert ck.chip_width(pt.model_copy(update={"size_m": 5000}), CARD) == 2000
     small = items(1)[0]  # ~490 x 660 m outline: 1.6 x 660
     assert 1050 <= ck.chip_width(small, CARD.model_copy(update={"typical_size_m": None})) <= 1070
+
+
+async def test_a_given_system_prompt_replaces_the_packaged_one():
+    """evals.check_calibration --check-system: old and new prompts on the same chips."""
+    meter = RecordingMeter(lambda params: answer("likely_yes", "limited", "censored: pixelated site by a river"))
+    checker = ck.HaikuChecker(meter, FakeChipSource(), settings(), system_prompt="You are a custom checker.")
+    out = await checker.check(CALL, CheckRequest(card=CARD, items=items(1)))
+    assert meter.params[0][1]["system"] == "You are a custom checker."
+    assert out[0].label is CheckLabel.likely_yes
+    assert out[0].seen is Seen.limited
+    assert out[0].reason.startswith("censored:")
 
 
 def test_parse_answer_and_prompt_version():

@@ -11,6 +11,12 @@ resampled to that pixel size, reported to Haiku and the caps as that resolution;
 Reports per sharpness level and label: how many places got it, the share that are real (precision of yes labels,
 share of look-alikes for no labels), the raw labels before the caps, how often caps fired, and the cost from the
 ledger rows. Needs internet (Overpass, NAIP) and an Anthropic key; costs about $0.002 per check.
+
+Prompt experiments (10 Nov 2026, E1 censored imagery): the EU concepts `nuclear_fr` and `military_fr` run on the
+national orthophotos (the "naip" level means "as served"; use --levels naip to skip the resampled levels); --points
+also checks every real place as a point (a yellow ring at its centre, the Wikidata-example case); --check-system FILE
+runs the checker with that system prompt instead of the packaged check_system.md, so two invocations compare an old
+and a new prompt on the same (cached) chips.
 """
 
 import argparse
@@ -23,6 +29,7 @@ import sys
 import uuid
 from collections import defaultdict
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from earthgrep.agent_schemas import CHECK_SCORES, CheckLabel, ConceptCard, LlmPurpose
@@ -56,6 +63,19 @@ CONCEPTS = (
     Concept("quarry", ConceptCard(label="Quarry", features=["bare rock or sand pit", "terraced benches",
             "haul roads"], look_alikes=["landfills", "construction sites"], typical_size_m=500, min_feature_m=20),
             "US-PA", ["landuse=quarry"], ["landuse=landfill", "landuse=construction"], 20_000),
+    # EU, censored imagery (E1): the cards are the ones the agent wrote in the 9 Nov baseline
+    Concept("nuclear_fr", ConceptCard(label="Nuclear power plant", features=[
+            "large reactor buildings (domes or rectangular halls)", "cooling towers with steam plumes", "turbine halls",
+            "next to river, lake or sea with switchyard and power lines"],
+            look_alikes=["thermal power plants", "industrial plants", "chemical plants", "hydroelectric dams"],
+            typical_size_m=800, min_feature_m=50), "FR", ["plant:source=nuclear"],
+            ["plant:source=gas", "plant:source=coal", "landuse=industrial"], 50_000),
+    Concept("military_fr", ConceptCard(label="Military base", features=[
+            "fenced compound with barracks in rows", "parade ground, vehicle parks or hangars",
+            "runways, firing ranges or bunkers nearby"], look_alikes=["industrial estates", "schools and campuses",
+            "hospitals", "airports"], typical_size_m=2000, min_feature_m=30), "FR",
+            ["military=base", "military=barracks", "military=airfield"], ["landuse=industrial", "amenity=university"],
+            100_000),
 )  # fmt: skip
 
 
@@ -131,7 +151,21 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
     return out
 
 
-async def calibrate(n: int, repeat: int, seed: int, concepts: tuple[Concept, ...] = CONCEPTS) -> dict[str, Any]:
+def as_points(items: list[tuple[CheckItem, bool]]) -> list[tuple[CheckItem, bool]]:
+    """The same places without their outlines: a point example gets a ring at its centre and a chip of the card's
+    typical size, which is how Wikidata examples are checked."""
+    return [(CheckItem(place_id=uuid.uuid4(), lon=i.lon, lat=i.lat, geometry=None), real) for i, real in items]
+
+
+async def calibrate(
+    n: int,
+    repeat: int,
+    seed: int,
+    concepts: tuple[Concept, ...] = CONCEPTS,
+    levels: dict[str, float | None] = LEVELS,
+    points: bool = False,
+    system_prompt: str | None = None,
+) -> dict[str, Any]:
     import anthropic
 
     from earthgrep_agents.v2.meter import AnthropicMeter, Ledger
@@ -143,10 +177,13 @@ async def calibrate(n: int, repeat: int, seed: int, concepts: tuple[Concept, ...
     rows: list[dict[str, Any]] = []
     for c in concepts:
         items = await places(c, n, seed)
-        truth = {str(i.place_id): real for i, real in items}
+        by_level = {level: (gsd, items) for level, gsd in levels.items()}
+        if points:
+            by_level["point"] = (None, as_points(items))  # the "point" level: as served, no outline
+        truth = {str(i.place_id): real for _, lvl in by_level.values() for i, real in lvl}
         log.info("e3 places", extra={"concept": c.name, "real": sum(truth.values()), "items": len(items)})
-        for level, gsd in LEVELS.items():
-            checker = HaikuChecker(meter, ResampledChips(gsd), s)
+        for level, (gsd, items) in by_level.items():
+            checker = HaikuChecker(meter, ResampledChips(gsd), s, system_prompt=system_prompt)
             batch = [i for i, _ in items] + ([i for i, _ in items[:repeat]] if level == "naip" else [])
             verdicts = await checker.check(call, CheckRequest(card=c.card, items=batch))
             seen: set[str] = set()
@@ -177,13 +214,18 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--repeat", type=int, default=20)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--concept", action="append")
+    ap.add_argument("--levels", default=",".join(LEVELS), help="comma list of naip,2m,10m (naip = as served)")
+    ap.add_argument("--points", action="store_true", help="also check every place as a point (no outline)")
+    ap.add_argument("--check-system", metavar="FILE", help="checker system prompt to use instead of the packaged one")
     ap.add_argument("--out")
     a = ap.parse_args(argv)
     if not os.environ.get("ANTHROPIC_API_KEY"):
         sys.exit("ANTHROPIC_API_KEY is not set")
     concepts = tuple(c for c in CONCEPTS if not a.concept or c.name in a.concept)
+    levels = {k: LEVELS[k] for k in a.levels.split(",") if k in LEVELS}
+    system = Path(a.check_system).read_text() if a.check_system else None
     with run() as run_id:
-        res = asyncio.run(calibrate(a.n, a.repeat, a.seed, concepts))
+        res = asyncio.run(calibrate(a.n, a.repeat, a.seed, concepts, levels, a.points, system))
         print(json.dumps({k: v for k, v in res.items() if k != "rows"} | {"run_id": run_id}, indent=1))
         if a.out:
             with open(a.out, "w") as f:
