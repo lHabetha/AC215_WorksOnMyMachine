@@ -533,7 +533,8 @@ and [`agent/multiyear.md`](agent/multiyear.md):
   as it is (Luca): the recall ceiling column (E4, `recall_ceiling = shown / held-out`) makes that limit visible.
 - Recall queries (Luca, 10 Nov): three `all_*` queries ("All golf courses in Massachusetts", "All solar farms in
   Extremadura, Spain", "All cemeteries in Rhode Island") ask the agent for every match, so it raises
-  `potential_results` to its maximum of 500; they share the truth of their base query (manifest `same_as`), on
+  `potential_results` to its maximum of 500 (a test showed the agent kept 100 and offered to raise it, so the
+  set_scope doc now says "all", "every" or a number in the request sets it); they share the truth of their base query (manifest `same_as`), on
   concepts whose search works (baseline precision >= 0.74) and whose non-small truth (340, 249, 149) fits in 500
   results. They measure recall at the agent's reach; the base queries measure it at the default 100. The truth
   version moves from `89ed6b275b` to `857983a39e` (new manifest entries; every existing file is unchanged).
