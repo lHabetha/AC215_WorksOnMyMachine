@@ -104,8 +104,10 @@ Numbers and decisions live in `docs/agent/experiment-log.md` (one row per run, o
 - [x] D38, CONTEXT v8, READMEs, lessons
 - [x] Three `all_*` recall queries (Luca): truth copied from the base queries, set_scope doc change so "all" sets 500
       (tested: all_golf_ma recall 0.21 -> 0.63 at 250 shown)
-- [ ] Final 23x3 `final` (W&B lj7l03bx, cap $20; the first attempt ts41ry2p was cancelled after 3 rows to add the
-      recall queries), `compare baseline final`, log row, PR `agent/seeds` (stacked on #260)
+- [x] Final 23x3 `final` (W&B lj7l03bx, $18.56): 20-query macro P 0.50 -> 0.46, R 0.12 -> 0.13; all_* recall 0.48;
+      datacenter_va and solar_ma lost precision beyond their spread
+- [x] E2 bisect `e2off` ($1.91): E2 off restores solar_ma, datacenter_va, quarry_vt -> E2 off by default (4c02761)
+- [ ] `e2offmil` (W&B bcrr4abx): does military example acceptance hold without E2; log, PR `agent/seeds` on #260
 
 Review (8 Nov): ruff, format, ty and the agents suite pass; dry run of `quality.score` on a real v2 message played on
 the fakes (100 results, 80 shown, examples via the chat-detail fallback) gives the expected hits / recall. Not

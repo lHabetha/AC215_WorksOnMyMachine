@@ -27,3 +27,8 @@
   results Haiku all rejected scores shown = 0 even when an earlier round had 50 good places (military_nv, prison_tx).
 - Before a $15 run that rests on an assumption about the agent ("All x in y" returns 500), spend $0.14 on one row and
   read its scope event. The assumption was wrong: the agent kept 100 and offered to raise it.
+- A change that targets the hard cases must be checked on the easy ones with the same care: size-ranked OSM examples
+  raised acceptance on military concepts and cost 0.07–0.22 precision on solar and data centres, because it made the
+  examples deterministic and all of one size. Diversity of a random sample is a feature; measure before replacing it.
+- One combined run (E1+E2+E3) saved money but hid which change hurt; the $2 bisect was needed anyway. Budget the
+  bisect from the start when changes are bundled.
