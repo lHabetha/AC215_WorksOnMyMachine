@@ -35,7 +35,7 @@ held-out mean cosine 0.9815, 5th percentile 0.958, all 4,096 clusters used.
 
 Where things live: bucket `earthgrep-pipeline-094028239533-usw2` (`code/`, `models/earthgrep-kmeans-nl-40m/<job>/`,
 run data under `earthgrep-kmeans-nl-40m/<run>/`, deleted after 30 days); logs in CloudWatch under
-`/aws/sagemaker/ProcessingJobs` and `/aws/sagemaker/TrainingJobs`; W&B project `earthgrep/earthgrep-kmeans`.
+`/aws/sagemaker/ProcessingJobs` and `/aws/sagemaker/TrainingJobs`; W&B project `earthgrep-kmeans` (in the org of the stored API key).
 Rough cost per run: under $1 (about 40 instance-minutes, list prices).
 
 ## Runbook (Mac, Earthgrep admin login)
@@ -58,7 +58,7 @@ aws login --profile earthgrep-mgmt          # on its own; it swallows the rest o
    cd -
    ```
 
-2. W&B key, once (W&B / CoreWeave Forge: user settings -> API keys; your account must be in the `earthgrep` team):
+2. W&B key, once (W&B / CoreWeave Forge: org settings -> API keys; runs land in that key's org):
 
    ```bash
    infra/aws/put-secret.sh pipeline/WANDB_API_KEY      # paste, input hidden
@@ -69,15 +69,15 @@ aws login --profile earthgrep-mgmt          # on its own; it swallows the rest o
 3. Create or update the pipeline, start a run, watch it:
 
    ```bash
-   SDK="uv run --no-project --python 3.12 --with sagemaker==2.257.7 python infra/aws/pipeline/pipeline.py"
-   $SDK upsert
-   $SDK start --wait          # about 20-30 min; prints the step table at the end
-   $SDK status                # the latest run's steps, any time
+   sdk() { uv run --no-project --python 3.12 --with sagemaker==2.257.7 python infra/aws/pipeline/pipeline.py "$@"; }   # a function: zsh does not split "$SDK"
+   sdk upsert
+   sdk start --wait          # about 20-30 min; prints the step table at the end
+   sdk status                # the latest run's steps, any time
    ```
 
 The pipeline graph and the registered model are in SageMaker Studio (Pipelines, Models -> Registered models), which
 needs a Studio domain (console: SageMaker AI -> Domains -> Set up for single user). The same facts without Studio:
-`$SDK status`, and `aws sagemaker list-model-packages --model-package-group-name earthgrep-kmeans-nl-40m`.
+`sdk status`, and `aws sagemaker list-model-packages --model-package-group-name earthgrep-kmeans-nl-40m`.
 
 ## Develop
 

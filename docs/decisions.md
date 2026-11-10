@@ -493,4 +493,4 @@ and [`agent/multiyear.md`](agent/multiyear.md):
 - "Publish" registers an Approved model version (SageMaker Model Registry, artifact in S3). Nothing loads it and
   there is no endpoint, so the live search box never changes (Linus: say plainly that it is a toy).
 - Code and runbook: `infra/aws/pipeline/` (steps, `pipeline.py`, own Pulumi project `earthgrep-pipeline/prod`).
-  Tracking: W&B project `earthgrep/earthgrep-kmeans`, one run per training job.
+  Tracking: W&B project `earthgrep-kmeans` (org of the stored key), one run per training job.

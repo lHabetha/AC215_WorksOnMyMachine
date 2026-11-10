@@ -67,7 +67,7 @@ custom training job): step `TrainKMeans` of the pipeline in §3. Toy scale on pu
   [`docs/ms2/model.md`](../ms2/model.md), on 2 M cells drawn with seed 0.
 - Container: AWS's scikit-learn image `sagemaker-scikit-learn:1.4-2-cpu-py3`; `steps/requirements.txt` adds wandb.
   Instance `ml.m5.4xlarge`, billed per second, nothing runs between runs.
-- Tracking: one W&B run per training job in `earthgrep/earthgrep-kmeans` (config: k, seed, sample size, year,
+- Tracking: one W&B run per training job in `earthgrep-kmeans` (config: k, seed, sample size, year,
   region, git sha; the objective per iteration). The key is read from Secrets Manager
   (`earthgrep/pipeline/WANDB_API_KEY`).
 - Output: `model.tar.gz` (`centroids.npy`, `model.json`) in `s3://earthgrep-pipeline-094028239533-usw2/models/`.

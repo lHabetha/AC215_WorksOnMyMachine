@@ -104,7 +104,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--max-iter", type=int, default=25)
     p.add_argument("--tol", type=float, default=1e-4)
-    p.add_argument("--wandb-entity", default="earthgrep")
+    p.add_argument("--wandb-entity", default="")  # "" = the API key's own org
     p.add_argument("--wandb-project", default="earthgrep-kmeans")
     p.add_argument("--wandb-secret", default="earthgrep/pipeline/WANDB_API_KEY")
     p.add_argument("--data", type=Path, default=Path(os.environ.get("SM_CHANNEL_TRAIN", "/opt/ml/input/data/train")))

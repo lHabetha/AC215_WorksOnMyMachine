@@ -11,11 +11,11 @@ Registry); nothing loads it, so the live search box never changes. README.md in 
 Run on the Mac with an Earthgrep admin login (the SageMaker SDK v2 does not install on the workspace's Python 3.14):
 
     aws login --profile earthgrep-mgmt
-    SDK="uv run --no-project --python 3.12 --with sagemaker==2.257.7 python infra/aws/pipeline/pipeline.py"
-    $SDK upsert          # create or update the pipeline definition
-    $SDK start           # one run (newest year); --year 2024 for another
-    $SDK status          # steps of the latest run
-    $SDK definition      # print the pipeline JSON without a login (add: --with moto, which fakes S3)
+    sdk() { uv run --no-project --python 3.12 --with sagemaker==2.257.7 python infra/aws/pipeline/pipeline.py "$@"; }
+    sdk upsert          # create or update the pipeline definition
+    sdk start           # one run (newest year); --year 2024 for another
+    sdk status          # steps of the latest run
+    sdk definition      # print the pipeline JSON without a login (add: --with moto, which fakes S3)
 """
 
 from __future__ import annotations
