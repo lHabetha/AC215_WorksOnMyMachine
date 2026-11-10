@@ -22,6 +22,8 @@ moves a query by more than that query's spread over the repeats (about 0.1; 0.3�
 | 10 Nov | censorv2 | e556cf5 | nuclear_fr, military_nv, military_fr_ges x 2 | E1 prompt v2 | 0.34 | 0.03 | 0.63 | 0.58 | 4.6 | 0.33 | v2, see E1 |
 | 10 Nov | final, 20 rows | 77e3e02 | 20 x 3 | E1 v2 + E1b + E1c + E2 + E3 | 0.46 | 0.13 | 0.32 | 0.76 | 2.8 | 0.25 | see Final |
 | 10 Nov | final, all_* rows | 77e3e02 | 3 x 3 | same, "All x in y" | 0.74 | 0.48 | 0.80 | 0.90 | 4.4 | 0.39 | see Recall queries |
+| 10 Nov | e2off | 06051d4 | datacenter_va, solar_ma, landfill_oh, quarry_vt x 3 | E2 off | 0.46 | 0.13 | 0.30 | 0.59 | 1.2 | 0.16 | E2 off, see E2 bisect |
+| 10 Nov | e2offmil | 06051d4 | military_nv, military_fr_ges x 2 | E2 off | 0.23 | 0.03 | 0.38 | – | 5.0 | 0.33 | E2 off confirmed |
 
 Macro means skip the rows that show nothing (precision undefined), so a run that collapses more often is not
 punished in P; the per-query tables give the mean number of places shown. *The baseline rows were scored before
@@ -177,9 +179,15 @@ mid-size objects; the random sample's spread of sizes was a feature. On solar it
 opt-in switch); whether it is worth keeping for the military concepts, where the random sample is motor pools and
 range parcels, is answered by `e2offmil` below.
 
+`e2offmil` (military_nv, military_fr_ges x 2, $1.32, E2 off): examples accepted military_nv 10 % (baseline 5 %, E2 on
+9–16 %), military_fr_ges 16 % (baseline 3 %, E2 on 22–24 %); shown precision military_fr_ges 0.47, 0.45 (baseline
+0.33–0.83), military_nv 0, 0 (15 and 6 shown). Most of the acceptance gain on the military concepts comes from E1
+(censoring rule, lenient examples) and E3 (4 km chips), not from E2. **Decision: E1 (prompt v2, E1b, E1c) and E3
+kept; E2 off by default, left as the opt-in `AGENT_EXAMPLES_SIZED`.** The lab runs the E2-off build.
+
 ### Loop collapse (seen, not fixed)
 
-4 of 16 seeds rows and 3 of 24 baseline rows show nothing (nuclear_fr, military_nv, prison_tx, airports_co). The
+4 of 16 seeds rows, 7 of 60 final rows and 3 of 60 baseline rows show nothing (nuclear_fr, military_nv, prison_tx, airports_co). The
 agent's last auto-show is a late refine round whose 100 results Haiku all rejected; the scorer counts the last `show`
 only and never examples, so an earlier round with 50 good places counts for nothing. The fix is loop policy (show the
 best round, or do not replace a good round with an empty one), outside this phase.
