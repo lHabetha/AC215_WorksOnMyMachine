@@ -13,7 +13,9 @@ taken within a year of that year. A change round is checked on two images of eac
 and after (the later year), each with its date, and the score answers "did the place become the thing" (gained) or
 "did it stop being the thing" (lost) between them. If only one of the two images exists, Haiku judges that one image
 and a yes is capped, with the reason "one image cannot show the change": at likely (+0.5) with only the after image,
-at unsure (0) with only the before image (it shows the start, not the change). Examples are checked on one image of
+at unsure (0) with only the before image (it shows the start, not the change). A change round run with `was`
+("farmland turned into solar farms") also sends that search's card: Haiku must see the second thing on the before
+image (`was_year="later"`: the after image), and a place that clearly was something else is a no. Examples are checked on one image of
 the year their thing must be in (a change: the later year when gained, the earlier when lost). A label holds the
 time it was checked in: a place labelled on another year's photos counts as unchecked here and is checked again;
 `r2.15` is checked in round 2's time.

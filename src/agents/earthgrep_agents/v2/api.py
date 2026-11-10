@@ -12,7 +12,7 @@ import time
 from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, field
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -126,6 +126,10 @@ class CheckRequest(BaseModel):
     year: int | None = None
     year_from: int | None = None
     direction: Direction | None = None
+    # A change with a second thing (search(was=...), "farmland turned into solar farms"): that search's card, and the
+    # image it must show (before: what the place was; after: what it became). Only for a before/after pair.
+    was_card: ConceptCard | None = None
+    was_side: Literal["before", "after"] = "before"
 
     @property
     def change(self) -> bool:
