@@ -324,6 +324,18 @@ def change_text(direction: Direction, year_from: int, year: int) -> str:
     return _prompt(f"check_change_{direction}").replace("{year_from}", str(year_from)).replace("{year}", str(year))
 
 
+def was_text(side: str, year: int) -> str:
+    """The second condition of a change with a `was` search, added after change_text."""
+    return _prompt("check_change_was").replace("{side}", side).replace("{year}", str(year))
+
+
+def was_card_text(card: ConceptCard, side: str) -> str:
+    """The second thing (the `was` search's card), in the user message after the main card."""
+    lines = [f"SECOND thing, required on the {side} image: {card.label}", "Its defining features:"]
+    lines += [f"- {f}" for f in card.features]
+    return "\n".join(lines)
+
+
 def _content_text(resp: Any) -> str:
     blocks = resp.get("content", []) if isinstance(resp, dict) else getattr(resp, "content", [])
     out = []
@@ -427,10 +439,15 @@ class HaikuChecker:
                 sources[src or "?"] += 1
                 pair = len(shots) == 2
                 sys_text, lines = system, [image_line(shots[0][2], size)]
+                second = None
                 if pair and req.direction and req.year_from and req.year:
                     sys_text = f"{system}\n\n{change_text(req.direction, req.year_from, req.year)}"
                     lines = [image_line(c, size, f"Image {k} ({side}, {y})") for k, (side, y, c) in enumerate(shots, 1)]
-                text = "\n\n".join(x for x in (card_text(req.card), *lines, extra) if x)
+                    if req.was_card is not None:
+                        was_y = req.year_from if req.was_side == "before" else req.year
+                        sys_text += f"\n\n{was_text(req.was_side, was_y)}"
+                        second = was_card_text(req.was_card, req.was_side)
+                text = "\n\n".join(x for x in (card_text(req.card), second, *lines, extra) if x)
                 async with llm_sem:
                     th = time.monotonic()
                     resp = await self._ask(call, sys_text, [c["image_bytes"] for _, _, c in shots], text, stats)

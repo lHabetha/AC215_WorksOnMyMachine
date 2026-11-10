@@ -8,7 +8,7 @@ stays in raw_label, the reason in cap_reason. On sharp images, and for search re
 
 from collections import Counter
 from datetime import UTC, datetime
-from typing import NamedTuple
+from typing import Literal, NamedTuple
 from uuid import UUID
 
 from earthgrep.agent_schemas import (
@@ -129,10 +129,13 @@ async def check_places(
     year: int | None = None,
     year_from: int | None = None,
     direction: Direction | None = None,
+    was_card: ConceptCard | None = None,
+    was_side: Literal["before", "after"] = "before",
 ) -> dict[UUID, CheckVerdict]:
     """Checks the places, streams a check_result event per answer and stores one Label per answered place (a place
     without an answer keeps no new label: it shows as unchecked). Returns the verdicts by place id. year, year_from,
-    direction: the time checked (check_time; CheckRequest)."""
+    direction: the time checked (check_time; CheckRequest). was_card, was_side: a change round's second thing
+    (search(was=...)), checked on that side of the pair; ignored without a pair."""
     if not places:
         return {}
     by_id = {p.id: p for p in places}
@@ -144,6 +147,8 @@ async def check_places(
         year=year,
         year_from=year_from,
         direction=direction,
+        was_card=was_card if year_from is not None else None,
+        was_side=was_side,
     )
 
     relax = ctx.settings.check_lenient_examples

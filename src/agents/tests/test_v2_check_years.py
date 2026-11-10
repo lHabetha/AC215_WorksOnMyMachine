@@ -253,3 +253,61 @@ def test_only_sharpness_caps_count_as_coarse_imagery():
     assert not image_capped(lab("no after (2025) image: one image cannot show the change"))
     assert image_capped(lab("partial image (60% covered); image from 2020, too old for 2025"))
     assert image_capped(lab("image too coarse: a 5 m feature is 0.5 px at 10 m"))
+
+
+# ---- a change with a second thing (search(was=...)) ------------------------------------------------------------------
+
+FARM = CARD.model_copy(update={"label": "Farmland", "features": ["open cultivated fields", "field boundaries"]})
+
+
+@pytest.mark.parametrize(("side", "year"), [("before", 2018), ("after", 2024)])
+async def test_a_change_check_with_was_asks_for_the_second_thing_on_its_image(side, year):
+    """Anthony's "farm land converted to solar" (9 Nov 2026): forest that became solar passed a check that never
+    asked what the place was before."""
+    src, meter = FakeChipSource(), RecordingMeter()
+    req = CheckRequest(
+        card=CARD, items=items(1), year=2024, year_from=2018, direction="gained", was_card=FARM, was_side=side
+    )
+    await ck.HaikuChecker(meter, src, settings()).check(CALL, req)
+    params = meter.params[0][1]
+    system = " ".join(params["system"].split())
+    assert f"On the {side} image (from about {year})" in system
+    assert "{side}" not in system
+    assert "{year}" not in system
+    assert "farmland" not in system.lower()  # the second thing comes from its card, never from the prompt
+    text = params["messages"][0]["content"][-1]["text"]
+    assert f"SECOND thing, required on the {side} image: Farmland" in text
+    assert "- open cultivated fields" in text
+    assert text.index("Thing searched for") < text.index("SECOND thing") < text.index("Image 1")
+
+
+async def test_a_change_check_without_was_or_without_a_pair_has_no_second_thing():
+    src, meter = FakeChipSource(), RecordingMeter()
+    pair = CheckRequest(card=CARD, items=items(1), year=2024, year_from=2018, direction="gained")
+    one_year = CheckRequest(card=CARD, items=items(1), year=2024, was_card=FARM)  # an example: one image
+    await ck.HaikuChecker(meter, src, settings()).check(CALL, pair)
+    await ck.HaikuChecker(meter, src, settings()).check(CALL, one_year)
+    for _, params in meter.params:
+        assert "second condition" not in params["system"]
+        assert "SECOND thing" not in params["messages"][0]["content"][-1]["text"]
+
+
+@pytest.mark.parametrize(("was_year", "side"), [(None, "before"), ("earlier", "before"), ("later", "after")])
+async def test_check_tool_sends_the_was_searchs_card_with_a_change_round(was_year, side):
+    ctx, _, _ = await _round(
+        year=2024, year_from=2018, change=CHANGE.model_copy(update={"was": "s2", "was_year": was_year})
+    )
+    other = await seed_search(ctx, title="Farmland")
+    await ctx.store.update_search(other.id, concept_card=FARM)
+    await CheckTool().run(ctx, CheckIn(search_id="s1"))
+    req = ctx.checker.requests[-1]
+    assert req.was_card == FARM
+    assert req.was_side == side
+    await CheckTool().run(ctx, CheckIn(search_id="s1", target="examples", recheck=True))
+    assert ctx.checker.requests[-1].was_card is None  # examples: one image, no change
+
+
+async def test_check_tool_without_was_sends_no_second_card():
+    ctx, _, _ = await _round(year=2024, year_from=2018, change=CHANGE)
+    await CheckTool().run(ctx, CheckIn(search_id="s1"))
+    assert ctx.checker.requests[-1].was_card is None

@@ -483,6 +483,7 @@ class ChangeInfo(Record):
     examples_dropped: int = 0  # examples left out: they did not exist yet in the earlier year (SAME_THING_COS)
     was: str | None = None  # the handle of the search whose examples the earlier year had to be ("was farmland")
     was_min: float | None = None  # ... its line in the earlier year
+    was_year: Literal["earlier", "later"] | None = None  # the year `was` had to hold in (None: earlier, older rounds)
 
 
 class Round(Record):

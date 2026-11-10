@@ -20,6 +20,7 @@ from earthgrep.agent_schemas import (
     THIN_NEGATIVES,
     CheckBias,
     CheckLabel,
+    ConceptCard,
     Diagnosis,
     EventType,
     Label,
@@ -111,6 +112,16 @@ def image_capped(lab: Label) -> bool:
     return lab.seen is Seen.not_visible or any(p.startswith(IMAGE_CAPS) for p in parts)
 
 
+async def was_card(ctx: ToolContext, handle: str | None) -> ConceptCard | None:
+    """The concept card of a change round's `was` search (None without one, or when that search is gone)."""
+    if handle is None:
+        return None
+    try:
+        return (await load_search(ctx, handle, need_scope=False)).search.concept_card
+    except ToolFail:
+        return None
+
+
 class CheckTool:
     name = "check"
     input_model = CheckIn
@@ -180,14 +191,19 @@ class CheckTool:
             return lab is not None and not inp.recheck and (inp.bias is CheckBias.none or lab.bias is inp.bias)
 
         todo = [p for p in targets if not keep(p)]
-        groups: dict[CheckTime, list[Place]] = {}
+        groups: dict[tuple[CheckTime, str | None, str], list[Place]] = {}
         for p in todo:
-            groups.setdefault(when[p.id], []).append(p)
+            r = own.get(p.id, latest)
+            ch = r.change if r is not None and when[p.id].year_from is not None else None
+            groups.setdefault(
+                (when[p.id], ch.was if ch else None, (ch.was_year if ch else None) or "earlier"), []
+            ).append(p)
         verdicts: dict = {}
-        for at, group in groups.items():
+        for (at, was, was_year), group in groups.items():
             verdicts |= await check_places(
                 ctx, search.id, card, group, bias=inp.bias, exclude=inp.exclude, round_id=rnd.id if rnd else None,
                 year=at.year, year_from=at.year_from, direction=at.direction,
+                was_card=await was_card(ctx, was), was_side="before" if was_year == "earlier" else "after",
             )  # fmt: skip
         labels = labels_at(await ctx.store.labels_for_search(search.id), when)
         if inp.target == "examples" or any(p.origin is PlaceOrigin.example for p in todo):
