@@ -353,3 +353,30 @@ def test_esri_images_carry_no_date():
     assert "taken" not in line
     volatile = CARD.model_copy(update={"volatile": True})
     assert ck.cap_label(CheckLabel.sure_no, Seen.clear, volatile, {"effective_gsd_m": 0.6, "captured": None})[1] is None
+
+
+async def test_a_censored_unsure_answer_gets_one_wider_look():
+    """E1 (10 Nov): Haiku unsure on a pixelated site -> the same place at twice the width, once."""
+    answers = iter([
+        answer("unsure", "limited", "censored: pixelated patch fills the outline"),
+        answer("likely_yes", "limited", "censored: pixelated site by a river with a switchyard"),
+    ])  # fmt: skip
+    meter = RecordingMeter(lambda params: next(answers))
+    out = await ck.HaikuChecker(meter, FakeChipSource(), settings()).check(
+        CALL, CheckRequest(card=CARD, items=items(1))
+    )
+    assert len(meter.params) == 2
+    texts = [p["messages"][0]["content"][1]["text"] for _, p in meter.params]
+    assert "1061 m wide" in texts[0]  # 1.6 x the outline
+    assert "2122 m wide" in texts[1]  # twice that
+    assert out[0].label is CheckLabel.likely_yes
+    assert out[0].cap_reason == "second look 2122 m wide: the 1061 m image was censored and unsure"
+    # not censored, or already decided: one look only; the flag turns it off
+    meter = RecordingMeter(lambda params: answer("unsure", "limited", "cloud over the outline"))
+    await ck.HaikuChecker(meter, FakeChipSource(), settings()).check(CALL, CheckRequest(card=CARD, items=items(1)))
+    assert len(meter.params) == 1
+    meter = RecordingMeter(lambda params: answer("unsure", "limited", "censored: mosaic"))
+    s = settings(check_censored_retry=False)
+    await ck.HaikuChecker(meter, FakeChipSource(), s).check(CALL, CheckRequest(card=CARD, items=items(1)))
+    assert len(meter.params) == 1
+    assert ck.censored_unsure(out[0]) is False  # likely_yes: decided

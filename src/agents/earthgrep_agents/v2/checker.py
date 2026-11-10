@@ -357,6 +357,15 @@ def parse_answer(text: str) -> tuple[CheckLabel | None, Seen | None, str | None,
 ChipStore = Callable[[str, bytes], Awaitable[None]]
 
 
+CENSORED = re.compile(r"censor|pixelat|blurr|mosaic", re.I)  # Haiku's reason on a censored chip (check_system.md)
+
+
+def censored_unsure(v: CheckVerdict) -> bool:
+    """Haiku could not decide and says the image is censored: worth one wider look (E1, 10 Nov 2026), and for a
+    trusted example the source's word (tools.checking.lenient)."""
+    return v.raw_label is CheckLabel.unsure and bool(v.reason and CENSORED.search(v.reason))
+
+
 class HaikuChecker:
     """Implements api.Checker with the Meter (the only Anthropic client) and a ChipSource. `chip_store` keeps chips
     the source does not serve itself (fakes: Redis chip:{id}, where GET /api/v1/chips looks)."""
@@ -381,7 +390,8 @@ class HaikuChecker:
         chip_sem = asyncio.Semaphore(self.s.vision_concurrency)
         llm_sem = asyncio.Semaphore(self.s.haiku_concurrency)
         sources: Counter[str] = Counter()  # imagery per check, in the log line (which source answered where)
-        stats = {"chip_ms": 0, "haiku_ms": 0, "rate_limited": 0, "capped": 0, "errors": 0, "wide_px": 0}
+        stats = {"chip_ms": 0, "haiku_ms": 0, "rate_limited": 0, "capped": 0, "errors": 0, "wide_px": 0,
+                 "second_look": 0}  # fmt: skip
         system = self.system_prompt or _prompt("check_system")
         extra = bias_text(req.bias, req.exclude)
         retries0 = self.fetcher.retries
@@ -408,61 +418,75 @@ class HaikuChecker:
                 raise next(g for g in reversed(got) if isinstance(g, ChipUnavailable))
             return out
 
+        async def judge(item: CheckItem, size: float) -> CheckVerdict:
+            """One image (or pair) of `size` metres, one Haiku answer, the caps."""
+            t = time.monotonic()
+            px = chip_pixels(size, self.s)
+            shots = await images(item, size, px)
+            stats["chip_ms"] += int((time.monotonic() - t) * 1000)
+            stats["wide_px"] += px > self.s.chip_px
+            if not self.chips.stores_chips and self.chip_store is not None:
+                for _, _, c in shots:  # the app shows what was fetched (outlined)
+                    await self.chip_store(str(c["chip_id"]), c["image_bytes"])
+            shots = [(side, y, fit_for_haiku(c, size, self.s)) for side, y, c in shots]
+            coarse = max((c for _, _, c in shots), key=lambda c: float(_gsd(c) or 0))
+            src, gsd = str(coarse.get("source") or "") or None, _gsd(coarse)
+            ids = {side: str(c["chip_id"]) for side, _, c in shots}
+            when = {side: taken(c.get("captured")) for side, _, c in shots}
+            main = "after" if "after" in ids else "image" if "image" in ids else "before"
+            img: dict[str, Any] = {
+                "image_source": src, "image_gsd_m": round(float(gsd), 2) if gsd else None,
+                "chip_id": ids.get(main), "captured": when.get(main),
+                "before_chip_id": ids.get("before"), "before_captured": when.get("before"),
+            }  # fmt: skip
+            sources[src or "?"] += 1
+            pair = len(shots) == 2
+            sys_text, lines = system, [image_line(shots[0][2], size)]
+            if pair and req.direction and req.year_from and req.year:
+                sys_text = f"{system}\n\n{change_text(req.direction, req.year_from, req.year)}"
+                lines = [image_line(c, size, f"Image {k} ({side}, {y})") for k, (side, y, c) in enumerate(shots, 1)]
+            text = "\n\n".join(x for x in (card_text(req.card), *lines, extra) if x)
+            async with llm_sem:
+                th = time.monotonic()
+                resp = await self._ask(call, sys_text, [c["image_bytes"] for _, _, c in shots], text, stats)
+                stats["haiku_ms"] += int((time.monotonic() - th) * 1000)
+            raw, seen, reason, instead = parse_answer(_content_text(resp))
+            if raw is None:
+                v = CheckVerdict(place_id=item.place_id, label=None, error="no usable answer", **img)
+            else:
+                cpx = self.s.check_coarse_px
+                if pair:
+                    label, why = weakest([cap_label(raw, seen, req.card, c, cpx, y) for _, y, c in shots])
+                else:
+                    side, y, c = shots[0]
+                    label, why = cap_label(raw, seen, req.card, c, cpx, y)
+                    if req.change and req.direction:  # the other image did not come: see one_side
+                        if flips(side, req.direction):
+                            instead = None
+                        raw, label = one_side(raw, side, req.direction), one_side(label, side, req.direction)
+                        other = f"before ({req.year_from})" if side == "after" else f"after ({req.year})"
+                        label, why1 = one_image_cap(label, other, side)
+                        why = "; ".join(w for w in (why, why1) if w) or None
+                stats["capped"] += why is not None
+                v = CheckVerdict(
+                    place_id=item.place_id, label=label, raw_label=raw, cap_reason=why, reason=reason,
+                    instead=instead, seen=seen, **img,
+                )  # fmt: skip
+            return v
+
         async def one(item: CheckItem) -> CheckVerdict:
             t = time.monotonic()
             size = chip_width(item, req.card)
-            px = chip_pixels(size, self.s)
             try:
-                shots = await images(item, size, px)
-                stats["chip_ms"] += int((time.monotonic() - t) * 1000)
-                stats["wide_px"] += px > self.s.chip_px
-                if not self.chips.stores_chips and self.chip_store is not None:
-                    for _, _, c in shots:  # the app shows what was fetched (outlined)
-                        await self.chip_store(str(c["chip_id"]), c["image_bytes"])
-                shots = [(side, y, fit_for_haiku(c, size, self.s)) for side, y, c in shots]
-                coarse = max((c for _, _, c in shots), key=lambda c: float(_gsd(c) or 0))
-                src, gsd = str(coarse.get("source") or "") or None, _gsd(coarse)
-                ids = {side: str(c["chip_id"]) for side, _, c in shots}
-                when = {side: taken(c.get("captured")) for side, _, c in shots}
-                main = "after" if "after" in ids else "image" if "image" in ids else "before"
-                img: dict[str, Any] = {
-                    "image_source": src, "image_gsd_m": round(float(gsd), 2) if gsd else None,
-                    "chip_id": ids.get(main), "captured": when.get(main),
-                    "before_chip_id": ids.get("before"), "before_captured": when.get("before"),
-                }  # fmt: skip
-                sources[src or "?"] += 1
-                pair = len(shots) == 2
-                sys_text, lines = system, [image_line(shots[0][2], size)]
-                if pair and req.direction and req.year_from and req.year:
-                    sys_text = f"{system}\n\n{change_text(req.direction, req.year_from, req.year)}"
-                    lines = [image_line(c, size, f"Image {k} ({side}, {y})") for k, (side, y, c) in enumerate(shots, 1)]
-                text = "\n\n".join(x for x in (card_text(req.card), *lines, extra) if x)
-                async with llm_sem:
-                    th = time.monotonic()
-                    resp = await self._ask(call, sys_text, [c["image_bytes"] for _, _, c in shots], text, stats)
-                    stats["haiku_ms"] += int((time.monotonic() - th) * 1000)
-                raw, seen, reason, instead = parse_answer(_content_text(resp))
-                if raw is None:
-                    v = CheckVerdict(place_id=item.place_id, label=None, error="no usable answer", **img)
-                else:
-                    cpx = self.s.check_coarse_px
-                    if pair:
-                        label, why = weakest([cap_label(raw, seen, req.card, c, cpx, y) for _, y, c in shots])
-                    else:
-                        side, y, c = shots[0]
-                        label, why = cap_label(raw, seen, req.card, c, cpx, y)
-                        if req.change and req.direction:  # the other image did not come: see one_side
-                            if flips(side, req.direction):
-                                instead = None
-                            raw, label = one_side(raw, side, req.direction), one_side(label, side, req.direction)
-                            other = f"before ({req.year_from})" if side == "after" else f"after ({req.year})"
-                            label, why1 = one_image_cap(label, other, side)
-                            why = "; ".join(w for w in (why, why1) if w) or None
-                    stats["capped"] += why is not None
-                    v = CheckVerdict(
-                        place_id=item.place_id, label=label, raw_label=raw, cap_reason=why, reason=reason,
-                        instead=instead, seen=seen, **img,
-                    )  # fmt: skip
+                v = await judge(item, size)
+                if self.s.check_censored_retry and not req.change and censored_unsure(v) and size < CHIP_MAX_M:
+                    wide = min(2 * size, CHIP_MAX_M)  # a censored patch filled the image: look at its surroundings
+                    again = await judge(item, wide)
+                    stats["second_look"] += 1
+                    if again.label is not None:
+                        why = f"second look {wide:.0f} m wide: the {size:.0f} m image was censored and unsure"
+                        again.cap_reason = f"{again.cap_reason}; {why}" if again.cap_reason else why
+                        v = again
             except (ChipUnavailable, ToolError) as e:
                 v = CheckVerdict(place_id=item.place_id, label=None, error=str(e)[:300])
             except Exception as e:  # a started check always finishes: this item stays unchecked

@@ -8,7 +8,6 @@ stays in raw_label, the reason in cap_reason. On sharp images, and for search re
 The same for a trusted example whose image is censored (E1, 10 Nov: Haiku's reason says censored, pixelated,
 blurred or mosaic): the source vouches for the place, the censoring is why it cannot see it, so no second look."""
 
-import re
 from collections import Counter
 from datetime import UTC, datetime
 from typing import NamedTuple
@@ -33,6 +32,7 @@ from earthgrep.agent_schemas import (
 )
 from earthgrep.chats import latest_labels
 from earthgrep_agents.v2.api import CheckItem, CheckRequest, CheckVerdict, ToolContext
+from earthgrep_agents.v2.checker import CENSORED
 
 COARSE_IMAGE_M = 5.0  # images this coarse (Sentinel-2 10 m) cannot show small things: say so to the agent
 SOURCE_LABELS = {"naip": "NAIP aerial photos", "sentinel2": "Sentinel-2 satellite images", "cbers4a": "CBERS-4A"}
@@ -56,7 +56,6 @@ def coarse_note(verdicts: list[CheckVerdict]) -> str | None:
 LENIENT_REASON = "lenient: trusted source on coarse imagery"
 LENIENT_CENSORED = "lenient: trusted source, censored imagery"
 TRUSTED_SOURCES = ("osm", "wikidata", "places")
-CENSORED = re.compile(r"censor|pixelat|blurr|mosaic", re.I)  # Haiku's reason on a censored chip (check_system.md)
 
 
 def lenient(v: CheckVerdict, place: Place) -> CheckVerdict:

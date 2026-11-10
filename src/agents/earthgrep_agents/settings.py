@@ -68,6 +68,8 @@ class AgentSettings(Settings):
     # check: an example from OSM / Wikidata / a geocoded web place that Haiku calls unsure on a coarse image
     # (Sentinel-2) counts as likely_yes (+0.5), so it can seed the search (v2.tools.checking.lenient, Linus 30 Oct)
     check_lenient_examples: bool = Field(True, validation_alias="AGENT_CHECK_LENIENT_EXAMPLES")
+    # check: Haiku unsure on an image it calls censored (pixelated site): one more look at twice the width (E1, 10 Nov)
+    check_censored_retry: bool = Field(True, validation_alias="AGENT_CHECK_CENSORED_RETRY")
     lr_enabled: bool = Field(True, validation_alias="AGENT_LR")  # search(type="refine"); off = "not available"
     # POST /v1/lr: the search box answers within LR_DEADLINE_S (40 s); this is the agent's HTTP timeout for it
     lr_timeout_s: float = Field(LR_CLIENT_TIMEOUT_S, gt=0, validation_alias="AGENT_LR_TIMEOUT_S")
