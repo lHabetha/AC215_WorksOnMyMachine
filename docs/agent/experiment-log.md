@@ -25,7 +25,7 @@ Macro means skip the rows that show nothing (precision undefined), so a run that
 punished in P; the per-query tables give the mean number of places shown. *The baseline rows were scored before
 R-ceil existed; its value uses the held-out count of the one rescored repeat.
 
-Spend so far: $21.01 before this phase (incl. the 5 Nov rule-only run and smoke tests); R0 $0.5; seeds $4.78; censorv2 $2.01.
+Spend so far: $21.01 before this phase (incl. the 5 Nov rule-only run and smoke tests); R0 $0.5; seeds $4.78; censorv2 $2.01; a cancelled first `final` run (3 rows, $0.46) and one `all_golf_ma` test ($0.14) that showed "All ..." kept potential_results at 100 before the set_scope doc change.
 
 ## Baseline readings (9 Nov)
 

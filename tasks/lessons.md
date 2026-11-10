@@ -25,3 +25,5 @@
   and run it with `python3 -I`.
 - The scorer counts the last `show` event only, examples never: an agent that auto-shows a late refine round whose
   results Haiku all rejected scores shown = 0 even when an earlier round had 50 good places (military_nv, prison_tx).
+- Before a $15 run that rests on an assumption about the agent ("All x in y" returns 500), spend $0.14 on one row and
+  read its scope event. The assumption was wrong: the agent kept 100 and offered to raise it.
