@@ -4,9 +4,9 @@ One place for every change to the search agent's loop and what it did to the ben
 (metric: decision D37; truth `89ed6b275b`). Each run lives in `bench-runs/<run>` (S3 `lab/luka/bench/runs/`) and in
 W&B `earthgrep/earthgrep-bench`. Spend is Luca's Anthropic key, budget $75.
 
-Numbers are macro means over the queries of the set: **20** = the full set, 3 repeats (**23** from the `final` run on:
-plus three `all_*` recall queries that ask for every match, so up to 500 results; truth version `857983a39e`, same
-files plus their entries); **SEED** = the 8 queries where
+Numbers are macro means over the queries of the set: **20** = the full set, 3 repeats; **23** = the full set plus the
+three `all_*` recall queries (D38: "All x in y" asks for every match, so up to 500 results; truth version
+`857983a39e`, the same files plus their entries), from the `final` run on; **SEED** = the 8 queries where
 the seed problem lives (golf_ma as the regression guard, solar_tx, airports_co, quarry_vt, nuclear_fr, military_nv,
 military_fr_ges, prison_tx), 2 repeats. P = precision of the shown places, R = recall against held-out truth, R-ceil =
 shown / held-out (the most recall k allows), P-yes = precision of the places Haiku labelled yes. A change counts when it
