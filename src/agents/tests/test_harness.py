@@ -433,7 +433,7 @@ def test_chip_size_of_seeds_is_unchanged_by_the_plan():
     assert chip_size(_place(area_m2=1_000_000), 2000) == 1600  # outline: from its own area
     assert chip_size(_place(area_m2=10_000), 2000) == 300
     assert chip_size(_place(), None) == 600  # a point: as before
-    assert chip_size(_place(), 2000) == 2000  # a point of a large kind of place: the typical size
+    assert chip_size(_place(), 2000) == 2400  # a point of a large kind of place: 1.2 x the typical size (E3)
     assert chip_size(_place(), 100) == 200  # clamped to imagery_chip's minimum
 
 
