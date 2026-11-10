@@ -401,7 +401,7 @@ async def test_small_things_ask_for_more_and_prefer_sharp_places():
     await ctx.store.update_search(s.id, concept_card=small)
     src = NV()
     out = (await FindExamplesTool(src).run(ctx, FindExamplesIn(**OSM, limit=8))).output
-    assert src.asked == 48  # 2x for prefer_sharp, 3x on top for prefer_sized (OSM with a typical size)
+    assert src.asked == 16  # 2x for prefer_sharp (prefer_sized is off by default, D38)
     assert out.added == 8
     gsd = [await src.best_gsd(p.lon, p.lat) for p in await ctx.store.get_places(s.id)]
     assert sum(g >= 5 for g in gsd) == 2  # a quarter stays coarse-only
@@ -410,7 +410,7 @@ async def test_small_things_ask_for_more_and_prefer_sharp_places():
     await ctx.store.update_search(s.id, concept_card=small.model_copy(update={"typical_size_m": 800}))
     src2 = NV()
     await FindExamplesTool(src2).run(ctx, FindExamplesIn(**OSM, limit=8))
-    assert src2.asked == 24  # 3x for prefer_sized only
+    assert src2.asked == 8  # not small, no sizing: the limit itself
 
 
 # ---- OSM candidates nearest the typical size first (E2, 10 Nov: random samples gave motor pools and grass strips) ---
@@ -451,7 +451,7 @@ async def test_osm_examples_are_the_ones_sized_like_the_thing():
                 c.area_m2 = (100.0, 2000.0, 600.0)[i % 3] ** 2
             return found
 
-    ctx = await make_context()
+    ctx = await make_context(settings=AgentSettings(_env_file=None, examples_sized=True))
     s = await seed_search(ctx, examples=0, rejected=0)
     card = ConceptCard(label="Military base", features=["barracks"], typical_size_m=2000)
     await ctx.store.update_search(s.id, concept_card=card)
@@ -467,8 +467,8 @@ async def test_osm_examples_are_the_ones_sized_like_the_thing():
     src2 = Mixed()
     await FindExamplesTool(src2).run(ctx, FindExamplesIn(**OSM, limit=6))
     assert src2.asked == 6
-    # the setting off (AGENT_EXAMPLES_SIZED=false, the E2 bisect): the typical size is ignored
-    off = await make_context(settings=AgentSettings(_env_file=None, examples_sized=False))
+    # the default (AGENT_EXAMPLES_SIZED=false since the E2 bisect, D38): the typical size is ignored
+    off = await make_context()
     s_off = await seed_search(off, examples=0, rejected=0)
     await off.store.update_search(s_off.id, concept_card=card)
     src3 = Mixed()
