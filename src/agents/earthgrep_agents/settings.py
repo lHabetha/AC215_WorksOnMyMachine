@@ -70,8 +70,10 @@ class AgentSettings(Settings):
     check_lenient_examples: bool = Field(True, validation_alias="AGENT_CHECK_LENIENT_EXAMPLES")
     lr_enabled: bool = Field(True, validation_alias="AGENT_LR")  # search(type="refine"); off = "not available"
     # change rounds: rank by the score change ("change") or by the score in the year the place must be the thing
-    # ("thing"; POST /v1/change rank). Default unchanged until measured (evals/change_rank.py).
-    change_rank: Literal["change", "thing"] = Field("change", validation_alias="AGENT_CHANGE_RANK")
+    # ("thing"; POST /v1/change rank). "auto": gained by thing, lost by change. E5 (evals/change_rank.py, 10 Nov 2026,
+    # Anthony's chat, top 20 per round, Haiku yes): gained rounds 31/60 by change vs 37/60 by thing (solar on farmland
+    # 15 vs 20); the lost round 11 vs 11, but its top 10 8 vs 5. The two lists shared no place in any round.
+    change_rank: Literal["auto", "change", "thing"] = Field("auto", validation_alias="AGENT_CHANGE_RANK")
     # POST /v1/lr: the search box answers within LR_DEADLINE_S (40 s); this is the agent's HTTP timeout for it
     lr_timeout_s: float = Field(LR_CLIENT_TIMEOUT_S, gt=0, validation_alias="AGENT_LR_TIMEOUT_S")
     polygon_enabled: bool = Field(False, validation_alias="AGENT_POLYGONS")  # set_polygon; off = "not supported yet"
