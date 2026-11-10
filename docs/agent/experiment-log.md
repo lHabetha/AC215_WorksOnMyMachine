@@ -20,6 +20,8 @@ moves a query by more than that query's spread over the repeats (about 0.1; 0.3â
 | 9 Nov | baseline-r2, SEED rows | 8bb624b | SEED x 3 | none | 0.52 | 0.06 | 0.47* | 0.76 | 2.8 | 0.30 | reference |
 | 10 Nov | seeds | 301347e | SEED x 2 | E1 + E1b + E1c + E2 + E3 (prompt v1) | 0.45 | 0.07 | 0.34 | 0.72 | 3.4 | 0.30 | all, see E1â€“E3 |
 | 10 Nov | censorv2 | e556cf5 | nuclear_fr, military_nv, military_fr_ges x 2 | E1 prompt v2 | 0.34 | 0.03 | 0.63 | 0.58 | 4.6 | 0.33 | v2, see E1 |
+| 10 Nov | final, 20 rows | 77e3e02 | 20 x 3 | E1 v2 + E1b + E1c + E2 + E3 | 0.46 | 0.13 | 0.32 | 0.76 | 2.8 | 0.25 | see Final |
+| 10 Nov | final, all_* rows | 77e3e02 | 3 x 3 | same, "All x in y" | 0.74 | 0.48 | 0.80 | 0.90 | 4.4 | 0.39 | see Recall queries |
 
 Macro means skip the rows that show nothing (precision undefined), so a run that collapses more often is not
 punished in P; the per-query tables give the mean number of places shown. *The baseline rows were scored before
@@ -118,6 +120,46 @@ set_scope tool doc now says "all", "every" or a number in the request sets `pote
 after that change (all_golf_ma, $0.26, 2.3 min): 500 results, 319 labelled yes-ish, **250 shown** (the show tool's
 cap; the export carries all 500), P 0.94, R 0.63 (base query at 100: 0.21), ceiling 0.81. So with "all" the recall
 ceiling is set by the 250-place show cap, not by k.
+
+### Final run (10 Nov, 23 x 3, $18.56, 3.4 h; build 77e3e02 = E1 v2 + E1b + E1c + E2 + E3 + the set_scope "all" line)
+
+Against the baseline on the 20 base queries (macro means, baseline -> final): P 0.50 -> 0.46, R 0.12 -> 0.13, P-yes
+0.79 -> 0.76, 2.3 -> 2.8 min per prompt, $0.25 per prompt both. Rows that showed nothing: 3 of 60 -> 7 of 60
+(airports_co x2, military_nv x2, prison_tx x2, nuclear_fr), the loop-collapse pattern below; macro P skips them, so
+the drop in P is not the collapses. Per query (mean over 3 repeats; `~` = within the baseline's spread):
+
+| query | P base -> final | R base -> final | shown | examples accepted (final) |
+|---|---|---|---|---|
+| golf_ma | 0.89 -> 0.93 | 0.19 -> 0.20 | 82 -> 91 | 60 of 60 |
+| golf_fr_idf | 0.87 -> 0.84 ~ | 0.72 -> 0.66 | 73 -> 70 | 60 of 60 |
+| solar_ma | 0.78 -> 0.71 | 0.12 -> 0.09 | 90 -> 83 | 42 of 60 |
+| solar_tx | 0.82 -> 0.75 ~ | 0.02 -> 0.01 ~ | 8 -> 21 | 91 of 218 |
+| solar_es_ext | 0.85 -> 0.84 ~ | 0.19 -> 0.21 | 97 -> 96 | 49 of 60 |
+| airports_co | 0.98 -> 0.67 (one row shown each) | 0.02 -> 0.01 ~ | 29 -> 1 | 65 of 100 |
+| airports_fr_bre | 0.71 -> 0.64 ~ | 0.06 -> 0.22 | 27 -> 6 | 90 of 122 |
+| camp_vt, camp_fr_cvl | 0.01 -> 0, 0.05 -> 0.05 ~ | 0 | | canopy; unchanged |
+| quarry_vt | 0.52 -> 0.45 ~ | 0.19 -> 0.19 ~ | 85 -> 85 | 77 of 80 |
+| quarry_es_gal | 0.70 -> 0.80 | 0.09 -> 0.18 ~ | 48 -> 85 | 52 of 60 |
+| nuclear_fr | 0.00 -> 0.25 ~ | 0 | 2 -> 3 | 84 of 163 (baseline 11 of 45) |
+| military_nv | 0.39 -> 0.00 ~ (one row, 2 shown) | 0.01 -> 0 ~ | 53 -> 1 | 33 of 308 (7 of 152) |
+| military_fr_ges | 0.54 -> 0.44 ~ | 0.04 -> 0.03 ~ | 41 -> 37 | 42 of 188 (4 of 120) |
+| cemetery_ri | 0.74 -> 0.73 ~ | 0.23 -> 0.34 ~ | 36 -> 51 | 12 of 60 |
+| landfill_oh | 0.30 -> 0.18 ~ | 0.04 -> 0.04 ~ | 54 -> 77 | 45 of 80 |
+| marina_ma | 0.41 -> 0.47 ~ | 0.31 -> 0.22 | 44 -> 37 | 86 of 90 |
+| prison_tx | 0 -> 0 ~ | 0 | 24 -> 0 | 63 of 118 (15 of 59) |
+| wastewater_nj | 0.04 -> 0.10 ~ | 0 -> 0.02 ~ | 11 -> 12 | 94 of 100 |
+| datacenter_va | 0.49 -> 0.27 | 0.25 -> 0.12 ~ | 76 -> 65 | 56 of 94 |
+
+Recall queries (3 repeats each): all_golf_ma P 0.95, R 0.63 (base query 0.20); all_solar_es_ext P 0.83, R 0.58
+(0.21); all_cemetery_ri P 0.44, R 0.22 (0.34 at 100: the 500 results reach into look-alikes and two repeats showed
+57 and 102 places only). Macro over the three: P 0.74, R 0.48, ceiling 0.80, 4.4 min and $0.39 per prompt.
+
+Reading: example acceptance is up on every hard concept, as in the SEED run, and nuclear_fr shows real plants in one
+repeat (P 0.25 mean, 0.50 in that row). Shown precision did not follow, and two queries lost precision beyond their
+spread with the same accepted examples in all three repeats: datacenter_va 0.49 -> 0.27 and solar_ma 0.78 -> 0.71
+(P-yes 0.78 -> 0.70). Size picking makes the OSM examples deterministic and all of one size, which can anchor the
+seed mean on mid-size objects. Bisect: `AGENT_EXAMPLES_SIZED=false` (E2 off, everything else on) on datacenter_va,
+solar_ma, landfill_oh, quarry_vt; result below.
 
 ### Loop collapse (seen, not fixed)
 
