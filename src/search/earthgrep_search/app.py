@@ -174,6 +174,9 @@ class V1ChangeRequest(BaseModel):
     max_rows: int | None = Field(None, ge=1000, le=1_000_000_000)  # change store rows to read (default per box)
     scope_id: str | None = None  # a stored polygon (POST /v1/scopes, any layer): only its cells; `regions` ignored
     return_cells: bool = False  # each site's best <= MAX_BEST_CELLS cells by change (to refine on their labels)
+    # change: rank cells (and sites) by the score change; thing: by the score in the year the cell must be X (gained:
+    # layer_to, lost: layer_from), so among the cells that crossed both lines the ones most like X come first
+    rank: Literal["change", "thing"] = "change"
 
     @field_validator("vector")
     @classmethod
@@ -210,6 +213,7 @@ class ChangeStats(BaseModel):
     joined: int  # candidates found in the other layer
     below_line: int  # ... and below its line
     kept: int  # ... and meeting every condition
+    rank: Literal["change", "thing"] = "change"  # what ordered the cells and sites (V1ChangeRequest.rank)
     scan_ms: float
     join_ms: float
     ms: float
@@ -616,6 +620,7 @@ def v1_change(req: V1ChangeRequest) -> V1ChangeResponse:
                 top_cells=s.change_top_cells,
                 conditions=conds,
                 rows=rows,
+                rank=req.rank,
             )
         except KeyError as e:
             msg = f"unknown region {e.args[0]!r}; use region ids like US-MA, country codes like US, or ALL"
@@ -653,13 +658,16 @@ def v1_change(req: V1ChangeRequest) -> V1ChangeResponse:
                 max_cells=s.change_max_cells,
                 top_cells=s.change_top_cells,
                 conditions=conds,
+                rank=req.rank,
             )
         except KeyError as e:
             msg = f"unknown region {e.args[0]!r}; use region ids like US-MA, country codes like US, or ALL"
             raise HTTPException(422, msg) from e
         build_ids = (layers[req.layer_from][0].build_id, layers[req.layer_to][0].build_id)
+    gained = req.direction == "gained"
+    key = (res.score_to if gained else res.score_from) if req.rank == "thing" else res.change
     sites = make_sites(
-        res.change,
+        key,
         res.ids,
         res.regions,
         k_sites=req.k_sites,
@@ -682,11 +690,11 @@ def v1_change(req: V1ChangeRequest) -> V1ChangeResponse:
                  "score": round(float(res.change[i]), 6)}
                 for i, x, y in zip(idx.tolist(), lon, lat, strict=True)
             ]  # fmt: skip
-        change = site.pop("similarity")
+        site.pop("similarity")  # the ranking key; `change` is the score change at the best cell either way
         out.append(
             ChangeSite(
                 **site,
-                change=change,
+                change=round(float(res.change[n]), 6),
                 score_from=round(float(res.score_from[n]), 6),
                 score_to=round(float(res.score_to[n]), 6),
                 conditions=[round(float(x), 6) for x in res.conditions[n]],

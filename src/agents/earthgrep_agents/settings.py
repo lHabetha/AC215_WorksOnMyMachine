@@ -69,6 +69,9 @@ class AgentSettings(Settings):
     # (Sentinel-2) counts as likely_yes (+0.5), so it can seed the search (v2.tools.checking.lenient, Linus 30 Oct)
     check_lenient_examples: bool = Field(True, validation_alias="AGENT_CHECK_LENIENT_EXAMPLES")
     lr_enabled: bool = Field(True, validation_alias="AGENT_LR")  # search(type="refine"); off = "not available"
+    # change rounds: rank by the score change ("change") or by the score in the year the place must be the thing
+    # ("thing"; POST /v1/change rank). Default unchanged until measured (evals/change_rank.py).
+    change_rank: Literal["change", "thing"] = Field("change", validation_alias="AGENT_CHANGE_RANK")
     # POST /v1/lr: the search box answers within LR_DEADLINE_S (40 s); this is the agent's HTTP timeout for it
     lr_timeout_s: float = Field(LR_CLIENT_TIMEOUT_S, gt=0, validation_alias="AGENT_LR_TIMEOUT_S")
     polygon_enabled: bool = Field(False, validation_alias="AGENT_POLYGONS")  # set_polygon; off = "not supported yet"

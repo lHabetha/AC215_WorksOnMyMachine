@@ -360,6 +360,7 @@ async def change_scan(
             regions=scope_regions(scope)[:1] if scope_id else scope_regions(scope, MAX_CHANGE_REGIONS),
             scope_id=scope_id,
             k_sites=search.potential_results, conditions=conditions, return_cells=True,
+            rank=ctx.settings.change_rank,
         )  # fmt: skip
         return await ctx.search.change(req)
 
