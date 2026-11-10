@@ -16,7 +16,7 @@ the width and the date. A change round's result comes as a pair: `Image 1: r2.4 
 
 - `search_id`: the search (`s1`).
 - `places`: up to 4 refs to look at (`e7` = example 7, `r4.78` = round 4, rank 78).
-- `size_m`: image width in metres (200–2,000). Default: about 1.6 x the place. Zoom out for a place that is part of
+- `size_m`: image width in metres (200–4,000). Default: about 1.6 x the place. Zoom out for a place that is part of
   something larger, in for detail.
 - `year`: photos taken within a year of this year (2017–2025), e.g. to see what a place was before. Default: the year
   the search looks at; for a result of a change round, a before and an after photo (two images, two captions).

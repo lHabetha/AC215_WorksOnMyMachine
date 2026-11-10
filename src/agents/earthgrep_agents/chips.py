@@ -13,7 +13,8 @@ from earthgrep_agents.backends import ChipUnavailable, ToolError, Tools
 from earthgrep_agents.seeds import Place, Site
 
 CHIP_RETRIES = 4  # waits ~2, 4, 8, 16 s (+ jitter) when the imagery provider rate-limits
-CHIP_MIN_M, CHIP_MAX_M = 200, 2000  # imagery_chip's limits
+CHIP_MIN_M, CHIP_MAX_M = 200, 4000  # imagery_chip's limits (4 km since 10 Nov 2026, E3: a 7 km airport outline
+# showed farmland at its centre in a 2 km chip; at 1024 px a 4 km chip is 3.9 m per pixel, cap_label still applies)
 RATE_LIMITED = re.compile(r"rate limit|\b429\b|\b403\b", re.I)
 SOURCE_NAMES = {
     "naip": "aerial photo (NAIP)",

@@ -190,7 +190,7 @@ def test_chip_width():
     pt = CheckItem(place_id=uuid.uuid4(), lon=-71.0, lat=42.0)
     assert ck.chip_width(pt, CARD) == 960  # 1.2 x typical
     assert ck.chip_width(pt, CARD.model_copy(update={"typical_size_m": None})) == 600
-    assert ck.chip_width(pt.model_copy(update={"size_m": 5000}), CARD) == 2000
+    assert ck.chip_width(pt.model_copy(update={"size_m": 5000}), CARD) == 4000
     small = items(1)[0]  # ~490 x 660 m outline: 1.6 x 660
     assert 1050 <= ck.chip_width(small, CARD.model_copy(update={"typical_size_m": None})) <= 1070
 

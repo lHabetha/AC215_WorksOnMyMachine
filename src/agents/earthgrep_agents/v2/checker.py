@@ -162,7 +162,7 @@ def _extent_m(geometry: dict[str, Any] | None, lat: float) -> float | None:
 
 def chip_width(item: CheckItem, card: ConceptCard) -> int:
     """Image width in metres: the item's own size_m, else 1.6 x its outline (at least 300 m), else 1.2 x the card's
-    typical size, else 600 m; within imagery_chip's 200-2,000 m."""
+    typical size, else 600 m; within imagery_chip's 200-4,000 m."""
     if item.size_m:
         w = item.size_m
     elif (ext := _extent_m(item.geometry, item.lat)) is not None:

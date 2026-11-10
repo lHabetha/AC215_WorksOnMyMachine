@@ -62,7 +62,7 @@ Side = Literal["before", "after"]
 
 def look_width(place: Place, size_m: int | None) -> float:
     """Image width in metres: the agent's size_m, else 1.6 x the place's outline (at least LOOK_MIN_M), else from its
-    area, else 600 m; within imagery_chip's 200-2,000 m. Unlike the check chip, not widened to the concept's size."""
+    area, else 600 m; within imagery_chip's 200-4,000 m. Unlike the check chip, not widened to the concept's size."""
     if size_m:
         w = float(size_m)
     elif (ext := _extent_m(place.geometry, place.lat)) is not None:
