@@ -1,5 +1,8 @@
 # infra/: the MS2 serving machines on GCP
 
+> **Retired.** This page and `infra/gcp/` describe the MS2 setup on GCP. GCP was deleted on 26 Oct 2026. Earthgrep now
+> runs on AWS: [`infra/aws/README.md`](aws/README.md). The current state is in [`docs/ms3/README.md`](../docs/ms3/README.md).
+
 Three VMs in `earthgrep-dev`, `us-central1-a`, created 20 Oct 2026 02:23 UTC, plus the Geo VM `eg-geo` (PostGIS with
 US OpenStreetMap, created 06:30 UTC; [docs/ms2/geo.md](../docs/ms2/geo.md)). Everything here is scripted and
 idempotent; the scripts use the gcloud configuration `earthgrep` and never the `default` one.
