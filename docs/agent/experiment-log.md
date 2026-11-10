@@ -44,7 +44,19 @@ chip, the checker looks once more at twice the width (`check_censored_retry`, Lu
 longer): the pixelated patch fills the first image, the second shows the river, switchyard or fence line around it.
 If that is still unsure and the place is a trusted-source example (OSM, Wikidata, geocoded place), code labels it
 likely_yes (`checking.lenient`, like the existing coarse-image rule): the source vouches for it.
-Offline test (R0, `check_calibration` on French nuclear and military sites, old vs new prompt): pending.
+Offline test R0 (10 Nov, `check_calibration --concept nuclear_fr --concept military_fr --points --levels naip --n 25`
+in the lab's agents container, $0.04 per variant): real sites labelled yes, out of 19 nuclear / 16 military OSM
+polygons and the same places as points; look-alikes (gas and coal plants, industrial land, universities) labelled yes.
+
+| prompt | nuclear polygon | nuclear point | military polygon | military point | look-alikes yes |
+|---|---|---|---|---|---|
+| old (baseline) | 7 | 3 | 3 | 1 | 0 of 44 |
+| v1: rule as planned | 9 | 5 | 4 | 3 | 0 of 44 |
+| v2: + what censoring looks like, unsure not sure_no without surroundings | 12 | 7 | 5 | 5 | 0 of 44 |
+
+v1 still read the IGN mosaic as "quarry-like", "rubble", "pale blocks"; v2 describes the mosaic (uniform blocks,
+hard straight edges, no roads or shadows of its own) and names what it is not. Kept: v2. The remaining nuclear
+misses are chips where the whole image is pixelated or the point lands beside the plant.
 Bench (R1): pending. Decision: pending.
 
 ### E2 size-ranked OSM candidates (find_examples)
