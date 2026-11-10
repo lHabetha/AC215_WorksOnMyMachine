@@ -79,3 +79,8 @@ stood there in the years searched (their data then and in 2025 agree) and counts
 opening date before the year, or named places from the web. For a change with two things ("farmland turned into
 solar farms"), the earlier thing gets its own search with its own examples, named later in `search(was=...)`.
 
+On a change search, good examples are places that have been the thing for years. Haiku checks them on one photo
+against the concept card. If it rejects most of them as "not new", "established" or "long-standing", the card
+describes the change instead of the thing: call set_scope again on the same search with a card of the thing itself
+(allowed while the search has no rounds), then run find_examples again.
+

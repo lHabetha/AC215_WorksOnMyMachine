@@ -369,7 +369,9 @@ def examples_status(accepted: int, n_areas: int) -> ToolStatus:
     return ToolStatus.can_search if accepted >= MIN_EXAMPLES else ToolStatus.cannot
 
 
-def _next(status: ToolStatus, accepted: int, n_areas: int, source: ExampleSource, handle: str) -> str:
+def _next(
+    status: ToolStatus, accepted: int, n_areas: int, source: ExampleSource, handle: str, change: bool = False
+) -> str:
     if status is ToolStatus.ready:
         return f"Search now: search(search_id='{handle}', type='initial')."
     if status is ToolStatus.can_search:
@@ -377,7 +379,10 @@ def _next(status: ToolStatus, accepted: int, n_areas: int, source: ExampleSource
         return f"You may search now, or add {more} examples first (another tag, region or source)."
     other = {"osm": "other OSM tags or Wikidata", "wikidata": "OSM or web search + places", "places": "OSM tags",
              "results": "OSM tags or Wikidata"}  # fmt: skip
-    return f"Too few accepted ({accepted}): try {other[source.value]}; examples may come from outside the scope."
+    tip = f"Too few accepted ({accepted}): try {other[source.value]}; examples may come from outside the scope."
+    if change:  # examples must already be the thing in the earlier year: a card about the change rejects them all
+        tip += " On a change search, first check that the concept card names the thing itself, not the change."
+    return tip
 
 
 def _bbox_country(bbox: list[float] | None) -> str:
@@ -798,8 +803,9 @@ class FindExamplesTool:
                     reason=(lab.reason if lab else "not checked: no image") or None,
                 )
             )
+        nxt = _next(status, len(usable), n_areas, inp.source, search.handle, scope.time_kind == "change")
         return FindExamplesOut(
-            status=status, next=_next(status, len(usable), n_areas, inp.source, search.handle)[:300],
+            status=status, next=nxt[:300],
             budget=await ctx.budget(), warnings=warnings, search_id=search.handle, added=len(new),
             accepted=sum(bool(p.accepted) for p in new), total_accepted=len(accepted), areas=n_areas,
             exists_in_scope=found.exists if in_scope else None, expected_results=expected, examples=briefs,
