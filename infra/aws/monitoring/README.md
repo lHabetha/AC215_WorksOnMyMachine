@@ -2,13 +2,10 @@
 
 An isolated, team-only operations dashboard for the current AWS deployment. Grafana supplies the UI; provisioned
 dashboards, constrained database views, an AWS collector and optional Pulumi resources live in this repository.
-The code is on the review branch `nic/monitoring-dashboard`, not merged into main. On 5 November, Nic authorized implementation:
-the separate AWS monitoring stack and restricted dev-database views were deployed and verified. No application
-containers, VM bootstrap, public routes or main infrastructure stack were changed. Host agent/Grafana installation
-was deferred after Nic prioritized avoiding additional load on the live servers. The local live dashboard instead
-uses SSM forwarding and restricted, encrypted credential handoff; it requires the laptop and its connection to run.
-See the [5 November validation and handoff](../../../docs/reports/2026-11-05-monitoring-validation.md)
-for the completed tests, restored access and read-only AWS inventory.
+Live since 5 Nov 2026 at https://ops.earthgrep.com (Grafana on the data box behind Cloudflare Access, decision D36;
+merged in #253, fleet dashboard in #257). Access and redeploy: [ops.md](ops.md). History: the
+[5 November validation and handoff](../../../docs/reports/2026-11-05-monitoring-validation.md) covers the first
+deployment from Nic's branch `nic/monitoring-dashboard`, its tests and the read-only AWS inventory.
 
 ## What it answers
 

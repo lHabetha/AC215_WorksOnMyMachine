@@ -4,6 +4,7 @@
 
 | doc | what it is | read it when |
 |---|---|---|
+| [`ms3/`](ms3/) | MS3 entry point: what changed since MS2, rubric map, how to reproduce, deploy and call the API | you want to grade or present MS3 |
 | [`ms2/`](ms2/) | MS2 runbook and submission material: [`README.md`](ms2/README.md) (what runs, how to run it), [`ground-truth.md`](ms2/ground-truth.md) (the whole MVP in one file, incl. a repository tour), [`overview.pdf`](ms2/overview.pdf) (4-page summary), [`ci.md`](ms2/ci.md) (CI/CD) | you want to run or grade MS2 |
 | [`agent/`](agent/) | search agent v2 (being built): [`README.md`](agent/README.md) (how a message runs, where the code lives, how to run it), [`multiyear.md`](agent/multiyear.md) (proposal: years and change queries in v2), [`CONTRACTS.md`](agent/CONTRACTS.md) (binding interfaces) | you work on the agent, its tools or `/app2` |
 | [`experiments.md`](experiments.md) | plain-language write-up of Experiments 1–5 (14–18 Oct): what we tested on GCP and what came out | you are new and want the current state of the research |

@@ -1,6 +1,6 @@
 # api
 
-**Milestone:** MS2 (live)
+**Milestone:** MS2, extended for MS3 (live on dev.earthgrep.com; example calls in `docs/ms3/README.md` §5)
 
 The public API: `/api/v1` exactly as `docs/ms2/api/openapi.yaml` (contract: `docs/ms2/frontend-contract.md` §4).
 Shared-password session (argon2id hash, signed HttpOnly cookie), jobs on the Redis queue with events the browser
