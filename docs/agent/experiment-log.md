@@ -39,7 +39,9 @@ Spend so far: $21.01 (incl. the 5 Nov rule-only run and smoke tests).
 
 Problem: IGN pixelates nuclear and military sites; Haiku reads the patch as the ground. Change: one paragraph in
 `v2/prompts/check_system.md` (a censored patch at a sensitive site is evidence for it: likely_yes, seen limited,
-reason "censored: ..."; at a non-sensitive thing it is likely_no).
+reason "censored: ..."; at a non-sensitive thing it is likely_no). If Haiku still says unsure on a censored chip of a
+trusted-source example (OSM, Wikidata, geocoded place), code labels it likely_yes (`checking.lenient`, like the
+existing coarse-image rule): the source vouches for it and no second, wider look is spent.
 Offline test (R0, `check_calibration` on French nuclear and military sites, old vs new prompt): pending.
 Bench (R1): pending. Decision: pending.
 
