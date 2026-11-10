@@ -390,7 +390,6 @@ async def change_scan(
     info = ChangeInfo(
         direction=direction, line_from=line_from, line_to=line_to, exact=st.exact, mode=st.mode,
         examples_dropped=len(found.dropped), was=was.handle if was else None, was_min=was_min,
-        was_year=was.year if was else None,
     )  # fmt: skip
     return RoundScan(
         direction=q, sites=sites, stats=stats, warnings=warnings, change=info, example_ids=found.kept,
