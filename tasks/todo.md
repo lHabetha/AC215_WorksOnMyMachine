@@ -102,7 +102,10 @@ Numbers and decisions live in `docs/agent/experiment-log.md` (one row per run, o
 - [x] SEED 8x2 run `seeds` (W&B pnh06zs9, $4.78): example acceptance doubled on the hard concepts, shown precision
       within the spread; no bisect needed. Prompt v2 rerun `censorv2` (W&B de3wfnyp, $2.01): kept.
 - [x] D38, CONTEXT v8, READMEs, lessons
-- [ ] Final 20x3 `final` (W&B ts41ry2p, cap $18), `compare baseline final`, log row, PR `agent/seeds` (stacked on #260)
+- [x] Three `all_*` recall queries (Luca): truth copied from the base queries, set_scope doc change so "all" sets 500
+      (tested: all_golf_ma recall 0.21 -> 0.63 at 250 shown)
+- [ ] Final 23x3 `final` (W&B lj7l03bx, cap $20; the first attempt ts41ry2p was cancelled after 3 rows to add the
+      recall queries), `compare baseline final`, log row, PR `agent/seeds` (stacked on #260)
 
 Review (8 Nov): ruff, format, ty and the agents suite pass; dry run of `quality.score` on a real v2 message played on
 the fakes (100 results, 80 shown, examples via the chat-detail fallback) gives the expected hits / recall. Not

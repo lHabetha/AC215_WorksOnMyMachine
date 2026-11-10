@@ -25,7 +25,7 @@ Macro means skip the rows that show nothing (precision undefined), so a run that
 punished in P; the per-query tables give the mean number of places shown. *The baseline rows were scored before
 R-ceil existed; its value uses the held-out count of the one rescored repeat.
 
-Spend so far: $21.01 before this phase (incl. the 5 Nov rule-only run and smoke tests); R0 $0.5; seeds $4.78; censorv2 $2.01; a cancelled first `final` run (3 rows, $0.46) and one `all_golf_ma` test ($0.14) that showed "All ..." kept potential_results at 100 before the set_scope doc change.
+Spend so far: $21.01 before this phase (incl. the 5 Nov rule-only run and smoke tests); R0 $0.5; seeds $4.78; censorv2 $2.01; a cancelled first `final` run (3 rows, $0.46) and two `all_golf_ma` tests ($0.14 before and $0.26 after the set_scope doc change).
 
 ## Baseline readings (9 Nov)
 
@@ -109,6 +109,15 @@ Problem: 2 km chip cap around the centroid. Change: `CHIP_MAX_M` / `MAX_SIZE_M` 
 pixel; the coarse-image cap still applies).
 Bench (`seeds`, with E1 and E2): not separable from E2 in this run. airports_co's accepted examples now include
 the large fields (Colorado Air and Space Port was rejected at 2 km). Decision: kept with E2.
+
+### Recall queries: "All x in y" (three `all_*` queries, Luca 10 Nov)
+
+Three queries ask for every match on concepts whose search works: all_golf_ma, all_solar_es_ext, all_cemetery_ri
+(same truth as the base query). A $0.14 test showed the agent kept the default 100 and offered to raise it, so the
+set_scope tool doc now says "all", "every" or a number in the request sets `potential_results` (77e3e02). Test row
+after that change (all_golf_ma, $0.26, 2.3 min): 500 results, 319 labelled yes-ish, **250 shown** (the show tool's
+cap; the export carries all 500), P 0.94, R 0.63 (base query at 100: 0.21), ceiling 0.81. So with "all" the recall
+ceiling is set by the 250-place show cap, not by k.
 
 ### Loop collapse (seen, not fixed)
 
