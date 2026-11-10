@@ -1,4 +1,5 @@
-"""The quality benchmark's queries (D35): 20 new searches, each with the OSM truth it is scored against.
+"""The quality benchmark's queries (D37): 20 new searches plus 3 "All x in y" recall queries, each with the OSM truth it
+is scored against.
 
     uv run python -u scripts/bench.py run https://luka.earthgrep.com --email ... --prompts bench_queries [--core]
     uv run python scripts/bench.py truth            # on the lab VM: builds scripts/truth/ from PostGIS
@@ -6,7 +7,8 @@
 Every query is its own chat (one message, kind results). TRUTH gives the region and tags whose OSM objects are the
 truth (scripts/truth/<name>.geojson.gz, frozen with manifest.json); CORE is the cheap subset for iteration (8 queries
 x 2 repeats is about $2.5). US and EU regions, the documented weak cases (solar in Texas, airports, campgrounds,
-quarries, military) and the high-security case (nuclear plants in France, national orthophotos). Tags follow
+quarries, military), the high-security case (nuclear plants in France, national orthophotos) and three recall queries
+(`all_*`: the same truth as the base query, the agent asked for every match, so up to 500 results). Tags follow
 earthgrep_tools.__main__ CONCEPTS and scope_osm THEMES; feature counts are in the manifest once built.
 """
 
@@ -45,6 +47,12 @@ QUERIES: list[tuple[str, str, str, tuple[str, ...], float, float]] = [
     ("prison_tx", "prisons in Texas", "US-TX", ("amenity=prison",), 20_000, 150),
     ("wastewater_nj", "wastewater treatment plants in New Jersey", "US-NJ", ("man_made=wastewater_plant",), 5_000, 150),
     ("datacenter_va", "data centers in Virginia", "US-VA", ("building=data_center", "telecom=data_center"), 2_000, 150),
+    # Recall queries (Luca, 10 Nov): "All x in y" asks the agent for every match, so it raises potential_results to
+    # its maximum of 500 (set_scope); the base query asks for the default 100. Same truth as the base query, on the
+    # concepts whose search works (baseline precision >= 0.74) and whose truth fits in 500 results.
+    ("all_golf_ma", "All golf courses in Massachusetts", "US-MA", ("leisure=golf_course",), 50_000, 150),
+    ("all_solar_es_ext", "All solar farms in Extremadura, Spain", "ES-Extremadura", SOLAR, 50_000, 150),
+    ("all_cemetery_ri", "All cemeteries in Rhode Island", "US-RI", ("landuse=cemetery",), 5_000, 150),
 ]  # fmt: skip
 
 CORE = frozenset(

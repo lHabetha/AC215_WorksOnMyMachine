@@ -77,8 +77,8 @@ and password: that makes you the admin. Then you can invite others from the app.
 (`src/agents/earthgrep_agents/v2/evals/rules.py`), and keeps every run in its own directory,
 `bench-runs/<Boston time>-<build>[-label]` with `run.json` and `results.jsonl` (pass/fail, time, cost, tools, final
 text and all job events per prompt). Two prompt sets: `live_prompts` (the 15 CP3 prompts: follow-ups, routing, files)
-and `bench_queries` (D37: 20 new searches scored for **precision of the shown places and recall against frozen OSM
-truth**; `--core` is the cheap subset of 8, and `--only golf_ma solar_tx airports_co quarry_vt nuclear_fr
+and `bench_queries` (D37: 20 new searches plus 3 `all_*` recall queries that ask for every match, so up to 500
+results, scored for **precision of the shown places and recall against frozen OSM truth**; `--core` is the cheap subset of 8, and `--only golf_ma solar_tx airports_co quarry_vt nuclear_fr
 military_nv military_fr_ges prison_tx` is the SEED set of the seed-finding work, D38). The agent is not deterministic,
 so repeat prompts and compare runs; every run and its decision goes in `docs/agent/experiment-log.md`.
 

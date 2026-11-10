@@ -25,6 +25,48 @@
    "aeroway=aerodrome"
   ]
  },
+ "all_cemetery_ri": {
+  "built": "2026-11-08T14:58:31.483468-05:00",
+  "count": 707,
+  "match_m": 150,
+  "min_area_m2": 5000,
+  "osm_import": "2026-10-31T21:23:06Z",
+  "region": "US-RI",
+  "same_as": "cemetery_ri",
+  "sha256": "5d3d688edfa624e6fc2279f5df7eb711f0b119500df555575344474ff39ea113",
+  "small": 558,
+  "tags": [
+   "landuse=cemetery"
+  ]
+ },
+ "all_golf_ma": {
+  "built": "2026-11-08T14:58:07.252196-05:00",
+  "count": 359,
+  "match_m": 150,
+  "min_area_m2": 50000,
+  "osm_import": "2026-10-31T21:23:06Z",
+  "region": "US-MA",
+  "same_as": "golf_ma",
+  "sha256": "f8e1dd9021d80244733dbc55fc9ce8da7890f8b82b41764fc833b9a701a2e2c1",
+  "small": 19,
+  "tags": [
+   "leisure=golf_course"
+  ]
+ },
+ "all_solar_es_ext": {
+  "built": "2026-11-08T14:58:08.574503-05:00",
+  "count": 351,
+  "match_m": 150,
+  "min_area_m2": 50000,
+  "osm_import": "2026-10-31T21:23:06Z",
+  "region": "ES-Extremadura",
+  "same_as": "solar_es_ext",
+  "sha256": "f79ea6a8cb4a9c2c1ca4a9d83579638273f6930a7e513e299526c8f765c2bcc4",
+  "small": 102,
+  "tags": [
+   "power=plant,plant:source=solar"
+  ]
+ },
  "camp_fr_cvl": {
   "built": "2026-11-08T14:58:09.485077-05:00",
   "count": 275,
