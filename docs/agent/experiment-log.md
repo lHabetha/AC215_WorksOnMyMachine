@@ -17,12 +17,13 @@ moves a query by more than that query's spread over the repeats (about 0.1; 0.3�
 | 9 Nov | baseline-r2 | 8bb624b | 20 x 3 | none | 0.50 | 0.12 | 0.28 | 0.79 | 2.3 | 0.25 | reference |
 | 9 Nov | baseline-r2, SEED rows | 8bb624b | SEED x 3 | none | 0.52 | 0.06 | 0.47* | 0.76 | 2.8 | 0.30 | reference |
 | 10 Nov | seeds | 301347e | SEED x 2 | E1 + E1b + E1c + E2 + E3 (prompt v1) | 0.45 | 0.07 | 0.34 | 0.72 | 3.4 | 0.30 | all, see E1–E3 |
+| 10 Nov | censorv2 | e556cf5 | nuclear_fr, military_nv, military_fr_ges x 2 | E1 prompt v2 | 0.34 | 0.03 | 0.63 | 0.58 | 4.6 | 0.33 | v2, see E1 |
 
 Macro means skip the rows that show nothing (precision undefined), so a run that collapses more often is not
 punished in P; the per-query tables give the mean number of places shown. *The baseline rows were scored before
 R-ceil existed; its value uses the held-out count of the one rescored repeat.
 
-Spend so far: $21.01 before this phase (incl. the 5 Nov rule-only run and smoke tests); R0 $0.5; seeds $4.78.
+Spend so far: $21.01 before this phase (incl. the 5 Nov rule-only run and smoke tests); R0 $0.5; seeds $4.78; censorv2 $2.01.
 
 ## Baseline readings (9 Nov)
 
@@ -77,7 +78,13 @@ save budget and would be bisected only on a regression). Examples accepted, base
 The seed problem is fixed on nuclear_fr (Penly, Gravelines, Chinon and the other censored plants are now accepted as
 "censored: ..."), but what is shown did not improve: with 18 good examples the 40 m search still returns industrial
 estates and ports (P 0.03, 34 shown, 1 hit; the second repeat showed nothing). That is the embedding at 40 m, not
-the seeds (held-out is 2 plants, so recall says nothing here). Decision: kept (prompt v2, below, replaces v1).
+the seeds (held-out is 2 plants, so recall says nothing here).
+Bench of prompt v2 (`censorv2`, the three censored queries x 2, $2.01; the macro row above is over these three slow
+queries only, so its time and P-yes are not comparable with the SEED rows): nuclear_fr examples accepted 38 % / 35 %
+(v1) -> 53 % / 52 % (16 of 30, 25 of 48), "censored:" examples accepted 11 / 9 -> 11 / 18; military_fr_ges 25 % /
+23 % -> 20 % / 28 %, military_nv 10 % / 21 % -> 12 % / 6 %. Shown precision per repeat: nuclear_fr 0.33, 0 (3 and 1
+shown; the agent fell back to 320 m and still found industrial sites), military_nv 0.59, 0.08 (baseline 0–0.92),
+military_fr_ges 0.24, 0.80 (baseline 0.33–0.83). Nothing beyond the spread. Decision: kept, v2 replaces v1.
 
 ### E2 size-ranked OSM candidates (find_examples)
 

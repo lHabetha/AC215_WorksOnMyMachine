@@ -99,9 +99,10 @@ Numbers and decisions live in `docs/agent/experiment-log.md` (one row per run, o
 - [x] E2 OSM candidates nearest the card's typical size (3x pool), E3 chips up to 4 km, E4 recall ceiling in the bench
 - [x] Tests, ruff, make check; pushed; deployed 301347e to luka (10 Nov 15:45 UTC)
 - [x] R0: old vs new checker prompt on FR nuclear/military (check_calibration in the agents container, $0.5; prompt v2 kept)
-- [ ] SEED 8x2 run `seeds` (W&B pnh06zs9), compare with the baseline's SEED rows; bisect by deploying an earlier
-      commit only if a query regresses
-- [ ] Final 20x3, `compare baseline final`, log + D38 + CONTEXT status line, PR `agent/seeds` (stacked on #260)
+- [x] SEED 8x2 run `seeds` (W&B pnh06zs9, $4.78): example acceptance doubled on the hard concepts, shown precision
+      within the spread; no bisect needed. Prompt v2 rerun `censorv2` (W&B de3wfnyp, $2.01): kept.
+- [x] D38, CONTEXT v8, READMEs, lessons
+- [ ] Final 20x3 `final` (W&B ts41ry2p, cap $18), `compare baseline final`, log row, PR `agent/seeds` (stacked on #260)
 
 Review (8 Nov): ruff, format, ty and the agents suite pass; dry run of `quality.score` on a real v2 message played on
 the fakes (100 results, 80 shown, examples via the chat-detail fallback) gives the expected hits / recall. Not
