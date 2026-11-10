@@ -21,7 +21,8 @@ the held-out OSM truth in --truth-dir (earthgrep_agents.v2.evals.quality), run.j
 version (manifest sha) and the local checkout's prompt version. `truth` builds the truth files from PostGIS
 (EARTHGREP_OSM_DSN; the lab VM reaches it), `spend` sums the cost of every run in --dir against the budget, and
 --wandb opens a live W&B run before the first prompt and logs each prompt as it finishes (scripts/bench_wandb.py
-also uploads a finished run directory on its own).
+also uploads a finished run directory on its own). Every run and what it decided is logged in
+docs/agent/experiment-log.md.
 """
 
 import argparse

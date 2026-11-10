@@ -98,7 +98,7 @@ Numbers and decisions live in `docs/agent/experiment-log.md` (one row per run, o
 - [x] E1 censored-imagery rule (checker prompt) + E1b lenient censored examples + E1c one wider look when unsure
 - [x] E2 OSM candidates nearest the card's typical size (3x pool), E3 chips up to 4 km, E4 recall ceiling in the bench
 - [x] Tests, ruff, make check; pushed; deployed 301347e to luka (10 Nov 15:45 UTC)
-- [ ] R0: old vs new checker prompt on FR nuclear/military (check_calibration in the agents container, ~$1)
+- [x] R0: old vs new checker prompt on FR nuclear/military (check_calibration in the agents container, $0.5; prompt v2 kept)
 - [ ] SEED 8x2 run `seeds` (W&B pnh06zs9), compare with the baseline's SEED rows; bisect by deploying an earlier
       commit only if a query regresses
 - [ ] Final 20x3, `compare baseline final`, log + D38 + CONTEXT status line, PR `agent/seeds` (stacked on #260)

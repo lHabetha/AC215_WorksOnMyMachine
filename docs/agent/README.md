@@ -20,9 +20,9 @@ Golf courses in Massachusetts, as the scripted model and the laptop end-to-end t
 | 2 | loop | a fresh model conversation: system prompt, earlier messages as text, one line per search (`s1 … · 40 m · 2025`) | `agent_steps` (model call), `llm_calls` |
 | 3 | `set_scope(search_id="new")` | opens search `s1`: region, 40 m or 320 m, expected and potential results (100), `search_possible` | `searches`, `scopes` |
 | 3b | `set_polygon` | for anything that is not a whole region (a county, national parks, near the coast): builds the area and stores it as a mask in the search service | `scopes`, search service `/v1/scopes` |
-| 4 | `find_examples` | OSM with the best tag (then Wikidata, then the web); Haiku checks each example on an outlined image | `places` (origin example), `labels` |
+| 4 | `find_examples` | OSM with the best tag (then Wikidata, then the web), the candidates nearest the card's typical size (D38); Haiku checks each example on an outlined image | `places` (origin example), `labels` |
 | 5 | `search(type="initial")` | mean of the accepted examples (≥ 3), scanned at `max(0.6 % of cells, n)` by the search service | `rounds`, `results`, `places` |
-| 6 | `check` | Haiku scores every potential result from −1 to +1; code caps coarse images and diagnoses found vs expected | `labels`, `check_result` events |
+| 6 | `check` | Haiku scores every potential result from −1 to +1 on chips up to 4 km; a censored patch at a sensitive site counts for it (D38); code caps coarse images and diagnoses found vs expected | `labels`, `check_result` events |
 | 7 | `search(type="refine")` | optional: anchored LR fitted and scanned on the search box (`/v1/lr`), only new places get checked | `rounds` (65-number direction), `results` |
 | 8 | `show` | sends a round's results to the app with a filter (default hides only "sure no"; at most 250) | `show` event, `messages` |
 | 9 | loop | final message: scope and resolution, what changed, or why it cannot answer; kind = results, reply, question or cant_answer | `messages.kind`, `final` event |

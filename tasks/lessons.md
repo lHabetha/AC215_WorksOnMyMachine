@@ -1,0 +1,27 @@
+
+## 20 Oct 2026, MS2 deck
+- Luca reworked the "what it is" slide: steps on the left, bullets on the right, plain-language flow (LLM finds examples, averaged, top 100 returned, Haiku checks). Lesson: on an overview slide, order the bullets as the pipeline runs and drop meta-claims ("no foundation model is trained") in favour of what happens to a query.
+- Avoid repo jargon ("merged into sites") on slides; say it in plain words and keep the term for Q&A.
+- `conda run -n claude python - <<EOF` does not receive the heredoc; write the script to a file or use sed/Edit.
+
+## 9 Nov 2026, baseline crash
+- A long run writes every result to disk the moment it exists (append to results.jsonl, run.json before the first
+  prompt) and can be resumed. The first baseline kept 45 rows ($11) in memory and lost them to one exception.
+- A poll loop never indexes a response body without checking its shape; a 500 (Redis restarting) is a transient
+  outage to wait out, with a cap, not a crash. Transport errors (connection refused) count the same way.
+- No helper `.py` files in a directory Python runs from: `~/inspect.py` on the VM shadowed the stdlib `inspect`
+  module and broke every `python` there. Scratch scripts go under /tmp/<dir>, run with `python -I`.
+- `aws login` on a Mac with several Google accounts: the console must be open in the same browser window first
+  (team portal, Continue with Google); a stale session from another Identity Center instance gives 400s until the
+  AWS site data is cleared (`chrome://settings/content/all`, search aws).
+- The lab's Redis has no maxmemory and a tool cache of 60k strings (4 GB) with no eviction; the kernel kills it at
+  ~4 GB on the 8 GB VM. Check `info memory` before a long run.
+
+## 10 Nov 2026, seed runs
+- `bench.py run` defaults to the live prompt set: a `--only` name from `bench_queries` matches nothing without
+  `--prompts bench_queries`, and the run quietly writes an empty directory. Always pass the prompt module.
+- `pytest ... | tail` hides the exit code; a failing test was committed that way. Run pytest alone or `set -o pipefail`.
+- Multi-line python inside an SSM command's quotes is joined into one line. Base64-encode the `.py`, decode on the VM
+  and run it with `python3 -I`.
+- The scorer counts the last `show` event only, examples never: an agent that auto-shows a late refine round whose
+  results Haiku all rejected scores shown = 0 even when an earlier round had 50 good places (military_nv, prison_tx).

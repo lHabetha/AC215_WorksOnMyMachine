@@ -503,3 +503,31 @@ and [`agent/multiyear.md`](agent/multiyear.md):
 - Known limits: OSM under-tags new solar farms and many quarries, so precision is a floor (unmatched shown places are
   kept per row for spot checks); the agent is not deterministic, so `compare` marks changes within the repeats'
   spread with `~`; PostGIS and the search box are reachable only from the lab VM, so truth is built there.
+
+## D38. Seed finding: censored imagery is evidence, OSM candidates picked by size, chips up to 4 km [decision, 10 Nov 2026 (Luca)]
+
+- The baseline (D37, `docs/agent/experiment-log.md`) showed the seed problem upstream of the search: on the hard
+  concepts Haiku accepted few examples (military NV 7 of 152, military FR 4 of 120, nuclear FR 11 of 45, prisons TX
+  15 of 59) for three reasons seen in the events: French IGN pixelates sensitive sites and Haiku read the mosaic as
+  rubble or housing; OSM candidates were a random sample (motor pools, range parcels, grass strips); chips were at
+  most 2 km wide, so a 7.6 km airport outline showed farmland at its centre.
+- Censored imagery (E1): the checker's system prompt says what censoring looks like and that at a sensitive kind of
+  thing (nuclear plant, military site, prison, some airports) a censored patch with fitting surroundings is
+  `likely_yes`, seen `limited`, reason "censored: ..."; without such surroundings `unsure`, never `sure_no`; at a
+  non-sensitive thing `likely_no`. When Haiku is still unsure on a censored chip, code looks once more at twice the
+  width (`AGENT_CHECK_CENSORED_RETRY`, on by default; the blurry case may take longer, Luca 10 Nov), and an
+  unsure trusted-source example on censored imagery is accepted like one on coarse imagery (`checking.lenient`).
+  Offline (R0, 19 nuclear and 16 military OSM polygons as polygons and as points): real sites labelled yes
+  7/3/3/1 -> 12/7/5/5, look-alikes yes 0 of 44 both times.
+- OSM candidates (E2): `find_examples` asks the source for three times the candidates and keeps the ones whose
+  outline is nearest the concept card's `typical_size_m` (log scale; points after polygons). Wikidata and web places
+  are unchanged.
+- Chips (E3): `CHIP_MAX_M` and the imagery tool's `MAX_SIZE_M` 2,000 -> 4,000 m (1,024 px, 3.9 m per pixel; the
+  coarse-image cap still applies).
+- Measured on the SEED set (8 queries x 2, $4.78): example acceptance doubled on every hard concept (nuclear FR 24 %
+  -> 37 %, military FR 3 % -> 24 %, military NV 5 % -> 15 %, prisons 25 % -> 52 %, airports CO 33 % -> 47 %); shown
+  precision moved within each query's spread; 2.8 -> 3.4 min per prompt, cost unchanged. Kept, all three.
+- Not fixed, seen: with good examples the 40 m search still returns industrial estates for French nuclear plants and
+  schools for prisons (the embedding, not the seeds); the agent's last auto-show can be a refine round Haiku fully
+  rejected, so nothing is shown although an earlier round was good (loop policy, next). k (potential results) stays
+  as it is (Luca): the recall ceiling column (E4, `recall_ceiling = shown / held-out`) makes that limit visible.

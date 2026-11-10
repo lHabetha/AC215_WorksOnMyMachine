@@ -78,7 +78,9 @@ and password: that makes you the admin. Then you can invite others from the app.
 `bench-runs/<Boston time>-<build>[-label]` with `run.json` and `results.jsonl` (pass/fail, time, cost, tools, final
 text and all job events per prompt). Two prompt sets: `live_prompts` (the 15 CP3 prompts: follow-ups, routing, files)
 and `bench_queries` (D37: 20 new searches scored for **precision of the shown places and recall against frozen OSM
-truth**; `--core` is the cheap subset of 8). The agent is not deterministic, so repeat prompts and compare runs.
+truth**; `--core` is the cheap subset of 8, and `--only golf_ma solar_tx airports_co quarry_vt nuclear_fr
+military_nv military_fr_ges prison_tx` is the SEED set of the seed-finding work, D38). The agent is not deterministic,
+so repeat prompts and compare runs; every run and its decision goes in `docs/agent/experiment-log.md`.
 
 Once, on the VM (as `ubuntu`; the root checkout at `/opt/earthgrep/lab/repo` is not writable for you and its `.env`
 is root-only, so work in your own clone):

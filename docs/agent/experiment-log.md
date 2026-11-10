@@ -15,9 +15,14 @@ moves a query by more than that query's spread over the repeats (about 0.1; 0.3�
 | date | run | build | set | change | P | R | R-ceil | P-yes | min/prompt | $/prompt | kept |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 9 Nov | baseline-r2 | 8bb624b | 20 x 3 | none | 0.50 | 0.12 | 0.28 | 0.79 | 2.3 | 0.25 | reference |
-| 9 Nov | baseline-r2, SEED rows | 8bb624b | SEED x 3 | none | 0.48 | 0.06 | 0.36 | 0.82 | 2.8 | 0.30 | reference |
+| 9 Nov | baseline-r2, SEED rows | 8bb624b | SEED x 3 | none | 0.52 | 0.06 | 0.47* | 0.76 | 2.8 | 0.30 | reference |
+| 10 Nov | seeds | 301347e | SEED x 2 | E1 + E1b + E1c + E2 + E3 (prompt v1) | 0.45 | 0.07 | 0.34 | 0.72 | 3.4 | 0.30 | all, see E1–E3 |
 
-Spend so far: $21.01 (incl. the 5 Nov rule-only run and smoke tests).
+Macro means skip the rows that show nothing (precision undefined), so a run that collapses more often is not
+punished in P; the per-query tables give the mean number of places shown. *The baseline rows were scored before
+R-ceil existed; its value uses the held-out count of the one rescored repeat.
+
+Spend so far: $21.01 before this phase (incl. the 5 Nov rule-only run and smoke tests); R0 $0.5; seeds $4.78.
 
 ## Baseline readings (9 Nov)
 
@@ -57,19 +62,51 @@ polygons and the same places as points; look-alikes (gas and coal plants, indust
 v1 still read the IGN mosaic as "quarry-like", "rubble", "pale blocks"; v2 describes the mosaic (uniform blocks,
 hard straight edges, no roads or shadows of its own) and names what it is not. Kept: v2. The remaining nuclear
 misses are chips where the whole image is pixelated or the point lands beside the plant.
-Bench (R1): pending. Decision: pending.
+Bench: the `seeds` run (10 Nov, prompt v1 + E1b + E1c, with E2 and E3 in the same build; E1–E3 were run together to
+save budget and would be bisected only on a regression). Examples accepted, baseline rescored repeat -> seeds repeats:
+
+| query | baseline | seeds #0 | seeds #1 | "censored:" examples accepted |
+|---|---|---|---|---|
+| nuclear_fr | 11 of 45 (24 %) | 18 of 47 (38 %) | 17 of 48 (35 %) | 2 -> 11, 9 |
+| military_fr_ges | 4 of 120 (3 %) | 14 of 55 (25 %) | 14 of 60 (23 %) | 0 -> 1, 0 |
+| military_nv | 7 of 152 (5 %) | 10 of 100 (10 %) | 21 of 100 (21 %) | 0 -> 1, 0 |
+| prison_tx | 15 of 59 (25 %) | 23 of 49 (47 %) | 34 of 59 (58 %) | 0 |
+| airports_co | 29 of 87 (33 %) | 29 of 60 (48 %) | 23 of 50 (46 %) | 0 |
+| golf_ma, quarry_vt | 20 of 20, 27 of 30 | 20 of 20, 28 of 30 | same | 0 |
+
+The seed problem is fixed on nuclear_fr (Penly, Gravelines, Chinon and the other censored plants are now accepted as
+"censored: ..."), but what is shown did not improve: with 18 good examples the 40 m search still returns industrial
+estates and ports (P 0.03, 34 shown, 1 hit; the second repeat showed nothing). That is the embedding at 40 m, not
+the seeds (held-out is 2 plants, so recall says nothing here). Decision: kept (prompt v2, below, replaces v1).
 
 ### E2 size-ranked OSM candidates (find_examples)
 
 Problem: random OSM sample with no size filter. Change: ask for 3x the candidates and keep the ones whose outline size
 is nearest the concept card's typical size; points after polygons.
-Bench (R2): pending. Decision: pending.
+Bench (`seeds`, with E1 and E3): example acceptance rose on every hard concept (table under E1): military_nv 5 % ->
+10–21 % (3,000 m typical: ranges and bases instead of motor pools and range parcels), military_fr_ges 3 % -> 24 %,
+prison_tx 25 % -> 52 %, airports_co 33 % -> 47 %. Shown precision per query, baseline mean (min–max over 3) -> seeds
+mean (over 2): golf_ma 0.89 -> 0.93, quarry_vt 0.52 -> 0.57, military_fr_ges 0.54 (0.33–0.83) -> 0.47 (0.30–0.63),
+military_nv 0.39 (0–0.92) -> 0.22 (one of two repeats showed nothing), airports_co 0.98 (one repeat; two showed
+nothing) -> 0.69 (0.38–1.0, 15 shown on average against 29), solar_tx 0.82 -> 0.66 (0.32–1.0, 1 and 19 shown),
+prison_tx 0 -> 0 (the search returns schools and industrial yards; Haiku says yes to none; a search-signal failure
+like wastewater). Every move is within that query's spread. Time per prompt 2.8 -> 3.4 min (only the kept candidates are
+checked, so the extra time is the wider chips and the second looks on censored chips); cost unchanged at $0.30. Decision: kept; the seed problem it targets is measured
+directly by example acceptance, and nothing regressed beyond its spread.
 
 ### E3 4 km chips for large outlines
 
 Problem: 2 km chip cap around the centroid. Change: `CHIP_MAX_M` / `MAX_SIZE_M` 2000 -> 4000 (1024 px, 3.9 m per
 pixel; the coarse-image cap still applies).
-Bench (R3): pending. Decision: pending.
+Bench (`seeds`, with E1 and E2): not separable from E2 in this run. airports_co's accepted examples now include
+the large fields (Colorado Air and Space Port was rejected at 2 km). Decision: kept with E2.
+
+### Loop collapse (seen, not fixed)
+
+4 of 16 seeds rows and 3 of 24 baseline rows show nothing (nuclear_fr, military_nv, prison_tx, airports_co). The
+agent's last auto-show is a late refine round whose 100 results Haiku all rejected; the scorer counts the last `show`
+only and never examples, so an earlier round with 50 good places counts for nothing. The fix is loop policy (show the
+best round, or do not replace a good round with an empty one), outside this phase.
 
 ### E4 recall ceiling in the report ($0)
 
