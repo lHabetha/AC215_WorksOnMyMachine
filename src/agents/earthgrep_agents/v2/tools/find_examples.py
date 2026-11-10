@@ -111,6 +111,7 @@ class ExampleSources(Protocol):
     async def best_gsd(self, lon: float, lat: float) -> float: ...  # sharpest imagery expected there, m per pixel
 
 
+OSM_POOL = 3  # osm: candidates asked for per example kept, so prefer_sized has a choice (E2, 10 Nov 2026)
 SMALL_THING_M = 100.0  # a thing (smallest feature, else typical size) under this is < 10 Sentinel-2 pixels
 SHARP_M = 5.0  # imagery sharper than this counts as sharp (NAIP, orthophotos, CBERS)
 COARSE_SHARE = 0.25  # small things: at most this share of a call's candidates from places with only coarse imagery
@@ -119,6 +120,23 @@ COARSE_SHARE = 0.25  # small things: at most this share of a call's candidates f
 def is_small(card: Any) -> bool:
     size = card.min_feature_m or card.typical_size_m
     return bool(size and size < SMALL_THING_M)
+
+
+def prefer_sized(places: list[Place], typical_m: float, limit: int) -> tuple[list[Place], str | None]:
+    """OSM candidates whose outline is nearest the concept's typical size first (by |ln(sqrt(area) / typical)|), then
+    places without an outline (nodes), then the first `limit`. A random OSM sample of `landuse=military` is mostly
+    motor pools and range parcels, of `aeroway=aerodrome` mostly grass strips (9 Nov baseline): the card's typical
+    size picks the ones that look like the thing. Order is kept among equals; no note when nothing was dropped."""
+    polys = sorted((p for p in places if p.area_m2), key=lambda p: abs(math.log(math.sqrt(p.area_m2 or 1) / typical_m)))
+    points = [p for p in places if not p.area_m2]
+    picked = (polys + points)[:limit]
+    if len(picked) == len(places):
+        return picked, None
+    sizes = [math.sqrt(p.area_m2) for p in picked if p.area_m2]
+    across = f", {min(sizes):.0f}-{max(sizes):.0f} m across" if sizes else ""
+    return picked, (
+        f"kept the {len(picked)} of {len(places)} OSM candidates nearest the typical size ({typical_m:g} m){across}"
+    )
 
 
 async def prefer_sharp(src: ExampleSources, places: list[Place], limit: int) -> tuple[list[Place], str | None]:
@@ -604,10 +622,16 @@ class FindExamplesTool:
         if inp.source is ExampleSource.results:
             return await self._from_results(ctx, inp, search, scope, t0)
         small = is_small(search.concept_card) and inp.source is not ExampleSource.places
-        ask = inp.model_copy(update={"limit": min(2 * inp.limit, MAX_EXAMPLES_PER_CALL)}) if small else inp
-        found, in_scope = await self._find(ctx, ask, scope)  # small things: twice the candidates to choose from
+        pool = min(2 * inp.limit, MAX_EXAMPLES_PER_CALL) if small else inp.limit  # small: twice, for prefer_sharp
+        typical = search.concept_card.typical_size_m if inp.source is ExampleSource.osm else None
+        ask = inp.model_copy(update={"limit": OSM_POOL * pool if typical else pool})  # osm: 3x, for prefer_sized
+        found, in_scope = await self._find(ctx, ask, scope)
         old = [p for p in await ctx.store.get_places(search.id) if p.origin is PlaceOrigin.example]
         new = self._new_places(search, inp.source, found.candidates, old)
+        if typical and new:
+            new, why = prefer_sized(new, typical, pool)
+            if why:
+                found.note = f"{found.note}; {why}" if found.note else why
         if small and new:
             new, why = await prefer_sharp(self._sources(ctx), new, inp.limit)
             if why:
