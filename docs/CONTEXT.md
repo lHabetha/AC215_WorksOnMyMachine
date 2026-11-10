@@ -1,5 +1,9 @@
 # EARTHGREP — shared context for the team's AI agents
 
+> **MS3 training pipeline (10 Nov 2026, D39):** a SageMaker Pipeline retrains k-means on the newest AEF year for the
+> Netherlands only (40 m, k = 4,096; toy scale), tracks it in W&B and registers the model without deploying it.
+> Code and runbook: `infra/aws/pipeline/README.md`.
+
 > **Monitoring status (5 Nov 2026, live):** Grafana monitoring (Nic, D36) runs on the data box and is open to the
 > team at https://ops.earthgrep.com behind Cloudflare Access (email allowlist; Viewer by default, listed emails
 > Admin). Separate Pulumi project `earthgrep-monitoring/prod` (CloudTrail, GuardDuty, alarms, read role, SG rule

@@ -59,8 +59,22 @@ measured with a fixed benchmark and logged to W&B, like a training run.
 
 ## 1b. Serverless training
 
-*(Filled in by the SageMaker pipeline PR: the training job, its container, instance type, how to start one run, and
-where the W&B run is.)*
+The k-means model behind the search index, retrained as a **SageMaker Training Job** (AWS's equivalent of a Vertex AI
+custom training job): step `TrainKMeans` of the pipeline in §3. Toy scale on purpose (D39): the Netherlands at 40 m
+(about 23 M cells), k = 4,096, instead of the world at k = 65,536.
+
+- Code: [`infra/aws/pipeline/steps/train.py`](../../infra/aws/pipeline/steps/train.py), spherical k-means as in
+  [`docs/ms2/model.md`](../ms2/model.md), on 2 M cells drawn with seed 0.
+- Container: AWS's scikit-learn image `sagemaker-scikit-learn:1.4-2-cpu-py3`; `steps/requirements.txt` adds wandb.
+  Instance `ml.m5.4xlarge`, billed per second, nothing runs between runs.
+- Tracking: one W&B run per training job in `earthgrep/earthgrep-kmeans` (config: k, seed, sample size, year,
+  region, git sha; the objective per iteration). The key is read from Secrets Manager
+  (`earthgrep/pipeline/WANDB_API_KEY`).
+- Output: `model.tar.gz` (`centroids.npy`, `model.json`) in `s3://earthgrep-pipeline-094028239533-usw2/models/`.
+- Reproduce one run: [`infra/aws/pipeline/README.md`](../../infra/aws/pipeline/README.md), runbook step 3
+  (`pipeline.py start`). Same data and seed give the same centroids, up to floating-point noise.
+- Measured on the 2025 data (same scripts, run by hand): 8 iterations, 110 s, objective 0.9816. Multi-GPU: not
+  applicable, the job is CPU-bound and takes minutes.
 
 ## 2. Serverless deployment
 
@@ -80,7 +94,30 @@ Details: [`infra/aws/README.md`](../../infra/aws/README.md), [`infra/aws/app/REA
 
 ## 3. ML pipeline
 
-*(Filled in by the SageMaker pipeline PR: the steps, the quality gate, how to start a run, and the yearly schedule.)*
+A **SageMaker Pipeline** (`earthgrep-kmeans-nl-40m`, the AWS equivalent of Vertex AI Pipelines), defined in
+[`infra/aws/pipeline/pipeline.py`](../../infra/aws/pipeline/pipeline.py) with the SageMaker Python SDK:
+
+```
+GetData -> ValidateData -> TrainKMeans -> Evaluate -> QualityGate -> Publish (model registry, Approved)
+                                                               \-> BelowThreshold (run fails)
+```
+
+| Step | Type | What it does |
+|---|---|---|
+| GetData | Processing | newest year in the public AEF index, every tile touching the Netherlands, 40 m cells inside the outline; 5 % held out |
+| ValidateData | Processing | 9 fixed checks (shape, masked rows, unit length, coverage of the Netherlands, ...); a failed check stops the run |
+| TrainKMeans | Training | §1b |
+| Evaluate | Processing | mean cosine of the held-out cells to their nearest centroid (measured: 0.9815) |
+| QualityGate | Condition | mean cosine >= `MinMeanCosine` (0.9), else BelowThreshold fails the run |
+| Publish | RegisterModel | a new Approved version in the model registry group `earthgrep-kmeans-nl-40m`, with `evaluation.json` attached |
+
+- Schedule: EventBridge Scheduler starts it every 1 March, 9:00 ET, with `Year = 0` (the newest year).
+- Publish only registers the model. Nothing loads it and there is no endpoint, so the live search box never
+  changes; a real release would point the search box's index build at the approved version.
+- AWS resources (bucket, role `eg-pipeline`, registry group, schedule) are a separate Pulumi project
+  `earthgrep-pipeline` ([`infra/aws/pipeline/stack/`](../../infra/aws/pipeline/stack/__main__.py)).
+- Run it, watch it, read the logs: [`infra/aws/pipeline/README.md`](../../infra/aws/pipeline/README.md). Tests:
+  `uv run pytest infra/aws/pipeline` (the steps on synthetic vectors).
 
 Why a pipeline: Google releases a new AlphaEarth year every year. Each time we pull the new layer, check it,
 retrain the k-means index, check its quality and publish it. The production world build is about 2 TB per year

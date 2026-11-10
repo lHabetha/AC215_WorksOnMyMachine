@@ -1,0 +1,96 @@
+# SageMaker pipeline: yearly k-means retraining (toy scale)
+
+AC215 MS3 items 1 (serverless training + experiment tracking) and 3 (an automated ML workflow), on AWS instead of
+Vertex AI (GCP is retired, `docs/decisions.md` D39).
+
+**What it is.** The search index is a k-means model over AlphaEarth (AEF) embeddings. Google publishes a new AEF year
+about once a year, and each new year means the same work: pull the year, check it, retrain k-means, evaluate,
+publish. This pipeline is that workflow as a SageMaker Pipeline, **at toy scale**: the Netherlands instead of the
+world, k = 4,096 instead of 65,536. The production world build (`src/index`, 4 TB) is not run this way.
+
+**What it is not.** Publish only registers the model. Nothing loads it: the live search box reads its own index from
+the data bucket and never this registry, so a run cannot change the product.
+
+```
+GetData -> ValidateData -> TrainKMeans -> Evaluate -> QualityGate -> Publish (registry, Approved)
+                                                               \-> BelowThreshold (run fails)
+```
+
+| Step | SageMaker type | Script | What it does | Output |
+|---|---|---|---|---|
+| GetData | Processing (ml.m5.4xlarge) | `steps/fetch.py` | Newest year in the public AEF index (or `Year`), every tile touching the Netherlands, 40 m overview, cells inside `netherlands.geojson` (Natural Earth), unmasked, in the tile's own UTM band; 5 % held out | `train.npy`, `holdout.npy` (int8 [n, 64]), `meta.json` |
+| ValidateData | Processing (ml.m5.xlarge) | `steps/validate.py` | 9 fixed checks: shape and type, enough cells, held-out size, counts, unit length, no masked rows, not constant, covers the Netherlands (cells x 0.0016 km² vs 37,026 km²), year | `validation.json`; a failed check fails the run |
+| TrainKMeans | Training (ml.m5.4xlarge) | `steps/train.py` | Spherical k-means (same algorithm as the index, `docs/ms2/model.md`) on 2 M cells, k = 4,096; every iteration logged to W&B | `model.tar.gz`: `centroids.npy`, `model.json` |
+| Evaluate | Processing (ml.m5.xlarge) | `steps/evaluate.py` | Mean cosine of the held-out cells to their nearest centroid, plus spread and cluster use | `evaluation.json` |
+| QualityGate | Condition | | `mean_cosine >= MinMeanCosine` (0.9) | |
+| Publish | RegisterModel | | New version in model package group `earthgrep-kmeans-nl-40m`, status Approved, `evaluation.json` attached | model package version |
+| BelowThreshold | Fail | | Stops the run with the measured value | |
+
+Parameters: `Year` (0 = newest), `K` (4096), `SampleSize` (2,000,000), `MinMeanCosine` (0.9). A yearly EventBridge
+schedule (1 March, 9:00 ET) starts it with `Year = 0`.
+
+**Measured here (10 Nov 2026, 2025 data, the same scripts on a 4-vCPU container):** 24 tiles, 23,139,219 cells
+(coverage 1.00 of the outline), every check passed; k-means stopped after 8 iterations (110 s) at objective 0.9816;
+held-out mean cosine 0.9815, 5th percentile 0.958, all 4,096 clusters used.
+
+Where things live: bucket `earthgrep-pipeline-094028239533-usw2` (`code/`, `models/earthgrep-kmeans-nl-40m/<job>/`,
+run data under `earthgrep-kmeans-nl-40m/<run>/`, deleted after 30 days); logs in CloudWatch under
+`/aws/sagemaker/ProcessingJobs` and `/aws/sagemaker/TrainingJobs`; W&B project `earthgrep/earthgrep-kmeans`.
+Rough cost per run: under $1 (about 40 instance-minutes, list prices).
+
+## Runbook (Mac, Earthgrep admin login)
+
+Run from the repo checkout. The SageMaker SDK v2 does not install on the workspace's Python 3.14, so pipeline.py runs
+under Python 3.12 through uv.
+
+```bash
+cd "$HOME/Documents/Master/Class/AC 215 Advanced Practical Data Science/Project/WorksOnMyMachine"
+aws login --profile earthgrep-mgmt          # on its own; it swallows the rest of a paste
+```
+
+1. AWS resources, once (own Pulumi project; owns nothing of the main `earthgrep` stack, so a plain `up` is safe):
+
+   ```bash
+   source infra/aws/common.sh && pulumi login "$PULUMI_BACKEND_URL"
+   cd infra/aws/pipeline/stack
+   pulumi stack init prod --secrets-provider "awskms://alias/earthgrep-pulumi?region=us-west-2"   # once
+   pulumi up                                  # 12 resources: bucket (+4 settings), 2 roles (+2 policies), registry group, secret, schedule
+   cd -
+   ```
+
+2. W&B key, once (W&B / CoreWeave Forge: user settings -> API keys; your account must be in the `earthgrep` team):
+
+   ```bash
+   infra/aws/put-secret.sh pipeline/WANDB_API_KEY      # paste, input hidden
+   ```
+
+   Without a key the training still runs; it then logs to CloudWatch only.
+
+3. Create or update the pipeline, start a run, watch it:
+
+   ```bash
+   SDK="uv run --no-project --python 3.12 --with sagemaker==2.257.7 python infra/aws/pipeline/pipeline.py"
+   $SDK upsert
+   $SDK start --wait          # about 20-30 min; prints the step table at the end
+   $SDK status                # the latest run's steps, any time
+   ```
+
+The pipeline graph and the registered model are in SageMaker Studio (Pipelines, Models -> Registered models), which
+needs a Studio domain (console: SageMaker AI -> Domains -> Set up for single user). The same facts without Studio:
+`$SDK status`, and `aws sagemaker list-model-packages --model-package-group-name earthgrep-kmeans-nl-40m`.
+
+## Develop
+
+```bash
+uv run pytest infra/aws/pipeline                     # unit tests of the steps on synthetic vectors
+cd infra/aws/pipeline/steps && python fetch.py --max-tiles 2 --work /tmp/aef --out /tmp/aef/data   # real data
+uv run --no-project --python 3.12 --with sagemaker==2.257.7 --with moto \
+  python infra/aws/pipeline/pipeline.py definition   # the pipeline JSON, no AWS login (moto fakes S3)
+```
+
+The steps run in AWS's scikit-learn container (`1.4-2`), so they use only numpy plus `steps/requirements.txt` and
+cannot import `earthgrep`; `steps/aefio.py` repeats the few lines of `earthgrep.aef` they need. `ruff.toml` here keeps
+them Python 3.9-compatible.
+
+The AlphaEarth Foundations Satellite Embedding dataset is produced by Google and Google DeepMind. (CC-BY 4.0)
+Netherlands outline: Natural Earth (public domain).
