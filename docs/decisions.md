@@ -504,7 +504,7 @@ and [`agent/multiyear.md`](agent/multiyear.md):
   kept per row for spot checks); the agent is not deterministic, so `compare` marks changes within the repeats'
   spread with `~`; PostGIS and the search box are reachable only from the lab VM, so truth is built there.
 
-## D38. Seed finding: censored imagery is evidence, OSM candidates picked by size, chips up to 4 km [decision, 10 Nov 2026 (Luca)]
+## D38. Seed finding: censored imagery is evidence, chips up to 4 km; picking OSM candidates by size rejected [decision, 10 Nov 2026 (Luca)]
 
 - The baseline (D37, `docs/agent/experiment-log.md`) showed the seed problem upstream of the search: on the hard
   concepts Haiku accepted few examples (military NV 7 of 152, military FR 4 of 120, nuclear FR 11 of 45, prisons TX
@@ -519,11 +519,12 @@ and [`agent/multiyear.md`](agent/multiyear.md):
   unsure trusted-source example on censored imagery is accepted like one on coarse imagery (`checking.lenient`).
   Offline (R0, 19 nuclear and 16 military OSM polygons as polygons and as points): real sites labelled yes
   7/3/3/1 -> 12/7/5/5, look-alikes yes 0 of 44 both times.
-- OSM candidates (E2): `find_examples` asks the source for three times the candidates and keeps the ones whose
-  outline is nearest the concept card's `typical_size_m` (log scale; points after polygons). **Off by default**
-  (`AGENT_EXAMPLES_SIZED`): the final run lost precision beyond the spread on datacenter_va (0.49 -> 0.27) and
-  solar_ma (0.78 -> 0.71), and a bisect with it off brought both and quarry_vt back to the baseline. Picking by size
-  makes the examples deterministic and all of one size; the random sample's spread of sizes was a feature.
+- OSM candidates (E2), **rejected**: `find_examples` asked the source for three times the candidates and kept the
+  ones whose outline is nearest the concept card's `typical_size_m` (log scale; points after polygons). The final
+  run lost precision beyond the spread on datacenter_va (0.49 -> 0.27) and solar_ma (0.78 -> 0.71), and a bisect
+  with it off brought both and quarry_vt back to the baseline. Picking by size makes the examples deterministic and
+  all of one size; the random sample's spread of sizes was a feature. It ran behind `AGENT_EXAMPLES_SIZED` (off)
+  until 11 Nov and was then removed before the merge to `main`; the code is in commit e89d8cb.
 - Chips (E3): `CHIP_MAX_M` and the imagery tool's `MAX_SIZE_M` 2,000 -> 4,000 m (1,024 px, 3.9 m per pixel; the
   coarse-image cap still applies).
 - Measured on the SEED set (8 queries x 2, $4.78): example acceptance doubled on every hard concept (nuclear FR 24 %

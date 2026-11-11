@@ -40,13 +40,13 @@ Runs: baseline `tpbqua49`, seeds `pnh06zs9`, censorv2 `de3wfnyp`, final `lj7l03b
 
 ## What changed in the agent
 
-Seven changes were tried. Six are on; one was measured and turned off.
+Seven changes were tried. Six are on; one was measured, turned off and removed.
 
 | # | change | where | evidence | state |
 |---|---|---|---|---|
 | 1 | Censored imagery counts as evidence at sensitive sites (checker prompt v2, one wider second look, lenient for trusted-source examples) | `v2/prompts/check_system.md`, `v2/checker.py`, `v2/tools/checking.py` | Accepted examples: nuclear FR 24 % to 53 %, military FR 3 % to about 20 %; look-alikes accepted 0 of 44 | on |
 | 2 | Image chips up to 4 km wide for large outlines (was 2 km) | `chips.py`, `imagery.py` | Large airports and bases are now accepted as examples; measured together with 1 | on |
-| 3 | OSM example candidates picked nearest the concept's typical size | `v2/tools/find_examples.py` | Lowered precision on solar MA (0.78 to 0.71) and data centers VA (0.49 to 0.27); off restores both | **off** (`AGENT_EXAMPLES_SIZED`) |
+| 3 | OSM example candidates picked nearest the concept's typical size | `v2/tools/find_examples.py` | Lowered precision on solar MA (0.78 to 0.71) and data centers VA (0.49 to 0.27); off restores both | **removed** (code in commit e89d8cb) |
 | 4 | "All x in y" sets 500 potential results | `v2/docs/set_scope.md` | all_golf_ma recall 0.21 to 0.63 | on |
 | 5 | `finalize()` keeps the round the agent chose to show (bug: code showed the latest round over it) | `v2/tools/show.py` | 4 queries x 2: macro P 0.44 to 0.68, rows showing nothing 4 of 12 to 0 of 8 | on |
 | 6 | The checker judges a search result's box as a part of the thing, not as the whole thing | `v2/prompts/check_system.md`, `v2/checker.py` | Airports CO: yes on true results 13 % to 74 %, recall 0.08 to 0.29 at P 0.94 | on |

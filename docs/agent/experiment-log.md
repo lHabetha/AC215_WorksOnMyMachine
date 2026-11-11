@@ -187,7 +187,9 @@ range parcels, is answered by `e2offmil` below.
 9–16 %), military_fr_ges 16 % (baseline 3 %, E2 on 22–24 %); shown precision military_fr_ges 0.47, 0.45 (baseline
 0.33–0.83), military_nv 0, 0 (15 and 6 shown). Most of the acceptance gain on the military concepts comes from E1
 (censoring rule, lenient examples) and E3 (4 km chips), not from E2. **Decision: E1 (prompt v2, E1b, E1c) and E3
-kept; E2 off by default, left as the opt-in `AGENT_EXAMPLES_SIZED`.** The lab runs the E2-off build.
+kept; E2 off by default, left as the opt-in `AGENT_EXAMPLES_SIZED`.** The lab runs the E2-off build. (11 Nov: the E2
+code and its switch were removed before the merge to `main`, since nothing used them; they are in commit e89d8cb.
+With the switch off the code path was the same as without E2, so no number in this log changes.)
 
 ### Loop collapse: code replaced the round the agent chose (found 11 Nov, fixed in 03897b7)
 

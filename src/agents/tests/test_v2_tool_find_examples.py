@@ -402,7 +402,7 @@ async def test_small_things_ask_for_more_and_prefer_sharp_places():
     await ctx.store.update_search(s.id, concept_card=small)
     src = NV()
     out = (await FindExamplesTool(src).run(ctx, FindExamplesIn(**OSM, limit=8))).output
-    assert src.asked == 16  # 2x for prefer_sharp (prefer_sized is off by default, D38)
+    assert src.asked == 16
     assert out.added == 8
     gsd = [await src.best_gsd(p.lon, p.lat) for p in await ctx.store.get_places(s.id)]
     assert sum(g >= 5 for g in gsd) == 2  # a quarter stays coarse-only
@@ -411,71 +411,7 @@ async def test_small_things_ask_for_more_and_prefer_sharp_places():
     await ctx.store.update_search(s.id, concept_card=small.model_copy(update={"typical_size_m": 800}))
     src2 = NV()
     await FindExamplesTool(src2).run(ctx, FindExamplesIn(**OSM, limit=8))
-    assert src2.asked == 8  # not small, no sizing: the limit itself
-
-
-# ---- OSM candidates nearest the typical size first (E2, 10 Nov: random samples gave motor pools and grass strips) ---
-
-
-def _sized(area_m2):
-    from earthgrep.agent_schemas import Place
-
-    return Place(id=new_id(), search_id=new_id(), origin=PlaceOrigin.example, source=ExampleSource.osm, lon=-71.0,
-                 lat=42.3, area_m2=area_m2, created_at=datetime.now(UTC))  # fmt: skip
-
-
-def test_prefer_sized_orders_by_distance_to_the_typical_size_and_points_last():
-    from earthgrep_agents.v2.tools.find_examples import prefer_sized
-
-    places = [_sized(a) for a in (100 * 100, None, 3000 * 3000, 700 * 700, 900 * 900, None, 250 * 250)]
-    picked, note = prefer_sized(places, 800.0, 4)
-    assert [p.area_m2 for p in picked] == [900 * 900, 700 * 700, 250 * 250, 3000 * 3000]  # log scale: 900 before 700
-    assert note == "kept the 4 of 7 OSM candidates nearest the typical size (800 m), 250-3000 m across"
-    # room for everything: the order still changes (points last), but there is nothing to tell
-    picked, note = prefer_sized(places, 800.0, 10)
-    assert [p.area_m2 for p in picked][-2:] == [None, None]
-    assert note is None
-    # only points: kept as they came
-    pts = [_sized(None) for _ in range(3)]
-    assert prefer_sized(pts, 800.0, 2)[0] == pts[:2]
-
-
-async def test_osm_examples_are_the_ones_sized_like_the_thing():
-    from earthgrep.agent_schemas import ConceptCard
-
-    class Mixed(FakeExampleSources):
-        async def osm(self, tags, region, bbox, limit):
-            self.asked = limit
-            found = await super().osm(tags, region, bbox, limit)
-            polys = [c for c in found.candidates if c.area_m2]  # 15 of 18 (every fifth fake place is a node)
-            for i, c in enumerate(polys):  # parcels of 100 m, bases of 2 km, a few in between: 5 of each
-                c.area_m2 = (100.0, 2000.0, 600.0)[i % 3] ** 2
-            return found
-
-    ctx = await make_context(settings=AgentSettings(_env_file=None, examples_sized=True))
-    s = await seed_search(ctx, examples=0, rejected=0)
-    card = ConceptCard(label="Military base", features=["barracks"], typical_size_m=2000)
-    await ctx.store.update_search(s.id, concept_card=card)
-    src = Mixed()
-    out = (await FindExamplesTool(src).run(ctx, FindExamplesIn(**OSM, limit=6))).output
-    assert src.asked == 18
-    assert out.added == 6
-    sizes = sorted(p.area_m2 for p in await ctx.store.get_places(s.id))
-    assert sizes == [600.0**2] + [2000.0**2] * 5  # the five bases, then the nearest in-between one; no parcel, no node
-    assert any("nearest the typical size (2000 m)" in w for w in out.warnings)
-    # no typical size on the card: the source's own sample, nothing asked on top
-    await ctx.store.update_search(s.id, concept_card=card.model_copy(update={"typical_size_m": None}))
-    src2 = Mixed()
-    await FindExamplesTool(src2).run(ctx, FindExamplesIn(**OSM, limit=6))
-    assert src2.asked == 6
-    # the default (AGENT_EXAMPLES_SIZED=false since the E2 bisect, D38): the typical size is ignored
-    off = await make_context()
-    s_off = await seed_search(off, examples=0, rejected=0)
-    await off.store.update_search(s_off.id, concept_card=card)
-    src3 = Mixed()
-    out3 = (await FindExamplesTool(src3).run(off, FindExamplesIn(**OSM, limit=6))).output
-    assert src3.asked == 6
-    assert not any("nearest the typical size" in w for w in out3.warnings)
+    assert src2.asked == 8
 
 
 # ---- places never block a turn (dev, 30 Oct: 15 wind farms x ~42 s each, one after another) -------------------------
