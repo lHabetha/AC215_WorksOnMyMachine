@@ -532,7 +532,9 @@ and [`agent/multiyear.md`](agent/multiyear.md):
   E2 bisect: E1 and E3 kept, E2 off (above); numbers in `docs/agent/experiment-log.md`.
 - Not fixed, seen: with good examples the 40 m search still returns industrial estates for French nuclear plants and
   schools for prisons (the embedding, not the seeds); the agent's last auto-show can be a refine round Haiku fully
-  rejected, so nothing is shown although an earlier round was good (loop policy, next). k (potential results) stays
+  rejected, so nothing is shown although an earlier round was good (loop policy, next). 11 Nov: the cause was code, not
+  loop policy: `finalize()` showed the latest round on top of the round the agent chose; fixed (experiment log,
+  "Loop collapse"). k (potential results) stays
   as it is (Luca): the recall ceiling column (E4, `recall_ceiling = shown / held-out`) makes that limit visible.
 - Recall queries (Luca, 10 Nov): three `all_*` queries ("All golf courses in Massachusetts", "All solar farms in
   Extremadura, Spain", "All cemeteries in Rhode Island") ask the agent for every match, so it raises

@@ -32,3 +32,8 @@
   examples deterministic and all of one size. Diversity of a random sample is a feature; measure before replacing it.
 - One combined run (E1+E2+E3) saved money but hid which change hurt; the $2 bisect was needed anyway. Budget the
   bisect from the start when changes are bundled.
+- "The agent showed a bad round" was a guess from the scores. Reading the events per row showed two `show` events
+  for one `show` tool call: `finalize()` replaced the agent's chosen round (31 of 69 rows). Before blaming the model,
+  diff what the tools were asked to do against what the events say happened.
+- `git add -A docs` swept two untracked local files (a 12.5 MB GIF and its script) into a commit of PR #268. Add
+  files by name, or run `git status --short <dir>` first and read the list.

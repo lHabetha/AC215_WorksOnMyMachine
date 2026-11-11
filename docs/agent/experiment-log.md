@@ -185,12 +185,43 @@ range parcels, is answered by `e2offmil` below.
 (censoring rule, lenient examples) and E3 (4 km chips), not from E2. **Decision: E1 (prompt v2, E1b, E1c) and E3
 kept; E2 off by default, left as the opt-in `AGENT_EXAMPLES_SIZED`.** The lab runs the E2-off build.
 
-### Loop collapse (seen, not fixed)
+### Loop collapse: code replaced the round the agent chose (found 11 Nov, fixed in 03897b7)
 
-4 of 16 seeds rows, 7 of 60 final rows and 3 of 60 baseline rows show nothing (nuclear_fr, military_nv, prison_tx, airports_co). The
-agent's last auto-show is a late refine round whose 100 results Haiku all rejected; the scorer counts the last `show`
-only and never examples, so an earlier round with 50 good places counts for nothing. The fix is loop policy (show the
-best round, or do not replace a good round with an empty one), outside this phase.
+4 of 16 seeds rows, 7 of 60 final rows and 3 of 60 baseline rows show nothing (nuclear_fr, military_nv, prison_tx,
+airports_co). First reading (10 Nov): the agent's last show is a refine round Haiku fully rejected. Reading the
+events of the final run (69 rows, $0) gives the cause. In 31 rows the agent called `show(round=N)` for an earlier
+round after its last refine and wrote so ("A refinement I discarded"); `finalize()` then showed the latest round on
+top, because that round's number was not among the shown ones. The map and the scorer got the discarded round. In 27
+of the 31 the replacement has fewer Haiku-yes places. In all 31 the agent's show came after its last search.
+
+Fix: `finalize()` shows the latest round only when no show followed the last search of the message
+(`v2/tools/show.py`, `test_finalize_keeps_the_round_the_agent_chose`, show.md line).
+
+Rescored offline, the agent's own show against the show that was scored (final run, 20 base queries x 3). The fix
+does not change what the agent does before the final message, so this is what those 60 jobs would have shown:
+
+| | as scored | agent's own show |
+|---|---|---|
+| macro precision | 0.46 | 0.52 |
+| macro precision, rows showing nothing as 0 | 0.43 | 0.51 |
+| macro recall | 0.13 | 0.17 |
+| rows showing nothing | 7 | 1 |
+
+Per query (mean P, places shown per repeat): airports_co 0.67 [0, 3, 0] -> 0.68 [32, 36, 22]; airports_fr_bre 0.64
+[8, 6, 5] -> 0.96 [13, 16, 12]; military_nv 0.00 [0, 0, 3] -> 0.77 [70, 44, 49]; nuclear_fr 0.25 -> 0.46; solar_tx
+0.75 [57, 2, 4] -> 0.85 [57, 21, 11]; camp_fr_cvl 0.05 -> 0.16. Two lose precision because the refine round was the
+better one and the agent kept the earlier round: marina_ma 0.47 [33, 47, 32] -> 0.23 [65, 69, 64], military_fr_ges
+0.44 -> 0.32. prison_tx shows 35 to 42 places at P 0.03 instead of nothing: the search finds no prisons, and now
+that is visible. The 12 unaffected queries are unchanged. e2off rows: 3 of 12 replaced (landfill_oh).
+
+Lab rerun of airports_co, military_nv, marina_ma, airports_fr_bre x 2 on the fixed build: pending (the AWS session
+expired on 11 Nov before the deploy).
+
+Open, same analysis: refine is bimodal. 36 of 86 refine rounds have fewer truth hits than the round before and 28
+end with no Haiku yes, where Haiku rejects result cells that lie inside the true outline (share of truth-hit
+results labelled no: military_nv 72 %, prison_tx 62 %, solar_tx 52 %, airports_co 36 %; golf, quarries, solar_es
+2-10 %). Reasons read "grass field beside a runway", "panel rows lie just south, outside the outline": the checker
+judges the outlined cell, not the object it is part of, and those labels train the refine. Not tested yet.
 
 ### E4 recall ceiling in the report ($0)
 
