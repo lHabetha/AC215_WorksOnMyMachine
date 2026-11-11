@@ -71,7 +71,7 @@ async def test_writes_pdf_csv_geojson_with_the_chat() -> None:
     out = await _make(ctx, formats=["pdf", "csv", "geojson"], summary="Golf courses, checked on images.")
     assert out.status is ToolStatus.ok
     assert [f.format for f in out.files] == [FileFormat.pdf, FileFormat.csv, FileFormat.geojson]
-    assert {f.places for f in out.files} == {80}  # default filter: 100 results less the 20 sure_no
+    assert {f.places for f in out.files} == {60}  # default filter: 100 results less the 20 likely_no and 20 sure_no
     assert out.files[0].name == "earthgrep-golf-courses-round-1.pdf"
     assert isinstance(ctx.events, ListSink)
     events = ctx.events.of(EventType.file)
@@ -92,14 +92,14 @@ async def test_writes_pdf_csv_geojson_with_the_chat() -> None:
     csv_file = await ctx.store.get_file(events[1].file_id, ctx.user_id)
     assert csv_file is not None
     rows = list(csv.DictReader(io.StringIO(csv_file[1].decode())))
-    assert len(rows) == 80
-    assert "sure_no" not in {r["tier"] for r in rows}
+    assert len(rows) == 60
+    assert not {"likely_no", "sure_no"} & {r["tier"] for r in rows}
     assert rows[0]["google_maps"].startswith("https://www.google.com/maps/place/")
     geo_file = await ctx.store.get_file(events[2].file_id, ctx.user_id)
     assert geo_file is not None
     doc = json.loads(geo_file[1])
     assert doc["type"] == "FeatureCollection"
-    assert len(doc["features"]) == 80
+    assert len(doc["features"]) == 60
     assert "AlphaEarth" in doc["attribution"]
 
 

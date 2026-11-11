@@ -25,7 +25,7 @@ orchestrator; ask in your checkpoint report. Spec: final proposal > build plan >
 - **Search type** `SearchType`: `initial` (mean of accepted examples) or `refine` (anchored LR); `historic` reserved.
   The direction always follows the type. `Round.direction` has 64 numbers (initial) or 65 (refine: 64 effective
   weights `w + γ·m`, then the bias `b`).
-- **Show filter** `ShowFilter`: `default` hides only `sure_no`; `all`; `sure` = sure_yes + likely_yes (unsure too
+- **Show filter** `ShowFilter`: `default` hides `likely_no` and `sure_no` (D39); `all`; `sure` = sure_yes + likely_yes (unsure too
   where images are too coarse for sure, with a note). `SHOW_TIERS` maps filter to tiers.
 - **Caps**: `DEFAULT_POTENTIAL` 100, `MAX_POTENTIAL` 500 (only the user raises it), `MAX_SHOWN` 250.
 - **Checks**: every potential result is checked; a place already checked in this search keeps its label; no check

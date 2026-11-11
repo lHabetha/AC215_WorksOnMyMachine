@@ -59,7 +59,7 @@ describe("listed", () => {
     const v = foldTurn(ev(golf));
     const rows = listed(v);
     expect(rows.map((r) => r.place_id)).toEqual(v.show!.place_ids);
-    expect(rows.every((r) => r.tier !== "sure_no")).toBe(true); // the default filter hides sure no
+    expect(rows.every((r) => r.tier !== "likely_no" && r.tier !== "sure_no")).toBe(true); // the default filter hides both
     expect(rows.every((r) => r.check === null || r.tier === r.check.label)).toBe(true);
   });
 

@@ -24,7 +24,7 @@ Golf courses in Massachusetts, as the scripted model and the laptop end-to-end t
 | 5 | `search(type="initial")` | mean of the accepted examples (≥ 3), scanned at `max(0.6 % of cells, n)` by the search service | `rounds`, `results`, `places` |
 | 6 | `check` | Haiku scores every potential result from −1 to +1 on chips up to 4 km (D38); code caps coarse images and diagnoses found vs expected | `labels`, `check_result` events |
 | 7 | `search(type="refine")` | optional: anchored LR fitted and scanned on the search box (`/v1/lr`), only new places get checked | `rounds` (65-number direction), `results` |
-| 8 | `show` | sends a round's results to the app with a filter (default hides only "sure no"; at most 250) | `show` event, `messages` |
+| 8 | `show` | sends a round's results to the app with a filter (default hides "probably not" and "sure no"; at most 250) | `show` event, `messages` |
 | 9 | loop | final message: scope and resolution, what changed, or why it cannot answer; kind = results, reply, question or cant_answer | `messages.kind`, `final` event |
 
 Every tool result ends with `status`, a one-sentence `next` hint and the remaining `budget` (dollars, seconds, refine

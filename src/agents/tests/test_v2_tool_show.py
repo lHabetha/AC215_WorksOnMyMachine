@@ -59,15 +59,15 @@ async def _show(ctx: ToolContext, f: ShowFilter = ShowFilter.default, rnd: int |
     return out
 
 
-async def test_default_hides_sure_no_and_caps_at_250() -> None:
-    ctx, s = await _searched(400)
+async def test_default_hides_both_no_tiers_and_caps_at_250() -> None:
+    ctx, s = await _searched(500)
     await _label_all(ctx, s)
     out = await _show(ctx)
     assert out.status is ToolStatus.ok
-    assert (out.shown, out.total) == (MAX_SHOWN, 400)
-    assert Tier.sure_no not in out.by_tier
-    assert out.by_tier[Tier.sure_yes] == 80
-    assert out.note == "250 of 320 shown; the export has all 400; 80 hidden by the filter 'default'"
+    assert (out.shown, out.total) == (MAX_SHOWN, 500)
+    assert not {Tier.likely_no, Tier.sure_no} & set(out.by_tier)
+    assert out.by_tier[Tier.sure_yes] == 100
+    assert out.note == "250 of 300 shown; the export has all 500; 200 hidden by the filter 'default'"
     assert out.scope_line == "Massachusetts · 2025 · 40 m"
     assert isinstance(ctx.events, ListSink)
     (ev,) = ctx.events.of(EventType.show)

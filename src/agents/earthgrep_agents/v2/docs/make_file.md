@@ -17,7 +17,7 @@ your answer. This is the only way to make a file: never say a file exists unless
 - `search_id`: the search handle, e.g. `s1`.
 - `round`: which round. Default: the latest.
 - `formats`: any of `pdf`, `csv`, `geojson`. Default: `["pdf"]`. Ask for CSV or GeoJSON only when the user wants data.
-- `filter`: which places go in, as in `show`: `default` (all but sure no), `all`, `sure`. Counts by tier always cover
+- `filter`: which places go in, as in `show`: `default` (all but probably not and sure no), `all`, `sure`. Counts by tier always cover
   the whole round.
 - `title`: default the search's title.
 - `summary`: for the PDF, in your words: what was searched, what was found, the main look-alikes, what to make of the

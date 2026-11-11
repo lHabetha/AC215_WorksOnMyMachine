@@ -20,7 +20,7 @@ describe("file cards", () => {
     const h = renderToStaticMarkup(<FinalMessage view={view} fallback={null} showCost={false} />);
     expect(h).toContain("PDF report");
     expect(h).toContain("earthgrep-golf-courses-round-1.pdf");
-    expect(h).toMatch(/83 places · 28 kB/);
+    expect(h).toMatch(/62 places · 21 kB/);
     expect(h).toContain(">Download<");
     expect(h.indexOf("are under this answer")).toBeLessThan(h.indexOf("file-cards"));
     expect(renderToStaticMarkup(<FileCards files={[]} />)).toBe("");

@@ -22,11 +22,12 @@ const view = (job: { events: unknown[] }) => foldTurn(job.events as JobEvent[]);
 const tiers = (ps: Listed[]) => new Set(ps.map((p) => p.tier));
 
 describe("pickPlaces", () => {
-  it("follows the agent's show by default: its places, sure-not hidden, grouped most sure first", () => {
+  it("follows the agent's show by default: its places, probably-not and sure-not hidden, grouped most sure first", () => {
     const v = view(golf);
     const { places, filter } = pickPlaces(v, null);
     expect(filter).toBe("default");
     expect(new Set(places.map((p) => p.place_id))).toEqual(new Set(listed(v).map((p) => p.place_id)));
+    expect(tiers(places).has("likely_no")).toBe(false);
     expect(tiers(places).has("sure_no")).toBe(false);
     const order = places.map((p) => TIER_ORDER.indexOf(p.tier));
     expect(order).toEqual([...order].sort((a, b) => a - b));
@@ -53,7 +54,7 @@ describe("pickPlaces", () => {
     const v = view(places500);
     const d = pickPlaces(v, null);
     expect(d.places).toHaveLength(MAX_SHOWN);
-    expect(d.total).toBe(416); // the agent's note: "250 of 416 shown"
+    expect(d.total).toBe(320); // the agent's note: "250 of 320 shown"
     expect(pickPlaces(v, "all").total).toBe(500);
   });
 
