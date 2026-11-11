@@ -124,6 +124,8 @@ aws.iam.RolePolicy(
                                 "sagemaker:CreateModelPackage", "sagemaker:DescribeModelPackage",
                                 "sagemaker:DescribeModelPackageGroup", "sagemaker:UpdateModelPackage",
                                 "sagemaker:ListModelPackages",
+                                # RegisterModel calls CreateModelPackageGroup first (ignores "already exists")
+                                "sagemaker:CreateModelPackageGroup",
                                 "sagemaker:AddTags", "sagemaker:ListTags"],
                      "Resource": f"arn:aws:sagemaker:{REGION}:{ACCOUNT}:*"},
                     {"Sid": "PassSelf", "Effect": "Allow", "Action": "iam:PassRole", "Resource": a[2],
