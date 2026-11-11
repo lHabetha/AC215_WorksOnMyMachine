@@ -24,12 +24,13 @@ moves a query by more than that query's spread over the repeats (about 0.1; 0.3�
 | 10 Nov | final, all_* rows | 77e3e02 | 3 x 3 | same, "All x in y" | 0.74 | 0.48 | 0.80 | 0.90 | 4.4 | 0.39 | see Recall queries |
 | 10 Nov | e2off | 06051d4 | datacenter_va, solar_ma, landfill_oh, quarry_vt x 3 | E2 off | 0.46 | 0.13 | 0.30 | 0.59 | 1.2 | 0.16 | E2 off, see E2 bisect |
 | 10 Nov | e2offmil | 06051d4 | military_nv, military_fr_ges x 2 | E2 off | 0.23 | 0.03 | 0.38 | – | 5.0 | 0.33 | E2 off confirmed |
+| 11 Nov | showfix | f7dc2f7 | airports_co, airports_fr_bre, military_nv, marina_ma x 2 | finalize keeps the agent's show | 0.68 | 0.20 | 0.69 | 0.80 | 2.6 | 0.27 | kept, see Loop collapse |
 
 Macro means skip the rows that show nothing (precision undefined), so a run that collapses more often is not
 punished in P; the per-query tables give the mean number of places shown. *The baseline rows were scored before
 R-ceil existed; its value uses the held-out count of the one rescored repeat.
 
-Spend so far: $21.01 before this phase (incl. the 5 Nov rule-only run and smoke tests); R0 $0.5; seeds $4.78; censorv2 $2.01; a cancelled first `final` run (3 rows, $0.46) and two `all_golf_ma` tests ($0.14 before and $0.26 after the set_scope doc change).
+Spend so far: $21.01 before this phase (incl. the 5 Nov rule-only run and smoke tests); R0 $0.5; seeds $4.78; censorv2 $2.01; a cancelled first `final` run (3 rows, $0.46) and two `all_golf_ma` tests ($0.14 before and $0.26 after the set_scope doc change). showfix $2.13. Total on 11 Nov (`bench.py spend`): $52.12 of $75.
 
 ## Baseline readings (9 Nov)
 
@@ -214,8 +215,28 @@ better one and the agent kept the earlier round: marina_ma 0.47 [33, 47, 32] -> 
 0.44 -> 0.32. prison_tx shows 35 to 42 places at P 0.03 instead of nothing: the search finds no prisons, and now
 that is visible. The 12 unaffected queries are unchanged. e2off rows: 3 of 12 replaced (landfill_oh).
 
-Lab rerun of airports_co, military_nv, marina_ma, airports_fr_bre x 2 on the fixed build: pending (the AWS session
-expired on 11 Nov before the deploy).
+Lab rerun on the fixed build (`showfix`, f7dc2f7, 4 queries x 2, 8 of 8 pass, $2.13), against the same four
+queries of the final run (x 3):
+
+| | final run | showfix |
+|---|---|---|
+| macro precision | 0.44 | 0.68 |
+| macro precision, rows showing nothing as 0 | 0.33 | 0.68 |
+| macro recall | 0.08 | 0.20 |
+| rows showing nothing | 4 of 12 | 0 of 8 |
+
+| query | final: P per repeat, shown | showfix: P per repeat, shown |
+|---|---|---|
+| airports_co | –, 0.67, – [0, 3, 0] | 0.80, 1.00 [5, 7] |
+| airports_fr_bre | 0.62, 0.50, 0.80 [8, 6, 5] | 0.71, 0.94 [17, 36] |
+| military_nv | –, –, 0.00 [0, 0, 3] | 0.98, 0.35 [49, 34] |
+| marina_ma | 0.52, 0.38, 0.50 [33, 47, 32] | 0.31, 0.30 [80, 73] |
+
+The mean over the four (0.68) matches the offline prediction (0.66). Every row has one show event per show
+call. In 6 of the 8 rows the agent showed an earlier round after a refine that came out worse, and that round is
+what the map and the scorer got. Limits: two repeats, so the spread is wide (military_nv 0.98 and 0.35). airports_co still shows only 5 and 7 places, because
+Haiku said yes to 2 of 81 to 100 results per round (the open point below). marina_ma trades precision for recall
+as predicted (recall 0.22 -> 0.32): the agent keeps round 1 with more places over a tighter refine.
 
 Open, same analysis: refine is bimodal. 36 of 86 refine rounds have fewer truth hits than the round before and 28
 end with no Haiku yes, where Haiku rejects result cells that lie inside the true outline (share of truth-hit

@@ -109,6 +109,9 @@ Numbers and decisions live in `docs/agent/experiment-log.md` (one row per run, o
 - [x] E2 bisect `e2off` ($1.91): E2 off restores solar_ma, datacenter_va, quarry_vt -> E2 off by default (4c02761)
 - [x] `e2offmil` (W&B bcrr4abx, $1.32): military acceptance holds without E2 (10 % / 16 % vs 5 % / 3 % baseline)
 - [x] PR `agent/seeds` on #260
+- [x] 11 Nov: empty rows traced to `finalize()` showing the latest round over the agent's show; fixed (03897b7),
+      rerun `showfix` (W&B 32nm0n2p, $2.13): 4 queries x 2, macro P 0.44 -> 0.68, no empty rows
+- [ ] Open: the checker rejects result cells inside large true outlines (experiment log, "Loop collapse"); untested
 
 Review (8 Nov): ruff, format, ty and the agents suite pass; dry run of `quality.score` on a real v2 message played on
 the fakes (100 results, 80 shown, examples via the chat-detail fallback) gives the expected hits / recall. Not
