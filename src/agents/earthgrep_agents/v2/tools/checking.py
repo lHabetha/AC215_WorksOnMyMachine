@@ -4,7 +4,9 @@ events as Haiku answers. One place = one CheckItem; the label belongs to this se
 Lenient examples (settings.check_lenient_examples, on by default; Linus, 30 Oct): an example that a source vouches
 for (OSM, Wikidata, a geocoded web place) and that Haiku calls unsure on a coarse image (>= COARSE_IMAGE_M per pixel,
 Sentinel-2) is labelled likely_yes (+0.5) instead, so it is accepted and seeds the search and LR. Haiku's own label
-stays in raw_label, the reason in cap_reason. On sharp images, and for search results, Haiku's unsure stands."""
+stays in raw_label, the reason in cap_reason. On sharp images, and for search results, Haiku's unsure stands.
+The same for a trusted example whose image is censored (E1, 10 Nov: Haiku's reason says censored, pixelated,
+blurred or mosaic): the source vouches for the place, the censoring is why it cannot see it, so no second look."""
 
 from collections import Counter
 from datetime import UTC, datetime
@@ -30,6 +32,7 @@ from earthgrep.agent_schemas import (
 )
 from earthgrep.chats import latest_labels
 from earthgrep_agents.v2.api import CheckItem, CheckRequest, CheckVerdict, ToolContext
+from earthgrep_agents.v2.checker import CENSORED
 
 COARSE_IMAGE_M = 5.0  # images this coarse (Sentinel-2 10 m) cannot show small things: say so to the agent
 SOURCE_LABELS = {"naip": "NAIP aerial photos", "sentinel2": "Sentinel-2 satellite images", "cbers4a": "CBERS-4A"}
@@ -51,21 +54,28 @@ def coarse_note(verdicts: list[CheckVerdict]) -> str | None:
 
 
 LENIENT_REASON = "lenient: trusted source on coarse imagery"
+LENIENT_CENSORED = "lenient: trusted source, censored imagery"
 TRUSTED_SOURCES = ("osm", "wikidata", "places")
 
 
 def lenient(v: CheckVerdict, place: Place) -> CheckVerdict:
     """unsure -> likely_yes for an example from a trusted source on a coarse image (see the module doc). Only when
     Haiku itself said unsure: a "no" that the sharpness cap turned into unsure stays unsure."""
-    if (
+    if not (
         place.origin is PlaceOrigin.example
         and str(place.source) in TRUSTED_SOURCES
         and v.label is CheckLabel.unsure
         and v.raw_label is CheckLabel.unsure
-        and (v.image_gsd_m or 0) >= COARSE_IMAGE_M
     ):
-        v.label = CheckLabel.likely_yes
-        v.cap_reason = f"{v.cap_reason}; {LENIENT_REASON}" if v.cap_reason else LENIENT_REASON
+        return v
+    if (v.image_gsd_m or 0) >= COARSE_IMAGE_M:
+        why = LENIENT_REASON
+    elif v.reason and CENSORED.search(v.reason):
+        why = LENIENT_CENSORED
+    else:
+        return v
+    v.label = CheckLabel.likely_yes
+    v.cap_reason = f"{v.cap_reason}; {why}" if v.cap_reason else why
     return v
 
 
@@ -138,7 +148,10 @@ async def check_places(
     by_id = {p.id: p for p in places}
     req = CheckRequest(
         card=card,
-        items=[CheckItem(place_id=p.id, lon=p.lon, lat=p.lat, geometry=p.geometry) for p in places],
+        items=[
+            CheckItem(place_id=p.id, lon=p.lon, lat=p.lat, geometry=p.geometry, result=p.origin is PlaceOrigin.result)
+            for p in places
+        ],
         bias=bias,
         exclude=exclude or [],
         year=year,

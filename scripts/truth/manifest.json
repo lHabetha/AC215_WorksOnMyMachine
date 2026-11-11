@@ -1,0 +1,307 @@
+{
+ "airports_co": {
+  "built": "2026-11-08T14:58:08.753110-05:00",
+  "count": 309,
+  "match_m": 150,
+  "min_area_m2": 100000,
+  "osm_import": "2026-10-31T21:23:06Z",
+  "region": "US-CO",
+  "sha256": "7d63ab7d4468b9d15c5640654cb0ec97c933b3ec473d7aaf42c32f4a6ffb0475",
+  "small": 247,
+  "tags": [
+   "aeroway=aerodrome"
+  ]
+ },
+ "airports_fr_bre": {
+  "built": "2026-11-08T14:58:08.904656-05:00",
+  "count": 22,
+  "match_m": 150,
+  "min_area_m2": 100000,
+  "osm_import": "2026-10-31T21:23:06Z",
+  "region": "FR-BRE",
+  "sha256": "a25c7cbed5ae79b17060703331bb9904a147f5cec3a3b24fc110fb8473971246",
+  "small": 2,
+  "tags": [
+   "aeroway=aerodrome"
+  ]
+ },
+ "all_cemetery_ri": {
+  "built": "2026-11-08T14:58:31.483468-05:00",
+  "count": 707,
+  "match_m": 150,
+  "min_area_m2": 5000,
+  "osm_import": "2026-10-31T21:23:06Z",
+  "region": "US-RI",
+  "same_as": "cemetery_ri",
+  "sha256": "5d3d688edfa624e6fc2279f5df7eb711f0b119500df555575344474ff39ea113",
+  "small": 558,
+  "tags": [
+   "landuse=cemetery"
+  ]
+ },
+ "all_golf_ma": {
+  "built": "2026-11-08T14:58:07.252196-05:00",
+  "count": 359,
+  "match_m": 150,
+  "min_area_m2": 50000,
+  "osm_import": "2026-10-31T21:23:06Z",
+  "region": "US-MA",
+  "same_as": "golf_ma",
+  "sha256": "f8e1dd9021d80244733dbc55fc9ce8da7890f8b82b41764fc833b9a701a2e2c1",
+  "small": 19,
+  "tags": [
+   "leisure=golf_course"
+  ]
+ },
+ "all_solar_es_ext": {
+  "built": "2026-11-08T14:58:08.574503-05:00",
+  "count": 351,
+  "match_m": 150,
+  "min_area_m2": 50000,
+  "osm_import": "2026-10-31T21:23:06Z",
+  "region": "ES-Extremadura",
+  "same_as": "solar_es_ext",
+  "sha256": "f79ea6a8cb4a9c2c1ca4a9d83579638273f6930a7e513e299526c8f765c2bcc4",
+  "small": 102,
+  "tags": [
+   "power=plant,plant:source=solar"
+  ]
+ },
+ "camp_fr_cvl": {
+  "built": "2026-11-08T14:58:09.485077-05:00",
+  "count": 275,
+  "match_m": 300,
+  "min_area_m2": 0,
+  "osm_import": "2026-10-31T21:23:06Z",
+  "region": "FR-CVL",
+  "sha256": "b18c0264618d25f8b16d97634c6f876398c249e3fbb080439e82d0e09693ce77",
+  "small": 0,
+  "tags": [
+   "tourism=camp_site"
+  ]
+ },
+ "camp_vt": {
+  "built": "2026-11-08T14:58:09.189688-05:00",
+  "count": 219,
+  "match_m": 300,
+  "min_area_m2": 0,
+  "osm_import": "2026-10-31T21:23:06Z",
+  "region": "US-VT",
+  "sha256": "eecd6d2c2c2584008ae1dcfc22c351251eb9b5b08cd014dcc3a72da343db9074",
+  "small": 0,
+  "tags": [
+   "tourism=camp_site"
+  ]
+ },
+ "cemetery_ri": {
+  "built": "2026-11-08T14:58:31.483468-05:00",
+  "count": 707,
+  "match_m": 150,
+  "min_area_m2": 5000,
+  "osm_import": "2026-10-31T21:23:06Z",
+  "region": "US-RI",
+  "sha256": "5d3d688edfa624e6fc2279f5df7eb711f0b119500df555575344474ff39ea113",
+  "small": 558,
+  "tags": [
+   "landuse=cemetery"
+  ]
+ },
+ "datacenter_va": {
+  "built": "2026-11-08T14:58:32.290197-05:00",
+  "count": 405,
+  "match_m": 150,
+  "min_area_m2": 2000,
+  "osm_import": "2026-10-31T21:23:06Z",
+  "region": "US-VA",
+  "sha256": "4c9af00b50b73256a11a46257367917c8c6bb1a619042809ffea56de347fd6f0",
+  "small": 34,
+  "tags": [
+   "building=data_center",
+   "telecom=data_center"
+  ]
+ },
+ "golf_fr_idf": {
+  "built": "2026-11-08T14:58:07.472884-05:00",
+  "count": 94,
+  "match_m": 150,
+  "min_area_m2": 50000,
+  "osm_import": "2026-10-31T21:23:06Z",
+  "region": "FR-IDF",
+  "sha256": "9e6811e6560e18b0dbcea8e7a508d15629ef64b8398a375bea1876887c26065f",
+  "small": 12,
+  "tags": [
+   "leisure=golf_course"
+  ]
+ },
+ "golf_ma": {
+  "built": "2026-11-08T14:58:07.252196-05:00",
+  "count": 359,
+  "match_m": 150,
+  "min_area_m2": 50000,
+  "osm_import": "2026-10-31T21:23:06Z",
+  "region": "US-MA",
+  "sha256": "f8e1dd9021d80244733dbc55fc9ce8da7890f8b82b41764fc833b9a701a2e2c1",
+  "small": 19,
+  "tags": [
+   "leisure=golf_course"
+  ]
+ },
+ "landfill_oh": {
+  "built": "2026-11-08T14:58:31.659338-05:00",
+  "count": 284,
+  "match_m": 150,
+  "min_area_m2": 20000,
+  "osm_import": "2026-10-31T21:23:06Z",
+  "region": "US-OH",
+  "sha256": "08a1830c8dd1962cf43e84acaaec28202b73fd13037573995996f8e45f2aec42",
+  "small": 32,
+  "tags": [
+   "landuse=landfill"
+  ]
+ },
+ "marina_ma": {
+  "built": "2026-11-08T14:58:31.798790-05:00",
+  "count": 129,
+  "match_m": 300,
+  "min_area_m2": 0,
+  "osm_import": "2026-10-31T21:23:06Z",
+  "region": "US-MA",
+  "sha256": "7615da63fcb8a998d47d86a344291007627793410a6f4d4e023c0d99777adfe1",
+  "small": 0,
+  "tags": [
+   "leisure=marina"
+  ]
+ },
+ "military_fr_ges": {
+  "built": "2026-11-08T14:58:10.852008-05:00",
+  "count": 674,
+  "match_m": 150,
+  "min_area_m2": 100000,
+  "osm_import": "2026-10-31T21:23:06Z",
+  "region": "FR-GES",
+  "sha256": "2d6f6a3c2ad911d1d7810099dfbfadaf3ade1750fd1e706d45140fe7cc02c1b8",
+  "small": 575,
+  "tags": [
+   "landuse=military",
+   "military=base|airfield|range|training_area|danger_area"
+  ]
+ },
+ "military_nv": {
+  "built": "2026-11-08T14:58:10.603213-05:00",
+  "count": 621,
+  "match_m": 150,
+  "min_area_m2": 100000,
+  "osm_import": "2026-10-31T21:23:06Z",
+  "region": "US-NV",
+  "sha256": "ba6923fade6479401b67581eb35b285725b869853d2f66d1c54c697ce7b6bd32",
+  "small": 543,
+  "tags": [
+   "landuse=military",
+   "military=base|airfield|range|training_area|danger_area"
+  ]
+ },
+ "nuclear_fr": {
+  "built": "2026-11-08T14:58:10.305690-05:00",
+  "count": 24,
+  "match_m": 150,
+  "min_area_m2": 0,
+  "osm_import": "2026-10-31T21:23:06Z",
+  "region": "FR",
+  "sha256": "1381d9fcd2266f07ff424e48d9f8e15902e6e40b79b5a6a193278a648ee06cde",
+  "small": 0,
+  "tags": [
+   "power=plant,plant:source=nuclear"
+  ]
+ },
+ "prison_tx": {
+  "built": "2026-11-08T14:58:31.897570-05:00",
+  "count": 270,
+  "match_m": 150,
+  "min_area_m2": 20000,
+  "osm_import": "2026-10-31T21:23:06Z",
+  "region": "US-TX",
+  "sha256": "267ee897a91dff16d5e60074a79b2b717c86e9ce15beb822b8c91e5761bc405e",
+  "small": 117,
+  "tags": [
+   "amenity=prison"
+  ]
+ },
+ "quarry_es_gal": {
+  "built": "2026-11-08T14:58:10.258012-05:00",
+  "count": 471,
+  "match_m": 150,
+  "min_area_m2": 10000,
+  "osm_import": "2026-10-31T21:23:06Z",
+  "region": "ES-Galicia",
+  "sha256": "926327015ac97bed141c524c77b8f3d5ae7b4c0ac50c1b10719eb5d0eb2854da",
+  "small": 74,
+  "tags": [
+   "landuse=quarry"
+  ]
+ },
+ "quarry_vt": {
+  "built": "2026-11-08T14:58:09.847656-05:00",
+  "count": 334,
+  "match_m": 150,
+  "min_area_m2": 10000,
+  "osm_import": "2026-10-31T21:23:06Z",
+  "region": "US-VT",
+  "sha256": "1e58a0aa7abfb9f95a941f3a5525b51cfabf8772d33c041dc7752aeef800e0fe",
+  "small": 86,
+  "tags": [
+   "landuse=quarry"
+  ]
+ },
+ "solar_es_ext": {
+  "built": "2026-11-08T14:58:08.574503-05:00",
+  "count": 351,
+  "match_m": 150,
+  "min_area_m2": 50000,
+  "osm_import": "2026-10-31T21:23:06Z",
+  "region": "ES-Extremadura",
+  "sha256": "f79ea6a8cb4a9c2c1ca4a9d83579638273f6930a7e513e299526c8f765c2bcc4",
+  "small": 102,
+  "tags": [
+   "power=plant,plant:source=solar"
+  ]
+ },
+ "solar_ma": {
+  "built": "2026-11-08T14:58:07.868521-05:00",
+  "count": 937,
+  "match_m": 150,
+  "min_area_m2": 10000,
+  "osm_import": "2026-10-31T21:23:06Z",
+  "region": "US-MA",
+  "sha256": "cbf45fa155a36ce92ed6e4e26aa7402bb3ec8bc31c0605b42d13d839a7363f46",
+  "small": 695,
+  "tags": [
+   "power=plant,plant:source=solar"
+  ]
+ },
+ "solar_tx": {
+  "built": "2026-11-08T14:58:08.234176-05:00",
+  "count": 312,
+  "match_m": 150,
+  "min_area_m2": 10000,
+  "osm_import": "2026-10-31T21:23:06Z",
+  "region": "US-TX",
+  "sha256": "3bfe4816db74d6efc73343c3fa65ffe12da226b574a27ec99c62bcf8fdb142f8",
+  "small": 60,
+  "tags": [
+   "power=plant,plant:source=solar"
+  ]
+ },
+ "wastewater_nj": {
+  "built": "2026-11-08T14:58:32.194684-05:00",
+  "count": 133,
+  "match_m": 150,
+  "min_area_m2": 5000,
+  "osm_import": "2026-10-31T21:23:06Z",
+  "region": "US-NJ",
+  "sha256": "4fa71d0faccbbbba87331f0a7168fbad7274fc0f4987f805bfd8733f012afd2f",
+  "small": 33,
+  "tags": [
+   "man_made=wastewater_plant"
+  ]
+ }
+}

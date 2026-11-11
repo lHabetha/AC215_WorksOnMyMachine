@@ -415,11 +415,12 @@ def test_chip_size_uses_the_typical_size_for_sites():
 
     small = _site([-104.9, 39.7, -104.8995, 39.7004])  # one 40 m cell
     assert chip_size(small, None) == 300  # as before: bbox x 1.6, at least 300 m
-    assert chip_size(small, 2000) == 2000  # an airport: 2,400 m clamped to 2,000
+    assert chip_size(small, 2000) == 2400  # an airport: 1.2 x 2,000 (within the 4 km cap since 10 Nov, E3)
     assert chip_size(small, 800) == 960  # a quarry: 1.2 x 800
     assert chip_size(small, 150) == 300  # a parking lot: the bbox rule wins
-    big = _site([-104.92, 39.70, -104.90, 39.71])  # ~1.7 km wide: bbox rule, clamped
-    assert chip_size(big, 500) == 2000
+    big = _site([-104.92, 39.70, -104.90, 39.71])  # ~1.7 km wide: bbox rule x 1.6 (was clamped to 2,000 before E3)
+    assert 2700 <= chip_size(big, 500) <= 2780
+    assert chip_size(_site([-104.95, 39.70, -104.90, 39.71]), 500) == 4000  # ~4.3 km wide: clamped to 4,000
     nobox = _site([-104.9, 39.7, -104.9, 39.7], area_m2=250_000)
     nobox.bbox = None
     assert chip_size(nobox, None) == 800  # sqrt(area) x 1.6
@@ -432,7 +433,7 @@ def test_chip_size_of_seeds_is_unchanged_by_the_plan():
     assert chip_size(_place(area_m2=1_000_000), 2000) == 1600  # outline: from its own area
     assert chip_size(_place(area_m2=10_000), 2000) == 300
     assert chip_size(_place(), None) == 600  # a point: as before
-    assert chip_size(_place(), 2000) == 2000  # a point of a large kind of place: the typical size
+    assert chip_size(_place(), 2000) == 2400  # a point of a large kind of place: 1.2 x the typical size (E3)
     assert chip_size(_place(), 100) == 200  # clamped to imagery_chip's minimum
 
 

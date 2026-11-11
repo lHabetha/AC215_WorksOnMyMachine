@@ -22,7 +22,7 @@ from earthgrep_agents.settings import AgentSettings
 from earthgrep_agents.v2.api import CheckVerdict
 from earthgrep_agents.v2.fakes import make_context
 from earthgrep_agents.v2.schemas import FindExamplesIn, SearchIn, ShowIn
-from earthgrep_agents.v2.tools.checking import LENIENT_REASON, check_places, lenient
+from earthgrep_agents.v2.tools.checking import LENIENT_CENSORED, LENIENT_REASON, check_places, lenient
 from earthgrep_agents.v2.tools.fake_examples import FakeExampleSources
 from earthgrep_agents.v2.tools.find_examples import FindExamplesTool
 from earthgrep_agents.v2.tools.search import SearchTool
@@ -35,8 +35,9 @@ def _place(origin=PlaceOrigin.example, source=ExampleSource.osm):
                  created_at=datetime.now(UTC))  # fmt: skip
 
 
-def _v(p, raw=CheckLabel.unsure, label=None, gsd=10.0):
-    return CheckVerdict(place_id=p.id, label=label or raw, raw_label=raw, image_source="sentinel2", image_gsd_m=gsd)
+def _v(p, raw=CheckLabel.unsure, label=None, gsd=10.0, reason=None):
+    return CheckVerdict(place_id=p.id, label=label or raw, raw_label=raw, image_source="sentinel2", image_gsd_m=gsd,
+                        reason=reason)  # fmt: skip
 
 
 @pytest.mark.parametrize(
@@ -49,6 +50,19 @@ def _v(p, raw=CheckLabel.unsure, label=None, gsd=10.0):
         (_place(), {"gsd": 0.6}, CheckLabel.unsure),  # sharp image: unsure means unsure
         (_place(), {"raw": CheckLabel.sure_no, "label": CheckLabel.unsure}, CheckLabel.unsure),  # a capped "no"
         (_place(), {"raw": CheckLabel.likely_no}, CheckLabel.likely_no),
+        # censored imagery (E1): a sharp image, Haiku unsure and its reason says why -> the source's word counts
+        (_place(), {"gsd": 1.9, "reason": "censored: pixelated patch by a river"}, CheckLabel.likely_yes),
+        (
+            _place(source=ExampleSource.wikidata),
+            {"gsd": 0.6, "reason": "Blurred compound, cannot tell"},
+            CheckLabel.likely_yes,
+        ),
+        (
+            _place(origin=PlaceOrigin.result, source="search"),
+            {"gsd": 1.9, "reason": "censored: mosaic"},
+            CheckLabel.unsure,
+        ),  # results: still Haiku's call
+        (_place(), {"gsd": 1.9, "raw": CheckLabel.likely_no, "reason": "censored: mosaic"}, CheckLabel.likely_no),
     ],
 )
 def test_lenient_rule(place, kw, want):
@@ -56,7 +70,7 @@ def test_lenient_rule(place, kw, want):
     assert v.label is want
     if want is CheckLabel.likely_yes:
         assert v.raw_label is CheckLabel.unsure
-        assert v.cap_reason == LENIENT_REASON
+        assert v.cap_reason == (LENIENT_CENSORED if kw.get("gsd", 10.0) < 5 else LENIENT_REASON)
 
 
 class S2Unsure:

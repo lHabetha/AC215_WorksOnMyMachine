@@ -45,3 +45,19 @@ def test_summary() -> None:
     assert s["precision_yes"] == 0.5
     assert s["recall_yes"] == 1.0
     assert s["labels"]["sure_yes"] == {"n": 1, "share_real": 1.0, "raw_n": 2, "raw_share_real": 0.5}
+
+
+def test_points_drop_the_outline_and_eu_concepts_have_cards() -> None:
+    import uuid
+
+    from earthgrep_agents.v2.api import CheckItem
+
+    g = {"type": "Point", "coordinates": [1.0, 49.0]}
+    items = [(CheckItem(place_id=uuid.uuid4(), lon=1.0, lat=49.0, geometry=g), True)]
+    ((pt, real),) = e3.as_points(items)
+    assert pt.geometry is None
+    assert (pt.lon, pt.lat, real) == (1.0, 49.0, True)
+    assert pt.place_id != items[0][0].place_id
+    names = {c.name for c in e3.CONCEPTS}
+    assert {"nuclear_fr", "military_fr"} <= names
+    assert all(c.card.typical_size_m for c in e3.CONCEPTS if c.region == "FR")

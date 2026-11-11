@@ -86,6 +86,7 @@ async def test_haiku_sees_card_and_image_but_never_name_or_coordinates():
     assert params["output_config"]["format"]["schema"] == ck.VERDICT_SCHEMA
     assert "DRAFT" not in params["system"]
     assert "sure_no" in params["system"]
+    assert "Censored imagery" in params["system"]  # the pixelated-site rule (E1, 10 Nov)
     image, text = params["messages"][0]["content"]
     assert base64.b64decode(image["source"]["data"])[:3] == b"\xff\xd8\xff"
     assert image["source"]["media_type"] == "image/jpeg"
@@ -189,9 +190,20 @@ def test_chip_width():
     pt = CheckItem(place_id=uuid.uuid4(), lon=-71.0, lat=42.0)
     assert ck.chip_width(pt, CARD) == 960  # 1.2 x typical
     assert ck.chip_width(pt, CARD.model_copy(update={"typical_size_m": None})) == 600
-    assert ck.chip_width(pt.model_copy(update={"size_m": 5000}), CARD) == 2000
+    assert ck.chip_width(pt.model_copy(update={"size_m": 5000}), CARD) == 4000
     small = items(1)[0]  # ~490 x 660 m outline: 1.6 x 660
     assert 1050 <= ck.chip_width(small, CARD.model_copy(update={"typical_size_m": None})) <= 1070
+
+
+async def test_a_given_system_prompt_replaces_the_packaged_one():
+    """evals.check_calibration --check-system: old and new prompts on the same chips."""
+    meter = RecordingMeter(lambda params: answer("likely_yes", "limited", "censored: pixelated site by a river"))
+    checker = ck.HaikuChecker(meter, FakeChipSource(), settings(), system_prompt="You are a custom checker.")
+    out = await checker.check(CALL, CheckRequest(card=CARD, items=items(1)))
+    assert meter.params[0][1]["system"] == "You are a custom checker."
+    assert out[0].label is CheckLabel.likely_yes
+    assert out[0].seen is Seen.limited
+    assert out[0].reason.startswith("censored:")
 
 
 def test_parse_answer_and_prompt_version():
@@ -341,3 +353,44 @@ def test_esri_images_carry_no_date():
     assert "taken" not in line
     volatile = CARD.model_copy(update={"volatile": True})
     assert ck.cap_label(CheckLabel.sure_no, Seen.clear, volatile, {"effective_gsd_m": 0.6, "captured": None})[1] is None
+
+
+async def test_a_search_result_is_judged_as_a_part_of_the_thing():
+    """11 Nov: a result box is a patch of ground the search matched. Haiku judged the box itself and said no on
+    the grass between an airport's runways; the image line and the system prompt now say what the box is."""
+    meter = RecordingMeter()
+    result, example = items(2)
+    result.result = True
+    await ck.HaikuChecker(meter, FakeChipSource(), settings()).check(CALL, CheckRequest(card=CARD, items=[result]))
+    await ck.HaikuChecker(meter, FakeChipSource(), settings()).check(CALL, CheckRequest(card=CARD, items=[example]))
+    texts = [p["messages"][0]["content"][1]["text"] for _, p in meter.params]
+    assert texts[0].endswith("North is up. The yellow box marks a search result.")
+    assert texts[1].endswith(f"North is up. {ck.OUTLINED}")
+    assert "the image line says the yellow box marks a search result" in meter.params[0][1]["system"]
+
+
+async def test_a_censored_unsure_answer_gets_one_wider_look():
+    """E1 (10 Nov): Haiku unsure on a pixelated site -> the same place at twice the width, once."""
+    answers = iter([
+        answer("unsure", "limited", "censored: pixelated patch fills the outline"),
+        answer("likely_yes", "limited", "censored: pixelated site by a river with a switchyard"),
+    ])  # fmt: skip
+    meter = RecordingMeter(lambda params: next(answers))
+    out = await ck.HaikuChecker(meter, FakeChipSource(), settings()).check(
+        CALL, CheckRequest(card=CARD, items=items(1))
+    )
+    assert len(meter.params) == 2
+    texts = [p["messages"][0]["content"][1]["text"] for _, p in meter.params]
+    assert "1061 m wide" in texts[0]  # 1.6 x the outline
+    assert "2122 m wide" in texts[1]  # twice that
+    assert out[0].label is CheckLabel.likely_yes
+    assert out[0].cap_reason == "second look 2122 m wide: the 1061 m image was censored and unsure"
+    # not censored, or already decided: one look only; the flag turns it off
+    meter = RecordingMeter(lambda params: answer("unsure", "limited", "cloud over the outline"))
+    await ck.HaikuChecker(meter, FakeChipSource(), settings()).check(CALL, CheckRequest(card=CARD, items=items(1)))
+    assert len(meter.params) == 1
+    meter = RecordingMeter(lambda params: answer("unsure", "limited", "censored: mosaic"))
+    s = settings(check_censored_retry=False)
+    await ck.HaikuChecker(meter, FakeChipSource(), s).check(CALL, CheckRequest(card=CARD, items=items(1)))
+    assert len(meter.params) == 1
+    assert ck.censored_unsure(out[0]) is False  # likely_yes: decided

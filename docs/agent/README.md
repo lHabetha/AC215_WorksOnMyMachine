@@ -20,9 +20,9 @@ Golf courses in Massachusetts, as the scripted model and the laptop end-to-end t
 | 2 | loop | a fresh model conversation: system prompt, earlier messages as text, one line per search (`s1 … · 40 m · 2025`) | `agent_steps` (model call), `llm_calls` |
 | 3 | `set_scope(search_id="new")` | opens search `s1`: region, 40 m or 320 m, expected and potential results (100), `search_possible` | `searches`, `scopes` |
 | 3b | `set_polygon` | for anything that is not a whole region (a county, national parks, near the coast): builds the area and stores it as a mask in the search service | `scopes`, search service `/v1/scopes` |
-| 4 | `find_examples` | OSM with the best tag (then Wikidata, then the web); Haiku checks each example on an outlined image | `places` (origin example), `labels` |
+| 4 | `find_examples` | OSM with the best tag (then Wikidata, then the web); Haiku checks each example on an outlined image (a censored patch at a sensitive site counts for it, D38) | `places` (origin example), `labels` |
 | 5 | `search(type="initial")` | mean of the accepted examples (≥ 3), scanned at `max(0.6 % of cells, n)` by the search service | `rounds`, `results`, `places` |
-| 6 | `check` | Haiku scores every potential result from −1 to +1; code caps coarse images and diagnoses found vs expected | `labels`, `check_result` events |
+| 6 | `check` | Haiku scores every potential result from −1 to +1 on chips up to 4 km (D38); code caps coarse images and diagnoses found vs expected | `labels`, `check_result` events |
 | 7 | `search(type="refine")` | optional: anchored LR fitted and scanned on the search box (`/v1/lr`), only new places get checked | `rounds` (65-number direction), `results` |
 | 8 | `show` | sends a round's results to the app with a filter (default hides only "sure no"; at most 250) | `show` event, `messages` |
 | 9 | loop | final message: scope and resolution, what changed, or why it cannot answer; kind = results, reply, question or cant_answer | `messages.kind`, `final` event |
@@ -85,12 +85,18 @@ P52) before deploying to dev.
 
 ## Evals and experiments
 
-- **Evals** (P52): a fixed query set with OSM truth held out of the examples, offline with recorded tool outputs and
-  live on dev. Results: precision of the shown places and recall against held-out OSM, before and after refine. Rules
-  checked on every run: no label crosses searches; "sure no" hidden by default; ≤ 250 shown and ≤ 500 potential;
-  year 2025; no tool call after `search_possible=false`; "try again" changes something; the final message names scope
-  and resolution. Follow-ups: which search was picked and the diagnosis. Can't answer: a clear answer and no search
-  spend. Cost and time per message from the ledger.
+- **Rules** (P52, `v2/evals/rules.py`): checked on every live run: no label crosses searches; "sure no" hidden by
+  default; ≤ 250 shown and ≤ 500 potential; the year; no tool call after `search_possible=false`; "try again" changes
+  something; the final message names scope and resolution. Follow-ups: which search was picked and the diagnosis.
+  Can't answer: a clear answer and no search spend. Cost and time per message from the ledger. Offline on the scripted
+  model: `python -m earthgrep_agents.v2.evals.policy` (plumbing only; the prompts are never read).
+- **Quality benchmark** (D37, 8 Nov 2026): `scripts/bench.py run <lab> --prompts bench_queries [--core] --repeat 3`
+  scores each of the 20 new-search queries of `scripts/bench_queries.py` for precision of the shown places and recall
+  against the held-out OSM truth frozen in `scripts/truth/` (`v2/evals/quality.py`; truth built on the lab VM with
+  `bench.py truth`, `v2/evals/truth_osm.py`). Runs are kept in `bench-runs/`, compared with `bench.py compare`, and
+  tracked live in Weights & Biases with `--wandb` (a point per finished prompt; `scripts/bench_wandb.py` re-uploads a finished run). Runbook: `infra/aws/lab/README.md` §4b.
+  Summary of the findings and of every change kept: [`findings.md`](findings.md). Anthony's six year and change
+  queries over New England are a second set, `--prompts bench_anthony` (no truth: judged on years, direction, regions).
 - **Live prompts** (CP3): a new search, a follow-up, try again, LR refine, a polygon, can't answer, another year.
 - **E1** scan speed on the search box (sets `n` and the LR cap), **E2** LR quality (golf MA, solar TX, runways CO),
   **E3** check calibration (sets the sureness caps). P53 applies E1 and E2 to settings.

@@ -46,7 +46,7 @@ from earthgrep_tools.naip import FULL, coverage
 
 log = get_logger("tools")
 
-MIN_SIZE_M, MAX_SIZE_M = 200.0, 2000.0
+MIN_SIZE_M, MAX_SIZE_M = 200.0, 4000.0  # 4 km since 10 Nov 2026 (agents E3: large outlines); tiles step out past 16
 MIN_PX, MAX_PX = 64, 1024
 # NAIP item id: <st>_m_<quad>_<qq>_<utm>_<gsd cm, 3 digits>_<acquired yyyymmdd>[_<processed yyyymmdd>]
 _ITEM = re.compile(r"_(\d{3})_(\d{8})(?:_\d{8})?$")

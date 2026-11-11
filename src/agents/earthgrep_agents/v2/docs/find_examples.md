@@ -19,7 +19,9 @@ same elsewhere. Source `results` takes places this chat has already found and ch
 - `recheck` (results): `true` checks them again with Haiku against this search's description (costs checks);
   default `false` keeps their labels.
 - `region`: where to look (an index region like `US-MA`, or a country); default the search's scope.
-- `limit`: candidates this call (default 15, at most 30).
+- `limit`: candidates this call (default 15, at most 30). The source's own sample is taken as it comes; a tag that
+  also matches parcels or fragments (`landuse=military`, `aeroway=aerodrome`) gives some examples Haiku rejects,
+  which is fine: call again or try another tag.
 
 ## Outputs
 

@@ -64,6 +64,7 @@ async def test_labels_are_kept_unless_recheck_or_new_bias():
     strict = (await tool.run(ctx, CheckIn(search_id="s1", bias=CheckBias.strict))).output
     assert strict.checked == 100
     assert ctx.checker.requests[-1].bias is CheckBias.strict
+    assert all(it.result for it in ctx.checker.requests[-1].items)  # Haiku is told the box is a search result
     same = (await tool.run(ctx, CheckIn(search_id="s1", bias=CheckBias.strict))).output
     assert same.checked == 0
     forced = (await tool.run(ctx, CheckIn(search_id="s1", recheck=True, features=["flags on greens"]))).output

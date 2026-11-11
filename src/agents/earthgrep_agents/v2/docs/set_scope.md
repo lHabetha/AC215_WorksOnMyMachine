@@ -34,7 +34,9 @@ again with that search's handle (`s1`).
   "new" or "converted" rejects every usable example.
 - `expected_results` and `expected_basis`: how many real hits you expect among the places Haiku sees. Leave it out
   if you have no basis; find_examples fills it from the OSM count.
-- `potential_results`: places returned and checked, default 100, at most 500. Raise it only when the user asks.
+- `potential_results`: places returned and checked, default 100, at most 500. Raise it only when the user asks:
+  "all", "every" or a number ("all golf courses in Massachusetts" means 500, "200 solar farms" means 200); a
+  plain "golf courses in Massachusetts" keeps 100.
 - `visible` and `visible_reason`: can the thing be seen in yearly 10 m satellite embeddings? Not: indoor use,
   ownership, people, events within a year, things much smaller than 10 m (single benches, houses for sale).
 - `kind`: which time the user asks about.

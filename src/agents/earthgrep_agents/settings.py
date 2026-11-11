@@ -68,6 +68,8 @@ class AgentSettings(Settings):
     # check: an example from OSM / Wikidata / a geocoded web place that Haiku calls unsure on a coarse image
     # (Sentinel-2) counts as likely_yes (+0.5), so it can seed the search (v2.tools.checking.lenient, Linus 30 Oct)
     check_lenient_examples: bool = Field(True, validation_alias="AGENT_CHECK_LENIENT_EXAMPLES")
+    # check: Haiku unsure on an image it calls censored (pixelated site): one more look at twice the width (E1, 10 Nov)
+    check_censored_retry: bool = Field(True, validation_alias="AGENT_CHECK_CENSORED_RETRY")
     lr_enabled: bool = Field(True, validation_alias="AGENT_LR")  # search(type="refine"); off = "not available"
     # change rounds: rank by the score change ("change") or by the score in the year the place must be the thing
     # ("thing"; POST /v1/change rank). "auto": gained by thing, lost by change. E5 (evals/change_rank.py, 10 Nov 2026,

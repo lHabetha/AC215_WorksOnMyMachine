@@ -57,7 +57,7 @@ async def test_look_sends_images_with_source_and_sharpness():
     lk = out.looked[0]
     assert lk.source == "fake"
     assert (lk.m_per_px or 0) > 0
-    assert 200 <= (lk.size_m or 0) <= 2000
+    assert 200 <= (lk.size_m or 0) <= 4000
     assert lk.captured == "2023-07"
     assert lk.tier is not Tier.unchecked  # the check's label comes along
     assert lk.label_by == "haiku"
@@ -175,7 +175,7 @@ def test_look_width_follows_the_place_not_the_concept():
     assert look_width(p(area=40_000), None) == 320.0  # 200 m square x 1.6
     assert look_width(p(), None) == 600.0
     assert look_width(p(big), 250) == 250.0
-    assert look_width(p(), 5000) == 2000.0
+    assert look_width(p(), 5000) == 4000.0
 
 
 async def test_look_is_not_gated_by_g5_on_an_earlier_search():

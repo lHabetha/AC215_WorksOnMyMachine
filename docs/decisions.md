@@ -480,6 +480,71 @@ and [`agent/multiyear.md`](agent/multiyear.md):
   These are Nic-authorized implementation choices, not a merged team decision. Cloudflare analytics, Security Hub
   and automated query-risk classification remain out of this first version.
 
+## D37. Agent result quality = precision of the shown places and recall against frozen OSM truth, tracked in W&B [decision, 8 Nov 2026 (Luca)]
+
+- The v2 agent had no end-to-end quality number: `scripts/bench.py` judged spec rules only, and the live set went
+  4/10 then 9/10 on the same build (`Agents_Docs/agent-overview.html` §5). Seed and prompt work needs a metric first.
+- Metric per query (one new search, one message): **precision** = shown places (the last `show`, minus the examples
+  the show adds) whose centre lies in or within 150 m (300 m for small things) of any OSM object of the concept;
+  **recall** = distinct held-out OSM objects hit / held-out objects, where held-out = the truth minus the agent's own
+  examples (by OSM id, and anything within 200 m of an example centre for Wikidata and web examples) minus objects
+  under the concept's `min_area_m2` (they still count for precision). Also `precision_yes` over the places Haiku
+  labelled sure_yes / likely_yes. Code: `earthgrep_agents.v2.evals.quality`.
+- Truth is frozen in git: `scripts/truth/<query>.geojson.gz` (every matching object from the team's PostGIS, outlines
+  simplified to 50 vertices) plus `manifest.json` (counts, sha256, OSM import date); the manifest's sha is the truth
+  version in every run. A bucket path is not a version (course L13). Rebuilt only on purpose, with a new version.
+- Query set: `scripts/bench_queries.py`, 20 new searches in the US and the EU (golf, solar incl. Texas, airports,
+  campgrounds, quarries, nuclear plants in France, military, cemeteries, landfills, marinas, prisons, wastewater,
+  data centres); a CORE of 8 for iteration (2 repeats ≈ $2.5), the full set with 3 repeats (≈ $10–12) for baseline and
+  final runs. Luca's budget for the whole effort is about $75 on his own key (`bench.py spend`).
+- Tracking: Weights & Biases (the course's tool), opt-in (`--wandb`, `scripts/bench_wandb.py`): one W&B run per bench
+  run with build sha, prompt hash, truth version and flags as config, macro metrics as the summary, a per-query table
+  and the run files as an artifact. Vertex AI was not chosen: GCP is retired and the lab runs on AWS.
+- Known limits: OSM under-tags new solar farms and many quarries, so precision is a floor (unmatched shown places are
+  kept per row for spot checks); the agent is not deterministic, so `compare` marks changes within the repeats'
+  spread with `~`; PostGIS and the search box are reachable only from the lab VM, so truth is built there.
+
+## D38. Seed finding: censored imagery is evidence, chips up to 4 km; picking OSM candidates by size rejected [decision, 10 Nov 2026 (Luca)]
+
+- The baseline (D37, `docs/agent/experiment-log.md`) showed the seed problem upstream of the search: on the hard
+  concepts Haiku accepted few examples (military NV 7 of 152, military FR 4 of 120, nuclear FR 11 of 45, prisons TX
+  15 of 59) for three reasons seen in the events: French IGN pixelates sensitive sites and Haiku read the mosaic as
+  rubble or housing; OSM candidates were a random sample (motor pools, range parcels, grass strips); chips were at
+  most 2 km wide, so a 7.6 km airport outline showed farmland at its centre.
+- Censored imagery (E1): the checker's system prompt says what censoring looks like and that at a sensitive kind of
+  thing (nuclear plant, military site, prison, some airports) a censored patch with fitting surroundings is
+  `likely_yes`, seen `limited`, reason "censored: ..."; without such surroundings `unsure`, never `sure_no`; at a
+  non-sensitive thing `likely_no`. When Haiku is still unsure on a censored chip, code looks once more at twice the
+  width (`AGENT_CHECK_CENSORED_RETRY`, on by default; the blurry case may take longer, Luca 10 Nov), and an
+  unsure trusted-source example on censored imagery is accepted like one on coarse imagery (`checking.lenient`).
+  Offline (R0, 19 nuclear and 16 military OSM polygons as polygons and as points): real sites labelled yes
+  7/3/3/1 -> 12/7/5/5, look-alikes yes 0 of 44 both times.
+- OSM candidates (E2), **rejected**: `find_examples` asked the source for three times the candidates and kept the
+  ones whose outline is nearest the concept card's `typical_size_m` (log scale; points after polygons). The final
+  run lost precision beyond the spread on datacenter_va (0.49 -> 0.27) and solar_ma (0.78 -> 0.71), and a bisect
+  with it off brought both and quarry_vt back to the baseline. Picking by size makes the examples deterministic and
+  all of one size; the random sample's spread of sizes was a feature. It ran behind `AGENT_EXAMPLES_SIZED` (off)
+  until 11 Nov and was then removed before the merge to `main`; the code is in commit e89d8cb.
+- Chips (E3): `CHIP_MAX_M` and the imagery tool's `MAX_SIZE_M` 2,000 -> 4,000 m (1,024 px, 3.9 m per pixel; the
+  coarse-image cap still applies).
+- Measured on the SEED set (8 queries x 2, $4.78): example acceptance doubled on every hard concept (nuclear FR 24 %
+  -> 37 %, military FR 3 % -> 24 %, military NV 5 % -> 15 %, prisons 25 % -> 52 %, airports CO 33 % -> 47 %); shown
+  precision moved within each query's spread; 2.8 -> 3.4 min per prompt, cost unchanged. Final 23 x 3 run and the
+  E2 bisect: E1 and E3 kept, E2 off (above); numbers in `docs/agent/experiment-log.md`.
+- Not fixed, seen: with good examples the 40 m search still returns industrial estates for French nuclear plants and
+  schools for prisons (the embedding, not the seeds); the agent's last auto-show can be a refine round Haiku fully
+  rejected, so nothing is shown although an earlier round was good (loop policy, next). 11 Nov: the cause was code, not
+  loop policy: `finalize()` showed the latest round on top of the round the agent chose; fixed (experiment log,
+  "Loop collapse"). k (potential results) stays
+  as it is (Luca): the recall ceiling column (E4, `recall_ceiling = shown / held-out`) makes that limit visible.
+- Recall queries (Luca, 10 Nov): three `all_*` queries ("All golf courses in Massachusetts", "All solar farms in
+  Extremadura, Spain", "All cemeteries in Rhode Island") ask the agent for every match, so it raises
+  `potential_results` to its maximum of 500 (a test showed the agent kept 100 and offered to raise it, so the
+  set_scope doc now says "all", "every" or a number in the request sets it); they share the truth of their base query (manifest `same_as`), on
+  concepts whose search works (baseline precision >= 0.74) and whose non-small truth (340, 249, 149) fits in 500
+  results. They measure recall at the agent's reach; the base queries measure it at the default 100. The truth
+  version moves from `89ed6b275b` to `857983a39e` (new manifest entries; every existing file is unchanged).
+
 ## D39. MS3 training and workflow: a SageMaker Pipeline that retrains k-means on the newest year, at toy scale [decision, 10 Nov 2026 (Linus)]
 
 - The rubric asks for serverless training on Vertex AI (or a documented equivalent) and one automated ML workflow.
