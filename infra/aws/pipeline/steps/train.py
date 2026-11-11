@@ -99,7 +99,7 @@ def train(
 
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--k", type=int, default=4096)
+    p.add_argument("-k", "--k", type=int, default=4096)  # SageMaker passes a 1-letter hyperparameter as `-k`
     p.add_argument("--sample-size", type=int, default=2_000_000, help="training points drawn from train.npy")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--max-iter", type=int, default=25)
