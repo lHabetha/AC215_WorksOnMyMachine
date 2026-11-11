@@ -119,6 +119,7 @@ def run_set(
             tools = lp._tools(job) if "events" in job else []
             fails = list(job.get("failures", []))
             quality: dict[str, Any] = {}
+            counts: dict[str, Any] = {}
             if "status" in job:
                 fails += check_events(job, p.expect)
                 code, detail = c("GET", f"/chats/{chat_id}")
@@ -129,13 +130,16 @@ def run_set(
                     spec, features = truth[p.name]
                     places = [pl for s in (detail.get("searches") or []) for pl in s.get("places") or []]
                     quality = qm.score(job["events"], features, spec, places if code == 200 else ()).row()
+                else:  # no truth (bench_anthony, live_prompts): how much was shown and how much of it Haiku called yes
+                    shown = qm.shown_places(job["events"])[0]
+                    counts = {"shown": len(shown), "yes_shown": sum(qm._yes(pl) for pl in shown)}
             cost = float(job.get("cost_usd") or 0)
             spent += cost
             final = lp._final(job) if "events" in job else {}  # no events: the job was never created
             row = {"name": p.name, "repeat": r, "text": p.text, "job_id": job.get("job_id"), "pass": not fails,
                    "failures": fails, "seconds": job.get("seconds"), "cost_usd": cost, "kind": final.get("kind"),
                    "tools": tools, "final": final.get("text", ""), "events": job.get("events", [])}  # fmt: skip
-            row |= quality
+            row |= quality or counts
             rows.append(row)
             pr = f" P {_pct(quality['precision'])} R {_pct(quality['recall'])}/{_pct(quality['recall_ceiling'])}"
             pr = pr if quality else ""  # R x/y: recall / the ceiling k allows (shown / held-out)

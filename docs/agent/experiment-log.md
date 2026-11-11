@@ -26,12 +26,13 @@ moves a query by more than that query's spread over the repeats (about 0.1; 0.3�
 | 10 Nov | e2offmil | 06051d4 | military_nv, military_fr_ges x 2 | E2 off | 0.23 | 0.03 | 0.38 | – | 5.0 | 0.33 | E2 off confirmed |
 | 11 Nov | showfix | f7dc2f7 | airports_co, airports_fr_bre, military_nv, marina_ma x 2 | finalize keeps the agent's show | 0.68 | 0.20 | 0.69 | 0.80 | 2.6 | 0.27 | kept, see Loop collapse |
 | 11 Nov | resultbox | afe2164 | same 4 queries x 2 | checker: a result's box is a part of the thing | 0.57 | 0.19 | 0.81 | 0.63 | 1.6 | 0.22 | kept, see Result box |
+| 11 Nov | hideno | 4683c2b | same 4 queries x 2 | default show hides likely_no | 0.70 | 0.14 | 0.68 | 0.71 | 2.1 | 0.25 | kept, see Default show |
 
 Macro means skip the rows that show nothing (precision undefined), so a run that collapses more often is not
 punished in P; the per-query tables give the mean number of places shown. *The baseline rows were scored before
 R-ceil existed; its value uses the held-out count of the one rescored repeat.
 
-Spend so far: $21.01 before this phase (incl. the 5 Nov rule-only run and smoke tests); R0 $0.5; seeds $4.78; censorv2 $2.01; a cancelled first `final` run (3 rows, $0.46) and two `all_golf_ma` tests ($0.14 before and $0.26 after the set_scope doc change). showfix $2.13; resultbox $1.73 (its first launch ran no prompt, $0). Total on 11 Nov (`bench.py spend`): $53.85 of $75. The offline re-checks for Result box (about $0.40 of Haiku calls on the same key) are not in `bench.py spend`: about $54.25 in all.
+Spend so far: $21.01 before this phase (incl. the 5 Nov rule-only run and smoke tests); R0 $0.5; seeds $4.78; censorv2 $2.01; a cancelled first `final` run (3 rows, $0.46) and two `all_golf_ma` tests ($0.14 before and $0.26 after the set_scope doc change). showfix $2.13; resultbox $1.73 (its first launch ran no prompt, $0); hideno $2.01. Total before hideno, on 11 Nov (`bench.py spend`): $53.85 of $75. The offline re-checks for Result box (about $0.40 of Haiku calls on the same key) are not in `bench.py spend`: about $54.25 in all.
 
 ## Baseline readings (9 Nov)
 
@@ -350,8 +351,34 @@ Shown places that lie on the truth, by label (final run, all 69 rows): sure_yes 
   view is the P-yes column of the Runs table, and the show tool already has it as filter `sure`.
 - The baseline run cannot be rescored this way: 45 of its 60 stored rows carry no show event.
 
-Not changed. What the default view shows is the app's rule (P37, "default hides only sure_no"), a product choice
-between a fuller map and a cleaner one; these numbers are the input for it.
+Changed on these numbers (4683c2b): `SHOW_TIERS[default]` drops both no tiers, in show, make_file, the API's rebuilt
+show and the app's Default filter; `all` still shows every tier. This replaces the app's rule P37 ("default hides
+only sure_no"), a product choice between a fuller map and a cleaner one, so it needs Linus's yes before main.
+
+Lab rerun `hideno` (4683c2b, the same four queries x 2 as `resultbox`, 8 of 8 pass, $2.01, 16.4 min, W&B
+`vaf3q3px`). The two builds differ only in the filter:
+
+| query | resultbox: P, R, shown per repeat | hideno |
+|---|---|---|
+| airports_co | P 0.96, 0.92; R 0.17, 0.41; 23, 48 | P 0.96, 0.95; R 0.17, 0.07; 47, 20 |
+| airports_fr_bre | P 1.00, 0.90; R 0.11, 0.14; 6, 40 | P 1.00, 0.79; R 0.06, –; 9, 14 |
+| military_nv | P 0.17, 0.05; R 0.07, 0.03; 63, 59 | P 0.87, 0.29; R 0.12, 0.05; 54, 45 |
+| marina_ma | P 0.28, 0.30; R 0.30, 0.30; 78, 73 | P 0.40, 0.37; R 0.33, 0.29; 55, 54 |
+
+Macro P 0.57 -> 0.70, R 0.19 -> 0.14, R-ceil 0.81 -> 0.68, P-yes 0.63 -> 0.71 (the offline rescore of resultbox
+predicted P 0.62, R 0.17). P and P-yes are now nearly the same number, because the default view is the yes places
+plus the few `unsure` ones.
+
+- marina_ma is the clean read: one round in every row of both runs, 76 -> 55 places shown, P 0.29 -> 0.39, recall
+  unchanged (0.30 -> 0.31). The hidden places were the harbours Haiku doubted.
+- military_nv's jump (0.11 -> 0.58) is mostly not the filter: repeat 0 drew a first round on range land (47 of 54
+  shown are hits), repeat 1 did not (13 of 45). The spread within this run (0.29 to 0.87) is as wide as the change.
+- The recall drop sits in the airports rows and is within their spread (airports_co 0.07 to 0.41 over the four
+  rows of both runs). airports_fr_bre repeat 1 used every large truth airfield as an example (held-out 0), so it
+  has no recall.
+
+Limits: two repeats, four queries, and two of the four are the noisiest of the set. The offline rescore above (60
+rows) is the better estimate of the size: P +0.07, R -0.02.
 
 ### E4 recall ceiling in the report ($0)
 
