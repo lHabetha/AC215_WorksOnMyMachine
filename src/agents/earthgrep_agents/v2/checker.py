@@ -302,14 +302,19 @@ def taken(captured: Any) -> str | None:
     return (captured.isoformat() if isinstance(captured, date) else str(captured))[:7]
 
 
-def image_line(chip: dict[str, Any], size_m: float, name: str = "Image") -> str:
+OUTLINED = "The place is outlined in yellow (a yellow ring marks a point)."
+
+
+def image_line(chip: dict[str, Any], size_m: float, name: str = "Image", result: bool = False) -> str:
+    """result: the yellow box is a search result (often smaller than the thing; check_system.md, "Search results")."""
     src = str(chip.get("source") or "image")
     line = f"{name}: {source_name(src, taken(chip.get('captured')))}, {size_m:.0f} m wide"
     if chip.get("effective_gsd_m"):
         line += f", smallest visible detail about {float(chip['effective_gsd_m']):g} m"
     if when := taken(chip.get("captured")):
         line += f", taken {when}"
-    return line + ". North is up. The place is outlined in yellow (a yellow ring marks a point)."
+    box = "The yellow box marks a search result." if result else OUTLINED
+    return f"{line}. North is up. {box}"
 
 
 def bias_text(bias: CheckBias, exclude: list[str]) -> str:
@@ -441,10 +446,13 @@ class HaikuChecker:
             }  # fmt: skip
             sources[src or "?"] += 1
             pair = len(shots) == 2
-            sys_text, lines = system, [image_line(shots[0][2], size)]
+            sys_text, lines = system, [image_line(shots[0][2], size, result=item.result)]
             if pair and req.direction and req.year_from and req.year:
                 sys_text = f"{system}\n\n{change_text(req.direction, req.year_from, req.year)}"
-                lines = [image_line(c, size, f"Image {k} ({side}, {y})") for k, (side, y, c) in enumerate(shots, 1)]
+                lines = [
+                    image_line(c, size, f"Image {k} ({side}, {y})", item.result)
+                    for k, (side, y, c) in enumerate(shots, 1)
+                ]
             text = "\n\n".join(x for x in (card_text(req.card), *lines, extra) if x)
             async with llm_sem:
                 th = time.monotonic()

@@ -15,6 +15,13 @@ one closer to unsure. Judge only what the image shows inside and right around th
 rough, so look at what it mostly covers. If the thing is too small to see at this image's sharpness, say unsure
 and seen = not_visible, never sure_no.
 
+Search results: when the image line says the yellow box marks a search result, the box is a patch of ground the
+search matched, and it is often smaller than the thing. Then the question is whether the box lies on the thing or
+on its grounds. Answer yes when it does, also when the defining features lie outside the box: the grass between an
+airport's runways, a parking lot inside a prison's fence, the lawn between a campus's buildings are part of the
+thing. Start the reason with "part of". Answer no when the thing is not in the image, or is only nearby: across a
+road or a fence from the box, or with other land in between.
+
 Censored imagery: France and some other countries pixelate sensitive sites in their aerial imagery: nuclear
 plants, military sites, prisons, some airports and government buildings. Censoring looks like this: inside an
 otherwise sharp image, a patch made of large uniform squares or smeared blocks in pale grey, beige, white or mixed

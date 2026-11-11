@@ -148,7 +148,10 @@ async def check_places(
     by_id = {p.id: p for p in places}
     req = CheckRequest(
         card=card,
-        items=[CheckItem(place_id=p.id, lon=p.lon, lat=p.lat, geometry=p.geometry) for p in places],
+        items=[
+            CheckItem(place_id=p.id, lon=p.lon, lat=p.lat, geometry=p.geometry, result=p.origin is PlaceOrigin.result)
+            for p in places
+        ],
         bias=bias,
         exclude=exclude or [],
         year=year,

@@ -61,6 +61,7 @@ async def test_osm_examples_are_added_checked_and_labelled():
     req = ctx.checker.requests[0]
     assert len(req.items) == 15
     assert any(it.geometry for it in req.items)  # outlines go to the checker
+    assert not any(it.result for it in req.items)  # an example's outline is the thing, not a result box
 
 
 async def test_second_call_adds_only_new_places_and_numbers_on():

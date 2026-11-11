@@ -355,6 +355,20 @@ def test_esri_images_carry_no_date():
     assert ck.cap_label(CheckLabel.sure_no, Seen.clear, volatile, {"effective_gsd_m": 0.6, "captured": None})[1] is None
 
 
+async def test_a_search_result_is_judged_as_a_part_of_the_thing():
+    """11 Nov: a result box is a patch of ground the search matched. Haiku judged the box itself and said no on
+    the grass between an airport's runways; the image line and the system prompt now say what the box is."""
+    meter = RecordingMeter()
+    result, example = items(2)
+    result.result = True
+    await ck.HaikuChecker(meter, FakeChipSource(), settings()).check(CALL, CheckRequest(card=CARD, items=[result]))
+    await ck.HaikuChecker(meter, FakeChipSource(), settings()).check(CALL, CheckRequest(card=CARD, items=[example]))
+    texts = [p["messages"][0]["content"][1]["text"] for _, p in meter.params]
+    assert texts[0].endswith("North is up. The yellow box marks a search result.")
+    assert texts[1].endswith(f"North is up. {ck.OUTLINED}")
+    assert "the image line says the yellow box marks a search result" in meter.params[0][1]["system"]
+
+
 async def test_a_censored_unsure_answer_gets_one_wider_look():
     """E1 (10 Nov): Haiku unsure on a pixelated site -> the same place at twice the width, once."""
     answers = iter([

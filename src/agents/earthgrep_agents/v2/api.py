@@ -92,6 +92,7 @@ class CheckItem(BaseModel):
     lat: float
     geometry: dict[str, Any] | None = None  # outlined in yellow on the chip
     size_m: float | None = None
+    result: bool = False  # the geometry is a search result's box (a patch of the thing), not the thing's outline
 
 
 class CheckVerdict(BaseModel):
