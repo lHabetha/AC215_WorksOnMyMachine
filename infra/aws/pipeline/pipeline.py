@@ -27,12 +27,15 @@ import socket
 import subprocess
 import sys
 import time
+import warnings
 from pathlib import Path
 
 os.environ.setdefault("SAGEMAKER_SUPPRESS_V2_WARNING", "1")
 # The SDK logs INFO lines to stdout (sagemaker.config, set only while a logger has no level): keep stdout for output.
+# Its WARNINGs are noise here too: one per step about InstanceType being a pipeline parameter (it is, on purpose).
 for _name in ("sagemaker", "sagemaker.config", "botocore.credentials"):
-    logging.getLogger(_name).setLevel(logging.WARNING)
+    logging.getLogger(_name).setLevel(logging.ERROR)
+warnings.filterwarnings("ignore", message="Running within a PipelineSession")
 os.environ.setdefault("SAGEMAKER_USER_CONFIG_OVERRIDE", str(Path(__file__).resolve().parent / "sagemaker-config.yaml"))
 
 ACCOUNT = "094028239533"  # Earthgrep Management Account; never Linus's personal account (5085...)

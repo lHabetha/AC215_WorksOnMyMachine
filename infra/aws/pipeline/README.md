@@ -55,7 +55,7 @@ aws login --profile earthgrep-mgmt          # on its own; it swallows the rest o
    source infra/aws/common.sh && pulumi login "$PULUMI_BACKEND_URL"
    cd infra/aws/pipeline/stack
    pulumi stack init prod --secrets-provider "awskms://alias/earthgrep-pulumi?region=us-west-2"   # once
-   pulumi up                                  # 12 resources: bucket (+4 settings), 2 roles (+2 policies), registry group, secret, schedule
+   pulumi up                                  # 13 resources (incl. the stack): bucket (+4 settings), 2 roles (+2 policies), registry group, secret, schedule
    cd -
    ```
 
@@ -67,7 +67,19 @@ aws login --profile earthgrep-mgmt          # on its own; it swallows the rest o
 
    Without a key the training still runs; it then logs to CloudWatch only.
 
-3. Create or update the pipeline, start a run, watch it. `start` first checks the account's SageMaker quota for the
+3. SageMaker quota, once. New accounts have 0 for every instance type; this asks for 2 x `ml.m5.xlarge` for
+   processing and for training jobs (Service Quotas, usually approved within minutes to a day):
+
+   ```bash
+   for kind in processing training; do
+     code=$(aws service-quotas list-aws-default-service-quotas --service-code sagemaker --profile earthgrep-mgmt --region us-west-2 \
+       --cli-connect-timeout 2 --query "Quotas[?QuotaName=='ml.m5.xlarge for $kind job usage'].QuotaCode" --output text)
+     aws service-quotas request-service-quota-increase --service-code sagemaker --profile earthgrep-mgmt --region us-west-2 \
+       --cli-connect-timeout 2 --quota-code "$code" --desired-value 2 --query 'RequestedQuota.[QuotaName,Status]' --output text
+   done
+   ```
+
+4. Create or update the pipeline, start a run, watch it. `start` first checks the account's SageMaker quota for the
    instance type and stops with a list of usable types if it has none (then `start --instance <type>`):
 
    ```bash
