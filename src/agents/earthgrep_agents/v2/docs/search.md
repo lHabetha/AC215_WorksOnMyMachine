@@ -30,6 +30,12 @@ resolution, in the scope's year. The round and every result are saved with the s
   it with find_examples first; it needs no search round of its own.
 - `was_year` (with `was`): `earlier` (default: what the places were before) or `later` (what they became, for a lost
   change: "forest that became housing" = lost forest, `was` = housing, `was_year="later"`).
+- `was_not` (change searches only, optional, at most 3): other searches of this chat whose examples describe what
+  the places must NOT have been in the earlier year. The check asks only whether a place became the thing, not what it
+  was before, so use it when results were often another thing before (with `was` = farmland, places that were forest
+  in the before photo: `was_not` names a search with forest examples). Open and fill that search like a `was` search. A place stays only if it scores below
+  the line of that search's examples in the earlier year. If this leaves fewer than half the potential results, code
+  runs the round again without `was_not` and keeps the longer list; a warning says so.
 
 Code sets everything else: how many cells to scan, the number of results (the search's potential results: 100 by
 default, at most 500, and only the user can raise it), the scope and the resolution.
@@ -54,7 +60,7 @@ A round's places are not checked yet. Call `check` next.
   - G3: a refine round without enough positives.
   - G4: a round identical to an earlier one. A new round must differ in examples, scope, resolution, potential results or type. A refine round also counts as new when its labels changed. Running the same thing again gives the same places, so "try again" has to change something real.
 - `error`: the search service failed, too few examples have vectors in our data, refine is not available (also on
-  a single older year), or `was` is used outside a change search.
+  a single older year), or `was` / `was_not` is used outside a change search or names this search.
 
 ## When to use
 

@@ -184,10 +184,10 @@ async def change_fit(
 
 async def refine_scan(
     ctx: ToolContext, search: Search, scope: Scope, examples: list[Place], labels: list[Label],
-    was: Was | None = None,
+    was: Was | None = None, was_not: list[Was] | None = None,
 ) -> RoundScan:  # fmt: skip
     if scope.time_kind == "change":
-        return await change_scan(ctx, search, scope, examples, labels, was=was, refit=change_fit)
+        return await change_scan(ctx, search, scope, examples, labels, was=was, refit=change_fit, was_not=was_not)
     checked = checked_places(await ctx.store.get_places(search.id), labels)
     ex = await example_places(ctx, scope, examples) if examples else []
     pos = len(ex) + sum(p.y == 1 for p in checked)

@@ -1,6 +1,7 @@
 """The search tool (P36 initial half, refine hook): rounds, results, kept labels, G2/G4 refusals."""
 
 from datetime import UTC, datetime
+from typing import Any
 
 from earthgrep.agent_schemas import (
     CheckLabel,
@@ -408,3 +409,65 @@ def test_change_rank_auto_ranks_gained_by_the_thing_and_lost_by_the_change() -> 
     assert change_rank("auto", "lost") == "change"
     assert change_rank("change", "gained") == "change"
     assert change_rank("thing", "lost") == "thing"
+
+
+async def test_change_round_with_was_not_sends_a_max_condition() -> None:
+    from earthgrep_agents.v2.gates import G4
+
+    ctx = await make_context()
+    await seed_search(ctx, title="Farmland")  # s1: was
+    await seed_search(ctx, title="Forest")  # s2: was_not
+    await seed_search(ctx, title="Solar farms", time_kind="change", year_from=2018, year=2024, direction="gained")
+    inp = SearchIn(search_id="s3", type=SearchType.initial, was="s1", was_not=["s2"])
+    assert await G4()(ctx, "search", inp) is None
+    out = _out(await SearchTool().run(ctx, inp))
+    assert out.status is ToolStatus.ok, out.warnings
+    (req,) = [c[1] for c in ctx.search.calls if c[0] == "change"]  # type: ignore[attr-defined]
+    was, not_ = req.conditions
+    assert (was.layer, not_.layer) == ("from", "from")
+    assert was.min is not None
+    assert not_.max is not None
+    assert not_.min is None
+    (rnd,) = await ctx.store.list_rounds((await ctx.store.list_searches(ctx.chat_id))[2].id)
+    assert rnd.change is not None
+    assert rnd.change.was_not == ["s2"]
+    assert len(rnd.change.was_not_max) == 1
+    assert not rnd.change.was_not_dropped
+    assert await G4()(ctx, "search", inp) is not None  # the same again is refused
+    # without was_not it is a different round
+    assert await G4()(ctx, "search", SearchIn(search_id="s3", type=SearchType.initial, was="s1")) is None
+
+
+async def test_was_not_is_dropped_when_it_empties_the_map() -> None:
+    ctx = await make_context()
+    await seed_search(ctx, title="Forest")  # s1: was_not
+    await seed_search(ctx, title="Solar farms", time_kind="change", year_from=2018, year=2024, direction="gained")
+    real = ctx.search.change  # type: ignore[attr-defined]
+
+    async def few_with_conditions(req: Any) -> Any:
+        resp = await real(req)
+        return resp.model_copy(update={"sites": resp.sites[:10]}) if req.conditions else resp
+
+    ctx.search.change = few_with_conditions  # type: ignore[method-assign]  # ty: ignore[invalid-assignment]
+    out = _out(await SearchTool().run(ctx, SearchIn(search_id="s2", type=SearchType.initial, was_not=["s1"])))
+    assert out.status is ToolStatus.ok
+    assert out.results > 10
+    assert any("ran without it" in w for w in out.warnings)
+    (rnd,) = await ctx.store.list_rounds((await ctx.store.list_searches(ctx.chat_id))[1].id)
+    assert rnd.change is not None
+    assert rnd.change.was_not_dropped
+
+
+async def test_was_not_refusals() -> None:
+    ctx = await make_context()
+    await seed_search(ctx, title="Forest")  # s1, a one-year search
+    await seed_search(ctx, title="Solar farms", time_kind="change", year_from=2018, year=2024, direction="gained")
+    await seed_search(ctx, title="Few", examples=2)  # s3: too few examples
+    bad = _out(await SearchTool().run(ctx, SearchIn(search_id="s1", type=SearchType.initial, was_not=["s2"])))
+    assert bad.status is ToolStatus.error  # not a change search
+    bad = _out(await SearchTool().run(ctx, SearchIn(search_id="s2", type=SearchType.initial, was_not=["s2"])))
+    assert bad.status is ToolStatus.error  # itself
+    bad = _out(await SearchTool().run(ctx, SearchIn(search_id="s2", type=SearchType.initial, was="s1", was_not=["s1"])))
+    assert bad.status is ToolStatus.error  # the same as was
+    bad = _out(await SearchTool().run(ctx, SearchIn(search_id="s2", type=SearchType.initial, was_not=["s3"])))
+    assert bad.status is ToolStatus.refused
