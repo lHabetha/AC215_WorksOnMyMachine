@@ -1,6 +1,6 @@
 // What the results sidebar and the map list (P47), without the DOM: the shown round's places through the filter
-// (Default hides probably-not and sure-not; All; Sure keeps sure and probable, and unsure where the image was too
-// coarse to be sure), grouped by tier from most to least sure, then by check score and search rank, at most 250.
+// (Default hides only sure-not; All; Sure keeps sure and probable, and unsure where the image was too coarse to be
+// sure), grouped by tier from most to least sure, then by check score and search rank, at most 250.
 import { useMemo } from "react";
 import { TIER_ORDER, type TierId } from "../lib/words";
 import { roundPlaces } from "./exportRound";
@@ -27,7 +27,7 @@ export function keeps(filter: Filter, p: Listed) {
   if (filter === "all") return true;
   if (filter === "sure")
     return p.tier === "sure_yes" || p.tier === "likely_yes" || (p.tier === "unsure" && !!p.check?.capped);
-  return p.tier !== "likely_no" && p.tier !== "sure_no";
+  return p.tier !== "sure_no";
 }
 
 const tierRank = (t: string) => {

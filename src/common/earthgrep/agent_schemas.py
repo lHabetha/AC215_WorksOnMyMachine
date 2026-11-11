@@ -136,13 +136,13 @@ class SearchType(StrEnum):
 
 
 class ShowFilter(StrEnum):
-    default = "default"  # every tier but likely_no and sure_no
+    default = "default"  # every tier but sure_no
     all = "all"  # every tier
     sure = "sure"  # sure_yes + likely_yes; unsure too where images are too coarse for sure (and the note says why)
 
 
 SHOW_TIERS: dict[ShowFilter, frozenset[Tier]] = {
-    ShowFilter.default: frozenset(Tier) - {Tier.likely_no, Tier.sure_no},
+    ShowFilter.default: frozenset(Tier) - {Tier.sure_no},
     ShowFilter.all: frozenset(Tier),
     ShowFilter.sure: frozenset({Tier.sure_yes, Tier.likely_yes}),
 }

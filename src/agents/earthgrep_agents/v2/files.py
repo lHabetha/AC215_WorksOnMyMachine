@@ -36,7 +36,7 @@ TIER_WORDS = {  # as the app says them (frontend lib/words.ts TIER_WORDS)
     Tier.sure_no: "Sure not",
 }
 FILTER_WORDS = {
-    ShowFilter.default: "every place except the probably-not and sure-not ones",
+    ShowFilter.default: "every place except the sure-not ones",
     ShowFilter.all: "every place of the round",
     ShowFilter.sure: "the sure and probable matches",
 }

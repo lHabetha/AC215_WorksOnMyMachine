@@ -1,6 +1,6 @@
 """The `show` tool and the final message's facts (P37).
 
-show sends one round's results to the app with a filter: `default` hides likely_no and sure_no, `all` shows every tier,
+show sends one round's results to the app with a filter: `default` hides only sure_no, `all` shows every tier,
 `sure` shows sure and probable matches (plus the unsure ones whose images were too coarse to be sure). At most
 MAX_SHOWN places, picked by tier, then search score, then rank; the export always has every result.
 

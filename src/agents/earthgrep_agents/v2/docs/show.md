@@ -13,9 +13,8 @@ The JSON and CSV export always has every result of the round.
 - `search_id`: the search handle, e.g. `s1`.
 - `round`: which round to show. Default: the latest.
 - `filter`: change it only when the user asked.
-  - `default`: everything except "probably not" and "sure no".
-  - `all`: every place, "probably not" (faded on the map) and "sure no" included ("show everything", "show me all
-    of them").
+  - `default`: everything except "sure no". Probably-not comes last, faded on the map.
+  - `all`: every place, "sure no" included ("show everything", "show me all of them").
   - `sure`: sure and probable matches only ("only the highly correct ones"). Unsure places stay when their images were too coarse to be sure, and the note says so.
 
 ## Outputs

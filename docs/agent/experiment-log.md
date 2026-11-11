@@ -26,7 +26,7 @@ moves a query by more than that query's spread over the repeats (about 0.1; 0.3�
 | 10 Nov | e2offmil | 06051d4 | military_nv, military_fr_ges x 2 | E2 off | 0.23 | 0.03 | 0.38 | – | 5.0 | 0.33 | E2 off confirmed |
 | 11 Nov | showfix | f7dc2f7 | airports_co, airports_fr_bre, military_nv, marina_ma x 2 | finalize keeps the agent's show | 0.68 | 0.20 | 0.69 | 0.80 | 2.6 | 0.27 | kept, see Loop collapse |
 | 11 Nov | resultbox | afe2164 | same 4 queries x 2 | checker: a result's box is a part of the thing | 0.57 | 0.19 | 0.81 | 0.63 | 1.6 | 0.22 | kept, see Result box |
-| 11 Nov | hideno | 4683c2b | same 4 queries x 2 | default show hides likely_no | 0.70 | 0.14 | 0.68 | 0.71 | 2.1 | 0.25 | kept, see Default show |
+| 11 Nov | hideno | 4683c2b | same 4 queries x 2 | default show hides likely_no | 0.70 | 0.14 | 0.68 | 0.71 | 2.1 | 0.25 | reverted before the merge to main (results over precision), see Default show |
 | 11 Nov | anthony | 722deb7 | bench_anthony, 6 x 2 | none (first run; `main` merged in) | – | – | – | – | 1.2 | 0.15 | reference, see findings.md |
 
 Macro means skip the rows that show nothing (precision undefined), so a run that collapses more often is not

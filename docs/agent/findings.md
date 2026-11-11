@@ -50,7 +50,7 @@ Seven changes were tried. Six are on; one was measured, turned off and removed.
 | 4 | "All x in y" sets 500 potential results | `v2/docs/set_scope.md` | all_golf_ma recall 0.21 to 0.63 | on |
 | 5 | `finalize()` keeps the round the agent chose to show (bug: code showed the latest round over it) | `v2/tools/show.py` | 4 queries x 2: macro P 0.44 to 0.68, rows showing nothing 4 of 12 to 0 of 8 | on |
 | 6 | The checker judges a search result's box as a part of the thing, not as the whole thing | `v2/prompts/check_system.md`, `v2/checker.py` | Airports CO: yes on true results 13 % to 74 %, recall 0.08 to 0.29 at P 0.94 | on |
-| 7 | The default view hides `likely_no` places as well as `sure_no` | `v2/tools/show.py`, `agent_schemas.py`, `frontend/src/app2/results.ts` | 60 stored rows rescored: P +0.07, R -0.02, 29 % fewer places. Lab, 4 queries x 2: P 0.57 to 0.70, R 0.19 to 0.14 | on; changes the app's rule P37, so it needs Linus's yes |
+| 7 | The default view hides `likely_no` places as well as `sure_no` | `v2/tools/show.py`, `agent_schemas.py`, `frontend/src/app2/results.ts` | 60 stored rows rescored: P +0.07, R -0.02, 29 % fewer places. Lab, 4 queries x 2: P 0.57 to 0.70, R 0.19 to 0.14 | off: reverted before the merge to `main` (11 Nov), since it makes the default view stricter and Linus's rule is results over precision; 4683c2b holds the change if he wants it |
 
 ## Where the numbers stand
 
