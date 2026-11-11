@@ -318,6 +318,41 @@ once and was healthy 3 s later, no job was running. The script now works in batc
 4, saves after each batch and stops itself above 1.2 GB. (2) The first lab launch passed `--only` with commas, ran
 0 prompts and left an empty run `20261111-1419-afe2164-resultbox` (W&B `2ticry4t`, $0).
 
+### Default show without `likely_no` places (offline, 11 Nov, $0)
+
+Question from Result box: the default show hides only `sure_no`, so places Haiku labelled `likely_no` reach the map
+and the scorer. What would the rows score without them? Method: no model calls. Each stored row is scored on the
+agent's own show (what the fixed `finalize()` shows), then again without its `likely_no` places, then with the yes
+places only. The 250-place cap does not interfere: shown places are ordered by tier, `likely_no` last.
+
+| run | view | macro P | macro R | places shown per row | empty rows |
+|---|---|---|---|---|---|
+| final, 20 queries x 3 (old checker) | default | 0.52 | 0.169 | 57 | 1 |
+| | without likely_no | 0.59 | 0.149 | 40 | 1 |
+| | yes only | 0.78 (0.72 with empty rows as 0) | 0.140 | 31 | 5 |
+| showfix, 4 x 2 (old checker) | default | 0.68 | 0.203 | 38 | 0 |
+| | without likely_no | 0.77 | 0.168 | 25 | 0 |
+| | yes only | 0.80 | 0.145 | 19 | 0 |
+| resultbox, 4 x 2 (new checker) | default | 0.57 | 0.192 | 49 | 0 |
+| | without likely_no | 0.62 | 0.173 | 32 | 0 |
+| | yes only | 0.63 | 0.173 | 31 | 0 |
+
+Shown places that lie on the truth, by label (final run, all 69 rows): sure_yes 87 % of 2,741, likely_yes 68 % of
+647, unsure 24 % of 575, likely_no 24 % of 1,114. Resultbox: yes 57 % of 244, unsure 1 of 9, likely_no 19 % of 137
+(showfix: 46 % of 101; a different result set, so only partly the checker).
+
+- Without `likely_no` (final run): P +0.07, R -0.02, 29 % fewer places on the map, no row goes empty. Largest gains:
+  airports_co 0.68 -> 0.92, military_fr_ges 0.32 -> 0.54, wastewater_nj 0.14 -> 0.32, cemetery_ri 0.73 -> 0.87.
+  Recall is paid by airports_fr_bre 0.78 -> 0.67, cemetery_ri 0.34 -> 0.27, datacenter_va 0.16 -> 0.11 and
+  military_nv 0.09 -> 0.06 (77 of its 103 `likely_no` places were on the truth: range land under the old checker).
+- `unsure` places are as weak as `likely_no` ones (24 % on the truth). Showing yes only is the larger step:
+  P +0.26, R -0.03. Its price: camp_vt shows nothing in all 3 rows and prison_tx shows 1, 1 and 0 places. This
+  view is the P-yes column of the Runs table, and the show tool already has it as filter `sure`.
+- The baseline run cannot be rescored this way: 45 of its 60 stored rows carry no show event.
+
+Not changed. What the default view shows is the app's rule (P37, "default hides only sure_no"), a product choice
+between a fuller map and a cleaner one; these numbers are the input for it.
+
 ### E4 recall ceiling in the report ($0)
 
 `recall_ceiling = shown / held_out` per row, macro in `run.json`, a column in W&B and `compare`. No agent change.

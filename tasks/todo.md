@@ -117,6 +117,8 @@ Numbers and decisions live in `docs/agent/experiment-log.md` (one row per run, o
       (experiment log, "Result box"). Kept.
 - [ ] Open: military_nv truth holds NAS Fallon as points only and counts ranges the card does not describe; the
       default show includes `likely_no` places; solar_tx is checked on 2022 images for a 2025 search
+- [x] 11 Nov, offline ($0): default show without `likely_no` places: final run P 0.52 -> 0.59, R 0.169 -> 0.149;
+      yes only P 0.78, R 0.140, 5 empty rows (experiment log). Not changed: product choice for Luca and Linus
 
 Review (8 Nov): ruff, format, ty and the agents suite pass; dry run of `quality.score` on a real v2 message played on
 the fakes (100 results, 80 shown, examples via the chat-detail fallback) gives the expected hits / recall. Not
