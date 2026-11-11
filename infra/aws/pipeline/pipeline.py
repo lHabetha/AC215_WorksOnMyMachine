@@ -8,7 +8,7 @@ model, evaluate it on held-out cells, and publish it as a versioned, approved mo
 instead of the world, k = 4,096 instead of 65,536. Publish only registers the model (S3 + SageMaker Model
 Registry); nothing loads it, so the live search box never changes. README.md in this folder has the runbook.
 
-Run on the Mac with an Earthgrep admin login (sdk.sh runs it under Python 3.12: the SageMaker SDK v2 does not install on 3.14):
+Run on the Mac with an Earthgrep admin login. sdk.sh runs this under Python 3.12 (SageMaker SDK v2 needs < 3.14):
 
     aws login --profile earthgrep-mgmt
     infra/aws/pipeline/sdk.sh upsert          # create or update the pipeline definition
