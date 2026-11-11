@@ -1,0 +1,6 @@
+# SageMaker Python SDK defaults for pipeline.py (loaded through SAGEMAKER_USER_CONFIG_OVERRIDE): no SDK telemetry.
+SchemaVersion: "1.0"
+SageMaker:
+  PythonSDK:
+    Modules:
+      TelemetryOptOut: true

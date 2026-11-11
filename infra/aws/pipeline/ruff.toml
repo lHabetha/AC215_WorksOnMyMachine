@@ -1,0 +1,10 @@
+# The steps run in AWS's scikit-learn container (Python 3.9+), pipeline.py under the SageMaker SDK (Python 3.12):
+# no Python 3.14-only syntax here.
+extend = "../ruff.toml"
+target-version = "py39"
+
+[lint.isort]
+known-first-party = ["aefio"]
+
+[lint.per-file-ignores]
+"test_steps.py" = ["ANN"]

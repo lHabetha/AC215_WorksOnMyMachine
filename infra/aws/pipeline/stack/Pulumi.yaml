@@ -1,0 +1,6 @@
+name: earthgrep-pipeline
+description: SageMaker k-means pipeline (AC215 MS3); owns only its own bucket, roles, registry group, secret and schedule.
+runtime:
+  name: python
+  options:
+    virtualenv: ../../.venv

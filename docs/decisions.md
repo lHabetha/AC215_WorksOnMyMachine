@@ -479,3 +479,18 @@ and [`agent/multiyear.md`](agent/multiyear.md):
   its collection requires the laptop to run. Memory/disk metrics and external notification delivery are not claimed.
   These are Nic-authorized implementation choices, not a merged team decision. Cloudflare analytics, Security Hub
   and automated query-risk classification remain out of this first version.
+
+## D39. MS3 training and workflow: a SageMaker Pipeline that retrains k-means on the newest year, at toy scale [decision, 10 Nov 2026 (Linus)]
+
+- The rubric asks for serverless training on Vertex AI (or a documented equivalent) and one automated ML workflow.
+  GCP is retired (`infra/aws/README.md`), so the equivalent is SageMaker: Processing and Training Jobs in a SageMaker Pipeline.
+- What is trained is the model the product already has: spherical k-means over AEF cells (`docs/ms2/model.md`). A new
+  AEF year means the same steps every year (pull, check, retrain, evaluate, publish), so the pipeline is that
+  workflow. Toy scale on purpose (Linus): the Netherlands at 40 m, k = 4,096, about 23 M cells, instead of the world
+  at k = 65,536. Rejected: a probe or LR model (the agent already fits LR per query), fine-tuning a vision LLM.
+- Evaluation is the simplest number that says the model fits: mean cosine of held-out cells to their nearest
+  centroid, gate >= 0.9 (measured 0.9815). Not the agent benchmark (D37): no searches or agent code in the pipeline.
+- "Publish" registers an Approved model version (SageMaker Model Registry, artifact in S3). Nothing loads it and
+  there is no endpoint, so the live search box never changes (Linus: say plainly that it is a toy).
+- Code and runbook: `infra/aws/pipeline/` (steps, `pipeline.py`, own Pulumi project `earthgrep-pipeline/prod`).
+  Tracking: W&B project `earthgrep-kmeans` (org of the stored key), one run per training job.
