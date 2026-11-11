@@ -117,6 +117,28 @@ async def test_finalize_auto_shows_and_names_scope() -> None:
     assert not (await finalize(ctx)).auto_shown  # type: ignore[union-attr]
 
 
+def _step(ctx: ToolContext, s: Search, seq: int, name: str, output: dict[str, int]) -> Step:
+    return Step(
+        id=new_id(), job_id=ctx.job_id, user_id=ctx.user_id, message_id=ctx.message_id, search_id=s.id, seq=seq,
+        kind=StepKind.tool_call, name=name, output=output, status=ToolStatus.ok, started_at=datetime.now(UTC),
+    )  # fmt: skip
+
+
+async def test_finalize_keeps_the_round_the_agent_chose() -> None:
+    """A show of round 1 after the refine is the agent's choice; a show before the refine is not."""
+    ctx, s = await _searched()
+    await SearchTool().run(ctx, SearchIn(search_id="s1", type=SearchType.initial))  # round 2, the latest
+    assert isinstance(ctx.events, ListSink)
+    await ctx.store.add_step(_step(ctx, s, 1, "search", {"round": 1}))
+    await ctx.store.add_step(_step(ctx, s, 2, "show", {"round": 1}))
+    await ctx.store.add_step(_step(ctx, s, 3, "search", {"round": 2}))
+    assert (await finalize(ctx)).auto_shown  # type: ignore[union-attr]  # shown before round 2: code shows round 2
+    assert len(ctx.events.of(EventType.show)) == 1
+    await ctx.store.add_step(_step(ctx, s, 4, "show", {"round": 1}))
+    assert not (await finalize(ctx)).auto_shown  # type: ignore[union-attr]  # round 1 again after it: kept
+    assert len(ctx.events.of(EventType.show)) == 1
+
+
 async def test_finalize_changed_line_and_new_search_note() -> None:
     ctx, s = await _searched()
     ctx.message_id = new_id()  # the next agent message

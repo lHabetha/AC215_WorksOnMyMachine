@@ -5,7 +5,8 @@ show sends one round's results to the app with a filter: `default` hides only su
 MAX_SHOWN places, picked by tier, then search score, then rank; the export always has every result.
 
 `finalize()` gives the loop what the final message must state: the scope line, the "changed since" line, whether
-this turn opened a new search; and it shows the default view of a round this turn made when the agent forgot to.
+this turn opened a new search; and it shows the default view of the latest round this turn made when the agent did
+not call show after its last search.
 """
 
 from collections import Counter
@@ -222,11 +223,11 @@ async def finalize(ctx: ToolContext, search_id: UUID | None = None) -> FinalFact
     auto = False
     if mine:
         steps = await ctx.store.steps_for_message(ctx.message_id)
-        shown = {
-            (s.output or {}).get("round") for s in steps
-            if s.name == "show" and s.search_id == search.id and s.status is ToolStatus.ok
-        }  # fmt: skip
-        if mine[-1].n not in shown:
+        ok = [s for s in steps if s.search_id == search.id and s.status is ToolStatus.ok]
+        last_search = max((s.seq for s in ok if s.name == "search"), default=0)
+        # A show after the last search is the agent's choice of round (it may keep an earlier round over a refine
+        # that came out worse): code does not show another round on top of it.
+        if not any(s.name == "show" and s.seq > last_search for s in ok):
             res = await ShowTool().run(ctx, ShowIn(search_id=search.handle, round=mine[-1].n))
             auto = res.output.status is ToolStatus.ok
     msg = next((m for m in await ctx.store.list_messages(search.chat_id) if m.id == ctx.message_id), None)

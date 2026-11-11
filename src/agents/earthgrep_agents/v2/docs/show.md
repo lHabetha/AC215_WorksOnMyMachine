@@ -36,7 +36,8 @@ rank.
 
 - After `check`, when the results look right: `show(search_id)`. Lean towards keeping more results rather than fewer, so keep the default filter unless the user asked otherwise.
 - On a follow-up that only asks to see the results differently ("show all of them"): `find_feedback` first, then `show` with the new filter. No new search is needed.
-- If you forget to call show, code shows the default view of the round you ran in this message.
+- If you do not call show after your last search, code shows the default view of the latest round of this
+  message. To keep an earlier round (a refine came out worse), call show with that round after the refine.
 
 ## The final message
 
