@@ -49,3 +49,9 @@
   before any result is checked. Compare the first rounds, then the labels on the same places, before judging.
 - A scorer "miss" can be a hole in the truth (NAS Fallon is two OSM points). Look at where the accepted misses lie
   before counting them against a change.
+
+## 2026-11-11 — `git add docs` picked up the untracked ms2 slides files again
+- Mistake: `git add docs tasks ...` staged `docs/ms2/slides/kmeans.gif` and `kmeans_gif.py` (untracked, not mine);
+  pushed in 036d395, untracked again in the next commit. Same mistake as 26111bc / 31465d0.
+- Rule: stage by file name (`git add <path> <path>`), never a directory, while untracked files of other work sit in
+  the tree; read `git status --short` before the commit, not after.
