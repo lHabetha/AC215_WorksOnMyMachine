@@ -111,8 +111,9 @@ def test_kmeans_objective_rises():
 def test_train_then_evaluate(tmp_path):
     write_data(tmp_path / "data", 20_000, 5_000)
     model = tmp_path / "model"
+    # "-k" with one dash, as SageMaker passes 1-letter hyperparameters
     train.main(["--data", str(tmp_path / "data"), "--model-dir", str(model), "-k", "64", "--sample-size", "10000",
-                "--wandb-secret", ""])  # fmt: skip  (-k: SageMaker passes 1-letter hyperparameters so)
+                "--wandb-secret", ""])  # fmt: skip
     m = json.loads((model / "model.json").read_text())
     assert m["k"] == 64
     assert m["year"] == 2025
