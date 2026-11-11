@@ -37,3 +37,15 @@
   diff what the tools were asked to do against what the events say happened.
 - `git add -A docs` swept two untracked local files (a 12.5 MB GIF and its script) into a commit of PR #268. Add
   files by name, or run `git status --short <dir>` first and read the list.
+
+## 11 Nov 2026, result box
+- A one-off script run inside the lab's agents container shares its memory with the live service: 4 km chips 16 at
+  a time took 2.7 GB and the kernel killed it (the container restarted). Work in small batches, save after each,
+  cap the concurrency, and make the script stop itself at a memory limit.
+- `bench.py run --only` takes names separated by spaces. With commas it matches nothing and writes an empty run.
+- Do not run pytest from inside `src/`: it writes `src/data/traces/`, which uv then reads as a broken workspace
+  member (`make check` fails). Run it from the repo root.
+- A precision drop after a checker change is not the checker's until the rounds say so: the first round is drawn
+  before any result is checked. Compare the first rounds, then the labels on the same places, before judging.
+- A scorer "miss" can be a hole in the truth (NAS Fallon is two OSM points). Look at where the accepted misses lie
+  before counting them against a change.

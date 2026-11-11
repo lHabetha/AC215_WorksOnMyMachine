@@ -111,7 +111,12 @@ Numbers and decisions live in `docs/agent/experiment-log.md` (one row per run, o
 - [x] PR `agent/seeds` on #260
 - [x] 11 Nov: empty rows traced to `finalize()` showing the latest round over the agent's show; fixed (03897b7),
       rerun `showfix` (W&B 32nm0n2p, $2.13): 4 queries x 2, macro P 0.44 -> 0.68, no empty rows
-- [ ] Open: the checker rejects result cells inside large true outlines (experiment log, "Loop collapse"); untested
+- [x] 11 Nov: the checker judges a search result's box as a part of the thing (afe2164). Offline: yes on true
+      results 81 -> 108 of 156. Lab `resultbox` (W&B khsuptoe, $1.73): airports_co shows 23 and 48 places instead
+      of 5 and 7 at P 0.94, recall 0.08 -> 0.29; marina_ma unchanged; military_nv fell for another reason
+      (experiment log, "Result box"). Kept.
+- [ ] Open: military_nv truth holds NAS Fallon as points only and counts ranges the card does not describe; the
+      default show includes `likely_no` places; solar_tx is checked on 2022 images for a 2025 search
 
 Review (8 Nov): ruff, format, ty and the agents suite pass; dry run of `quality.score` on a real v2 message played on
 the fakes (100 results, 80 shown, examples via the chat-detail fallback) gives the expected hits / recall. Not

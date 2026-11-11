@@ -25,12 +25,13 @@ moves a query by more than that query's spread over the repeats (about 0.1; 0.3â
 | 10 Nov | e2off | 06051d4 | datacenter_va, solar_ma, landfill_oh, quarry_vt x 3 | E2 off | 0.46 | 0.13 | 0.30 | 0.59 | 1.2 | 0.16 | E2 off, see E2 bisect |
 | 10 Nov | e2offmil | 06051d4 | military_nv, military_fr_ges x 2 | E2 off | 0.23 | 0.03 | 0.38 | â€“ | 5.0 | 0.33 | E2 off confirmed |
 | 11 Nov | showfix | f7dc2f7 | airports_co, airports_fr_bre, military_nv, marina_ma x 2 | finalize keeps the agent's show | 0.68 | 0.20 | 0.69 | 0.80 | 2.6 | 0.27 | kept, see Loop collapse |
+| 11 Nov | resultbox | afe2164 | same 4 queries x 2 | checker: a result's box is a part of the thing | 0.57 | 0.19 | 0.81 | 0.63 | 1.6 | 0.22 | kept, see Result box |
 
 Macro means skip the rows that show nothing (precision undefined), so a run that collapses more often is not
 punished in P; the per-query tables give the mean number of places shown. *The baseline rows were scored before
 R-ceil existed; its value uses the held-out count of the one rescored repeat.
 
-Spend so far: $21.01 before this phase (incl. the 5 Nov rule-only run and smoke tests); R0 $0.5; seeds $4.78; censorv2 $2.01; a cancelled first `final` run (3 rows, $0.46) and two `all_golf_ma` tests ($0.14 before and $0.26 after the set_scope doc change). showfix $2.13. Total on 11 Nov (`bench.py spend`): $52.12 of $75.
+Spend so far: $21.01 before this phase (incl. the 5 Nov rule-only run and smoke tests); R0 $0.5; seeds $4.78; censorv2 $2.01; a cancelled first `final` run (3 rows, $0.46) and two `all_golf_ma` tests ($0.14 before and $0.26 after the set_scope doc change). showfix $2.13; resultbox $1.73 (its first launch ran no prompt, $0). Total on 11 Nov (`bench.py spend`): $53.85 of $75. The offline re-checks for Result box (about $0.40 of Haiku calls on the same key) are not in `bench.py spend`: about $54.25 in all.
 
 ## Baseline readings (9 Nov)
 
@@ -242,7 +243,80 @@ Open, same analysis: refine is bimodal. 36 of 86 refine rounds have fewer truth 
 end with no Haiku yes, where Haiku rejects result cells that lie inside the true outline (share of truth-hit
 results labelled no: military_nv 72 %, prison_tx 62 %, solar_tx 52 %, airports_co 36 %; golf, quarries, solar_es
 2-10 %). Reasons read "grass field beside a runway", "panel rows lie just south, outside the outline": the checker
-judges the outlined cell, not the object it is part of, and those labels train the refine. Not tested yet.
+judges the outlined cell, not the object it is part of, and those labels train the refine. Tested the same day: next section.
+
+### Result box: a search result is judged as a part of the thing (11 Nov, afe2164)
+
+Problem: the open point above. A search result's geometry is the box of matched cells (320 m here), often a patch
+inside a much larger thing, and Haiku was asked whether "the outlined place is the thing".
+Change: `CheckItem.result` marks a search result (examples are judged as before). Its image line ends "The yellow
+box marks a search result." and one paragraph in `check_system.md` says: the box is a patch the search matched,
+often smaller than the thing; yes when it lies on the thing or its grounds, also when the defining features lie
+outside the box; no when the thing is only nearby.
+
+Offline first (318 results sampled from the final run, bias none, old and new prompt in one process on the same
+chips, 636 Haiku calls, $0.18). Yes labels:
+
+| | stored in the final run | old prompt | new wording |
+|---|---|---|---|
+| scorer hits (156) | 101 | 81 | 108 |
+| within 1.5 km of truth (80) | 17 | 17 | 25 |
+| farther (82) | 9 | 9 | 10 |
+
+On hits per query, old -> new: airports_co 1 -> 18 of 30, military_nv 9 -> 12 of 30, golf_ma 27 -> 30, quarry_vt
+24 -> 27, prison_tx 2 -> 3 of 6, solar_tx 18 -> 18. Unsure on hits 17 -> 1. Noise: two draws of the old prompt differ
+in 3 of 156 hits, 1 of 80 near, 1 of 82 far. The 8 new "near" yes are 7 at Nevada airfields and 1 quarry (the
+commit message of afe2164 says "all 7"; this line is the right count). A first wording with a golf example gave
+hits 80 -> 101, near 16 -> 22, far 10 -> 8 ($0.18); a test forbids naming a searched thing in the system prompt, so
+the example became a campus and the check was run again on what ships.
+Side finding: the final run's stored airports_co labels (23 of 30 hits yes) came from Sonnet's own second check
+with `bias=lenient`. With bias none the old prompt says yes to 1 or 2 of 30. Sonnet already worked around the
+problem for airports, at the price of an extra check round, and not for military sites or prisons.
+
+Lab rerun `resultbox` (afe2164, the same four queries x 2 as `showfix`, 8 of 8 pass, $1.73, 12.8 min, W&B
+`khsuptoe`). "Yes on hits / misses" = checked results on / off the truth that Haiku labelled yes at their first
+check, both repeats:
+
+| query | showfix: yes on hits, on misses | resultbox | showfix: P, R, shown per repeat | resultbox |
+|---|---|---|---|---|
+| airports_co | 7/55, 1/607 | 109/147, 7/775 | P 0.80, 1.00; R 0.06, 0.10; 5, 7 | P 0.96, 0.92; R 0.17, 0.41; 23, 48 |
+| airports_fr_bre | 28/59, 2/425 | 34/43, 1/345 | P 0.71, 0.94; R 0.50, 0.14; 17, 36 | P 1.00, 0.90; R 0.11, 0.14; 6, 40 |
+| military_nv | 17/107, 5/478 | 16/83, 33/317 | P 0.98, 0.35; R 0.07, 0.11; 49, 34 | P 0.17, 0.05; R 0.07, 0.03; 63, 59 |
+| marina_ma | 46/54, 63/211 | 40/44, 69/136 | P 0.31, 0.30; R 0.34, 0.30; 80, 73 | P 0.28, 0.30; R 0.30, 0.30; 78, 73 |
+
+Macro P 0.68 -> 0.57, R 0.20 -> 0.19, P-yes 0.80 -> 0.63; without military_nv P 0.68 -> 0.73, R 0.24 -> 0.24.
+
+- airports_co: the hypothesis holds. Yes on true results 13 % -> 74 %, on misses 0.2 % -> 0.9 %. The agent shows
+  23 and 48 places instead of 5 and 7 at the same precision, recall 0.08 -> 0.29, P-yes 0.95 and 0.97 on 22 and
+  37 places (before: 1.00 on 2 and 2). No lenient re-check was used.
+- airports_fr_bre: yes on true results 47 % -> 79 %, misses unchanged, P 0.83 -> 0.95. Recall 0.32 -> 0.13 rests on
+  one showfix row (0.50); the other three rows are 0.11 to 0.14.
+- marina_ma: no effect. Repeat 1 of both runs checked the same places: yes on the 22 hits 19 -> 20, on the 68
+  others 34 -> 36. The higher share in the table is showfix repeat 0's extra refine round. Haiku accepts harbours
+  the truth (`leisure=marina`) does not hold, before and after.
+- military_nv: the drop is not the checker's. The first round is drawn from the examples before any result is
+  checked, and it had 11 and 3 scorer hits of 100 (showfix: 60 and 31). Both repeats added Wikidata "military
+  base" examples before the first search this time and got airfields. Of the 33 misses labelled yes, 24 lie on
+  the airfield of Naval Air Station Fallon, which the truth holds only as OSM points (the results are 450 to
+  1,700 m from them), 7 on the airfield beside the Hawthorne Army Depot outline (210 to 680 m outside it; not
+  confirmed as depot land), and 2 at civil airports (39.658, -119.874 and 38.998, -119.751; Reno Stead and
+  Minden-Tahoe from memory `[verify]`), which are real errors. With NAS Fallon counted as true, P is 0.41 and 0.37
+  and P-yes 0.73 and 0.84. On the scorer's own hits the yes share did not move (16 % -> 19 %): bare range land
+  shows nothing to recognise.
+- New, military_nv repeat 0: the refine round had 69 scorer hits of 100 (range land), Haiku said yes to 8 of
+  them, and the agent showed round 1 (11 hits). The truth counts ranges and the card describes bases; that
+  mismatch (out of scope) now decides the row.
+
+Decision: kept. Limits: two repeats; military_nv is no clean test either way; prisons and solar farms were only
+checked offline (no gain there). Still open: solar_tx check images are NAIP 2022 for a 2025 search with
+`volatile: false`; the default show includes `likely_no` places (29 to 34 civil-airport results per military_nv
+row came from there).
+
+Incidents, both mine: (1) the first offline re-check ran as a second process in the lab's agents container with
+4 km chips 16 at a time, grew to 2.7 GB and was killed by the kernel at 19:00 UTC; the agents container restarted
+once and was healthy 3 s later, no job was running. The script now works in batches of 8 with vision concurrency
+4, saves after each batch and stops itself above 1.2 GB. (2) The first lab launch passed `--only` with commas, ran
+0 prompts and left an empty run `20261111-1419-afe2164-resultbox` (W&B `2ticry4t`, $0).
 
 ### E4 recall ceiling in the report ($0)
 
