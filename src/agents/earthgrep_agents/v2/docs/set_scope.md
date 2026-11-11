@@ -27,7 +27,11 @@ again with that search's handle (`s1`).
 - `resolution_m`: 40 or 320. The user may say; otherwise 320 m for things larger than about 1 km² (airports, mines,
   large reservoirs), 40 m for the rest.
 - `concept_card`: label, 2–4 defining features, 2–4 look-alikes, sizes, `volatile`. Haiku judges every place against
-  it, so it stays fixed once the search has rounds.
+  it, so it stays fixed once the search has rounds. On a `change` search the card describes the thing itself as one
+  photo shows it, never the change: "Developed land: buildings, pavement", not "Newly developed land: farmland
+  before, buildings after". Code adds the before/after question to the result checks itself. Examples are checked
+  on one photo against this card and must already have been the thing in `year_from`, so a card that asks for
+  "new" or "converted" rejects every usable example.
 - `expected_results` and `expected_basis`: how many real hits you expect among the places Haiku sees. Leave it out
   if you have no basis; find_examples fills it from the OSM count.
 - `potential_results`: places returned and checked, default 100, at most 500. Raise it only when the user asks:

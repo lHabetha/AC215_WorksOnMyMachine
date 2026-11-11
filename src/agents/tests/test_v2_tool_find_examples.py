@@ -20,7 +20,7 @@ from earthgrep_agents.settings import AgentSettings
 from earthgrep_agents.v2.fakes import make_context
 from earthgrep_agents.v2.schemas import FindExamplesIn, WebPlace
 from earthgrep_agents.v2.tools.fake_examples import FAKE_TOTAL, FakeExampleSources
-from earthgrep_agents.v2.tools.find_examples import FindExamplesTool, areas, examples_status
+from earthgrep_agents.v2.tools.find_examples import FindExamplesTool, _next, areas, examples_status
 from earthgrep_agents.v2.tools.testing import seed_search
 
 OSM = {"search_id": "s1", "source": "osm", "osm_tags": ["leisure=golf_course"]}
@@ -651,3 +651,15 @@ async def test_wikidata_name_step_checks_label_and_scope(monkeypatch):
     assert hit is not None
     assert (hit.ref, hit.lon) == ("Q5056650", -104.093)
     assert nominatim == ["Cedar Creek Wind Farm, Weld County, Colorado"]  # one Nominatim query, then Wikidata
+
+
+def test_too_few_on_a_change_search_points_at_the_concept_card() -> None:
+    """Anthony's "developed since 2017" (9 Nov 2026): a card about the change rejected every long-standing example."""
+    plain = _next(ToolStatus.cannot, 0, 0, ExampleSource.osm, "s3")
+    change = _next(ToolStatus.cannot, 0, 0, ExampleSource.osm, "s3", change=True)
+    assert "concept card" not in plain
+    assert change.startswith(plain)
+    assert "names the thing itself, not the change" in change
+    assert len(change) <= 300
+    ready = _next(ToolStatus.ready, 10, 4, ExampleSource.osm, "s3", change=True)
+    assert "concept card" not in ready

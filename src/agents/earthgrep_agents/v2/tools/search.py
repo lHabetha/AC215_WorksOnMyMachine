@@ -261,6 +261,14 @@ async def older_year_scan(
     return RoundScan(direction=m, sites=sites, stats=resp.stats, warnings=warnings, example_ids=found.kept)
 
 
+def change_rank(setting: str, direction: str) -> Literal["change", "thing"]:
+    """POST /v1/change rank for a round: AGENT_CHANGE_RANK, where "auto" ranks gained places by how much they are
+    the thing in the later year and lost places by the score change (E5, AgentSettings.change_rank)."""
+    if setting == "auto":
+        return "thing" if direction == "gained" else "change"
+    return "thing" if setting == "thing" else "change"
+
+
 async def change_lines(
     ctx: ToolContext, scope: Scope, q: np.ndarray, examples: list[Place], years: list[int]
 ) -> list[float]:
@@ -334,7 +342,8 @@ async def change_scan(
 ) -> RoundScan:
     """A change round: the examples that were the thing in both years, their mean in the year the thing must be in
     (gained: the later year; lost: the earlier one), each year's line from the examples, then POST /v1/change (the
-    change store). The score of a result is the change of its thing score between the years. A refine round
+    change store). The score of a result is the change of its thing score between the years; the order is
+    change_rank's. A refine round
     (`refit`, refine.change_fit) swaps the mean for the LR direction fitted in that year on the checked results."""
     assert scope.year_from is not None
     a, b = scope.year_from, scope.year
@@ -360,6 +369,7 @@ async def change_scan(
             regions=scope_regions(scope)[:1] if scope_id else scope_regions(scope, MAX_CHANGE_REGIONS),
             scope_id=scope_id,
             k_sites=search.potential_results, conditions=conditions, return_cells=True,
+            rank=change_rank(ctx.settings.change_rank, direction),
         )  # fmt: skip
         return await ctx.search.change(req)
 

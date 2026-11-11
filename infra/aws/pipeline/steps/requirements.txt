@@ -1,0 +1,4 @@
+# Installed by SageMaker into its scikit-learn container (numpy and boto3 come with it) before each step runs.
+rasterio>=1.3,<2
+pyarrow>=14
+wandb>=0.19,<1

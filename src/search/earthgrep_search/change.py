@@ -203,9 +203,11 @@ def change_search(
     max_cells: int,
     top_cells: int,
     conditions: tuple[Condition, ...] = (),
+    rank: str = "change",
 ) -> ChangeResult:
     """Anchor scan above its line, join the other layer by cell id, keep cells below the other line that meet every
-    condition, rank by change. `anchor` is the `to` layer for direction "gained" and the `from` layer for "lost"."""
+    condition, rank by change (or, rank="thing", by the anchor score). `anchor` is the `to` layer for direction
+    "gained" and the `from` layer for "lost"."""
     build, scanner = anchor
     gained = direction == "gained"
     line_anchor, line_other = (line_to, line_from) if gained else (line_from, line_to)
@@ -238,7 +240,8 @@ def change_search(
     t2 = time.perf_counter()
     delta = s_anchor - s_other  # s_to - s_from when gained, s_from - s_to when lost
     k = np.flatnonzero(keep)
-    k = k[np.lexsort((ids[k], -delta[k]))][:top_cells]
+    key = s_anchor if rank == "thing" else delta
+    k = k[np.lexsort((ids[k], -key[k]))][:top_cells]
     s_from, s_to = (s_other, s_anchor) if gained else (s_anchor, s_other)
     stats = {
         "mode": "exact" if p.exact else "clusters",
@@ -253,6 +256,7 @@ def change_search(
         "scan_ms": round((t1 - t0) * 1e3, 1),
         "join_ms": round((t2 - t1) * 1e3, 1),
         "processes": scan_stats["processes"],
+        "rank": rank,
     }
     return ChangeResult(
         ids=ids[k],

@@ -2,9 +2,13 @@
 
 Harvard AC215 / APCOMP 215, Advanced Practical Data Science (MLOps & LLMOps), Fall 2026.
 
-> **Status (MS2, 20 Oct 2026):** live at https://app.earthgrep.com (closed preview, shared password). Branch
-> `milestone2`. Start with [`docs/ms2/README.md`](docs/ms2/README.md) (what runs and how to run it) and
-> [`docs/ms2/ground-truth.md`](docs/ms2/ground-truth.md) (the whole MVP in one file, incl. a repository tour).
+> **Status (MS3, Nov 2026):** start with [`docs/ms3/README.md`](docs/ms3/README.md): what changed since MS2, each MS3
+> rubric item mapped to the code, and how to reproduce, deploy and call everything. The newest build runs at
+> https://dev.earthgrep.com/app2 (self-signup open); https://app.earthgrep.com is the release site. Branch `milestone3`.
+>
+> Everything below this box describes the **MS2** system (20 Oct 2026, GCP, contiguous US, 2024). Since then the
+> system moved to AWS (GCP deleted 26 Oct) and grew to 43 countries and 9 years; see the MS3 file for the current
+> state. MS2 material: [`docs/ms2/README.md`](docs/ms2/README.md), [`docs/ms2/ground-truth.md`](docs/ms2/ground-truth.md).
 
 ## What Earthgrep is
 
@@ -41,7 +45,7 @@ what changed and why.
 | [`src/ingest/`](src/ingest/), [`src/labels/`](src/labels/), [`src/eval/`](src/eval/) | MS1-era research CLIs (per-level layers, USPVDB labels, ANN + solar benchmarks) | laptop / batch VM | not in the MS2 serving path |
 | [`src/probes/`](src/probes/) | MS1-era research CLI: concept probes (logistic, MLP, seed ensembles; feasibility tests 9–13) | — | not in the MS2 path |
 | [`src/mcp/`](src/mcp/) | MCP server (planned) | — | stub |
-| [`infra/`](infra/) | GCP scripts (create, deploy, secrets, firewall, IAM, connect-geo), compose overlays per VM, PostGIS import, nightly backup | laptop (scripts) → VMs | live; runbook [`infra/README.md`](infra/README.md) |
+| [`infra/`](infra/) | **since MS3:** [`infra/aws/`](infra/aws/README.md) (Pulumi, deploy scripts, monitoring); compose overlays per VM; `infra/gcp/` is the retired MS2 setup ([`infra/README.md`](infra/README.md)) | laptop (scripts) → VMs | AWS live; GCP retired 26 Oct |
 | [`docker-compose.yml`](docker-compose.yml) | every service, grouped in profiles (`data`, `search`, `app`, `geo`, `jobs`, …) | each VM runs its profiles; `make up` runs all on a laptop | live |
 | [`scripts/`](scripts/) | contract check, compose smoke test, laptop and live end-to-end tests (API and browser) | CI / laptop | live |
 | [`.github/workflows/`](.github/workflows/) | CI on a minutes budget: one job per PR, slow suites nightly ([`docs/ms2/ci.md`](docs/ms2/ci.md)) | GitHub Actions | live |
@@ -76,8 +80,9 @@ Cloud deploys (Linus only): [`docs/ms2/README.md`](docs/ms2/README.md) "In the c
 
 ## How we work
 
-- Feature branch → pull request into `milestone2` → 18 green CI checks → squash merge. Nobody pushes directly to
-  `main` or `milestone2`, no force-pushes (a team rule: branch protection needs GitHub Pro). Details:
+- Feature branch → pull request into `main` → `make check` + `make test` green → squash merge (since MS2; GitHub
+  Actions minutes are used up until 1 Dec 2026, so the checks run locally). `milestoneN` branches are cut from `main`
+  at each submission. Nobody pushes directly to `main` or a `milestoneN` branch, no force-pushes (a team rule: branch protection needs GitHub Pro). Details:
   [`docs/ms2/ci.md`](docs/ms2/ci.md).
 - Every component has a `pyproject.toml`, a README and tests; services have a Dockerfile.
 - Secrets never enter the repo (gitleaks checks the full history in CI); they live in `.env` files on the VMs.

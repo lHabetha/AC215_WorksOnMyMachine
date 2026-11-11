@@ -106,6 +106,33 @@ def test_store_change_equals_brute_force(store_dir, direction):
     assert res.stats["cells_scanned"] < sum(st.rows.values())
 
 
+@pytest.mark.parametrize("direction", ["gained", "lost"])
+def test_store_rank_thing_orders_by_the_anchor_years_score(store_dir, direction):
+    """rank="thing": the same cells cross the lines, ranked by how much they are X in the year they must be X (Linus,
+    10 Nov 2026: big swings like farm fields came first by change). The top-k bound still gives the exact top."""
+    path, types = store_dir
+    st = HistoryStore([path], threads=3)
+    q = types[1].astype(np.float32)
+    every = brute(st, q, 2019, 2024, st.regions)
+    lf = lt = 0.5
+    gained = direction == "gained"
+    keep = {i: (a, b) for i, (a, b) in every.items() if (b >= lt and a < lf if gained else a >= lf and b < lt)}
+    want = {i: (b if gained else a) for i, (a, b) in keep.items()}
+    kw = {"direction": direction, "line_from": lf, "line_to": lt, "rank": "thing"}
+    res = st.change(q, 2019, 2024, ["ALL"], max_rows=10**9, top_cells=10**6, **kw)
+    assert res.stats["rank"] == "thing"
+    assert sorted(res.ids.tolist()) == sorted(want)
+    key = res.score_to if gained else res.score_from
+    assert list(key) == sorted(key, reverse=True)
+    got = dict(zip(res.ids.tolist(), res.change.tolist(), strict=True))  # `change` stays the score change
+    assert max(abs(got[i] - (abs(keep[i][1] - keep[i][0]))) for i in keep) < 1e-5
+    top = 15
+    res = st.change(q, 2019, 2024, ["ALL"], max_rows=10**9, top_cells=top, **kw)
+    key = res.score_to if gained else res.score_from
+    assert np.allclose(sorted(key.tolist(), reverse=True), sorted(want.values(), reverse=True)[:top], atol=1e-5)
+    assert res.stats["exact"]
+
+
 def test_store_regions_and_conditions(store_dir):
     path, types = store_dir
     st = HistoryStore([path], threads=2)
@@ -184,6 +211,15 @@ def test_v1_change_from_store(monkeypatch, tmp_path, store_dir):
             assert 1 <= len(cells) <= 10
             assert cells[0]["score"] == pytest.approx(site["change"])  # best first: the site's best cell
             assert [c["score"] for c in cells] == sorted((c["score"] for c in cells), reverse=True)
+        r = c.post("/v1/change", json=body | {"rank": "thing", "return_cells": True}, headers=TOKEN)
+        assert r.status_code == 200, r.text
+        out = r.json()
+        assert out["stats"]["rank"] == "thing"
+        tos = [s["score_to"] for s in out["sites"]]
+        assert tos == sorted(tos, reverse=True)  # most like X in the later year first
+        for site in out["sites"]:
+            assert site["change"] == pytest.approx(site["score_to"] - site["score_from"], abs=1e-5)
+            assert site["cells"][0]["score"] == pytest.approx(site["change"])
         # a resolution the store was not built from: exact path, off on this box
         r = c.post("/v1/change", json=body | {"layer_from": "l320-2019", "layer_to": "l320-2024"}, headers=TOKEN)
         assert r.status_code == 501

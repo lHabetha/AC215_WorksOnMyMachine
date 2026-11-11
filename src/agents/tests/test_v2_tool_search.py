@@ -23,7 +23,7 @@ from earthgrep_agents.settings import AgentSettings
 from earthgrep_agents.v2.api import ToolContext
 from earthgrep_agents.v2.fakes import FakeSearch, ListSink, make_context
 from earthgrep_agents.v2.schemas import SearchIn, SearchOut
-from earthgrep_agents.v2.tools.search import RoundScan, SearchTool, initial_scan, plan_fingerprint
+from earthgrep_agents.v2.tools.search import RoundScan, SearchTool, change_rank, initial_scan, plan_fingerprint
 from earthgrep_agents.v2.tools.testing import seed_search
 
 
@@ -224,6 +224,7 @@ async def test_change_round_keeps_examples_that_existed_and_calls_the_change_sto
     assert -1 <= req.line_from <= 1
     assert -1 <= req.line_to <= 1
     assert not req.conditions
+    assert req.rank == "thing"  # AGENT_CHANGE_RANK "auto": gained places by their later-year score
     (rnd,) = await ctx.store.list_rounds(s.id)
     assert (rnd.year_from, rnd.year) == (2018, 2025)
     assert rnd.change is not None
@@ -391,3 +392,19 @@ async def test_a_change_round_to_the_newest_year_counts_its_own_labels() -> None
     assert again.checked == 0  # type: ignore[union-attr]
     assert again.kept_labels == out.checked  # type: ignore[union-attr]
     del s
+
+
+async def test_change_round_sends_the_configured_ranking() -> None:
+    ctx = await make_context(settings=AgentSettings(_env_file=None, AGENT_CHANGE_RANK="thing"))
+    await seed_search(ctx, time_kind="change", year_from=2018, year=2025, direction="gained")
+    out = _out(await SearchTool().run(ctx, SearchIn(search_id="s1", type=SearchType.initial)))
+    assert out.status is ToolStatus.ok, out.warnings
+    (req,) = [c[1] for c in ctx.search.calls if c[0] == "change"]
+    assert req.rank == "thing"
+
+
+def test_change_rank_auto_ranks_gained_by_the_thing_and_lost_by_the_change() -> None:
+    assert change_rank("auto", "gained") == "thing"
+    assert change_rank("auto", "lost") == "change"
+    assert change_rank("change", "gained") == "change"
+    assert change_rank("thing", "lost") == "thing"

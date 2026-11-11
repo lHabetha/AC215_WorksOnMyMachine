@@ -116,10 +116,13 @@ class HistoryStore:
         top_cells: int,
         conditions: tuple[Condition, ...] = (),
         rows: dict[str, np.ndarray] | None = None,
+        rank: str = "change",
     ) -> ChangeResult:
         """The cells of `regions` that crossed the lines between the two years (module docstring). `rows` (a polygon
         scope, earthgrep_search.history.scope): {store region: sorted row numbers}; then only those rows are read and
-        `regions` is ignored."""
+        `regions` is ignored. `rank`: "change" ranks the cells by the score change; "thing" by the score in the year the
+        cell must be X (gained: the later year, lost: the earlier), i.e. among the cells that crossed both lines, the
+        ones most like X then. The result's `change` is the score change either way."""
         t0 = time.perf_counter()
         yf, yt = self.years.index(year_from), self.years.index(year_to)
         gained = direction == "gained"
@@ -129,12 +132,13 @@ class HistoryStore:
         cf = self.centroids[:, yf].astype(np.float32) @ q
         ct = self.centroids[:, yt].astype(np.float32) @ q
         rf, rt = self.radius[:, yf], self.radius[:, yt]
+        thing = rank == "thing"
         if gained:  # X in `to`, not X in `from`
             possible = (ct + rt >= line_to) & (cf - rf < line_from)
-            bound = (ct + rt) - (cf - rf)
+            bound = (ct + rt) if thing else (ct + rt) - (cf - rf)
         else:
             possible = (cf + rf >= line_from) & (ct - rt < line_to)
-            bound = (cf + rf) - (ct - rt)
+            bound = (cf + rf) if thing else (cf + rf) - (ct - rt)
         # rows of each cluster inside the asked regions
         in_scope = np.zeros(len(self.regions), bool)
         in_scope[reg] = True
@@ -200,7 +204,7 @@ class HistoryStore:
                 read += got
                 probed += len(batch)
                 if out_d:
-                    d = np.concatenate(out_d)
+                    d = np.concatenate(out_d if not thing else (out_t if gained else out_f))
                     if len(d) >= top_cells:
                         kth = float(np.partition(d, len(d) - top_cells)[len(d) - top_cells])
             else:
@@ -218,7 +222,8 @@ class HistoryStore:
             d = sf = s_t = np.zeros(0, np.float32)
             cond = np.zeros((0, len(conditions)), np.float32)
         kept = len(d)
-        k = np.lexsort((ids, -d))[:top_cells]
+        key = (s_t if gained else sf) if thing else d
+        k = np.lexsort((ids, -key))[:top_cells]
         stats = {
             "mode": "store",
             "regions": [self.regions[r] for r in reg],
@@ -233,6 +238,7 @@ class HistoryStore:
             "join_ms": round((t2 - t1) * 1e3, 1),
             "processes": self.threads,
             "exact": exact,
+            "rank": rank,
         }
         return ChangeResult(
             ids=ids[k],

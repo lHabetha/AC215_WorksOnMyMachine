@@ -16,6 +16,7 @@ is retired.
 | `team.py` | monitoring | full-admin logins for teammates (role `eg-admin-<name>` + Identity Center user + entitlement); Nic Bohm |
 | `keys.py` | Cloudflare/keys | Anthropic and Cloudflare secrets (not `secrets.py`: that name hides Python's `secrets`) |
 | `osm.py` | OSM | OSM import VM role + security group, port 5433 on the data box, reader password; runbook `osm/README.md` |
+| `pipeline/` | MS3 pipeline | separate Pulumi project `earthgrep-pipeline`: SageMaker k-means pipeline (bucket, role `eg-pipeline`, model registry, yearly schedule); runbook `pipeline/README.md` |
 
 `__main__.py` imports every file that exists and exports the fixed interface: `vpc_id`, `subnet_id`, `sg_app`,
 `sg_search`, `sg_data`, `data_bucket`, `ops_bucket`, `profile_app`, `profile_search`, `profile_data`, `search_ip`,

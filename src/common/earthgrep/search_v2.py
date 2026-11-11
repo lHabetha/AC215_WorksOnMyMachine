@@ -294,6 +294,7 @@ class ChangeRequest(_M):
     merge_m: float = Field(120, ge=0, le=2000)
     conditions: list[ChangeCondition] = Field(default_factory=list, max_length=4)
     return_cells: bool = False  # each site's best <= MAX_BEST_CELLS cells (by change), e.g. to refine on its labels
+    rank: Literal["change", "thing"] = "change"  # thing: most like X in the year it must be X, among the changed
 
     @field_validator("vector")
     @classmethod
@@ -326,6 +327,7 @@ class ChangeStats(_Out):
     cells_scanned: int
     ms: float
     scope_id: str | None = None
+    rank: Literal["change", "thing"] = "change"
 
 
 class ChangeResponse(_Out):
