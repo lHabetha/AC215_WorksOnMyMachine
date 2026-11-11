@@ -8,14 +8,13 @@ model, evaluate it on held-out cells, and publish it as a versioned, approved mo
 instead of the world, k = 4,096 instead of 65,536. Publish only registers the model (S3 + SageMaker Model
 Registry); nothing loads it, so the live search box never changes. README.md in this folder has the runbook.
 
-Run on the Mac with an Earthgrep admin login (the SageMaker SDK v2 does not install on the workspace's Python 3.14):
+Run on the Mac with an Earthgrep admin login (sdk.sh runs it under Python 3.12: the SageMaker SDK v2 does not install on 3.14):
 
     aws login --profile earthgrep-mgmt
-    sdk() { uv run --no-project --python 3.12 --with sagemaker==2.257.7 python infra/aws/pipeline/pipeline.py "$@"; }
-    sdk upsert          # create or update the pipeline definition
-    sdk start           # one run (newest year); --year 2024 for another
-    sdk status          # steps of the latest run
-    sdk definition      # print the pipeline JSON without a login (add: --with moto, which fakes S3)
+    infra/aws/pipeline/sdk.sh upsert          # create or update the pipeline definition
+    infra/aws/pipeline/sdk.sh start           # one run (newest year); --year 2024 for another
+    infra/aws/pipeline/sdk.sh status          # steps of the latest run
+    infra/aws/pipeline/sdk.sh definition      # print the pipeline JSON without a login (moto fakes S3)
 """
 
 from __future__ import annotations

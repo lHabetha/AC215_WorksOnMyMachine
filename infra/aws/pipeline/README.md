@@ -69,23 +69,21 @@ aws login --profile earthgrep-mgmt          # on its own; it swallows the rest o
 3. Create or update the pipeline, start a run, watch it:
 
    ```bash
-   sdk() { uv run --no-project --python 3.12 --with sagemaker==2.257.7 python infra/aws/pipeline/pipeline.py "$@"; }   # a function: zsh does not split "$SDK"
-   sdk upsert
-   sdk start --wait          # about 20-30 min; prints the step table at the end
-   sdk status                # the latest run's steps, any time
+   infra/aws/pipeline/sdk.sh upsert
+   infra/aws/pipeline/sdk.sh start --wait          # about 20-30 min; prints the step table at the end
+   infra/aws/pipeline/sdk.sh status                # the latest run's steps, any time
    ```
 
 The pipeline graph and the registered model are in SageMaker Studio (Pipelines, Models -> Registered models), which
 needs a Studio domain (console: SageMaker AI -> Domains -> Set up for single user). The same facts without Studio:
-`sdk status`, and `aws sagemaker list-model-packages --model-package-group-name earthgrep-kmeans-nl-40m`.
+`infra/aws/pipeline/sdk.sh status`, and `aws sagemaker list-model-packages --model-package-group-name earthgrep-kmeans-nl-40m`.
 
 ## Develop
 
 ```bash
 uv run pytest infra/aws/pipeline                     # unit tests of the steps on synthetic vectors
 cd infra/aws/pipeline/steps && python fetch.py --max-tiles 2 --work /tmp/aef --out /tmp/aef/data   # real data
-uv run --no-project --python 3.12 --with sagemaker==2.257.7 --with moto \
-  python infra/aws/pipeline/pipeline.py definition   # the pipeline JSON, no AWS login (moto fakes S3)
+infra/aws/pipeline/sdk.sh definition                # the pipeline JSON, no AWS login (moto fakes S3)
 ```
 
 The steps run in AWS's scikit-learn container (`1.4-2`), so they use only numpy plus `steps/requirements.txt` and
