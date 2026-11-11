@@ -55,7 +55,7 @@ measured with a fixed benchmark and logged to W&B, like a training run.
 - Every run and its keep/drop decision is in `docs/agent/experiment-log.md`.
 - How to reproduce a run: [`infra/aws/lab/README.md`](../../infra/aws/lab/README.md) §4b.
 
-*(Lands with Luka's benchmark PR, which follows #260.)*
+What was found and which agent changes were kept: [`docs/agent/findings.md`](../agent/findings.md).
 
 ## 1b. Serverless training
 

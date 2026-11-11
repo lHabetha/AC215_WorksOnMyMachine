@@ -125,3 +125,21 @@ the fakes (100 results, 80 shown, examples via the chat-detail fallback) gives t
 verified: the truth builder against the real PostGIS (needs the VM), the W&B upload (needs an account), a live run.
 - [x] 9 Nov: lab Redis capped live at 2.5 GB, `volatile-lru` (evicted 28k old chip keys, all job keys kept). Lost on a
       Redis restart; the durable fix (maxmemory or a shorter chip TTL in compose) is Linus's call.
+
+## 2026-11-11 (evening) — milestone wrap-up: findings page, Anthony's benchmark, path to main (Luca)
+
+- [x] Outstanding run: `hideno` (4683c2b, started 21:16 UTC) had finished, 8 of 8, $2.01; pulled from S3, logged
+      (experiment log, "Default show"): macro P 0.57 -> 0.70, R 0.19 -> 0.14 against resultbox
+- [x] `main` merged into `agent/seeds` (18d4cf2): one conflict, `docs/decisions.md` (D37, D38 next to D39). Merged
+      tree: ruff, format, ty, lock pass; pytest 1057 passed, 2 failed (`test_mirror_cache.py`, identical to main,
+      macOS hole punching); frontend typecheck, lint, 217 tests pass. Deployed to luka.
+- [x] `scripts/bench_anthony.py`: Anthony's six year and change queries (five New England, one MA 2019); no truth,
+      judged on rules, regions, years, direction; `bench.py` gives truth-less rows `shown` and `yes_shown`
+- [x] `bench.py` bug: the progress line needed a precision, so a set without truth crashed after its first row
+      (first `anthony` launch, W&B `c7o3n1ig`, one job spent, row lost); fixed (144ffd5)
+- [x] `docs/agent/findings.md`: benchmarks, W&B use, the seven changes, where the numbers stand, path to main
+- [x] Anthony run on the lab (W&B `7s6ot7n1`, $1.76, 14.3 min): 11 of 12 pass; all rows have the asked regions,
+      years and direction; golf finds no new courses; the failed row is a rule (refine direction 64 vs 65 numbers
+      on a change search), not fixed. In findings.md and the experiment log
+- [ ] Open for Luca: point PR #268 at `main` (merges #260 with it); CI is red for billing, not code; a full 20 x 2
+      run on the current build (about $10 to $12) has not been done

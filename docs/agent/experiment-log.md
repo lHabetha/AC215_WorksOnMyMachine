@@ -27,12 +27,13 @@ moves a query by more than that query's spread over the repeats (about 0.1; 0.3�
 | 11 Nov | showfix | f7dc2f7 | airports_co, airports_fr_bre, military_nv, marina_ma x 2 | finalize keeps the agent's show | 0.68 | 0.20 | 0.69 | 0.80 | 2.6 | 0.27 | kept, see Loop collapse |
 | 11 Nov | resultbox | afe2164 | same 4 queries x 2 | checker: a result's box is a part of the thing | 0.57 | 0.19 | 0.81 | 0.63 | 1.6 | 0.22 | kept, see Result box |
 | 11 Nov | hideno | 4683c2b | same 4 queries x 2 | default show hides likely_no | 0.70 | 0.14 | 0.68 | 0.71 | 2.1 | 0.25 | kept, see Default show |
+| 11 Nov | anthony | 722deb7 | bench_anthony, 6 x 2 | none (first run; `main` merged in) | – | – | – | – | 1.2 | 0.15 | reference, see findings.md |
 
 Macro means skip the rows that show nothing (precision undefined), so a run that collapses more often is not
 punished in P; the per-query tables give the mean number of places shown. *The baseline rows were scored before
 R-ceil existed; its value uses the held-out count of the one rescored repeat.
 
-Spend so far: $21.01 before this phase (incl. the 5 Nov rule-only run and smoke tests); R0 $0.5; seeds $4.78; censorv2 $2.01; a cancelled first `final` run (3 rows, $0.46) and two `all_golf_ma` tests ($0.14 before and $0.26 after the set_scope doc change). showfix $2.13; resultbox $1.73 (its first launch ran no prompt, $0); hideno $2.01. Total before hideno, on 11 Nov (`bench.py spend`): $53.85 of $75. The offline re-checks for Result box (about $0.40 of Haiku calls on the same key) are not in `bench.py spend`: about $54.25 in all.
+Spend so far: $21.01 before this phase (incl. the 5 Nov rule-only run and smoke tests); R0 $0.5; seeds $4.78; censorv2 $2.01; a cancelled first `final` run (3 rows, $0.46) and two `all_golf_ma` tests ($0.14 before and $0.26 after the set_scope doc change). showfix $2.13; resultbox $1.73 (its first launch ran no prompt, $0); hideno $2.01; anthony $1.76 (11 of 12 pass; Anthony's six year and change queries, no truth, `findings.md`). `bench.py spend` on the VM after anthony: $57.61 of $75. Total before hideno, on 11 Nov (`bench.py spend`): $53.85 of $75. The offline re-checks for Result box (about $0.40 of Haiku calls on the same key) are not in `bench.py spend`: about $54.25 in all.
 
 ## Baseline readings (9 Nov)
 
