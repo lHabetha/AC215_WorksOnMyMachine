@@ -141,8 +141,11 @@ def run_set(
                    "tools": tools, "final": final.get("text", ""), "events": job.get("events", [])}  # fmt: skip
             row |= quality or counts
             rows.append(row)
-            pr = f" P {_pct(quality['precision'])} R {_pct(quality['recall'])}/{_pct(quality['recall_ceiling'])}"
-            pr = pr if quality else ""  # R x/y: recall / the ceiling k allows (shown / held-out)
+            pr = ""
+            if quality:  # R x/y: recall / the ceiling k allows (shown / held-out)
+                pr = f" P {_pct(quality['precision'])} R {_pct(quality['recall'])}/{_pct(quality['recall_ceiling'])}"
+            elif counts:
+                pr = f" shown {counts['shown']} yes {counts['yes_shown']}"
             print(f"{'PASS' if not fails else 'FAIL'} {p.name:<17} #{r} {row['seconds']} s ${cost:.3f}{pr} {tools}")
             if on_row:
                 on_row(row)
