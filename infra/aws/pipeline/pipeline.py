@@ -42,8 +42,9 @@ BUCKET = f"earthgrep-pipeline-{ACCOUNT}-usw2"  # stack/__main__.py
 ROLE_ARN = f"arn:aws:iam::{ACCOUNT}:role/eg-pipeline"  # stack/__main__.py
 WANDB_SECRET = "earthgrep/pipeline/WANDB_API_KEY"
 SKLEARN_VERSION = "1.4-2"  # AWS's scikit-learn container (numpy, pandas, boto3); steps/requirements.txt adds the rest
-DATA_INSTANCE = "ml.m5.4xlarge"  # 16 vCPU, 64 GB: 24 tiles read in parallel, ~1.5 GB of vectors in memory
-SMALL_INSTANCE = "ml.m5.xlarge"
+# 4 vCPU, 16 GB is enough for every step (measured on a 4-vCPU box: fetch 104 s, k-means 110 s, ~1.5 GB of vectors).
+# New accounts get SageMaker quota for only some types; `quotas` lists them, `start --instance` picks another.
+INSTANCE = "ml.m5.xlarge"
 HERE = Path(__file__).resolve().parent
 STEPS = HERE / "steps"
 
@@ -96,7 +97,7 @@ def build(sess, offline: bool = False):  # noqa: ANN001, ANN201
     from sagemaker.workflow.fail_step import FailStep
     from sagemaker.workflow.functions import Join, JsonGet
     from sagemaker.workflow.model_step import ModelStep
-    from sagemaker.workflow.parameters import ParameterFloat, ParameterInteger
+    from sagemaker.workflow.parameters import ParameterFloat, ParameterInteger, ParameterString
     from sagemaker.workflow.pipeline import Pipeline
     from sagemaker.workflow.pipeline_definition_config import PipelineDefinitionConfig
     from sagemaker.workflow.properties import PropertyFile
@@ -106,11 +107,12 @@ def build(sess, offline: bool = False):  # noqa: ANN001, ANN201
     k = ParameterInteger(name="K", default_value=4096)
     sample = ParameterInteger(name="SampleSize", default_value=2_000_000)
     min_cos = ParameterFloat(name="MinMeanCosine", default_value=0.9)
+    instance = ParameterString(name="InstanceType", default_value=INSTANCE)  # every job
     sha = "offline" if offline else git_sha()
     env = {"EARTHGREP_GIT_SHA": sha}
     no_cache = CacheConfig(enable_caching=False)
 
-    def processor(instance: str, base: str) -> FrameworkProcessor:
+    def processor(base: str) -> FrameworkProcessor:
         return FrameworkProcessor(
             estimator_cls=SKLearn,
             framework_version=SKLEARN_VERSION,
@@ -129,11 +131,11 @@ def build(sess, offline: bool = False):  # noqa: ANN001, ANN201
     get_data = ProcessingStep(
         name="GetData",
         description="Newest AEF year, Netherlands, 40 m cells from the Source Cooperative mirror; 5 % held out",
-        step_args=processor(DATA_INSTANCE, "eg-kmeans-getdata").run(
+        step_args=processor("eg-kmeans-getdata").run(
             code="fetch.py",
             source_dir=str(STEPS),
             outputs=[ProcessingOutput(output_name="data", source="/opt/ml/processing/output/data")],
-            arguments=["--year", year.to_string(), "--workers", "12"],
+            arguments=["--year", year.to_string(), "--workers", "6"],
         ),
         cache_config=no_cache,
     )
@@ -142,7 +144,7 @@ def build(sess, offline: bool = False):  # noqa: ANN001, ANN201
     validate = ProcessingStep(
         name="ValidateData",
         description="Shape, masked rows, unit length, coverage of the Netherlands; fails the run on a bad check",
-        step_args=processor(SMALL_INSTANCE, "eg-kmeans-validate").run(
+        step_args=processor("eg-kmeans-validate").run(
             code="validate.py",
             source_dir=str(STEPS),
             inputs=[ProcessingInput(source=data_uri, destination="/opt/ml/processing/input/data")],
@@ -157,7 +159,7 @@ def build(sess, offline: bool = False):  # noqa: ANN001, ANN201
         framework_version=SKLEARN_VERSION,
         py_version="py3",
         role=ROLE_ARN,
-        instance_type=DATA_INSTANCE,
+        instance_type=instance,
         instance_count=1,
         volume_size_in_gb=30,
         max_run=3600,
@@ -181,7 +183,7 @@ def build(sess, offline: bool = False):  # noqa: ANN001, ANN201
     evaluate = ProcessingStep(
         name="Evaluate",
         description="Mean cosine of the held-out cells to their nearest centroid",
-        step_args=processor(SMALL_INSTANCE, "eg-kmeans-evaluate").run(
+        step_args=processor("eg-kmeans-evaluate").run(
             code="evaluate.py",
             source_dir=str(STEPS),
             inputs=[
@@ -207,8 +209,8 @@ def build(sess, offline: bool = False):  # noqa: ANN001, ANN201
         step_args=Model(image_uri=image, model_data=model_uri, role=ROLE_ARN, sagemaker_session=sess).register(
             content_types=["application/json"],
             response_types=["application/json"],
-            inference_instances=[SMALL_INSTANCE],
-            transform_instances=[SMALL_INSTANCE],
+            inference_instances=[INSTANCE],
+            transform_instances=[INSTANCE],
             model_package_group_name=NAME,
             approval_status="Approved",
             description="k-means centroids of the Netherlands' 40 m AEF cells (scaled-down yearly retraining)",
@@ -243,7 +245,7 @@ def build(sess, offline: bool = False):  # noqa: ANN001, ANN201
     )
     return Pipeline(
         name=NAME,
-        parameters=[year, k, sample, min_cos],
+        parameters=[year, k, sample, min_cos, instance],
         steps=[get_data, validate, train, evaluate, gate],
         sagemaker_session=sess,
         pipeline_definition_config=PipelineDefinitionConfig(use_custom_job_prefix=True),
@@ -261,21 +263,49 @@ def status(sess) -> None:  # noqa: ANN001
     steps = sm.list_pipeline_execution_steps(PipelineExecutionArn=e["PipelineExecutionArn"], SortOrder="Ascending")
     for s in steps["PipelineExecutionSteps"]:
         took = (s["EndTime"] - s["StartTime"]).seconds if s.get("EndTime") and s.get("StartTime") else None
-        why = f"  {s['FailureReason'][:200]}" if s.get("FailureReason") else ""
+        why = f"  {s['FailureReason'][:500]}" if s.get("FailureReason") else ""
         print(f"  {s['StepName']:<15} {s['StepStatus']:<10} {'' if took is None else f'{took} s'}{why}")
+
+
+def quotas(sess) -> dict[str, dict[str, float]]:  # noqa: ANN001
+    """SageMaker quotas per instance type for processing and training jobs (this account, us-west-2)."""
+    sq = sess.boto_session.client("service-quotas")
+    out: dict[str, dict[str, float]] = {}
+    # Defaults first, then this account's applied values (AWS lists only some quotas as applied).
+    for call in ("list_aws_default_service_quotas", "list_service_quotas"):
+        for q in sq.get_paginator(call).paginate(ServiceCode="sagemaker").search("Quotas[]"):
+            name = q["QuotaName"]
+            for kind in ("processing", "training"):
+                suffix = f" for {kind} job usage"
+                if name.startswith("ml.") and name.endswith(suffix):
+                    out.setdefault(name.removesuffix(suffix), {})[kind] = q["Value"]
+    return out
+
+
+def print_quotas(q: dict[str, dict[str, float]]) -> None:
+    usable = {t: v for t, v in q.items() if v.get("processing", 0) >= 1 and v.get("training", 0) >= 1}
+    print("instance types with quota for both processing and training jobs (a run needs >= 16 GB memory):")
+    for t in sorted(usable, key=lambda t: (t.split(".")[1], t)):
+        print(f"  {t:<18} processing {usable[t]['processing']:g}  training {usable[t]['training']:g}")
+    if not usable:
+        print("  none: request one in the console (Service Quotas -> Amazon SageMaker), e.g. ml.m5.xlarge")
 
 
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("cmd", choices=["definition", "upsert", "start", "status"])
+    p.add_argument("cmd", choices=["definition", "upsert", "start", "status", "quotas"])
     p.add_argument("--year", type=int, default=0, help="start: AEF year (0 = newest)")
     p.add_argument("--wait", action="store_true", help="start: poll until the run ends")
+    p.add_argument("--instance", default=INSTANCE, help="start: SageMaker instance type for every job")
     a = p.parse_args(argv)
     ipv4_only()
     offline = a.cmd == "definition"
     sess = session(offline)
     if a.cmd == "status":
         status(sess)
+        return
+    if a.cmd == "quotas":
+        print_quotas(quotas(sess))
         return
     pipe = build(sess, offline)
     if a.cmd == "definition":
@@ -284,7 +314,15 @@ def main(argv: list[str] | None = None) -> None:
         r = pipe.upsert(role_arn=ROLE_ARN, description="Yearly k-means retraining, Netherlands 40 m (AC215 MS3)")
         print(f"pipeline {r['PipelineArn']}")
     elif a.cmd == "start":
-        ex = pipe.start(parameters={"Year": a.year} if a.year else {})
+        q = quotas(sess).get(a.instance, {})
+        if q.get("processing", 0) < 1 or q.get("training", 0) < 1:
+            print(f"{a.instance}: no quota (processing {q.get('processing', 0):g}, training {q.get('training', 0):g})")
+            print_quotas(quotas(sess))
+            sys.exit("pick one: start --instance <type>")
+        params: dict[str, object] = {"InstanceType": a.instance}
+        if a.year:
+            params["Year"] = a.year
+        ex = pipe.start(parameters=params)
         print(f"started {ex.arn}")
         if a.wait:
             while True:

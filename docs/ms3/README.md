@@ -66,7 +66,7 @@ custom training job): step `TrainKMeans` of the pipeline in §3. Toy scale on pu
 - Code: [`infra/aws/pipeline/steps/train.py`](../../infra/aws/pipeline/steps/train.py), spherical k-means as in
   [`docs/ms2/model.md`](../ms2/model.md), on 2 M cells drawn with seed 0.
 - Container: AWS's scikit-learn image `sagemaker-scikit-learn:1.4-2-cpu-py3`; `steps/requirements.txt` adds wandb.
-  Instance `ml.m5.4xlarge`, billed per second, nothing runs between runs.
+  Instance `ml.m5.xlarge` (pipeline parameter `InstanceType`), billed per second, nothing runs between runs.
 - Tracking: one W&B run per training job in `earthgrep-kmeans` (config: k, seed, sample size, year,
   region, git sha; the objective per iteration). The key is read from Secrets Manager
   (`earthgrep/pipeline/WANDB_API_KEY`).

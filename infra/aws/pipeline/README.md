@@ -18,15 +18,16 @@ GetData -> ValidateData -> TrainKMeans -> Evaluate -> QualityGate -> Publish (re
 
 | Step | SageMaker type | Script | What it does | Output |
 |---|---|---|---|---|
-| GetData | Processing (ml.m5.4xlarge) | `steps/fetch.py` | Newest year in the public AEF index (or `Year`), every tile touching the Netherlands, 40 m overview, cells inside `netherlands.geojson` (Natural Earth), unmasked, in the tile's own UTM band; 5 % held out | `train.npy`, `holdout.npy` (int8 [n, 64]), `meta.json` |
-| ValidateData | Processing (ml.m5.xlarge) | `steps/validate.py` | 9 fixed checks: shape and type, enough cells, held-out size, counts, unit length, no masked rows, not constant, covers the Netherlands (cells x 0.0016 km² vs 37,026 km²), year | `validation.json`; a failed check fails the run |
-| TrainKMeans | Training (ml.m5.4xlarge) | `steps/train.py` | Spherical k-means (same algorithm as the index, `docs/ms2/model.md`) on 2 M cells, k = 4,096; every iteration logged to W&B | `model.tar.gz`: `centroids.npy`, `model.json` |
-| Evaluate | Processing (ml.m5.xlarge) | `steps/evaluate.py` | Mean cosine of the held-out cells to their nearest centroid, plus spread and cluster use | `evaluation.json` |
+| GetData | Processing | `steps/fetch.py` | Newest year in the public AEF index (or `Year`), every tile touching the Netherlands, 40 m overview, cells inside `netherlands.geojson` (Natural Earth), unmasked, in the tile's own UTM band; 5 % held out | `train.npy`, `holdout.npy` (int8 [n, 64]), `meta.json` |
+| ValidateData | Processing | `steps/validate.py` | 9 fixed checks: shape and type, enough cells, held-out size, counts, unit length, no masked rows, not constant, covers the Netherlands (cells x 0.0016 km² vs 37,026 km²), year | `validation.json`; a failed check fails the run |
+| TrainKMeans | Training | `steps/train.py` | Spherical k-means (same algorithm as the index, `docs/ms2/model.md`) on 2 M cells, k = 4,096; every iteration logged to W&B | `model.tar.gz`: `centroids.npy`, `model.json` |
+| Evaluate | Processing | `steps/evaluate.py` | Mean cosine of the held-out cells to their nearest centroid, plus spread and cluster use | `evaluation.json` |
 | QualityGate | Condition | | `mean_cosine >= MinMeanCosine` (0.9) | |
 | Publish | RegisterModel | | New version in model package group `earthgrep-kmeans-nl-40m`, status Approved, `evaluation.json` attached | model package version |
 | BelowThreshold | Fail | | Stops the run with the measured value | |
 
-Parameters: `Year` (0 = newest), `K` (4096), `SampleSize` (2,000,000), `MinMeanCosine` (0.9). A yearly EventBridge
+Every job runs on one `InstanceType` (default `ml.m5.xlarge`, 4 vCPU, 16 GB). Parameters: `Year` (0 = newest), `K`
+(4096), `SampleSize` (2,000,000), `MinMeanCosine` (0.9), `InstanceType`. A yearly EventBridge
 schedule (1 March, 9:00 ET) starts it with `Year = 0`.
 
 **Measured here (10 Nov 2026, 2025 data, the same scripts on a 4-vCPU container):** 24 tiles, 23,139,219 cells
@@ -66,12 +67,14 @@ aws login --profile earthgrep-mgmt          # on its own; it swallows the rest o
 
    Without a key the training still runs; it then logs to CloudWatch only.
 
-3. Create or update the pipeline, start a run, watch it:
+3. Create or update the pipeline, start a run, watch it. `start` first checks the account's SageMaker quota for the
+   instance type and stops with a list of usable types if it has none (then `start --instance <type>`):
 
    ```bash
    infra/aws/pipeline/sdk.sh upsert
    infra/aws/pipeline/sdk.sh start --wait          # about 20-30 min; prints the step table at the end
    infra/aws/pipeline/sdk.sh status                # the latest run's steps, any time
+   infra/aws/pipeline/sdk.sh quotas                # instance types this account may use for SageMaker jobs
    ```
 
 The pipeline graph and the registered model are in SageMaker Studio (Pipelines, Models -> Registered models), which
