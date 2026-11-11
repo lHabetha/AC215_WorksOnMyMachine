@@ -34,6 +34,9 @@ schedule (1 March, 9:00 ET) starts it with `Year = 0`.
 (coverage 1.00 of the outline), every check passed; k-means stopped after 8 iterations (110 s) at objective 0.9816;
 held-out mean cosine 0.9815, 5th percentile 0.958, all 4,096 clusters used.
 
+**First green run on AWS:** `pzij46ebsb1o` (11 Nov 2026, 2:02 PM ET, `ml.m5.xlarge`), about 15 min: GetData 303 s,
+ValidateData 152 s, TrainKMeans 258 s, Evaluate 152 s, QualityGate and Publish under 1 s each.
+
 Where things live: bucket `earthgrep-pipeline-094028239533-usw2` (`code/`, `models/earthgrep-kmeans-nl-40m/<job>/`,
 run data under `earthgrep-kmeans-nl-40m/<run>/`, deleted after 30 days); logs in CloudWatch under
 `/aws/sagemaker/ProcessingJobs` and `/aws/sagemaker/TrainingJobs`; W&B project `earthgrep-kmeans` (in the org of the stored API key).

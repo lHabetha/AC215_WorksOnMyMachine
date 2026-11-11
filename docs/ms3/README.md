@@ -72,9 +72,10 @@ custom training job): step `TrainKMeans` of the pipeline in §3. Toy scale on pu
   (`earthgrep/pipeline/WANDB_API_KEY`).
 - Output: `model.tar.gz` (`centroids.npy`, `model.json`) in `s3://earthgrep-pipeline-094028239533-usw2/models/`.
 - Reproduce one run: [`infra/aws/pipeline/README.md`](../../infra/aws/pipeline/README.md), runbook step 3
-  (`pipeline.py start`). Same data and seed give the same centroids, up to floating-point noise.
-- Measured on the 2025 data (same scripts, run by hand): 8 iterations, 110 s, objective 0.9816. Multi-GPU: not
-  applicable, the job is CPU-bound and takes minutes.
+  (`infra/aws/pipeline/sdk.sh start`). Same data and seed give the same centroids, up to floating-point noise.
+- Measured on the 2025 data (same scripts, run by hand): 8 iterations, 110 s, objective 0.9816. On AWS (run
+  `pzij46ebsb1o`, 11 Nov 2026) the training job took 258 s. Multi-GPU: not applicable, the job is CPU-bound and
+  takes minutes.
 
 ## 2. Serverless deployment
 
@@ -118,6 +119,8 @@ GetData -> ValidateData -> TrainKMeans -> Evaluate -> QualityGate -> Publish (mo
   `earthgrep-pipeline` ([`infra/aws/pipeline/stack/`](../../infra/aws/pipeline/stack/__main__.py)).
 - Run it, watch it, read the logs: [`infra/aws/pipeline/README.md`](../../infra/aws/pipeline/README.md). Tests:
   `uv run pytest infra/aws/pipeline` (the steps on synthetic vectors).
+- First green run on AWS: `pzij46ebsb1o`, 11 Nov 2026 2:02 PM ET, about 15 min: GetData 303 s, ValidateData 152 s,
+  TrainKMeans 258 s, Evaluate 152 s, QualityGate and Publish under 1 s each.
 
 Why a pipeline: Google releases a new AlphaEarth year every year. Each time we pull the new layer, check it,
 retrain the k-means index, check its quality and publish it. The production world build is about 2 TB per year
@@ -187,7 +190,8 @@ In [`screenshots/`](screenshots/):
 |---|---|
 | *(to add)* `wandb-run.png` | a tracked W&B benchmark run |
 | *(to add)* `curl-dev.png` | the deployed API answering `curl` |
-| *(to add)* `sagemaker-pipeline.png` | the SageMaker pipeline run |
+| *(to add)* `sagemaker-pipeline.png` | the SageMaker pipeline run `pzij46ebsb1o` (all steps Succeeded) |
+| *(to add)* `wandb-kmeans.png` | the W&B run of that pipeline's training job (`earthgrep-kmeans`) |
 | *(to add)* `grafana-fleet.png` | the Fleet dashboard |
 
 ## Team
