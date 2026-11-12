@@ -98,8 +98,12 @@ equivalent of Cloud Functions): `eg-kmeans-serve`, code [`infra/aws/pipeline/ser
 
 Bad input answers `400` with `{"error": ...}`; no approved model answers `503`.
 
+Live since 12 Nov 2026, 4:46 PM ET: **https://7nncvll5hocspphijimyx6e7jm0phmbe.lambda-url.us-west-2.on.aws/**
+(serves registry version 1 = pipeline run `pzij46ebsb1o`). Answers recorded on 12 Nov:
+[`docs/ms3/logs/serverless-curl.txt`](logs/serverless-curl.txt).
+
 ```bash
-URL=$(cd infra/aws/pipeline/stack && pulumi stack output serve_url)
+URL=https://7nncvll5hocspphijimyx6e7jm0phmbe.lambda-url.us-west-2.on.aws/   # or: cd infra/aws/pipeline/stack && pulumi stack output serve_url
 curl -s "$URL"                                             # model info
 V=$(curl -s "$URL?cluster=17" | python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["vector"]))')
 curl -s -X POST "$URL" -H 'content-type: application/json' -d "{\"vector\": $V, \"top\": 3}"

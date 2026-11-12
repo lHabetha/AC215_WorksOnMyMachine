@@ -1,0 +1,14 @@
+# Serverless model endpoint (Lambda Function URL), called over the public internet on 12 Nov 2026, about 4:50 PM ET
+
+$ curl -s https://7nncvll5hocspphijimyx6e7jm0phmbe.lambda-url.us-west-2.on.aws/
+{"model_package_group": "earthgrep-kmeans-nl-40m", "model_package_arn": "arn:aws:sagemaker:us-west-2:094028239533:model-package/earthgrep-kmeans-nl-40m/1", "version": 1, "approval_status": "Approved", "created": "2026-11-11 19:16:57.927000+00:00", "k": 4096, "dim": 64, "year": 2025, "region": "NL", "level_m": 40, "training_objective": 0.9816306212703586, "training_job": "eg-kmeans-train-pzij46ebsb1o-9UqFnxaMdy", "heldout_mean_cosine": 0.9814821546709451, "model_data": "s3://earthgrep-pipeline-094028239533-usw2/models/earthgrep-kmeans-nl-40m/eg-kmeans-train-pzij46ebsb1o-9UqFnxaMdy/output/model.tar.gz", "load_seconds": 1.48}
+
+$ curl -s "https://7nncvll5hocspphijimyx6e7jm0phmbe.lambda-url.us-west-2.on.aws/?cluster=17"   # one centroid, used as the example input below (64 numbers, cut here)
+{"cluster": 17, "vector": [-0.203457, -0.207332, -0.159499, 0.011955, 0.048726, -0.101197, 0.117594, 0.034055, 0.101032,
+ ...
+
+$ curl -s -X POST https://7nncvll5hocspphijimyx6e7jm0phmbe.lambda-url.us-west-2.on.aws/ -H 'content-type: application/json' -d '{"vector": <cluster 17>, "top": 3}'
+{"results": [{"nearest": [{"cluster": 17, "cosine": 1.0}, {"cluster": 3391, "cosine": 0.9918}, {"cluster": 2490, "cosine": 0.9915}]}], "model_version": 1}
+
+$ curl -s -X POST https://7nncvll5hocspphijimyx6e7jm0phmbe.lambda-url.us-west-2.on.aws/ -H 'content-type: application/json' -d '{"vector": [1, 2]}'   # bad input -> HTTP 400
+{"error": "a vector is a list of 64 numbers"} (HTTP 400)
