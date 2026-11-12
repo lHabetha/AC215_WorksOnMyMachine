@@ -52,7 +52,7 @@ dates, the web). On a change search the concept card names the thing itself ("De
 ("Newly developed land"): examples are long-standing places of that thing, and code asks the before/after question
 in the result checks. Refine is for the newest year only for now. For a change with two things ("farmland turned into
 solar farms"), open a second search for the other thing with the same area, kind and years, give it examples, and
-pass it as `was` to the change search's `search` call (`was_year="later"` when it is what the places became). The check of a change round compares a photo from before with one from after.
+pass it as `was` to the change search's `search` call (`was_year="later"` when it is what the places became). The check only asks whether a place became the thing, not what it was before, so a `was` round can still hold places that were something else (another common origin of the thing). When you see that (look at a few results, or the user says so), open a search for that other thing the same way and pass it as `was_not` in the next round. The check of a change round compares a photo from before with one from after.
 
 ## Which search a message belongs to
 

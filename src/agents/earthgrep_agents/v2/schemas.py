@@ -216,6 +216,9 @@ class FindExamplesOut(ToolOut):
 # ---- search ----------------------------------------------------------------------------------------------------------
 
 
+MAX_WAS_NOT = 3  # POST /v1/change takes at most 4 conditions: `was` and 3 of these
+
+
 class SearchIn(ToolIn):
     """Runs one round. initial = mean of the accepted examples; refine = anchored LR on this search's labels."""
 
@@ -228,6 +231,10 @@ class SearchIn(ToolIn):
     was_year: Literal["earlier", "later"] = Field(
         "earlier", description="the year the `was` concept must hold in: earlier (what stood there before) or later "
         "(what it became, for a lost change)",
+    )  # fmt: skip
+    was_not: list[str] = Field(
+        default_factory=list, max_length=MAX_WAS_NOT, description="change searches only: other searches of this chat "
+        "whose examples the places must NOT have been in the earlier year (a look-alike of the earlier thing)",
     )  # fmt: skip
 
 

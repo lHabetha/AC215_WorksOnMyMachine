@@ -14,7 +14,7 @@ import hashlib
 import json
 import time
 from collections import Counter
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Literal, cast
@@ -317,17 +317,26 @@ class Was:
     handle: str
     examples: list[Place]
     year: Literal["earlier", "later"] = "earlier"  # the year the places had to be that thing in
+    negate: bool = False  # SearchIn.was_not: the places must NOT have been that thing then
+
+
+# A round's was_not conditions are dropped (and the round runs again without them) when they leave fewer places than
+# this share of the search's potential results: results over precision (Linus, 10 Nov 2026).
+WAS_NOT_MIN_SHARE = 0.5
 
 
 async def was_condition(ctx: ToolContext, scope: Scope, was: Was, year: int) -> tuple[ChangeCondition, float, int]:
     """The "was X in the earlier year" (or "is X in the later year") condition: the other search's examples that
     were X in `year`, their mean in that year, and the line (CHANGE_LINE_PERCENTILE of their cell scores then).
+    With `negate` the same line is a maximum: the place must score below it ("was not X").
     Returns it, its line and the examples dropped."""
     found = await existed_in(ctx, scope, was.examples, [year])
     need_existing(found, str(year), len(was.examples), was.handle)
     v = unit_mean([found.vectors[year][str(p.id)] for p in found.kept], len(was.examples))
     (line,) = await change_lines(ctx, scope, np.asarray(v), found.kept, [year])
     layer = "from" if was.year == "earlier" else "to"
+    if was.negate:
+        return ChangeCondition(vector=v, layer=layer, max=line), line, len(found.dropped)
     return ChangeCondition(vector=v, layer=layer, min=line), line, len(found.dropped)
 
 
@@ -339,6 +348,7 @@ async def change_scan(
     labels: list[Label],
     was: Was | None = None,
     refit: ChangeRefit | None = None,
+    was_not: list[Was] | None = None,
 ) -> RoundScan:
     """A change round: the examples that were the thing in both years, their mean in the year the thing must be in
     (gained: the later year; lost: the earlier one), each year's line from the examples, then POST /v1/change (the
@@ -360,6 +370,9 @@ async def change_scan(
     if was is not None:
         cond, was_min, was_dropped = await was_condition(ctx, scope, was, a if was.year == "earlier" else b)
         conditions.append(cond)
+    nots = [await was_condition(ctx, scope, w, a if w.year == "earlier" else b) for w in was_not or []]
+    not_conditions = [c for c, _, _ in nots]
+    use = conditions + not_conditions
 
     async def run(scope_id: str | None) -> ChangeResponse:
         req = ChangeRequest(
@@ -368,12 +381,18 @@ async def change_scan(
             # with a mask id the box reads the mask's regions and ignores these: any one keeps the body valid
             regions=scope_regions(scope)[:1] if scope_id else scope_regions(scope, MAX_CHANGE_REGIONS),
             scope_id=scope_id,
-            k_sites=search.potential_results, conditions=conditions, return_cells=True,
+            k_sites=search.potential_results, conditions=use, return_cells=True,
             rank=change_rank(ctx.settings.change_rank, direction),
         )  # fmt: skip
         return await ctx.search.change(req)
 
     resp = await scan_in_scope(ctx, scope, run)  # a polygon: only its cells' store rows are read
+    not_dropped = False
+    if nots and len(resp.sites) < WAS_NOT_MIN_SHARE * search.potential_results:
+        use = conditions  # the "was not" conditions may have emptied the map: try without them
+        without = await scan_in_scope(ctx, scope, run)
+        if len(without.sites) > len(resp.sites):  # more results over fewer (Linus, 10 Nov 2026)
+            resp, not_dropped = without, True
     sites = [
         SiteV2(
             site_id=c.site_id, lon=c.lon, lat=c.lat, similarity=c.change, cell_count=c.cell_count, area_m2=c.area_m2,
@@ -390,6 +409,14 @@ async def change_scan(
         warnings.append(
             f"{was_dropped} examples of {was.handle if was else ''} were not that thing yet in {a}: left out"
         )
+    for w, (_, _, dropped) in zip(was_not or [], nots, strict=True):
+        if dropped:
+            warnings.append(f"{dropped} examples of {w.handle} were not that thing yet in {a}: left out")
+    if not_dropped:
+        warnings.append(
+            f"was_not ({', '.join(w.handle for w in was_not or [])}) left fewer than "
+            f"{WAS_NOT_MIN_SHARE:.0%} of {search.potential_results} places: this round ran without it, which found more"
+        )
     if resp.stats.exact is False:
         warnings.append("the change store hit its row budget: a narrower area could find more")
     st = resp.stats
@@ -400,6 +427,8 @@ async def change_scan(
     info = ChangeInfo(
         direction=direction, line_from=line_from, line_to=line_to, exact=st.exact, mode=st.mode,
         examples_dropped=len(found.dropped), was=was.handle if was else None, was_min=was_min,
+        was_not=[w.handle for w in was_not or []], was_not_max=[line for _, line, _ in nots],
+        was_not_dropped=not_dropped,
     )  # fmt: skip
     return RoundScan(
         direction=q, sites=sites, stats=stats, warnings=warnings, change=info, example_ids=found.kept,
@@ -446,18 +475,32 @@ def round_fingerprint(
     return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()[:32]
 
 
-async def was_key(store: ChatStore, chat_id: UUID, was: str | None, was_year: str = "earlier") -> str | None:
-    """What a `was` concept adds to the fingerprint: the other search, its year, and its accepted examples (new
-    examples there make a new round)."""
-    if not was:
+async def was_key(
+    store: ChatStore, chat_id: UUID, was: str | None, was_year: str = "earlier", was_not: Sequence[str] = ()
+) -> str | None:
+    """What a `was` concept (and any `was_not` ones) adds to the fingerprint: the other search, its year, and its
+    accepted examples (new examples there make a new round)."""
+    if not was and not was_not:
         return None
-    other = next((x for x in await store.list_searches(chat_id) if x.handle == was), None)
-    ids = sorted(str(p.id) for p in accepted_examples(await store.get_places(other.id))) if other else []
-    return f"{was}:{was_year}:{','.join(ids)}"
+    searches = {x.handle: x for x in await store.list_searches(chat_id)}
+
+    async def ids(handle: str) -> str:
+        other = searches.get(handle)
+        return ",".join(sorted(str(p.id) for p in accepted_examples(await store.get_places(other.id)))) if other else ""
+
+    key = f"{was}:{was_year}:{await ids(was)}" if was else ""
+    for h in sorted(was_not):
+        key += f"|not:{h}:{await ids(h)}"
+    return key
 
 
 async def plan_fingerprint(
-    store: ChatStore, search_id: UUID, type: SearchType, was: str | None = None, was_year: str = "earlier"
+    store: ChatStore,
+    search_id: UUID,
+    type: SearchType,
+    was: str | None = None,
+    was_year: str = "earlier",
+    was_not: Sequence[str] = (),
 ) -> str | None:
     """The fingerprint the next round of this type would get (None without a scope). For the G4 gate."""
     s = await store.get_search(search_id)
@@ -466,7 +509,7 @@ async def plan_fingerprint(
     return round_fingerprint(
         type=type, scope_id=s.scope_id, resolution_m=s.resolution_m, potential_results=s.potential_results,
         example_ids=[p.id for p in accepted_examples(await store.get_places(search_id))],
-        labels=await store.labels_for_search(search_id), was=await was_key(store, s.chat_id, was, was_year),
+        labels=await store.labels_for_search(search_id), was=await was_key(store, s.chat_id, was, was_year, was_not),
     )  # fmt: skip
 
 
@@ -560,6 +603,26 @@ class SearchTool:
                 )  # fmt: skip
             with_was = cast("Callable[..., Awaitable[RoundScan]]", direction_fn)  # change_scan, refine_scan take `was`
             direction_fn = functools.partial(with_was, was=was)
+        if inp.was_not:
+            if scope.time_kind != "change":
+                raise ToolFail(ToolStatus.error, "`was_not` is for change searches", "Leave `was_not` out.")
+            nots: list[Was] = []
+            for handle in dict.fromkeys(inp.was_not):
+                other = (await load_search(ctx, handle, need_scope=False)).search
+                if other.id == search.id or other.handle == inp.was:
+                    raise ToolFail(
+                        ToolStatus.error, f"`was_not` names {other.handle}, which is this search or `was`",
+                        "Name the searches of look-alikes the places must not have been.",
+                    )  # fmt: skip
+                ex = accepted_examples(await ctx.store.get_places(other.id))
+                if len(ex) < MIN_EXAMPLES:
+                    raise ToolFail(
+                        ToolStatus.refused, f"{other.handle} has {len(ex)} accepted examples",
+                        f"Collect examples of that concept on {other.handle} with find_examples first.", Gate.G2,
+                    )  # fmt: skip
+                nots.append(Was(other.handle, ex, "earlier", negate=True))
+            with_not = cast("Callable[..., Awaitable[RoundScan]]", direction_fn)  # change_scan, refine_scan
+            direction_fn = functools.partial(with_not, was_not=nots)
         places = await ctx.store.get_places(search.id)
         labels = await ctx.store.labels_for_search(search.id)
         examples = accepted_examples(places)
@@ -572,7 +635,7 @@ class SearchTool:
         fp = round_fingerprint(
             type=inp.type, scope_id=scope.id, resolution_m=scope.resolution_m,
             potential_results=search.potential_results, example_ids=[p.id for p in examples], labels=labels,
-            was=await was_key(ctx.store, ctx.chat_id, inp.was, inp.was_year),
+            was=await was_key(ctx.store, ctx.chat_id, inp.was, inp.was_year, inp.was_not),
         )  # fmt: skip
         same = next((r for r in rounds if r.fingerprint == fp), None)
         if same is not None:

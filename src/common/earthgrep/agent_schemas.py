@@ -483,6 +483,9 @@ class ChangeInfo(Record):
     examples_dropped: int = 0  # examples left out: they did not exist yet in the earlier year (SAME_THING_COS)
     was: str | None = None  # the handle of the search whose examples the earlier year had to be ("was farmland")
     was_min: float | None = None  # ... its line in the earlier year
+    was_not: list[str] = Field(default_factory=list)  # searches the earlier year must NOT have been (SearchIn.was_not)
+    was_not_max: list[float] = Field(default_factory=list)  # ... their lines (a place stays below each)
+    was_not_dropped: bool = False  # the was_not conditions left too few places, so the round ran without them
 
 
 class Round(Record):
