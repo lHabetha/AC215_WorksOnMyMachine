@@ -555,7 +555,23 @@ and [`agent/multiyear.md`](agent/multiyear.md):
   at k = 65,536. Rejected: a probe or LR model (the agent already fits LR per query), fine-tuning a vision LLM.
 - Evaluation is the simplest number that says the model fits: mean cosine of held-out cells to their nearest
   centroid, gate >= 0.9 (measured 0.9815). Not the agent benchmark (D37): no searches or agent code in the pipeline.
-- "Publish" registers an Approved model version (SageMaker Model Registry, artifact in S3). Nothing loads it and
-  there is no endpoint, so the live search box never changes (Linus: say plainly that it is a toy).
+- "Publish" registers an Approved model version (SageMaker Model Registry, artifact in S3). No SageMaker endpoint;
+  only the toy Lambda of D40 loads it, so the live search box never changes (Linus: say plainly that it is a toy).
 - Code and runbook: `infra/aws/pipeline/` (steps, `pipeline.py`, own Pulumi project `earthgrep-pipeline/prod`).
   Tracking: W&B project `earthgrep-kmeans` (org of the stored key), one run per training job.
+
+## D40. MS3 serverless deployment: a Lambda Function URL that serves the pipeline's approved k-means model [decision, 12 Nov 2026 (Linus)]
+
+- The rubric asks for the model or API on Cloud Functions / Cloud Run (or an equivalent). The product runs on EC2
+  (search box with the index on local NVMe, app VMs with Redis/Postgres), which does not fit a serverless runtime
+  without a redesign. So the serverless part serves the D39 model, not the product: AWS Lambda (= Cloud Functions)
+  with a public Function URL, `eg-kmeans-serve`.
+- It loads the newest Approved version of `earthgrep-kmeans-nl-40m` on a cold start and answers the nearest clusters
+  of an AEF vector. That closes the D39 loop (train -> gate -> register -> serve) without touching the product.
+- Pure Python + boto3, no numpy layer: 4,096 x 64 is about 1 MB, about 10-40 ms per vector. Public (`AuthType NONE`) so
+  staff can call it; no reserved concurrency (a new account's concurrency floor can reject it), cost is $0 at our
+  traffic (rough).
+- Rejected: App Runner / ECS Fargate for the API (needs VPC access to Redis and Postgres, costs per hour, changes
+  the product on the deadline day); a SageMaker real-time endpoint (an instance per hour).
+- Code: `infra/aws/pipeline/serve/handler.py`, tests `infra/aws/pipeline/test_serve.py`, resources in the
+  `earthgrep-pipeline` Pulumi project; docs `docs/ms3/README.md` §2.

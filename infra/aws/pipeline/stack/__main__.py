@@ -11,9 +11,12 @@ the product. The pipeline itself is not a Pulumi resource: pipeline.py creates a
 - secret earthgrep/pipeline/WANDB_API_KEY: empty container; the value goes in with infra/aws/put-secret.sh
 - role eg-pipeline-schedule + schedule: one run a year, on 1 March (AEF years so far appeared during the
   following year; Year = 0 picks whatever is newest then)
+- Lambda eg-kmeans-serve + public Function URL + role eg-kmeans-serve: serves the newest Approved model of the group
+  (serve/handler.py; AC215 MS3 item 2). Reads only the registry and this bucket; the product never calls it.
 """
 
 import json
+from pathlib import Path
 
 import pulumi
 import pulumi_aws as aws
@@ -186,6 +189,80 @@ aws.scheduler.Schedule(
     },
 )
 
+# ---- serverless model endpoint (MS3 item 2): Lambda + public Function URL -------------------------------------------
+SERVE = "eg-kmeans-serve"
+SERVE_CODE = str(Path(__file__).resolve().parent.parent / "serve" / "handler.py")
+serve_role = aws.iam.Role(
+    "serve",
+    name=SERVE,
+    description="Lambda that serves the newest approved k-means model (infra/aws/pipeline/serve)",
+    assume_role_policy=assume("lambda.amazonaws.com"),
+    tags=tags(SERVE),
+)
+aws.iam.RolePolicy(
+    "serve",
+    role=serve_role.id,
+    policy=bucket.arn.apply(
+        lambda arn: json.dumps(
+            {
+                "Version": "2012-10-17",
+                "Statement": [
+                    # ListModelPackages has no resource type in IAM, so it needs "*"; it only lists, never reads
+                    {"Sid": "ListModels", "Effect": "Allow", "Action": "sagemaker:ListModelPackages", "Resource": "*"},
+                    {"Sid": "DescribeModel", "Effect": "Allow", "Action": "sagemaker:DescribeModelPackage",
+                     "Resource": f"arn:aws:sagemaker:{REGION}:{ACCOUNT}:model-package/{NAME}/*"},
+                    # model.tar.gz (models/) and the run's evaluation.json (<pipeline>/<run>/), read only
+                    {"Sid": "ReadModel", "Effect": "Allow", "Action": "s3:GetObject",
+                     "Resource": [f"{arn}/models/*", f"{arn}/{NAME}/*"]},
+                    {"Sid": "Logs", "Effect": "Allow", "Action": ["logs:CreateLogStream", "logs:PutLogEvents"],
+                     "Resource": f"arn:aws:logs:{REGION}:{ACCOUNT}:log-group:/aws/lambda/{SERVE}:*"},
+                ],
+            }
+        )
+    ),
+)  # fmt: skip
+serve_logs = aws.cloudwatch.LogGroup(
+    "serve", name=f"/aws/lambda/{SERVE}", retention_in_days=30, tags=tags(f"/aws/lambda/{SERVE}")
+)
+serve_fn = aws.lambda_.Function(
+    "serve",
+    name=SERVE,
+    description="Nearest k-means clusters of an AEF vector, newest approved model (infra/aws/pipeline/serve)",
+    role=serve_role.arn,
+    runtime="python3.12",
+    handler="handler.lambda_handler",
+    code=pulumi.AssetArchive({"handler.py": pulumi.FileAsset(SERVE_CODE)}),
+    memory_size=512,  # more memory = more CPU; a cold start reads and parses the 1 MB model
+    timeout=30,
+    environment={"variables": {"MODEL_PACKAGE_GROUP": NAME}},
+    tags=tags(SERVE),
+    opts=pulumi.ResourceOptions(depends_on=[serve_logs]),
+)
+serve_url = aws.lambda_.FunctionUrl(
+    "serve",
+    function_name=serve_fn.name,
+    authorization_type="NONE",  # public, so the teaching staff can call it; it serves a toy model, no data
+    cors={"allow_origins": ["*"], "allow_methods": ["GET", "POST"], "allow_headers": ["content-type"]},
+)
+# a public URL needs both statements (AWS, Oct 2025): InvokeFunctionUrl, and InvokeFunction only via the URL
+aws.lambda_.Permission(
+    "serve-url",
+    function=serve_fn.name,
+    action="lambda:InvokeFunctionUrl",
+    principal="*",
+    function_url_auth_type="NONE",
+    statement_id="PublicFunctionUrl",
+)
+aws.lambda_.Permission(
+    "serve-invoke",
+    function=serve_fn.name,
+    action="lambda:InvokeFunction",
+    principal="*",
+    invoked_via_function_url=True,
+    statement_id="PublicFunctionUrlInvoke",
+)
+
 pulumi.export("bucket", bucket.bucket)
 pulumi.export("role_arn", role.arn)
 pulumi.export("pipeline_arn", PIPELINE_ARN)
+pulumi.export("serve_url", serve_url.function_url)

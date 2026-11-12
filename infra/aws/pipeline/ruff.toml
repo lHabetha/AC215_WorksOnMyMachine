@@ -4,7 +4,8 @@ extend = "../ruff.toml"
 target-version = "py39"
 
 [lint.isort]
-known-first-party = ["aefio"]
+known-first-party = ["aefio", "handler"]
 
 [lint.per-file-ignores]
 "test_steps.py" = ["ANN"]
+"test_serve.py" = ["ANN", "N803"]
