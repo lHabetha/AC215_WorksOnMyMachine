@@ -8,8 +8,8 @@ about once a year, and each new year means the same work: pull the year, check i
 publish. This pipeline is that workflow as a SageMaker Pipeline, **at toy scale**: the Netherlands instead of the
 world, k = 4,096 instead of 65,536. The production world build (`src/index`, 4 TB) is not run this way.
 
-**What it is not.** Publish only registers the model. Nothing loads it: the live search box reads its own index from
-the data bucket and never this registry, so a run cannot change the product.
+**What it is not.** Publish only registers the model. Only the toy Lambda endpoint below loads it: the live search
+box reads its own index from the data bucket and never this registry, so a run cannot change the product.
 
 ```
 GetData -> ValidateData -> TrainKMeans -> Evaluate -> QualityGate -> Publish (registry, Approved)
@@ -58,7 +58,7 @@ aws login --profile earthgrep-mgmt          # on its own; it swallows the rest o
    source infra/aws/common.sh && pulumi login "$PULUMI_BACKEND_URL"
    cd infra/aws/pipeline/stack
    pulumi stack init prod --secrets-provider "awskms://alias/earthgrep-pulumi?region=us-west-2"   # once
-   pulumi up                                  # 13 resources (incl. the stack): bucket (+4 settings), 2 roles (+2 policies), registry group, secret, schedule
+   pulumi up                                  # 20 resources (incl. the stack): bucket (+4 settings), 3 roles (+3 policies), registry group, secret, schedule, Lambda (+log group, URL, 2 permissions)
    cd -
    ```
 
@@ -95,6 +95,18 @@ aws login --profile earthgrep-mgmt          # on its own; it swallows the rest o
 The pipeline graph and the registered model are in SageMaker Studio (Pipelines, Models -> Registered models), which
 needs a Studio domain (console: SageMaker AI -> Domains -> Set up for single user). The same facts without Studio:
 `infra/aws/pipeline/sdk.sh status`, and `aws sagemaker list-model-packages --model-package-group-name earthgrep-kmeans-nl-40m`.
+
+## Serving the model (Lambda, MS3 item 2)
+
+`serve/handler.py` runs as the Lambda function `eg-kmeans-serve` with a public Function URL, created by the same
+Pulumi project (step 1 above). It serves the newest Approved model of the group; requests, configuration and costs
+are in [`docs/ms3/README.md`](../../../docs/ms3/README.md) §2. After `pulumi up`:
+
+```bash
+URL=$(cd infra/aws/pipeline/stack && pulumi stack output serve_url)
+curl -s "$URL"                     # model info; a new approved version is loaded on the next cold start
+aws logs tail /aws/lambda/eg-kmeans-serve --profile earthgrep-mgmt --region us-west-2 --since 1h
+```
 
 ## Develop
 

@@ -79,7 +79,48 @@ custom training job): step `TrainKMeans` of the pipeline in §3. Toy scale on pu
 
 ## 2. Serverless deployment
 
-*(Filled in by the serverless PR: what the function answers, its URL, configuration, and the redeploy command.)*
+The model from the pipeline (§3) is deployed as an **AWS Lambda function with a public Function URL** (AWS's
+equivalent of Cloud Functions): `eg-kmeans-serve`, code [`infra/aws/pipeline/serve/handler.py`](../../infra/aws/pipeline/serve/handler.py).
+
+- **What it serves:** the newest **Approved** version in the model registry group `earthgrep-kmeans-nl-40m`. On a cold
+  start it reads that version's `model.tar.gz` from S3 (4,096 × 64 centroids, about 1 MB) and keeps it in memory.
+  So every green pipeline run is picked up by the next cold start: train → gate → register → serve.
+- **What it answers:** which of the 4,096 k-means clusters ("land types" of the Netherlands at 40 m) an AlphaEarth
+  vector is closest to, with the cosine.
+
+| Request | Answer |
+|---|---|
+| `GET /` | model info: registry version, k, year, region, training objective, held-out mean cosine, S3 path |
+| `GET /?cluster=17` | that centroid's 64 numbers (an easy example input) |
+| `POST /` `{"vector": [64 floats], "top": 3}` | the `top` nearest clusters and their cosine (the vector is normalised first) |
+| `POST /` `{"int8": [64 ints]}` | the same for a raw AEF value, de-quantised as in the dataset README |
+| `POST /` `{"vectors": [[...], ...]}` | up to 100 vectors at once |
+
+Bad input answers `400` with `{"error": ...}`; no approved model answers `503`.
+
+```bash
+URL=$(cd infra/aws/pipeline/stack && pulumi stack output serve_url)
+curl -s "$URL"                                             # model info
+V=$(curl -s "$URL?cluster=17" | python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["vector"]))')
+curl -s -X POST "$URL" -H 'content-type: application/json' -d "{\"vector\": $V, \"top\": 3}"
+# {"results": [{"nearest": [{"cluster": 17, "cosine": 1.0}, ...]}], "model_version": 1}
+```
+
+- **Configuration** (Pulumi project `earthgrep-pipeline`, [`infra/aws/pipeline/stack/__main__.py`](../../infra/aws/pipeline/stack/__main__.py)):
+  Python 3.12 runtime, 512 MB, 30 s timeout, no extra libraries (pure Python + boto3). Role `eg-kmeans-serve` may
+  only list and describe the group's model packages, read the pipeline bucket's `models/` and run data, and write its
+  own log group `/aws/lambda/eg-kmeans-serve` (30 days). The URL is public (`AuthType NONE`) so staff can call it; it
+  serves a toy model and no user data.
+- **Redeploy:** a code change is `cd infra/aws/pipeline/stack && pulumi up` (Pulumi zips `serve/handler.py`). A new
+  model needs no deploy: the next cold start loads it.
+- **Monitoring:** one JSON log line per request in CloudWatch Logs; invocations, errors and duration in CloudWatch
+  metrics (`AWS/Lambda`).
+- **Cost (rough):** $0 at our traffic. Lambda's free tier is 1 M requests and 400,000 GB-seconds a month; a request
+  takes about 0.05–0.5 GB-seconds.
+- **Tests:** `uv run pytest infra/aws/pipeline` (`test_serve.py`: model parsing, nearest cluster against numpy,
+  int8 de-quantisation, every error path, model loading with a fake registry).
+
+It does not touch the product. The search box, app VMs and databases never call it.
 
 The product itself runs on EC2: two app VMs (API, agent workers, web app) and one search box with the index on local
 NVMe, behind a Cloudflare tunnel with no open inbound ports. Redeploy, from a laptop with an AWS login:
@@ -113,8 +154,8 @@ GetData -> ValidateData -> TrainKMeans -> Evaluate -> QualityGate -> Publish (mo
 | Publish | RegisterModel | a new Approved version in the model registry group `earthgrep-kmeans-nl-40m`, with `evaluation.json` attached |
 
 - Schedule: EventBridge Scheduler starts it every 1 March, 9:00 ET, with `Year = 0` (the newest year).
-- Publish only registers the model. Nothing loads it and there is no endpoint, so the live search box never
-  changes; a real release would point the search box's index build at the approved version.
+- Publish registers the model. Only the toy Lambda endpoint of §2 loads it; the live search box never changes. A
+  real release would point the search box's index build at the approved version.
 - AWS resources (bucket, role `eg-pipeline`, registry group, schedule) are a separate Pulumi project
   `earthgrep-pipeline` ([`infra/aws/pipeline/stack/`](../../infra/aws/pipeline/stack/__main__.py)).
 - Run it, watch it, read the logs: [`infra/aws/pipeline/README.md`](../../infra/aws/pipeline/README.md). Tests:
