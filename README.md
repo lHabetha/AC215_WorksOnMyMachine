@@ -1,118 +1,114 @@
-# Earthgrep — team "Works on my Machine"
+# Earthgrep: team "Works on my Machine"
 
 Harvard AC215 / APCOMP 215, Advanced Practical Data Science (MLOps & LLMOps), Fall 2026.
 
-> **Status (MS3, Nov 2026):** start with [`docs/ms3/README.md`](docs/ms3/README.md): what changed since MS2, each MS3
-> rubric item mapped to the code, and how to reproduce, deploy and call everything. The newest build runs at
-> https://dev.earthgrep.com/app2 (self-signup open); https://app.earthgrep.com is the release site. Branch `milestone3`.
->
-> **MS3 screenshots** (W&B, SageMaker pipeline, Lambda, API, Grafana): [`docs/ms3/screenshots/`](docs/ms3/screenshots/README.md).
->
-> Everything below this box describes the **MS2** system (20 Oct 2026, GCP, contiguous US, 2024). Since then the
-> system moved to AWS (GCP deleted 26 Oct) and grew to 43 countries and 9 years; see the MS3 file for the current
-> state. MS2 material: [`docs/ms2/README.md`](docs/ms2/README.md), [`docs/ms2/ground-truth.md`](docs/ms2/ground-truth.md).
+Earthgrep is a search engine for the physical world. You type a kind of place ("golf courses in Massachusetts",
+"solar farms built in the Netherlands since 2021"). Earthgrep returns a map of matching places. An AI checks each
+place on an aerial photo.
 
-## What Earthgrep is
+Earthgrep searches Google DeepMind's AlphaEarth Foundations Satellite Embedding dataset. The dataset has one
+64-number vector for each 10 m of land, for each year from 2017 to 2025. Similar places have similar vectors. We do
+not train a foundation model. A search is a dot product over a k-means cluster index. LLMs plan the search and check
+the results, but they never touch the vectors.
 
-A search engine for the physical world. You type a kind of place ("golf courses in Massachusetts", "quarries in
-Pennsylvania") and get a map of the places in the contiguous US that look most like it, each checked on an aerial image.
+| Site | What runs there |
+|---|---|
+| https://app.earthgrep.com/app2 | the product, release `fcd5563` (12 Nov 2026) |
+| https://dev.earthgrep.com/app2 | the newest build from `main`, today the same release. Self-signup is open. |
+| https://ops.earthgrep.com | monitoring (Grafana, email allowlist) |
 
-It builds on Google DeepMind's **AlphaEarth Foundations Satellite Embedding** dataset: every 10 m patch of land has a
-64-number vector per year, and similar places have similar vectors. We do not train a foundation model. For MS2 we
-built:
+## Milestone 3
 
-- an **index** of all 5.35 billion 40 m cells of the contiguous US for 2024, clustered with k-means (k = 65,536) and
-  split into one file pair per state, searched in 0.3 s per state and ~2 s for the whole country;
-- an **AI agent** (Claude Sonnet 5.5 + Haiku 5.5 for image checks) that finds 20–30 example places in OpenStreetMap,
-  checks them on NAIP aerial photos, averages their vectors into a query, searches the index and checks the top 100
-  results;
-- the **serving system** on GCP: two stateless App VMs (web app, API, agent workers), a Core VM (search, queue,
-  query log), a Geo VM (PostgreSQL/PostGIS with all US OpenStreetMap), behind a Cloudflare tunnel with no open ports.
+**Start with [`docs/ms3/README.md`](docs/ms3/README.md).** It maps each MS3 rubric item to the code and gives the
+commands to reproduce, deploy and call everything. Screenshots: [`docs/ms3/screenshots/`](docs/ms3/screenshots/README.md).
 
-The MS1 proposal ([`docs/milestones/ms1/`](docs/milestones/ms1/)) described a broader plan (probes per concept,
-change detection, MCP server, Cloud Run/GKE); [`docs/ms2/ground-truth.md`](docs/ms2/ground-truth.md) section 14 lists
-what changed and why.
+| MS3 item | Our answer (AWS instead of GCP) | How to run it |
+|---|---|---|
+| Experiment tracking | W&B (CoreWeave Forge), project `earthgrep/earthgrep-bench`: the agent benchmark against frozen OpenStreetMap truth | [§1a](docs/ms3/README.md#1a-experiment-tracking) |
+| Serverless training | SageMaker Training Job (k-means), step `TrainKMeans` of the pipeline | [§1b](docs/ms3/README.md#1b-serverless-training) |
+| Serverless deployment | AWS Lambda with a public Function URL that serves the newest approved model | [§2](docs/ms3/README.md#2-serverless-deployment) |
+| ML pipeline | SageMaker Pipeline: get data, check data, train, evaluate, quality gate, register | [§3](docs/ms3/README.md#3-ml-pipeline) |
+| Monitoring | Grafana dashboards, CloudWatch metrics and alarms, JSON logs in S3, CloudTrail, GuardDuty | [§4](docs/ms3/README.md#4-monitoring) |
+| Working API | public `/api/v1` (OpenAPI 3.1) and the internal search service `/v1/*`, with unit, contract and end-to-end tests | [§5](docs/ms3/README.md#5-api) |
+
+### What changed since MS2 (20 Oct 2026)
+
+- Cloud: GCP to AWS (`us-west-2`). All infrastructure is in Pulumi. GCP was deleted on 26 Oct.
+- Coverage: from the contiguous US in 2024 to 43 countries (590 regions) and 9 years (2017 to 2025).
+- Agent v2: a chat with follow-up questions, refinement with logistic regression on checked places, polygon
+  scopes, result tiers and file downloads.
+- Years and change: search in older years, and change search ("built since 2018") from a 4.39 TB change store.
+- Accounts: email and password, self-signup, invites and password reset mail (AWS SES).
+- Imagery: NAIP, 29 national aerial photo services, CBERS, Esri Wayback and Sentinel-2, picked per place.
+- New for MS3: W&B tracking, the SageMaker pipeline and training job, the Lambda endpoint and Grafana monitoring.
+
+The full table is in [`docs/ms3/README.md`](docs/ms3/README.md#what-changed-since-ms2-20-oct-2026). MS2 material
+stays in [`docs/ms2/`](docs/ms2/README.md).
 
 ## Repository map
 
-| Folder | What lives there | Runs where | MS2 status |
-|---|---|---|---|
-| [`src/common/`](src/common/) | `earthgrep` library: AEF decoding, grid, regions, settings, job store (Redis), Postgres helpers + migrations | imported by every component | live |
-| [`src/index/`](src/index/) | the **index build** (`earthgrep_index/clusters/`: k-means, two-pass state shards, verify) + `vm/` build scripts; also the legacy MS1 kNN service | build: batch VM (spot); legacy service: eg-core (health only) | build done 19–20 Oct; service legacy |
-| [`src/search/`](src/search/) | search service: `/v1/search` over the index, `/v1/vectors` (seed vectors from the AEF COGs) | eg-core | live |
-| [`src/tools/`](src/tools/) | the agent's tools: OSM (PostGIS or Overpass), NAIP aerial chips, geocoding, Wikidata, US states | App VMs, inside the agent worker | live |
-| [`src/agents/`](src/agents/) | the agent: arq worker, our loop on the Claude API, prompts, budgets, traces, stuck-job sweeper | App VMs | live |
-| [`src/api/`](src/api/) | public API `/api/v1` (password session, rate limits, jobs + events) and serving the web app | App VMs | live |
-| [`src/frontend/`](src/frontend/) | Alvin's web app (Vite, React, TypeScript, MapLibre), built into the API image | App VMs (via the API) | live |
-| [`src/ingest/`](src/ingest/), [`src/labels/`](src/labels/), [`src/eval/`](src/eval/) | MS1-era research CLIs (per-level layers, USPVDB labels, ANN + solar benchmarks) | laptop / batch VM | not in the MS2 serving path |
-| [`src/probes/`](src/probes/) | MS1-era research CLI: concept probes (logistic, MLP, seed ensembles; feasibility tests 9–13) | — | not in the MS2 path |
-| [`src/mcp/`](src/mcp/) | MCP server (planned) | — | stub |
-| [`infra/`](infra/) | **since MS3:** [`infra/aws/`](infra/aws/README.md) (Pulumi, deploy scripts, monitoring); compose overlays per VM; `infra/gcp/` is the retired MS2 setup ([`infra/README.md`](infra/README.md)) | laptop (scripts) → VMs | AWS live; GCP retired 26 Oct |
-| [`docker-compose.yml`](docker-compose.yml) | every service, grouped in profiles (`data`, `search`, `app`, `geo`, `jobs`, …) | each VM runs its profiles; `make up` runs all on a laptop | live |
-| [`scripts/`](scripts/) | contract check, compose smoke test, laptop and live end-to-end tests (API and browser) | CI / laptop | live |
-| [`.github/workflows/`](.github/workflows/) | CI on a minutes budget: one job per PR, slow suites nightly ([`docs/ms2/ci.md`](docs/ms2/ci.md)) | GitHub Actions | live |
-| [`docs/`](docs/) | write-ups; **[`docs/ms2/`](docs/ms2/)** is the MS2 material; [`docs/README.md`](docs/README.md) indexes the rest | — | — |
-| [`experiments/`](experiments/) | frozen research (feasibility tests, Experiments 1–5, query analysis); not imported by `src/`, not in CI | batch VMs / laptop | frozen |
-| [`data/`](data/) | git-ignored local data (`data/sample`, empty in git; `make sample` builds a Rhode Island index there); large data is in `gs://earthgrep-dev-layers/` | — | — |
+| Folder | What is there |
+|---|---|
+| [`src/common/`](src/common/) | the `earthgrep` library that every component imports: AEF decoding, regions, settings, run logs, job store |
+| [`src/index/`](src/index/) | the index build: k-means clusters per region (`earthgrep_index/clusters/`) |
+| [`src/search/`](src/search/) | search service: `/v1/search`, `/v1/vectors`, `/v1/change`, `/v1/lr`, `/v1/scopes` |
+| [`src/agents/`](src/agents/) | the agent (Claude): worker, loop, prompts, budgets, evaluation rules (`v2/evals/`) |
+| [`src/tools/`](src/tools/) | the agent's tools: OpenStreetMap (PostGIS), aerial photos, geocoding, Wikidata |
+| [`src/api/`](src/api/) | public API `/api/v1` (accounts, jobs, chats, chips, usage); serves the web app |
+| [`src/frontend/`](src/frontend/) | web app (Vite, React, TypeScript, MapLibre) |
+| `src/ingest/`, `labels/`, `eval/`, `probes/`, `mcp/` | MS1 research tools and a stub; not in the serving path |
+| [`infra/aws/`](infra/aws/README.md) | Pulumi stacks and deploy scripts: VMs, network, data, search, OSM, lab, monitoring, SageMaker pipeline and Lambda (`pipeline/`) |
+| [`scripts/`](scripts/) | benchmark with W&B upload (`bench.py`), end-to-end and smoke tests, API contract check |
+| [`docs/`](docs/README.md) | write-ups and decisions (`decisions.md`); `docs/ms3/` is this milestone |
+| [`experiments/`](experiments/README.md) | finished research (feasibility tests, Experiments 1 to 5, multi-year New England); not imported by `src/` |
 
-At the root: `pyproject.toml` + `uv.lock` (uv workspace, Python 3.14, shared ruff/ty/pytest/coverage config),
-`Makefile`, `.env.example` (copy to `.env`, never commit values), `.pre-commit-config.yaml`, `.gitleaksignore`,
-`CLAUDE.md` (instructions for AI coding agents).
-
-**One query through the code** (details in [`docs/ms2/ground-truth.md`](docs/ms2/ground-truth.md) section 11.2):
-browser → `src/api` `create_job` → Redis queue → `src/agents` `worker.run_job` → `harness.Harness.run` → tools
-(`src/tools`: `osm_find` on PostGIS, `imagery_chip` from NAIP) → `src/search` `/v1/vectors` + `/v1/search` on eg-core
-→ events back to the browser → `query_runs` row in Postgres + trace in the bucket.
+`infra/README.md` and `infra/gcp/` are the retired MS2 setup on GCP.
 
 ## Getting started
 
-Needs uv ≥ 0.12 and Docker (Node 22 for the web app alone).
+You need uv 0.12 or newer and Docker.
 
 ```bash
-make sync      # uv sync --all-packages (Python 3.14 workspace)
-make hooks     # once per clone: pre-commit hooks (ruff, ty, lock check, large files, private keys)
-make check     # lint + types + lock, as in CI
-make test      # unit tests with the coverage floor (70 %); `make test-network` for tests that read real data
-make up        # whole stack with a fake agent + fake search (no keys, no data): http://localhost:9000, password "dev"
-make e2e       # the same stack, one query through the public API, then down (as in CI)
-make smoke     # compose up, health end to end, compose down (as in CI)
+make sync      # install the Python 3.14 workspace
+make check     # ruff, ty, lock check
+make test      # unit tests, coverage floor 70 %
+make up        # the whole stack on a laptop with a fake agent and fake search: http://localhost:9000, password "dev"
+make e2e       # one query through the public API on that stack
 ```
 
-Cloud deploys (Linus only): [`docs/ms2/README.md`](docs/ms2/README.md) "In the cloud" and [`infra/README.md`](infra/README.md).
+Deploys need an AWS login and go through [`infra/aws/`](infra/aws/README.md). The commands are in
+[`docs/ms3/README.md`](docs/ms3/README.md#2-serverless-deployment).
 
 ## How we work
 
-- Feature branch → pull request into `main` → `make check` + `make test` green → squash merge (since MS2; GitHub
-  Actions minutes are used up until 1 Dec 2026, so the checks run locally). `milestoneN` branches are cut from `main`
-  at each submission. Nobody pushes directly to `main` or a `milestoneN` branch, no force-pushes (a team rule: branch protection needs GitHub Pro). Details:
-  [`docs/ms2/ci.md`](docs/ms2/ci.md).
-- Every component has a `pyproject.toml`, a README and tests; services have a Dockerfile.
-- Secrets never enter the repo (gitleaks checks the full history in CI); they live in `.env` files on the VMs.
-- Decisions: [`docs/ms2/ground-truth.md`](docs/ms2/ground-truth.md) section 15 (MS2, as built) and
-  [`docs/decisions.md`](docs/decisions.md) (D1–D15, earlier).
+- Each change is a branch and a pull request into `main`. `make check` and `make test` must pass, and then the PR is
+  squash-merged. GitHub Actions minutes are used up until 1 Dec 2026, so we run both checks locally before each merge.
+- A `milestoneN` branch is cut from `main` at each submission. Nobody pushes to `main` or a milestone branch directly.
+- Secrets live in AWS Secrets Manager, never in the repo (gitleaks checks it).
+- Decisions are in [`docs/decisions.md`](docs/decisions.md).
 
 ## Team
 
-| Name | GitHub | MS2 |
+| Name | GitHub | MS3 |
 |---|---|---|
-| Linus Habetha | [@lHabetha](https://github.com/lHabetha) | lead; index, infrastructure, search, tools, agent, PostGIS, imagery, integration; deploys |
-| Alvin | [@alvinekelund](https://github.com/alvinekelund) | web app (`src/frontend`), API contract 1.1.0 |
-| Anthony Sciola | [@asciola](https://github.com/asciola) | ANN index (test 7/8), probes (PR #9) |
-| Luca Grossmann | [@LucaGrossmann](https://github.com/LucaGrossmann) | MS2 checklist (PR #11) |
-| Nic | [@nicbohm](https://github.com/nicbohm) | |
+| Linus Habetha | [@lHabetha](https://github.com/lHabetha) | lead; infrastructure, index, search, agent; SageMaker pipeline, Lambda |
+| Luka Grossmann | [@LucaGrossmann](https://github.com/LucaGrossmann) | agent lab, benchmark, experiment tracking |
+| Anthony Sciola | [@asciola](https://github.com/asciola) | multi-year and change search, API |
+| Nic Bohm | [@nicbohm](https://github.com/nicbohm) | monitoring |
+| Alvin Ekelund | [@alvinekelund](https://github.com/alvinekelund) | web app, API contract |
 
 ## Milestones
 
-| Milestone | Due (21:00 ET) | Branch |
+| Milestone | Due | Branch |
 |---|---|---|
-| MS1 Project proposal | 29 Sep 2026 | — (PDF on Canvas, copy in [`docs/milestones/ms1/`](docs/milestones/ms1/)) |
+| MS1 Project proposal | 29 Sep 2026 | none (PDF in [`docs/milestones/ms1/`](docs/milestones/ms1/)) |
 | MS2 MLOps infrastructure | 20 Oct 2026 | `milestone2` |
-| MS3 Integration & deployment | 12 Nov 2026 | `milestone3` |
-| MS4 Design & development | 1 Dec 2026 | `milestone4` |
-| MS5 Deployment & final delivery | 11 Dec 2026 | `main` |
+| MS3 Integration and deployment | 12 Nov 2026 | `milestone3` |
+| MS4 Design and development | 1 Dec 2026 | `milestone4` |
+| MS5 Deployment and final delivery | 11 Dec 2026 | `main` |
 
 ## Data and attribution
 
-All data is public; sources in [`docs/resources.md`](docs/resources.md). Wherever the data or derived layers are shown:
-*"The AlphaEarth Foundations Satellite Embedding dataset is produced by Google and Google DeepMind."* (CC-BY 4.0).
-OpenStreetMap data © OpenStreetMap contributors (ODbL); NAIP imagery USDA Farm Service Agency (public domain).
+All data is public. Sources: [`docs/resources.md`](docs/resources.md). "The AlphaEarth Foundations Satellite
+Embedding dataset is produced by Google and Google DeepMind." (CC-BY 4.0). OpenStreetMap data © OpenStreetMap
+contributors (ODbL). NAIP imagery: USDA Farm Service Agency (public domain).
