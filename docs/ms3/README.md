@@ -271,7 +271,7 @@ In [`screenshots/`](screenshots/). The folder's [README](screenshots/README.md) 
 
 | Name | GitHub | MS3 |
 |---|---|---|
-| Linus Habetha | [@lHabetha](https://github.com/lHabetha) | lead; infrastructure, index, search, agent; SageMaker pipeline, serverless |
+| Linus Habetha | [@lHabetha](https://github.com/lHabetha) | lead; AWS infrastructure, credits and team access; earthgrep domain, Cloudflare setup and maintenance; embedding index and change store; search; agent prompts and harness; OSM data; SageMaker pipeline; Lambda; repo upkeep and team coordination |
 | Luka Grossmann | [@LucaGrossmann](https://github.com/LucaGrossmann) | agent lab, benchmark, experiment tracking |
 | Anthony Sciola | [@asciola](https://github.com/asciola) | multi-year and change search (`/v1/change`), API |
 | Nic Bohm | [@nicbohm](https://github.com/nicbohm) | monitoring (Grafana, CloudWatch, CloudTrail, GuardDuty) |
