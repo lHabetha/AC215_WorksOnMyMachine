@@ -104,7 +104,11 @@ footer { color: var(--ink2); font-size: 12px; margin-top: 24px; }
     <div>
       <div class="states" id="states"></div>
     </div>
-    <label>Sites <select name="k"><option>25</option><option selected>50</option><option>100</option></select></label>
+    <div class="row">
+      <label>Sites <select name="k"><option>25</option><option selected>50</option><option>100</option></select></label>
+      <label>Storage <select name="storage"><option value="full">full layers</option>
+        <option value="history">whole history (41 %)</option></select></label>
+    </div>
     <button type="submit">Search</button>
     <div id="status" role="status"></div>
     <div class="presets"><p>Examples</p><div id="presets"></div></div>
@@ -184,7 +188,7 @@ f.addEventListener("submit", async ev => {
   ev.preventDefault();
   const fd = new FormData(f);
   const q = {concept: fd.get("concept"), kind: fd.get("kind"), year_from: +fd.get("year_from"),
-    year_to: +fd.get("year_to"), regions: fd.getAll("regions"), k: +fd.get("k")};
+    year_to: +fd.get("year_to"), regions: fd.getAll("regions"), k: +fd.get("k"), storage: fd.get("storage")};
   if (q.concept === "osm") q.osm_tag = fd.get("osm_tag");
   if (q.kind === "gained" && fd.get("was")) { q.was = fd.get("was"); if (q.was === "osm") q.was_tag = fd.get("was_tag"); }
   if (q.kind === "year") q.year_to = q.year_from;
@@ -199,8 +203,10 @@ f.addEventListener("submit", async ev => {
   if (!r.ok) { st.className = "err"; st.textContent = d.detail || r.statusText; return; }
   st.textContent = "";
   const s = d.stats, lines = Object.entries(d.lines).map(([y, v]) => `${y}: ${v}`).join(", ");
-  const scan = s.cells_scanned ? `${(s.cells_scanned / 1e6).toFixed(1)} M cells scanned` : "";
-  const kept = s.kept !== undefined ? `, ${s.kept.toLocaleString()} cells kept of ${s.candidates.toLocaleString()} above the line` : "";
+  const scan = (d.query.storage === "history" ? `whole-history store (${(s.history_cells || 0).toLocaleString()} cells with history) · ` : "full layers · ")
+    + (s.cells_scanned ? `${(s.cells_scanned / 1e6).toFixed(1)} M cells scanned` : "");
+  const of = s.candidates !== undefined ? ` of ${s.candidates.toLocaleString()} above the line` : "";
+  const kept = s.kept !== undefined ? `, ${s.kept.toLocaleString()} cells kept${of}` : "";
   document.getElementById("summary").innerHTML = `<div class="summary">
     <div><b>${d.sites.length} sites</b> · ${scan}${kept} · ${d.seconds.search} s search, ${d.seconds.examples} s examples</div>
     <div>Examples: ${esc(d.examples.source)}; ${d.examples.kept} of ${d.examples.of} look the same in both years and were used.</div>

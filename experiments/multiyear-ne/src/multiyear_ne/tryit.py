@@ -266,6 +266,52 @@ class QueryIn(BaseModel):
     was: str | None = None  # gained only: a concept the cell must have been in year_from
     was_tag: str | None = None
     k: int = Field(50, ge=5, le=100)
+    # history: the whole-history store (multiyear_ne.historystore); keyframe and exact (every cell of the full layers,
+    # exhaustive): multiyear_ne.matched, for the matched comparison
+    storage: Literal["full", "history", "keyframe", "exact"] = "full"
+    # one-year search on history/keyframe: score the cells that stand in with their 2025 vector by the concept built
+    # from the examples' 2025 vectors (a year-Y query scores another year's vector of the same place lower). It moves
+    # the lists away from the exact answer (run 20261104T010205Z-3ab72c98, scripts/standin_query.py) but not away
+    # from solar farms: by eye on NAIP, sites only it finds are solar as often or more (MA 2019: 11 vs 10 of 21; New
+    # England 2019: 6 vs 1 of 44; run 20261104T011516Z-04de8f4b, scripts/standin_gallery.py). False: the year's query
+    key_query: bool = True
+
+
+HIST_T = float(os.environ.get("EG_HIST_T", "0.05"))
+_STORE: list = []
+_STORE_LOCK = threading.Lock()
+
+
+def store():  # noqa: ANN201 - multiyear_ne.historystore.HistoryStore, opened on first use (a process pool)
+    from multiyear_ne.historystore import HistoryStore, store_dir
+
+    with _STORE_LOCK:
+        if not _STORE:
+            root = store_dir(HIST_T)
+            if not (root / "manifest.json").is_file():
+                raise HTTPException(503, f"no whole-history store at {root}")
+            _STORE.append(HistoryStore(root))
+        return _STORE[0]
+
+
+_MATCHED: dict = {}
+
+
+def matched(storage: str):  # noqa: ANN201 - multiyear_ne.matched.KeyframeStore or FullExact
+    """The keyframe at the store's threshold (its own pool) or the exhaustive full layers (the store's pool)."""
+    from multiyear_ne.matched import FullExact, KeyframeStore, kf_dir
+
+    base = store() if storage == "exact" else None  # outside the lock: store() takes it
+    with _STORE_LOCK:
+        if storage not in _MATCHED:
+            if base is not None:
+                _MATCHED[storage] = FullExact(base)
+            else:
+                root = kf_dir(HIST_T)
+                if not (root / "manifest.json").is_file():
+                    raise HTTPException(503, f"no keyframe at {root}")
+                _MATCHED[storage] = KeyframeStore(root)
+        return _MATCHED[storage]
 
 
 def examples_for(name: str, tag: str | None, regions: list[str]) -> Examples:
@@ -307,13 +353,27 @@ def run_query(req: QueryIn) -> dict:
     if exclude:
         body["exclude"] = [list(p) for p in exclude[:500]]
     t1 = time.perf_counter()
-    try:
-        r = httpx.post(SEARCH_URL + path, json=body, headers={"X-Internal-Token": TOKEN}, timeout=180)
-    except httpx.HTTPError as e:
-        raise HTTPException(503, f"search service unreachable: {e}") from e
-    if r.status_code != 200:
-        raise HTTPException(r.status_code, f"search service: {r.text[:300]}")
-    res = r.json()
+    if req.storage != "full":
+        hs, ex_pts = (store() if req.storage == "history" else matched(req.storage)), body.get("exclude")
+        if path == "/v1/search":
+            qk = None
+            if req.key_query and req.storage in ("history", "keyframe") and a != YEARS[-1]:
+                vk = cell_vectors(YEARS[-1], ex)  # the same kept examples, their 2025 vectors
+                qk = unit(np.mean([unit(vk[i].mean(axis=0)) for i in c["keep"]], axis=0)).astype(np.float32)
+            res = hs.year(np.asarray(body["vector"], np.float32), a, regions, req.k, exclude=ex_pts, q_key=qk)
+        else:
+            res = hs.change(
+                np.asarray(body["vector"], np.float32), a, b, req.kind, body["line_from"], body["line_to"], regions,
+                body.get("conditions", []), req.k, exclude=ex_pts,
+            )  # fmt: skip
+    else:
+        try:
+            r = httpx.post(SEARCH_URL + path, json=body, headers={"X-Internal-Token": TOKEN}, timeout=180)
+        except httpx.HTTPError as e:
+            raise HTTPException(503, f"search service unreachable: {e}") from e
+        if r.status_code != 200:
+            raise HTTPException(r.status_code, f"search service: {r.text[:300]}")
+        res = r.json()
     years = [a] if req.kind == "year" else [a, b]
     lab = labels()
     sites = []
@@ -356,6 +416,12 @@ def warm_up() -> None:
             cell_vectors(year, preset(name))
         WARM["steps"].append(f"examples {year}")  # type: ignore[union-attr]
     labels()
+    if store_dir_for_health():  # open the whole-history store (its process pool) and read its files once
+        hs = store()
+        q = np.ones(64, np.float32) / 8
+        for year in YEARS:
+            hs.scores(year, q, list(NE))
+        WARM["steps"].append("history store")  # type: ignore[union-attr]
     WARM["done"] = True
     log.info("tryit warm", extra={"steps": len(WARM["steps"])})  # type: ignore[arg-type]
 
@@ -380,7 +446,15 @@ def health() -> dict:
         "warm": WARM,
         "search": {k: search.get(k) for k in ("status", "loaded", "layers")},
         "osm": bool(os.environ.get("OSM_DSN")),
+        "history_store": store_dir_for_health(),
     }
+
+
+def store_dir_for_health() -> str | None:
+    from multiyear_ne.historystore import store_dir
+
+    root = store_dir(HIST_T)
+    return str(root) if (root / "manifest.json").is_file() else None
 
 
 @app.post("/api/query")

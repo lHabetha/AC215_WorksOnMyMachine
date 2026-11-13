@@ -440,3 +440,118 @@ def test_tryit_query_flow(monkeypatch):
         assert c.post("/api/query", json={"concept": "solar", "year_from": 2023, "year_to": 2018}).status_code == 422
         assert c.post("/api/query", json={"concept": "solar", "regions": ["US-TX"]}).status_code == 422
         assert "Multiyear try-it" in c.get("/").text
+
+
+def test_historystore_build_change_and_year(tmp_path, monkeypatch):
+    from earthgrep.aef import decode
+    from multiyear_ne import historystore
+
+    rng = np.random.default_rng(3)
+    head = pack(Cell(19, False, 40, 0, 0))
+    ids = np.array([head | (100_000 + 3 * i << 24) | (8_000 + 3 * i) for i in range(8)], np.uint64)
+    key = rng.integers(-127, 128, size=(8, 64)).astype(np.int8)
+    old = key.copy()
+    old[[1, 4]] = rng.integers(-127, 128, size=(2, 64))  # two cells changed between 2024 and 2025
+    for year, v, bid in ((2024, old, "b24"), (2025, key, "b25")):
+        d = tmp_path / "index" / f"l40-{year}" / bid
+        write_shard(d, "US-RI", [(v[:4], ids[:4]), (v[4:], ids[4:])])
+        (d / "manifest.json").write_text(json.dumps({"build_id": bid, "k": 2, "regions": ["US-RI"]}))
+        np.ones((2, 64), np.float32).tofile(d / "centroids.f32")
+    monkeypatch.setattr(layers, "INDEX", tmp_path / "index")
+    for name, value in (("INDEX", tmp_path / "index"), ("HIST", tmp_path / "hist"), ("CACHE", tmp_path / "rowidx"),
+                        ("KEY", 2025), ("OLD", (2024,)), ("MIN_CELLS", 0), ("FRAC", 1.0)):  # fmt: skip
+        monkeypatch.setattr(historystore, name, value)
+
+    root = historystore.build(0.05, ["US-RI"])
+    assert np.load(root / "US-RI.ids.npy").tolist() == sorted(ids[[1, 4]].tolist())
+    assert np.load(root / "US-RI.2024.npy").shape == (2, 64)
+
+    st = historystore.HistoryStore(root, processes=1)
+    try:
+        q = decode(key[4]).astype(np.float32)  # most like cell 4 in 2025
+        s24, s25 = decode(old) @ q, decode(key) @ q
+        line = float(np.median(np.concatenate([s24, s25])))
+        got = st.change(q, 2024, 2025, "gained", line, line, ["US-RI"], [], k_sites=10, merge_m=0)
+        want = {int(ids[i]) for i in range(8) if s25[i] >= line and s24[i] < line}  # stable cells never qualify
+        assert {int(s["site_id"].split(":")[1]) for s in got["sites"]} == want
+        for s in got["sites"]:
+            i = int(np.flatnonzero(ids == np.uint64(s["site_id"].split(":")[1]))[0])
+            assert s["change"] == pytest.approx(s25[i] - s24[i], abs=1e-5)
+        yr = st.year(q, 2024, ["US-RI"], k_sites=8, merge_m=0)
+        best = [int(s["site_id"].split(":")[1]) for s in yr["sites"]]
+        assert best == [int(ids[i]) for i in np.argsort(-s24)]  # stable cells at 2025 = their 2024 vector here
+    finally:
+        st.close()
+    historystore.add_key(0.05)  # the 2025 vectors as a file: same answer without the row-index join
+    st = historystore.HistoryStore(root, processes=1)
+    try:
+        again = st.change(q, 2024, 2025, "gained", line, line, ["US-RI"], [], k_sites=10, merge_m=0)
+        assert [s["site_id"] for s in again["sites"]] == [s["site_id"] for s in got["sites"]]
+    finally:
+        st.close()
+
+
+def test_matched_keyframe_and_exact(tmp_path, monkeypatch):
+    from earthgrep.aef import decode
+    from multiyear_ne import historystore, matched
+
+    rng = np.random.default_rng(5)
+    head = pack(Cell(19, False, 40, 0, 0))
+    ids = np.array([head | (100_000 + 3 * i << 24) | (8_000 + 3 * i) for i in range(8)], np.uint64)
+    v = {2025: rng.integers(-127, 128, size=(8, 64)).astype(np.int8)}
+    v[2023], v[2024] = v[2025].copy(), v[2025].copy()
+    v[2023][[1, 6]] = rng.integers(-127, 128, size=(2, 64))  # cell 1 differs in 2023 only, 4 in 2024 only, 6 in both
+    v[2024][[4, 6]] = rng.integers(-127, 128, size=(2, 64))
+    for year in (2023, 2024, 2025):
+        d = tmp_path / "index" / f"l40-{year}" / f"b{year}"
+        order = rng.permutation(8)  # each year's file order differs, as k-means clusters do
+        write_shard(d, "US-RI", [(v[year][order[:4]], ids[order[:4]]), (v[year][order[4:]], ids[order[4:]])])
+        (d / "manifest.json").write_text(json.dumps({"build_id": f"b{year}", "k": 2, "regions": ["US-RI"]}))
+        np.ones((2, 64), np.float32).tofile(d / "centroids.f32")
+    monkeypatch.setattr(layers, "INDEX", tmp_path / "index")
+    for name, value in (("INDEX", tmp_path / "index"), ("HIST", tmp_path / "hist"), ("CACHE", tmp_path / "rowidx"),
+                        ("KEY", 2025), ("OLD", (2023, 2024)), ("MIN_CELLS", 0), ("FRAC", 1.0)):  # fmt: skip
+        monkeypatch.setattr(historystore, name, value)
+    historystore.build(0.05, ["US-RI"])
+    historystore.add_key(0.05)
+    root = matched.build(0.05)
+    assert np.load(root / "US-RI.2023.ids.npy").tolist() == sorted(ids[[1, 6]].tolist())
+    assert np.load(root / "US-RI.2024.ids.npy").tolist() == sorted(ids[[4, 6]].tolist())
+
+    q = decode(v[2024][4]).astype(np.float32)
+    s = {y: decode(v[y]) @ q for y in v}
+    kept = {2023: {1, 6}, 2024: {4, 6}}
+    kf = {y: np.array([s[y][i] if i in kept[y] else s[2025][i] for i in range(8)]) for y in kept}  # stand-ins
+    line = float(np.median(np.concatenate(list(s.values()))))
+
+    def cells(res: dict) -> dict[int, float]:
+        return {int(x["site_id"].split(":")[1]): x["change"] for x in res["sites"]}
+
+    def want(sa: np.ndarray, sb: np.ndarray) -> dict[int, float]:
+        return {int(ids[i]): float(sb[i] - sa[i]) for i in range(8) if sb[i] >= line and sa[i] < line}
+
+    st = matched.KeyframeStore(root, processes=1)
+    try:
+        for a, b in ((2023, 2024), (2023, 2025), (2024, 2025)):
+            sa = kf[a]
+            sb = kf[b] if b in kf else s[2025]
+            got = cells(st.change(q, a, b, "gained", line, line, ["US-RI"], [], k_sites=10, merge_m=0))
+            assert got.keys() == want(sa, sb).keys()
+            assert all(got[c] == pytest.approx(w, abs=1e-5) for c, w in want(sa, sb).items())
+        yr = st.year(q, 2023, ["US-RI"], k_sites=8, merge_m=0)
+        assert [int(x["site_id"].split(":")[1]) for x in yr["sites"]] == [int(ids[i]) for i in np.argsort(-kf[2023])]
+        qk = decode(v[2025][2]).astype(np.float32)  # a different 2025 query: scores the stand-ins, q the kept cells
+        yr = st.year(q, 2023, ["US-RI"], k_sites=8, merge_m=0, q_key=qk)
+        got_s = {int(x["site_id"].split(":")[1]): x["similarity"] for x in yr["sites"]}
+        qn, qkn = q / np.linalg.norm(q), qk / np.linalg.norm(qk)
+        for i in range(8):
+            w = decode(v[2023][i]) @ qn if i in kept[2023] else decode(v[2025][i]) @ qkn
+            assert got_s[int(ids[i])] == pytest.approx(float(w), abs=1e-4)
+        assert yr["stats"]["key_query"]
+        ex = matched.FullExact(st)
+        got = cells(ex.change(q, 2023, 2024, "gained", line, line, ["US-RI"], [], k_sites=10, merge_m=0))
+        assert got.keys() == want(s[2023], s[2024]).keys()
+        yr = ex.year(q, 2024, ["US-RI"], k_sites=8, merge_m=0)
+        assert [int(x["site_id"].split(":")[1]) for x in yr["sites"]] == [int(ids[i]) for i in np.argsort(-s[2024])]
+    finally:
+        st.close()
