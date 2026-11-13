@@ -91,7 +91,7 @@ Deploys need an AWS login and go through [`infra/aws/`](infra/aws/README.md). Th
 
 | Name | GitHub | MS3 |
 |---|---|---|
-| Linus Habetha | [@lHabetha](https://github.com/lHabetha) | lead; infrastructure, index, search, agent; SageMaker pipeline, Lambda |
+| Linus Habetha | [@lHabetha](https://github.com/lHabetha) | lead; AWS infrastructure, credits and team access; earthgrep domain, Cloudflare setup and maintenance; embedding index and change store; search; agent prompts and harness; OSM data; SageMaker pipeline; Lambda; repo upkeep and team coordination |
 | Luka Grossmann | [@LucaGrossmann](https://github.com/LucaGrossmann) | agent lab, benchmark, experiment tracking |
 | Anthony Sciola | [@asciola](https://github.com/asciola) | multi-year and change search, API |
 | Nic Bohm | [@nicbohm](https://github.com/nicbohm) | monitoring |
