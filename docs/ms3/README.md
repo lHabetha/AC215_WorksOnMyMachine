@@ -235,10 +235,11 @@ In [`screenshots/`](screenshots/):
 |---|---|
 | [`wandb-run.png`](screenshots/wandb-run.png) | the W&B project `earthgrep-bench`: the tracked benchmark runs and their live charts (spend, shown, seconds, recall, precision) |
 | [`wandb-run-table.png`](screenshots/wandb-run-table.png) | the results table of one benchmark run in W&B (one row per query and repeat) |
-| *(to add)* `curl-dev.png` | the deployed API answering `curl` |
+| [`curl-lambda.png`](screenshots/curl-lambda.png) | the serverless model endpoint (§2, Lambda Function URL) answering `curl`: model info (registry version 1, held-out mean cosine 0.98) and a prediction (cluster 17, cosine 1.0) |
+| [`curl-dev.png`](screenshots/curl-dev.png) | the deployed product API answering `curl https://dev.earthgrep.com/api/v1/health` (§5) |
 | *(to add)* `sagemaker-pipeline.png` | the SageMaker pipeline run `pzij46ebsb1o` (all steps Succeeded) |
 | *(to add)* `wandb-kmeans.png` | the W&B run of that pipeline's training job (`earthgrep-kmeans`) |
-| *(to add)* `grafana-fleet.png` | the Fleet dashboard |
+| [`grafana-fleet.png`](screenshots/grafana-fleet.png) | the Grafana Fleet dashboard at ops.earthgrep.com (§4): every VM's CPU, RAM and disk, bucket sizes |
 
 ## Team
 
