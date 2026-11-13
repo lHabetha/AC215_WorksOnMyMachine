@@ -107,16 +107,24 @@ q() {   # single quotes: compose never interpolates the `$` in an argon2 hash. P
       q EARTHGREP_OSM_BACKEND postgis
       q EARTHGREP_OSM_DSN "postgresql://osm_reader:$S_OSM@$EG_DATA_HOST:5433/osm"
     fi
-    # Per-stack non-secret settings from the repo at this commit (infra/aws/app/dev.env: the v2 agent flags).
-    # Only KEY=value lines with plain values; anything else stops the deploy before `up`.
-    FLAGS="$DIR/repo/infra/aws/app/$STACK.env"
-    if [ -f "$FLAGS" ]; then
+    # Non-secret settings from the repo at this commit: dev's (infra/aws/app/dev.env: the v2 agent flags) for both
+    # stacks, then the app stack's own (infra/aws/app/app.env) on top. A later line wins, so app runs what dev runs
+    # except where app.env says otherwise. Each key is written once, with its last value. Only KEY=value lines with
+    # plain values; anything else stops the deploy before `up`.
+    FLAG_FILES=("$DIR/repo/infra/aws/app/dev.env")
+    [ "$STACK" = dev ] || FLAG_FILES+=("$DIR/repo/infra/aws/app/$STACK.env")
+    declare -A FLAG=()
+    FLAG_KEYS=()
+    for FLAGS in "${FLAG_FILES[@]}"; do
+      [ -f "$FLAGS" ] || continue
       while IFS= read -r line; do
         case $line in '' | '#'*) continue ;; esac
         [[ $line =~ ^([A-Z][A-Z0-9_]*)=([A-Za-z0-9._:/@,+-]*)$ ]] || { log "ERROR: bad line in $FLAGS: $line"; exit 1; }
-        q "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
+        [ -n "${FLAG[${BASH_REMATCH[1]}]+set}" ] || FLAG_KEYS+=("${BASH_REMATCH[1]}")
+        FLAG[${BASH_REMATCH[1]}]=${BASH_REMATCH[2]}
       done <"$FLAGS"
-    fi
+    done
+    for k in "${FLAG_KEYS[@]}"; do q "$k" "${FLAG[$k]}"; done
   fi
 } >"$TMP"
 mv "$TMP" "$DIR/.env"
