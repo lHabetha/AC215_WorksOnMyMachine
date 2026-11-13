@@ -6,6 +6,8 @@ Harvard AC215 / APCOMP 215, Advanced Practical Data Science (MLOps & LLMOps), Fa
 > rubric item mapped to the code, and how to reproduce, deploy and call everything. The newest build runs at
 > https://dev.earthgrep.com/app2 (self-signup open); https://app.earthgrep.com is the release site. Branch `milestone3`.
 >
+> **MS3 screenshots** (W&B, SageMaker pipeline, Lambda, API, Grafana): [`docs/ms3/screenshots/`](docs/ms3/screenshots/README.md).
+>
 > Everything below this box describes the **MS2** system (20 Oct 2026, GCP, contiguous US, 2024). Since then the
 > system moved to AWS (GCP deleted 26 Oct) and grew to 43 countries and 9 years; see the MS3 file for the current
 > state. MS2 material: [`docs/ms2/README.md`](docs/ms2/README.md), [`docs/ms2/ground-truth.md`](docs/ms2/ground-truth.md).

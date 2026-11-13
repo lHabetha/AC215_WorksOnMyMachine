@@ -33,14 +33,14 @@ each rubric item to the code, and says how to reproduce, deploy and call everyth
 
 ## Rubric map
 
-| # | Rubric item | Our answer ("or equivalent": AWS instead of GCP) | Section |
-|---|---|---|---|
-| 1 | Experiment tracking + serverless training | W&B (CoreWeave Forge) for the agent benchmark; SageMaker training job for k-means | [1a](#1a-experiment-tracking), [1b](#1b-serverless-training) |
-| 2 | Serverless deployment | AWS Lambda Function URL | [2](#2-serverless-deployment) |
-| 3 | Automated ML pipeline | SageMaker Pipeline: data → check → train → evaluate → gate → register | [3](#3-ml-pipeline) |
-| 4 | Monitoring | Grafana at ops.earthgrep.com, CloudWatch, CloudTrail, GuardDuty, JSON logs in S3 | [4](#4-monitoring) |
-| 5 | Working API | public `/api/v1` (OpenAPI 3.1) + search service `/v1/*`, unit, contract and end-to-end tests | [5](#5-api) |
-| — | Evidence | screenshots of a tracked run and of the deployed service answering | [Screenshots](#screenshots) |
+| # | Rubric item | Our answer ("or equivalent": AWS instead of GCP) | Section | Screenshot |
+|---|---|---|---|---|
+| 1 | Experiment tracking + serverless training | W&B (CoreWeave Forge) for the agent benchmark; SageMaker training job for k-means | [1a](#1a-experiment-tracking), [1b](#1b-serverless-training) | [W&B runs](screenshots/wandb-run.png), [W&B table](screenshots/wandb-run-table.png), [training step](screenshots/sagemaker-pipeline.png) |
+| 2 | Serverless deployment | AWS Lambda Function URL | [2](#2-serverless-deployment) | [Lambda curl](screenshots/curl-lambda.png) |
+| 3 | Automated ML pipeline | SageMaker Pipeline: data → check → train → evaluate → gate → register | [3](#3-ml-pipeline) | [pipeline run](screenshots/sagemaker-pipeline.png) |
+| 4 | Monitoring | Grafana at ops.earthgrep.com, CloudWatch, CloudTrail, GuardDuty, JSON logs in S3 | [4](#4-monitoring) | [Grafana](screenshots/grafana-fleet.png) |
+| 5 | Working API | public `/api/v1` (OpenAPI 3.1) + search service `/v1/*`, unit, contract and end-to-end tests | [5](#5-api) | [API curl](screenshots/curl-dev.png) |
+| — | Evidence | screenshots of a tracked run and of the deployed service answering | [Screenshots](#screenshots) | [all, with images](screenshots/README.md) |
 
 ## 1a. Experiment tracking
 
@@ -229,7 +229,7 @@ used up until 1 Dec 2026, so both run locally before every merge.
 
 ## Screenshots
 
-In [`screenshots/`](screenshots/):
+In [`screenshots/`](screenshots/). The folder's [README](screenshots/README.md) shows each image under its rubric item.
 
 | File | Shows |
 |---|---|
