@@ -65,6 +65,10 @@ aws ssm start-session --profile earthgrep-mgmt --target <instance-id>   # a shel
 Releasing never rebuilds anything new: the app stack checks out the commit dev already runs, and Docker's build
 cache makes its build a no-op. Roll back with `infra/aws/app/deploy.sh rollback <earlier tag>`.
 
+Both stacks read the non-secret agent flags of [`dev.env`](dev.env) (v2 agent, $1 per-message stop, and so on). The app
+stack then reads [`app.env`](app.env), whose lines win: today only `EARTHGREP_PUBLIC_URL` (mailed reset links point to
+app.earthgrep.com). So a release behaves like dev did at that commit. A flag that must differ goes in `app.env`.
+
 ## Tested on the Mac (27 Oct 2026)
 
 Fake data box (postgres:16 + redis:7 containers), fake `aws` returning secrets from files, `EG_ROOT` in a temp dir:
