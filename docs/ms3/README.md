@@ -53,6 +53,8 @@ measured with a fixed benchmark and logged to W&B, like a training run.
 - Truth is frozen in `scripts/truth/` (`manifest.json` holds the version). Each run logs config (build, prompt
   version, truth version, flags) and metrics to the W&B project `earthgrep/earthgrep-bench`.
 - Every run and its keep/drop decision is in `docs/agent/experiment-log.md`.
+- Access: the W&B project is on CoreWeave (Forge) and is private. To get access, ask the team. Without access, see the
+  screenshots in [`screenshots/`](screenshots/README.md).
 - How to reproduce a run: [`infra/aws/lab/README.md`](../../infra/aws/lab/README.md) §4b. In short, on the lab VM:
 
 ```bash
@@ -197,6 +199,9 @@ steps on a small region, so one run is cheap. It does not touch production.
   Access); Grafana checks the Access token itself. Five dashboards, provisioned from
   `infra/aws/monitoring/grafana/dashboards/`: Fleet (every VM: CPU, RAM, disk; bucket sizes), Operations (jobs,
   failures, elapsed time for app and dev), Costs (model spend, AWS spend), Hosts, Security (GuardDuty, CloudTrail).
+- Access: Cloudflare Access lets in only emails on our allowlist. The only person outside the team on it is our TF,
+  Alyssa (one-time code by email). Other staff who want to log in must contact the team to be added. Without access,
+  see [`screenshots/grafana-fleet.png`](screenshots/grafana-fleet.png).
 - Metrics: EC2 metrics plus memory and disk from the CloudWatch agent on every VM (SSM association
   `eg-cloudwatch-agent`). 12 host alarms on an SNS topic.
 - Logs: every service writes one JSON line per event with a `run_id`

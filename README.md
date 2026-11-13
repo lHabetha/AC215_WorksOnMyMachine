@@ -22,6 +22,9 @@ the results, but they never touch the vectors.
 **Start with [`docs/ms3/README.md`](docs/ms3/README.md).** It maps each MS3 rubric item to the code and gives the
 commands to reproduce, deploy and call everything. Screenshots: [`docs/ms3/screenshots/`](docs/ms3/screenshots/README.md).
 
+Two services need an invite. Grafana (ops.earthgrep.com) lets in our TF, Alyssa, and the team; other staff must ask us
+to be added. The W&B project is on CoreWeave (Forge); ask us for access. Without access, the screenshots show both.
+
 | MS3 item | Our answer (AWS instead of GCP) | How to run it |
 |---|---|---|
 | Experiment tracking | W&B (CoreWeave Forge), project `earthgrep/earthgrep-bench`: the agent benchmark against frozen OpenStreetMap truth | [§1a](docs/ms3/README.md#1a-experiment-tracking) |
