@@ -77,11 +77,11 @@ describe("the year's imagery on the map", () => {
     showImagery(map, sentinelImg(2019));
     expect(f.layers.map((l) => l.id)).toEqual(["imagery", "imagery-year", "places"]);
     f.fire("imagery-year", false);
-    expect(f.base()).toBe("none"); // still loading: never today's photo under another yearthrough
+    expect(f.base()).toBe("none"); // still loading: never today's photo under another year
     f.fire("imagery-year", true);
     expect(f.base()).toBe("none"); // covered: its tiles are not fetched
     expect(f.listeners.size).toBe(0);
-    showImagery(map, sentinelImg(2021)); // another year: today's shows through until it has loaded
+    showImagery(map, sentinelImg(2021)); // another year: today's never shows under it
     expect(f.base()).toBe("none"); // never today's photo under another year
     showImagery(map, { kind: "today", capture: null });
     expect(f.base()).toBe("visible");
