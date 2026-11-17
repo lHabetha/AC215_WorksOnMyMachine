@@ -4,7 +4,15 @@ import { useEffect, useRef, useState } from "react";
 import type { Map as MapLibreMap, RasterSourceSpecification } from "maplibre-gl";
 import type { components } from "../api/schema";
 import { waybackFillTiles } from "../lib/imageryFill";
-import { FIRST_YEAR, LATEST_YEAR, imageryFor, knownImagery, waybackCredit, type YearImagery } from "../lib/wayback";
+import {
+  FIRST_YEAR,
+  LATEST_YEAR,
+  imageryFor,
+  knownImagery,
+  sentinel,
+  waybackCredit,
+  type YearImagery,
+} from "../lib/wayback";
 
 export type Round = components["schemas"]["RoundData"];
 
@@ -44,15 +52,6 @@ const keyOf = (img: YearImagery | null) =>
 
 function showBase(m: MapLibreMap, visible: boolean) {
   if (m.getLayer(BASE_LAYER)) m.setLayoutProperty(BASE_LAYER, "visibility", visible ? "visible" : "none");
-}
-
-/** Takes the year's layer off and hides today's basemap too: while a year other than today's is looked up, the map
- * shows its plain background, never the previous year's photo or today's (which would read as the wrong year). */
-function blankMap(m: MapLibreMap) {
-  if (m.getLayer(YEAR_LAYER)) m.removeLayer(YEAR_LAYER);
-  if (m.getSource(YEAR_LAYER)) m.removeSource(YEAR_LAYER);
-  showBase(m, false);
-  shownKey.set(m, "pending");
 }
 
 /** Puts the year's imagery over today's basemap (under the places and the area), or takes it off. */
@@ -142,7 +141,10 @@ export function useYearImagery(
       // another zoom); else the first photo that answers, until every release has.
       const known = knownImagery(year, at.lat, at.lon, zoom);
       if (known) put(known);
-      else if (ask && year !== LATEST_YEAR) blankMap(map);
+      // Nothing known yet: the year's Sentinel-2 mosaic (coarser, but the right year) stands in until a photo answers,
+      // so the map is neither today's photo nor a long black.
+      else if (ask && year !== LATEST_YEAR)
+        showImagery(map, { kind: "sentinel", sentinel: sentinel(year), why: "zoomed-out" });
       const ctrl = (asking = new AbortController());
       const early = (img: YearImagery) => {
         if (mine === seq && !ctrl.signal.aborted && !known) put(img);
