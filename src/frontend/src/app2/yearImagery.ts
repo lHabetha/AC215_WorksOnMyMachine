@@ -1,7 +1,7 @@
 // What the map's year slider (YearSlider.tsx) shows: the years of the round on the map, and the year's imagery under
 // the places (lib/wayback.ts picks it; here it goes on the map as a raster layer just above today's basemap).
 import { useEffect, useRef, useState } from "react";
-import type { MapSourceDataEvent, Map as MapLibreMap, RasterSourceSpecification } from "maplibre-gl";
+import type { Map as MapLibreMap, RasterSourceSpecification } from "maplibre-gl";
 import type { components } from "../api/schema";
 import { waybackFillTiles } from "../lib/imageryFill";
 import { FIRST_YEAR, LATEST_YEAR, imageryFor, knownImagery, waybackCredit, type YearImagery } from "../lib/wayback";
@@ -38,7 +38,6 @@ export function startYear(r: RoundYears | null): number {
 export const YEAR_LAYER = "imagery-year";
 export const BASE_LAYER = "imagery"; // today's basemap (MapPane.tsx)
 const shownKey = new WeakMap<MapLibreMap, string>();
-const stopWaiting = new WeakMap<MapLibreMap, () => void>();
 
 const keyOf = (img: YearImagery | null) =>
   !img || img.kind === "today" ? "" : img.kind === "wayback" ? `wb${img.release.num}` : img.sentinel.layer;
@@ -47,33 +46,27 @@ function showBase(m: MapLibreMap, visible: boolean) {
   if (m.getLayer(BASE_LAYER)) m.setLayoutProperty(BASE_LAYER, "visibility", visible ? "visible" : "none");
 }
 
-/** Hides today's basemap once the year's layer has loaded over it: a Wayback release (filled where it has no tile,
- * like the basemap) or the EOX mosaic covers it entirely, so its tiles would only be fetched to stay hidden. Until
- * then it shows through, so a new year never flashes the map's background. */
-function hideBaseWhenLoaded(m: MapLibreMap) {
-  const onData = (e: MapSourceDataEvent) => {
-    if (e.sourceId !== YEAR_LAYER || !m.getSource(YEAR_LAYER) || !m.isSourceLoaded(YEAR_LAYER)) return;
-    stop();
-    showBase(m, false);
-  };
-  const stop = () => {
-    m.off("sourcedata", onData);
-    stopWaiting.delete(m);
-  };
-  m.on("sourcedata", onData);
-  stopWaiting.set(m, stop);
+/** Takes the year's layer off and hides today's basemap too: while a year other than today's is looked up, the map
+ * shows its plain background, never the previous year's photo or today's (which would read as the wrong year). */
+function blankMap(m: MapLibreMap) {
+  if (m.getLayer(YEAR_LAYER)) m.removeLayer(YEAR_LAYER);
+  if (m.getSource(YEAR_LAYER)) m.removeSource(YEAR_LAYER);
+  showBase(m, false);
+  shownKey.set(m, "pending");
 }
 
 /** Puts the year's imagery over today's basemap (under the places and the area), or takes it off. */
 export function showImagery(m: MapLibreMap, img: YearImagery | null) {
   const key = keyOf(img);
   if ((shownKey.get(m) ?? "") === key) return;
-  stopWaiting.get(m)?.();
   if (m.getLayer(YEAR_LAYER)) m.removeLayer(YEAR_LAYER);
   if (m.getSource(YEAR_LAYER)) m.removeSource(YEAR_LAYER);
-  showBase(m, true);
   shownKey.set(m, key);
-  if (!img || img.kind === "today") return;
+  if (!img || img.kind === "today") {
+    showBase(m, true);
+    return;
+  }
+  showBase(m, false); // the year's imagery only: today's basemap never shows through while its tiles load
   const source: RasterSourceSpecification =
     img.kind === "wayback"
       ? {
@@ -89,7 +82,6 @@ export function showImagery(m: MapLibreMap, img: YearImagery | null) {
   const layers = m.getStyle().layers ?? [];
   const above = layers[layers.findIndex((l) => l.id === "imagery") + 1]?.id;
   m.addLayer({ id: YEAR_LAYER, type: "raster", source: YEAR_LAYER }, above);
-  hideBaseWhenLoaded(m);
 }
 
 const MOVE_MS = 400; // after the map stops: the photo at the new centre
@@ -150,6 +142,7 @@ export function useYearImagery(
       // another zoom); else the first photo that answers, until every release has.
       const known = knownImagery(year, at.lat, at.lon, zoom);
       if (known) put(known);
+      else if (ask && year !== LATEST_YEAR) blankMap(map);
       const ctrl = (asking = new AbortController());
       const early = (img: YearImagery) => {
         if (mine === seq && !ctrl.signal.aborted && !known) put(img);
