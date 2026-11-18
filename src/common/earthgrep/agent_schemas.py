@@ -25,6 +25,13 @@ TimeKind = Literal["newest", "older_year", "change"]  # one year (2025 or older)
 Direction = Literal["gained", "lost"]  # change: became X between the years, or stopped being X
 SAME_THING_COS = 0.90  # an example existed in an older year when its vectors then and in 2025 agree this well
 CHANGE_LINE_PERCENTILE = 10  # change: "is X in year Y" = above this percentile of the examples' cell scores in Y
+# How a change round decides that a place was not the thing in the other year (SearchIn.method; `auto` picks one):
+# same_thing: each year's own "is X" line, from the examples that were the thing in both years;
+# new_thing: the examples only have to be the thing in the year it must be there, and that year's line is used in
+#   both years (a thing that hardly existed in the other year has no examples there);
+# a_then_b: no test on the thing in the other year; a second concept (`was`) says what the place was instead.
+ChangeMethod = Literal["same_thing", "new_thing", "a_then_b"]
+NO_LINE = 1.0  # an "is X" line no cell reaches (scores are cosines below 1): that year's test on the thing is off
 CHANGE_RESOLUTIONS = (40,)  # the change store is built from the 40 m layers (docs/multiyear-change-store.md)
 EMBED_DIM = 64
 DEFAULT_POTENTIAL = 100  # potential results per round (= places returned and checked)
@@ -476,11 +483,14 @@ class ChangeInfo(Record):
     """What a change round ran with (Round.change): POST /v1/change between year_from and the round's year."""
 
     direction: Direction
+    method: ChangeMethod | None = None  # how the other year was tested; None = a round from before methods (same_thing)
+    rank: Literal["change", "thing"] | None = None  # the order of the places (POST /v1/change rank)
     line_from: float  # "is X" in year_from: CHANGE_LINE_PERCENTILE of the examples' cell scores then
-    line_to: float  # ... and in the later year
+    line_to: float  # ... and in the later year (new_thing: one year's line in both; a_then_b: NO_LINE in the other)
+    examples_both: int | None = None  # accepted examples that were the thing in both years (same_thing uses these)
     exact: bool | None = None  # the change store read every cluster that could beat the k-th best cell
     mode: str | None = None  # store | exact | clusters (the service's stats.mode)
-    examples_dropped: int = 0  # examples left out: they did not exist yet in the earlier year (SAME_THING_COS)
+    examples_dropped: int = 0  # examples left out: not the thing in the years the method needs (SAME_THING_COS)
     was: str | None = None  # the handle of the search whose examples the earlier year had to be ("was farmland")
     was_min: float | None = None  # ... its line in the earlier year
     was_not: list[str] = Field(default_factory=list)  # searches the earlier year must NOT have been (SearchIn.was_not)

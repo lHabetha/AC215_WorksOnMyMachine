@@ -243,8 +243,10 @@ class SetScopeTool:
         nxt = "Find examples next (find_examples, OSM first)."
         if inp.expected_results is None:
             nxt = "Find examples next (find_examples, OSM first); their count in the scope sets the expected results."
-        if t.kind != "newest":
-            nxt += f" The search keeps the examples that already existed in {t.year_from or t.year}."
+        if t.kind == "older_year":
+            nxt += f" The search keeps the examples that already existed in {t.year}."
+        elif t.kind == "change":  # which examples count depends on the search method (search doc)
+            nxt += " How the change is searched (method, rank, `was`) is your choice in search."
         return await done(
             ToolStatus.ok, nxt, search_possible=True, scope_line=scope_line(scope), regions=regions, cells=cells,
             scan_cells=scan, coverage=1.0, expected_results=inp.expected_results,

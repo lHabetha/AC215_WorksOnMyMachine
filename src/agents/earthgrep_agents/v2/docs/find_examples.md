@@ -75,13 +75,22 @@ examples or what a word means.
 
 ## Older years and change
 
-Examples describe the ground today. On an older-year or change search, code tests which accepted examples already
-stood there in the years searched (their data then and in 2025 agree) and counts only those: `existed`, and
-`ready` / `can_search` count them too. When too few existed, look for older ones: Wikidata with an inception or
-opening date before the year, or named places from the web. For a change with two things ("farmland turned into
-solar farms"), the earlier thing gets its own search with its own examples, named later in `search(was=...)`.
+Examples describe the ground today. Code tests in which of the searched years each accepted example already was the
+thing (its data then and in 2025 agree).
 
-On a change search, good examples are places that have been the thing for years. Haiku checks them on one photo
+- An older-year search counts only the examples that stood there in that year: `existed`, and `ready` /
+  `can_search` count them too. When too few existed, look for older ones: Wikidata with an inception or opening
+  date before the year, or named places from the web.
+- A change search counts the examples that were the thing in the year it must be in (gained: the later year, lost:
+  the earlier one): `existed`. `existed_both` says how many were the thing in both years, and a warning gives the
+  count per year. The search methods use them differently: `same_thing` needs 3 that were the thing in both years,
+  `new_thing` and `a_then_b` run on the ones of the year the thing must be in. So a thing that hardly existed in
+  the earlier year is still searchable; older examples are only needed if you want `same_thing`.
+- For a change with two things ("farmland turned into solar farms"), the other thing gets its own search with its
+  own examples, named later in `search(was=...)`. Its examples must have been that thing in the year `was` names
+  (the earlier year by default): the warning's count for that year is the one that matters there.
+
+On a change search, good examples are plain places of the thing, old or recent. Haiku checks them on one photo
 against the concept card. If it rejects most of them as "not new", "established" or "long-standing", the card
 describes the change instead of the thing: call set_scope again on the same search with a card of the thing itself
 (allowed while the search has no rounds), then run find_examples again.

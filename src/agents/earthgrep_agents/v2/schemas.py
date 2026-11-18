@@ -22,6 +22,7 @@ from earthgrep.agent_schemas import (
     MAX_SHOWN,
     Budget,
     CantAnswerReason,
+    ChangeMethod,
     CheckBias,
     CheckLabel,
     Complaint,
@@ -210,7 +211,10 @@ class FindExamplesOut(ToolOut):
     exists_in_scope: int | None = None  # how many the source knows in the scope
     expected_results: int | None = None  # updated
     examples: list[ExampleBrief] = Field(default_factory=list)
-    existed: int | None = None  # older years and change: accepted examples that already existed in the years searched
+    # older years: accepted examples that already stood there in that year. Change: those that were the thing in
+    # the year it must be in (gained: the later year), which methods new_thing and a_then_b can use ...
+    existed: int | None = None
+    existed_both: int | None = None  # ... change: and those that were the thing in both years (method same_thing)
 
 
 # ---- search ----------------------------------------------------------------------------------------------------------
@@ -236,6 +240,16 @@ class SearchIn(ToolIn):
         default_factory=list, max_length=MAX_WAS_NOT, description="change searches only: other searches of this chat "
         "whose examples the places must NOT have been in the earlier year (a look-alike of the earlier thing)",
     )  # fmt: skip
+    method: Literal["auto", "same_thing", "new_thing", "a_then_b"] = Field(
+        "auto", description="change searches only: how code decides that a place was not the thing in the other "
+        "year. same_thing: examples that were the thing in both years; new_thing: examples from the year the thing "
+        "must be in, for a thing that hardly existed in the other year; a_then_b: only `was` describes the other "
+        "year. auto: same_thing when enough examples stood in both years, else new_thing",
+    )  # fmt: skip
+    rank: Literal["auto", "change", "thing"] = Field(
+        "auto", description="change searches only: the order of the places. thing: most like the thing in the year "
+        "it must be there; change: the largest change of the thing's score. auto: thing for gained, change for lost",
+    )  # fmt: skip
 
 
 class TopResult(BaseModel):
@@ -255,6 +269,10 @@ class SearchOut(ToolOut):
     cells_scanned: int | None = None
     seconds: float | None = None
     changed: str | None = None  # "Changed since round 1: LR on 100 labels"
+    method: ChangeMethod | None = None  # a change round: the method that ran (SearchIn.method, `auto` resolved)
+    rank: Literal["change", "thing"] | None = None  # a change round: the order of the places
+    examples_used: int | None = None  # a change round: the examples the method ran on ...
+    examples_both_years: int | None = None  # ... and how many accepted examples were the thing in both years
     top: list[TopResult] = Field(default_factory=list, max_length=10)
 
 
@@ -267,6 +285,10 @@ class CheckIn(ToolIn):
     search_id: str = Field(pattern=HANDLE)
     target: Literal["examples", "results", "places"] = "results"
     round: int | None = Field(None, ge=1)
+    top: int | None = Field(
+        None, ge=1, le=MAX_POTENTIAL, description="target=results: check only the first `top` places of the round "
+        "(a cheap look at a round, e.g. to compare two rounds before checking one in full). Default: every place",
+    )  # fmt: skip
     places: list[str] = Field(default_factory=list, max_length=MAX_POTENTIAL, description="target=places: refs")
     bias: CheckBias = CheckBias.none
     exclude: list[str] = Field(default_factory=list, max_length=8, description="bias=exclude: look-alikes")

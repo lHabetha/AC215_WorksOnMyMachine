@@ -575,3 +575,27 @@ and [`agent/multiyear.md`](agent/multiyear.md):
   the product on the deadline day); a SageMaker real-time endpoint (an instance per hour).
 - Code: `infra/aws/pipeline/serve/handler.py`, tests `infra/aws/pipeline/test_serve.py`, resources in the
   `earthgrep-pipeline` Pulumi project; docs `docs/ms3/README.md` §2.
+
+## D41. Change searches: the agent picks the way to ask (method, rank, was) [decision, 18 Nov 2026 (Linus)]
+
+Amends D35. A change round set the earlier-year line only from examples that were the thing in both years, so a
+thing that hardly existed in the earlier year ("lakes that got solar farms built on them", 2017 -> 2025) was
+refused and the agent answered with a 2025 search. Linus: the agent must choose how to search a change question on
+the fly, with nothing hardcoded per kind of thing.
+- `search(method=...)` on a change scope says how "was not the thing in the other year" is tested
+  (`agent_schemas.ChangeMethod`). `same_thing`: the examples of both years, each year's own line (D35, unchanged).
+  `new_thing`: every example that was the thing in the year it must be in, and that year's line in both years.
+  `a_then_b`: the thing is tested only in its own year (the other line is `NO_LINE` = 1.0, which no cosine reaches);
+  `was` is required and alone describes the other year. No change to `POST /v1/change`.
+- `auto` (the default) keeps `same_thing` whenever 3 examples stood in both years, so rounds that ran before run
+  the same; otherwise it runs `new_thing` with a warning instead of refusing (some results over none). A method the
+  agent names is never swapped.
+- `search(rank=...)`: `thing` or `change`, the agent's choice per round; `auto` is `AGENT_CHANGE_RANK` (E5: the two
+  orders shared no place, so the other rank is a real second try).
+- find_examples counts a change search's examples by the year the thing must be in (`existed`), reports those of
+  both years (`existed_both`) and the count per year, so `ready` no longer needs examples from both years.
+- `check(top=N)` checks only a round's first N places: two ways are compared on 20 places each before one round is
+  checked in full. A round's `method`, `rank` and example counts are in `SearchOut` and `Round.change`.
+- Which way fits is described in the system prompt ("Years and change") and the search tool doc ("Change searches:
+  which way to ask"), with examples as descriptions only. Not built: a line for `new_thing` calibrated on the
+  examples that changed between the years, and showing the union of several rounds.

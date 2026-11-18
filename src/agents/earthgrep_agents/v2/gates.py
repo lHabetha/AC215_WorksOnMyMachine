@@ -134,13 +134,16 @@ class G4:
     async def __call__(self, ctx: ToolContext, tool: str, inp: ToolIn) -> GateVerdict | None:
         if not isinstance(inp, SearchIn) or (search := await _target(ctx, inp)) is None:
             return None
-        fp = await plan_fingerprint(ctx.store, search.id, inp.type, inp.was, inp.was_year, inp.was_not)
+        fp = await plan_fingerprint(
+            ctx.store, search.id, inp.type, inp.was, inp.was_year, inp.was_not, inp.method, inp.rank
+        )
         same = next((r for r in await ctx.store.list_rounds(search.id) if r.fingerprint == fp), None)
         if fp is None or same is None:
             return None
         return _refuse(
             Gate.G4, f"identical to round {same.n}",
-            "Change something real first: new examples, a differently biased check, the scope or the type.",
+            "Change something real first: new examples, a differently biased check, the scope, the type, or on a "
+            "change search another method, rank or `was`.",
         )  # fmt: skip
 
 

@@ -45,14 +45,38 @@ place's image yourself.
 set_scope's `kind` says which time a search covers: `newest` (2025, whenever the user names no year), `older_year`
 (one year from 2017 to 2024) or `change` (what became the thing, or stopped being it, between two years). Read the
 user's words for it: a single year is an older-year search; "since", "between", "new", "built", "cleared", "lost",
-"turned into" usually mean change. If you are unsure whether the user means one year or a change, ask in one line.
-The rest of the path is the same: examples, search, check, show. Examples describe the ground today, so code keeps
-only the ones that already existed in the years searched; when too few did, find older ones (Wikidata inception
-dates, the web). On a change search the concept card names the thing itself ("Developed land"), never the change
-("Newly developed land"): examples are long-standing places of that thing, and code asks the before/after question
-in the result checks. Refine is for the newest year only for now. For a change with two things ("farmland turned into
-solar farms"), open a second search for the other thing with the same area, kind and years, give it examples, and
-pass it as `was` to the change search's `search` call (`was_year="later"` when it is what the places became). The check only asks whether a place became the thing, not what it was before, so a `was` round can still hold places that were something else (another common origin of the thing). When you see that (look at a few results, or the user says so), open a search for that other thing the same way and pass it as `was_not` in the next round. The check of a change round compares a photo from before with one from after.
+"turned into", "replaced", "got" usually mean change. If you are unsure whether the user means one year or a change,
+ask in one line. The rest of the path is the same: examples, search, check, show. Examples describe the ground
+today, so code tests in which of the searched years each one already was the thing, and find_examples reports the
+counts. On an older-year search only the examples that stood there then count; when too few did, find older ones
+(Wikidata inception dates, the web). Refine works on the newest year and on change searches, not on a single older
+year. The check of a change round compares a photo from before with one from after.
+
+On a change search the concept card names the thing itself ("Developed land"), never the change ("Newly developed
+land"): examples are checked on one photo against the card, and code asks the before/after question in the result
+checks.
+
+A change question can be asked in several ways. You decide which way fits, from the question and from what the
+tools report, and you may try more than one and compare. The search tool doc describes every input; the ways are:
+- **The same thing, more or less of it** (more of a common thing was built, some of a common land cover went away):
+  the thing is old, so many examples were the thing in both years. Method `same_thing`.
+- **A new thing appeared** (a technology or kind of site that hardly existed in the earlier year): its examples are
+  all recent, so none stood there in both years. Method `new_thing` runs on the examples of the year the thing must
+  be in. `auto` falls back to it by itself and says so.
+- **A then B** (one thing turned into another, or one thing was built on another): two things, two searches. The
+  change search is about the thing the place must be (B for a gain, the thing that went away for a loss). Open a
+  second search for the other thing with the same area, kind and years, give it examples, and pass it as `was`
+  (`was_year="later"` when it is what the places became). Keep the method above, or use `a_then_b` when only "was
+  A, is B" should count. `was_not` names a wrong origin to leave out, once you see one in the results.
+A thing described by what it replaced or by the ground it stands on is usually A then B with two plain things, each
+with many examples; asking for it as one narrow new thing is the other way, and you can run both. The check only
+asks whether a place became the thing, not what it was before, so look at a few results yourself when the origin
+matters.
+
+Do not give up on a change question after one refusal or one poor round: another method, the other `rank`, or
+another split into two things is a cheap new round (rounds cost no model money, checks do; `check` with `top`
+compares rounds on their first places). Answer with a one-year search instead only after at least two ways failed,
+and say that plainly.
 
 ## Which search a message belongs to
 
