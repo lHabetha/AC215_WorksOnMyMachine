@@ -288,12 +288,169 @@ async def test_find_examples_counts_examples_that_existed() -> None:
     ctx.search = ChangedLater({str(accepted[0].id)})  # type: ignore[assignment]
     scope = await ctx.store.get_scope(s.scope_id)  # type: ignore[arg-type]
     warnings: list[str] = []
-    kept = await FindExamplesTool()._existed(ctx, scope, accepted, warnings)  # type: ignore[arg-type]
+    kept, both = await FindExamplesTool()._existed(ctx, scope, accepted, warnings)  # type: ignore[arg-type]
     assert kept is not None
+    assert both is None  # one year: nothing to count over two
     assert len(kept) == len(accepted) - 1
     assert any("already existed in 2019" in w for w in warnings)
     newest = scope.model_copy(update={"time_kind": "newest", "year": 2025})  # type: ignore[union-attr]
-    assert await FindExamplesTool()._existed(ctx, newest, accepted, []) is None
+    assert await FindExamplesTool()._existed(ctx, newest, accepted, []) == (None, None)
+
+
+async def test_find_examples_counts_a_change_search_by_the_year_the_thing_must_be_in() -> None:
+    """A thing that hardly existed in the earlier year still has usable examples: the search can run new_thing."""
+    from earthgrep_agents.v2.tools.find_examples import FindExamplesTool
+
+    ctx = await make_context()
+    s = await seed_search(ctx, time_kind="change", year_from=2017, year=2025, direction="gained")
+    accepted = [p for p in await ctx.store.get_places(s.id) if p.accepted]
+    ctx.search = ChangedLater({str(p.id) for p in accepted[:7]})  # type: ignore[assignment]  # 7 of 8 built later
+    scope = await ctx.store.get_scope(s.scope_id)  # type: ignore[arg-type]
+    warnings: list[str] = []
+    usable, both = await FindExamplesTool()._existed(ctx, scope, accepted, warnings)  # type: ignore[arg-type]
+    assert usable is not None
+    assert (len(usable), both) == (8, 1)
+    assert any("1 were the thing in 2017, 8 in 2025 and 1 in both" in w for w in warnings)
+    lost = scope.model_copy(update={"direction": "lost"})  # type: ignore[union-attr]
+    usable, both = await FindExamplesTool()._existed(ctx, lost, accepted, [])
+    assert usable is not None
+    assert (len(usable), both) == (1, 1)  # a lost thing must be there in the earlier year
+
+
+# ---- change methods (SearchIn.method, rank) -------------------------------------------------------------------------
+
+
+async def _change_search(new: int, **time: Any) -> tuple[ToolContext, Search]:
+    """A gained change search 2017 -> 2025 with 8 accepted examples, the first `new` of them built after 2017."""
+    ctx = await make_context()
+    years = {"time_kind": "change", "year_from": 2017, "year": 2025, "direction": "gained"} | time
+    s = await seed_search(ctx, **years)
+    places = [p for p in await ctx.store.get_places(s.id) if p.accepted]
+    ctx.search = ChangedLater({str(p.id) for p in places[:new]})  # type: ignore[assignment]
+    return ctx, s
+
+
+def _change_req(ctx: ToolContext) -> Any:
+    return [c[1] for c in ctx.search.calls if c[0] == "change"][-1]  # type: ignore[attr-defined]
+
+
+async def test_auto_runs_new_thing_when_too_few_examples_stood_in_both_years() -> None:
+    """The floating-solar case: the thing hardly existed in the earlier year. No refusal: the later year's examples
+    and line are used, and the output says so."""
+    ctx, s = await _change_search(new=7)
+    out = _out(await SearchTool().run(ctx, SearchIn(search_id="s1", type=SearchType.initial)))
+    assert out.status is ToolStatus.ok, out.warnings
+    assert (out.method, out.examples_used, out.examples_both_years) == ("new_thing", 8, 1)
+    assert any("ran method new_thing on the 8" in w for w in out.warnings)
+    req = _change_req(ctx)
+    assert req.line_from == req.line_to  # the 2025 line in both years
+    (rnd,) = await ctx.store.list_rounds(s.id)
+    assert rnd.change is not None
+    assert (rnd.change.method, rnd.change.examples_both, rnd.change.examples_dropped) == ("new_thing", 1, 0)
+    assert len(rnd.example_ids) == 8
+
+
+async def test_auto_keeps_same_thing_when_three_examples_stood_in_both_years() -> None:
+    ctx, _ = await _change_search(new=5)
+    out = _out(await SearchTool().run(ctx, SearchIn(search_id="s1", type=SearchType.initial)))
+    assert (out.status, out.method, out.examples_used) == (ToolStatus.ok, "same_thing", 3)
+    assert any("method new_thing would use 8" in w for w in out.warnings)
+    # the agent may name the other method: a new round on all eight examples
+    named = SearchIn(search_id="s1", type=SearchType.initial, method="new_thing")
+    out = _out(await SearchTool().run(ctx, named))
+    assert (out.status, out.method, out.examples_used, out.round) == (ToolStatus.ok, "new_thing", 8, 2)
+    assert _out(await SearchTool().run(ctx, named)).gate is Gate.G4  # the same method again is the same round
+
+
+async def test_a_named_method_is_never_swapped() -> None:
+    ctx, _ = await _change_search(new=7)
+    out = _out(await SearchTool().run(ctx, SearchIn(search_id="s1", type=SearchType.initial, method="same_thing")))
+    assert (out.status, out.gate) == (ToolStatus.refused, Gate.G2)
+    assert "new_thing" in out.next
+    # a lost thing must be there in the earlier year: no method runs on examples that all came later
+    ctx, _ = await _change_search(new=8, direction="lost")
+    for method in ("auto", "new_thing"):
+        out = _out(await SearchTool().run(ctx, SearchIn(search_id="s1", type=SearchType.initial, method=method)))
+        assert (out.status, out.gate) == (ToolStatus.refused, Gate.G2), method
+
+
+async def test_a_then_b_tests_the_thing_in_one_year_and_was_in_the_other() -> None:
+    ctx = await make_context()
+    await seed_search(ctx, title="Lakes")  # s1: what the places were
+    s = await seed_search(ctx, title="Solar farms", time_kind="change", year_from=2017, year=2025, direction="gained")
+    places = [p for p in await ctx.store.get_places(s.id) if p.accepted]
+    ctx.search = ChangedLater({str(p.id) for p in places})  # type: ignore[assignment]  # none stood there in 2017
+    out = _out(
+        await SearchTool().run(ctx, SearchIn(search_id="s2", type=SearchType.initial, method="a_then_b", was="s1"))
+    )
+    assert out.status is ToolStatus.ok, out.warnings
+    assert (out.method, out.examples_used) == ("a_then_b", 8)
+    req = _change_req(ctx)
+    assert req.line_from == 1.0  # no test on the thing in 2017 ...
+    assert req.line_to < 1.0
+    (cond,) = req.conditions  # ... only "was a lake then"
+    assert (cond.layer, cond.max) == ("from", None)
+    assert cond.min is not None
+    # without `was`, or with `was` in the thing's own year, there is no A
+    for bad in (
+        SearchIn(search_id="s2", type=SearchType.initial, method="a_then_b"),
+        SearchIn(search_id="s2", type=SearchType.initial, method="a_then_b", was="s1", was_year="later"),
+    ):
+        out = _out(await SearchTool().run(ctx, bad))
+        assert out.status is ToolStatus.error
+        assert "was" in out.next
+
+
+async def test_a_then_b_on_a_lost_search_keeps_the_earlier_line() -> None:
+    ctx = await make_context()
+    await seed_search(ctx, title="Housing")  # s1: what the places became
+    await seed_search(ctx, title="Forest", time_kind="change", year_from=2018, year=2024, direction="lost")
+    inp = SearchIn(search_id="s2", type=SearchType.initial, method="a_then_b", was="s1", was_year="later")
+    out = _out(await SearchTool().run(ctx, inp))
+    assert out.status is ToolStatus.ok, out.warnings
+    req = _change_req(ctx)
+    assert (req.direction, req.line_to) == ("lost", 1.0)
+    assert req.line_from < 1.0
+    assert req.conditions[0].layer == "to"
+
+
+async def test_rank_is_the_agents_choice_and_makes_a_new_round() -> None:
+    from earthgrep_agents.v2.gates import G4
+
+    ctx, s = await _change_search(new=0)
+    assert _out(await SearchTool().run(ctx, SearchIn(search_id="s1", type=SearchType.initial))).rank == "thing"
+    by_change = SearchIn(search_id="s1", type=SearchType.initial, rank="change")
+    assert await G4()(ctx, "search", by_change) is None
+    out = _out(await SearchTool().run(ctx, by_change))
+    assert (out.status, out.rank, out.round) == (ToolStatus.ok, "change", 2)
+    assert _change_req(ctx).rank == "change"
+    assert await G4()(ctx, "search", by_change) is not None
+    rounds = await ctx.store.list_rounds(s.id)
+    assert [r.change.rank for r in rounds if r.change] == ["thing", "change"]
+
+
+async def test_method_and_rank_are_for_change_searches() -> None:
+    ctx = await make_context()
+    await seed_search(ctx)
+    for inp in (
+        SearchIn(search_id="s1", type=SearchType.initial, method="new_thing"),
+        SearchIn(search_id="s1", type=SearchType.initial, rank="change"),
+    ):
+        assert _out(await SearchTool().run(ctx, inp)).status is ToolStatus.error
+
+
+async def test_a_change_round_with_few_places_names_the_other_ways() -> None:
+    ctx, _ = await _change_search(new=0)
+    real = ctx.search.change  # type: ignore[attr-defined]
+
+    async def few(req: Any) -> Any:
+        resp = await real(req)
+        return resp.model_copy(update={"sites": resp.sites[:4]})
+
+    ctx.search.change = few  # type: ignore[method-assign]  # ty: ignore[invalid-assignment]
+    out = _out(await SearchTool().run(ctx, SearchIn(search_id="s1", type=SearchType.initial)))
+    assert out.results == 4
+    assert "another method" in out.next
 
 
 async def test_g4_sees_a_new_was_concept() -> None:

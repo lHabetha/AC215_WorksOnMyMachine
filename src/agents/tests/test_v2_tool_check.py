@@ -162,3 +162,35 @@ async def test_coarse_images_are_named_in_warnings_and_events():
     ev = ctx.events.of(EventType.check_result)[0]
     assert ev.image_source == "sentinel2"
     assert ev.image_gsd_m == 10.0
+
+
+async def test_top_checks_only_the_first_places_of_a_round():
+    """A cheap look at a round (comparing two ways of a change search): the rest stays unchecked, the round event
+    still lists every place, and a full check later only adds the ones left out."""
+    ctx, s = await _searched()
+    out = (await CheckTool().run(ctx, CheckIn(search_id="s1", top=20))).output
+    assert (out.status, out.checked) == (ToolStatus.ok, 20)
+    assert out.tier_counts[Tier.unchecked] == 80
+    assert "80 places not checked yet" in out.next
+    rd = ctx.events.of(EventType.round)[-1]
+    assert len(rd.results) == 100
+    ranks = {r.place_id: r.rank for r in await ctx.store.results_for_round((await ctx.store.list_rounds(s.id))[-1].id)}
+    assert {ranks[lab.place_id] for lab in await ctx.store.labels_for_search(s.id) if lab.place_id in ranks} == set(
+        range(1, 21)
+    )
+    full = (await CheckTool().run(ctx, CheckIn(search_id="s1"))).output
+    assert (full.checked, full.kept_labels) == (80, 20)
+
+
+async def test_a_poor_change_round_is_told_about_the_other_ways(monkeypatch: pytest.MonkeyPatch):
+    from earthgrep_agents.v2.tools import check as check_module
+
+    monkeypatch.setattr(check_module, "diagnose", lambda ranked, expected: (Diagnosis.wrong_examples, []))
+    ctx = await make_context()
+    await seed_search(ctx, time_kind="change", year_from=2018, year=2025, direction="gained")
+    await SearchTool().run(ctx, SearchIn(search_id="s1", type=SearchType.initial))
+    out = (await CheckTool().run(ctx, CheckIn(search_id="s1"))).output
+    assert out.diagnosis is Diagnosis.wrong_examples
+    assert "another method" in out.next
+    ctx, _ = await _searched()  # a one-year round has no other method to offer
+    assert "another method" not in (await CheckTool().run(ctx, CheckIn(search_id="s1"))).output.next

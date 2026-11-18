@@ -199,3 +199,20 @@ async def test_refine_on_an_older_year_is_refused() -> None:
     out = _out(await TOOL.run(ctx, SearchIn(search_id="s1", type=SearchType.refine)))
     assert out.status is ToolStatus.error
     assert any("older years" in w for w in out.warnings)
+
+
+async def test_a_change_refine_keeps_the_method_and_rank_it_is_given() -> None:
+    """The agent's way of asking (SearchIn.method, rank) holds for a refine round too: a_then_b fits on the examples
+    of the later year and still sends no line for the earlier one."""
+    ctx = await make_context()
+    await seed_search(ctx, title="Lakes")  # s1: what the places were
+    s = await seed_search(ctx, title="Solar", time_kind="change", year_from=2018, year=2025, direction="gained")
+    how = {"method": "a_then_b", "rank": "change", "was": "s1"}
+    assert _out(await TOOL.run(ctx, SearchIn(search_id="s2", type=SearchType.initial, **how))).status is ToolStatus.ok
+    await _label_at(ctx, s, [CheckLabel.sure_yes] * 3 + [CheckLabel.sure_no] * 5, 2025, 2018)
+    out = _out(await TOOL.run(ctx, SearchIn(search_id="s2", type=SearchType.refine, **how)))
+    assert out.status is ToolStatus.ok, out.warnings
+    assert (out.method, out.rank) == ("a_then_b", "change")
+    req = [r for name, r in ctx.search.calls if name == "change"][-1]  # type: ignore[attr-defined]
+    assert (req.line_from, req.rank, len(req.conditions)) == (1.0, "change", 1)
+    assert len(_lr_req(ctx).places) >= 8 + 8  # every example of 2025 and the checked results

@@ -50,6 +50,9 @@ LOOK_ALIKE_MIN = 5  # ... of at least this many negatives
 MORE_FACTOR = 2.0  # found >= 2 x expected
 ON_TARGET_TOP10 = 0.6  # top 10 mostly yes ...
 ON_TARGET_RATIO = (0.6, 1.5)  # ... and found within this share of expected
+# A change round whose check came out poor has more ways to ask again than a one-year round (search doc).
+CHANGE_RETRY = (Diagnosis.wrong_examples, Diagnosis.ranking)
+CHANGE_HINT = " On a change search, another method, rank or `was` is a cheap second try before new examples."
 NEXT = {
     Diagnosis.on_target: "Results match the expectation: show them (or refine if the user wants more).",
     Diagnosis.ranking: "Yes at the top but it falls off early: search(type='refine') to rerank with these labels.",
@@ -179,7 +182,8 @@ class CheckTool:
                 return True
             return lab is not None and not inp.recheck and (inp.bias is CheckBias.none or lab.bias is inp.bias)
 
-        todo = [p for p in targets if not keep(p)]
+        first = targets[: inp.top] if inp.top and rnd is not None else targets  # `top`: a part of the round only
+        todo = [p for p in first if not keep(p)]
         groups: dict[CheckTime, list[Place]] = {}
         for p in todo:
             groups.setdefault(when[p.id], []).append(p)
@@ -248,6 +252,14 @@ class CheckTool:
                 ),
             )  # fmt: skip
             nxt = NEXT[diagnosis] + ("" if "refine" in NEXT[diagnosis] else " Refine: search(type='refine').")
+            unchecked = sum(lab is None for lab in tl)
+            if inp.top and unchecked:  # a part of the round: the diagnosis is on too few places to act on
+                nxt = (
+                    f"Round {rnd.n}: {found} yes among the first {len(tl) - unchecked} checked, {unchecked} places "
+                    "not checked yet. Compare with the other round, then check the round you keep in full."
+                )
+            elif rnd.change is not None and diagnosis in CHANGE_RETRY:
+                nxt += CHANGE_HINT
         elif inp.target == "examples" or any(p.origin is PlaceOrigin.example for p in targets):
             acc = sum(
                 1 for p in await ctx.store.get_places(search.id) if p.origin is PlaceOrigin.example and p.accepted

@@ -772,7 +772,7 @@ class FindExamplesTool:
         labels = latest_labels(await ctx.store.labels_for_search(search.id))
         accepted = [p for p in examples if p.accepted]
         warnings = [found.note] if found.note else []
-        existed = await self._existed(ctx, scope, accepted, warnings)
+        existed, both = await self._existed(ctx, scope, accepted, warnings)
         usable = [p for p in accepted if existed is None or p.id in existed]
         n_areas = areas(usable)
         status = examples_status(len(usable), n_areas)
@@ -809,26 +809,40 @@ class FindExamplesTool:
             budget=await ctx.budget(), warnings=warnings, search_id=search.handle, added=len(new),
             accepted=sum(bool(p.accepted) for p in new), total_accepted=len(accepted), areas=n_areas,
             exists_in_scope=found.exists if in_scope else None, expected_results=expected, examples=briefs,
-            existed=len(usable) if existed is not None else None,
+            existed=len(usable) if existed is not None else None, existed_both=both,
         )  # fmt: skip
 
     async def _existed(
         self, ctx: ToolContext, scope: Scope, accepted: list[Place], warnings: list[str]
-    ) -> set[UUID] | None:
-        """Older-year and change scopes: the accepted examples that already stood there in the years searched (the
-        search tool keeps only those). None for the newest year, or when the vectors cannot be read now."""
+    ) -> tuple[set[UUID] | None, int | None]:
+        """Older-year and change scopes: the accepted examples the search tool can use, and for a change how many of
+        them were the thing in both years. An older year: those that already stood there then. A change: those that
+        were the thing in the year it must be in (gained: the later year, lost: the earlier one), which the methods
+        new_thing and a_then_b run on; same_thing runs on the ones of both years. (None, None) for the newest year,
+        or when the vectors cannot be read now."""
         if scope.time_kind == "newest" or not accepted:
-            return None
+            return None, None
         years = [scope.year] if scope.year_from is None else [scope.year_from, scope.year]
         try:
             found = await existed_in(ctx, scope, accepted, years)
         except (SearchError, ToolFail) as e:
             warnings.append(f"could not test which examples existed in {', '.join(map(str, years))}: {str(e)[:100]}")
-            return None
-        when = " and ".join(map(str, years))
+            return None, None
+        if scope.year_from is None:
+            if found.dropped:
+                warnings.append(
+                    f"{len(found.kept)} of {len(accepted)} accepted examples already existed in {scope.year}; the "
+                    "search uses only those"
+                )
+            return {p.id for p in found.kept}, None
+        a, b = scope.year_from, scope.year
+        anchor = b if (scope.direction or "gained") == "gained" else a
+        at_anchor = found.by_year[anchor]
         if found.dropped:
             warnings.append(
-                f"{len(found.kept)} of {len(accepted)} accepted examples already existed in {when}; the search uses "
-                "only those"
+                f"of {len(accepted)} accepted examples, {len(found.by_year[a])} were the thing in {a}, "
+                f"{len(found.by_year[b])} in {b} and {len(found.kept)} in both: search method same_thing runs on "
+                f"those of both years, new_thing and a_then_b on those of {anchor}, a `was` search on those of the "
+                "year it names"
             )
-        return {p.id for p in found.kept}
+        return {p.id for p in at_anchor}, len(found.kept)

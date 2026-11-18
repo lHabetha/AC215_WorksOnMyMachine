@@ -12,9 +12,9 @@ The anchor m is the initial direction (`example_mean`). The box fits, scans with
 the 65-number direction; only that and LrInfo are saved with the round.
 
 A change search refines too (Linus, 6 Nov 2026: look-alikes such as fallow farmland stayed in change results). The
-fit runs in the anchor year (gained: the later year, lost: the earlier one) on the examples that stood there in both
-years and the results checked on this before/after pair, fit only (`scan=False`); its 64-number direction w + gamma*m
-replaces the examples' mean in the change query, with each year's line set from the examples again (change_scan).
+fit runs in the anchor year (gained: the later year, lost: the earlier one) on the examples the round's method uses
+(change_scan) and the results checked on this before/after pair, fit only (`scan=False`); its 64-number direction
+w + gamma*m replaces the examples' mean in the change query, with the lines set from the examples again.
 A no on a change result is mostly a look-alike: the change store only returns places below the line in the other
 year, so few "it was already there" places reach the fit.
 """
@@ -148,7 +148,7 @@ async def change_fit(
     year: int,
 ) -> ChangeFit:  # fmt: skip
     """The LR direction of a change refine round (module doc): fit only, in the anchor `year`, on `examples` (those
-    that stood there in both years) and the results checked on this search's before/after pair."""
+    the round's method uses) and the results checked on this search's before/after pair."""
     assert scope.year_from is not None
     now = CheckTime(scope.year, scope.year_from, scope.direction or "gained")
     checked = checked_places(
@@ -184,10 +184,12 @@ async def change_fit(
 
 async def refine_scan(
     ctx: ToolContext, search: Search, scope: Scope, examples: list[Place], labels: list[Label],
-    was: Was | None = None, was_not: list[Was] | None = None,
+    was: Was | None = None, was_not: list[Was] | None = None, method: str = "auto", rank: str = "auto",
 ) -> RoundScan:  # fmt: skip
     if scope.time_kind == "change":
-        return await change_scan(ctx, search, scope, examples, labels, was=was, refit=change_fit, was_not=was_not)
+        return await change_scan(
+            ctx, search, scope, examples, labels, was=was, refit=change_fit, was_not=was_not, method=method, rank=rank
+        )
     checked = checked_places(await ctx.store.get_places(search.id), labels)
     ex = await example_places(ctx, scope, examples) if examples else []
     pos = len(ex) + sum(p.y == 1 for p in checked)

@@ -26,10 +26,12 @@ from earthgrep.agent_schemas import (
     CHANGE_LINE_PERCENTILE,
     MAX_BEST_CELLS,
     MIN_EXAMPLES,
+    NO_LINE,
     SAME_THING_COS,
     YEAR,
     BestCell,
     ChangeInfo,
+    ChangeMethod,
     CheckBias,
     EventType,
     ExampleSource,
@@ -192,24 +194,29 @@ class Existed:
     """The examples that already looked like themselves in every year a search needs (examples are things that exist
     now: OSM and Wikidata describe the ground today), with their vectors per year."""
 
-    kept: list[Place]
+    kept: list[Place]  # the thing in every year asked
     dropped: list[Place]
     vectors: dict[int, dict[str, np.ndarray]]  # year -> place id -> unit vector
+    by_year: dict[int, list[Place]] = field(default_factory=dict)  # year asked -> the examples that were the thing then
 
 
 async def existed_in(ctx: ToolContext, scope: Scope, examples: list[Place], years: list[int]) -> Existed:
     """Keeps an example when its vector in each of `years` agrees with its 2025 vector (cos >= SAME_THING_COS): it
-    stood there then. A solar farm built in 2022 is no example of a solar farm in 2019."""
+    stood there then. A solar farm built in 2022 is no example of a solar farm in 2019. `by_year` holds the same test
+    year by year (a change round's methods need different years)."""
     want = sorted({*years, YEAR})
     got = await asyncio.gather(*(place_vectors(ctx, scope.resolution_m, y, examples) for y in want))
     vecs = dict(zip(want, got, strict=True))
-    kept, dropped = [], []
-    for p in examples:
+
+    def stood(p: Place, y: int) -> bool:
         pid = str(p.id)
         now = vecs[YEAR].get(pid)
-        ok = now is not None and all(pid in vecs[y] and float(vecs[y][pid] @ now) >= SAME_THING_COS for y in years)
-        (kept if ok else dropped).append(p)
-    return Existed(kept, dropped, vecs)
+        return now is not None and pid in vecs[y] and float(vecs[y][pid] @ now) >= SAME_THING_COS
+
+    by_year = {y: [p for p in examples if stood(p, y)] for y in years}
+    kept = [p for p in examples if all(stood(p, y) for y in years)]
+    kept_ids = {p.id for p in kept}
+    return Existed(kept, [p for p in examples if p.id not in kept_ids], vecs, by_year)
 
 
 def need_existing(found: Existed, years: str, n: int, handle: str | None = None) -> None:
@@ -340,6 +347,43 @@ async def was_condition(ctx: ToolContext, scope: Scope, was: Was, year: int) -> 
     return ChangeCondition(vector=v, layer=layer, min=line), line, len(found.dropped)
 
 
+def change_method(
+    asked: str, both: int, at_anchor: int, n: int, was: Was | None, direction: str, years: tuple[int, int]
+) -> tuple[ChangeMethod, str | None]:
+    """The method a change round runs with (agent_schemas.ChangeMethod), and a warning when `auto` had to leave
+    same_thing. `both` = examples that were the thing in both years, `at_anchor` = in the year the thing must be in.
+    `auto` keeps same_thing whenever it can run (MIN_EXAMPLES in both years) and falls back to new_thing instead of
+    refusing: some results over none. A method the agent named is never swapped."""
+    a, b = years
+    anchor = b if direction == "gained" else a
+    if asked == "a_then_b":
+        side = "earlier" if direction == "gained" else "later"
+        if was is None or was.year != side:
+            raise ToolFail(
+                ToolStatus.error, f"method a_then_b needs `was` for the {side} year (what the place was instead)",
+                f"Pass `was` with was_year='{side}', or use method new_thing.",
+            )  # fmt: skip
+    if asked in ("new_thing", "a_then_b") or (asked == "auto" and both < MIN_EXAMPLES):
+        if at_anchor < MIN_EXAMPLES:
+            raise ToolFail(
+                ToolStatus.refused, f"only {at_anchor} of {n} examples were the thing in {anchor}",
+                f"Find more examples of the thing as it was in {anchor} with find_examples.", Gate.G2,
+            )  # fmt: skip
+        if asked != "auto":
+            return cast("ChangeMethod", asked), None
+        return "new_thing", (
+            f"only {both} of {n} examples were the thing in both {a} and {b}: ran method new_thing on the "
+            f"{at_anchor} that were the thing in {anchor}, with the {anchor} line in both years"
+        )
+    if both < MIN_EXAMPLES:  # same_thing by name
+        raise ToolFail(
+            ToolStatus.refused, f"only {both} of {n} examples were the thing in both {a} and {b}",
+            f"Use method new_thing ({at_anchor} examples were the thing in {anchor}), or find examples that already "
+            f"stood there in {a} with find_examples (Wikidata inception dates, the web).", Gate.G2,
+        )  # fmt: skip
+    return "same_thing", None
+
+
 async def change_scan(
     ctx: ToolContext,
     search: Search,
@@ -349,23 +393,35 @@ async def change_scan(
     was: Was | None = None,
     refit: ChangeRefit | None = None,
     was_not: list[Was] | None = None,
+    method: str = "auto",
+    rank: str = "auto",
 ) -> RoundScan:
-    """A change round: the examples that were the thing in both years, their mean in the year the thing must be in
-    (gained: the later year; lost: the earlier one), each year's line from the examples, then POST /v1/change (the
-    change store). The score of a result is the change of its thing score between the years; the order is
-    change_rank's. A refine round
+    """A change round: the mean of the examples in the year the thing must be in (gained: the later year; lost: the
+    earlier one), the "is it the thing" line of each year, then POST /v1/change (the change store). `method`
+    (change_method) says which examples count and how the other year is tested: same_thing = the examples that were
+    the thing in both years, each year's own line; new_thing = the examples of the anchor year, its line in both
+    years; a_then_b = the same examples, no line in the other year (only `was` describes it). The score of a result
+    is the change of its thing score between the years; the order is `rank`, else change_rank's. A refine round
     (`refit`, refine.change_fit) swaps the mean for the LR direction fitted in that year on the checked results."""
     assert scope.year_from is not None
     a, b = scope.year_from, scope.year
     direction = scope.direction or "gained"
-    found = await existed_in(ctx, scope, examples, [a, b])
-    need_existing(found, f"{a} and {b}", len(examples))
     anchor = b if direction == "gained" else a
-    q = unit_mean([found.vectors[anchor][str(p.id)] for p in found.kept], len(examples))
-    fitted = await refit(ctx, search, scope, found.kept, labels, q, anchor) if refit is not None else None
+    found = await existed_in(ctx, scope, examples, [a, b])
+    at_anchor = found.by_year[anchor]
+    how, note = change_method(method, len(found.kept), len(at_anchor), len(examples), was, direction, (a, b))
+    used = found.kept if how == "same_thing" else at_anchor
+    q = unit_mean([found.vectors[anchor][str(p.id)] for p in used], len(examples))
+    fitted = await refit(ctx, search, scope, used, labels, q, anchor) if refit is not None else None
     if fitted is not None:
         q = fitted.direction
-    line_from, line_to = await change_lines(ctx, scope, np.asarray(q), found.kept, [a, b])
+    if how == "same_thing":
+        line_from, line_to = await change_lines(ctx, scope, np.asarray(q), used, [a, b])
+    else:
+        (line,) = await change_lines(ctx, scope, np.asarray(q), used, [anchor])
+        off = NO_LINE if how == "a_then_b" else line
+        line_from, line_to = (off, line) if direction == "gained" else (line, off)
+    use_rank = change_rank(ctx.settings.change_rank if rank == "auto" else rank, direction)
     conditions, was_min, was_dropped = [], None, 0
     if was is not None:
         cond, was_min, was_dropped = await was_condition(ctx, scope, was, a if was.year == "earlier" else b)
@@ -381,8 +437,7 @@ async def change_scan(
             # with a mask id the box reads the mask's regions and ignores these: any one keeps the body valid
             regions=scope_regions(scope)[:1] if scope_id else scope_regions(scope, MAX_CHANGE_REGIONS),
             scope_id=scope_id,
-            k_sites=search.potential_results, conditions=use, return_cells=True,
-            rank=change_rank(ctx.settings.change_rank, direction),
+            k_sites=search.potential_results, conditions=use, return_cells=True, rank=use_rank,
         )  # fmt: skip
         return await ctx.search.change(req)
 
@@ -401,17 +456,21 @@ async def change_scan(
         for c in resp.sites
     ]  # fmt: skip
     warnings: list[str] = [*fitted.warnings] if fitted else []
-    if found.dropped:
-        warnings.append(
-            f"{len(found.dropped)} of {len(examples)} examples were not the same thing in {a} and {b}: left out"
-        )
+    dropped = len(examples) - len(used)
+    if note:
+        warnings.append(note)
+    elif dropped and how == "same_thing":
+        more = f" (method new_thing would use {len(at_anchor)})" if len(at_anchor) > len(used) else ""
+        warnings.append(f"{dropped} of {len(examples)} examples were not the same thing in {a} and {b}: left out{more}")
+    elif dropped:
+        warnings.append(f"{dropped} of {len(examples)} examples were not the thing in {anchor}: left out")
     if was_dropped:
         warnings.append(
             f"{was_dropped} examples of {was.handle if was else ''} were not that thing yet in {a}: left out"
         )
-    for w, (_, _, dropped) in zip(was_not or [], nots, strict=True):
-        if dropped:
-            warnings.append(f"{dropped} examples of {w.handle} were not that thing yet in {a}: left out")
+    for w, (_, _, w_dropped) in zip(was_not or [], nots, strict=True):
+        if w_dropped:
+            warnings.append(f"{w_dropped} examples of {w.handle} were not that thing yet in {a}: left out")
     if not_dropped:
         warnings.append(
             f"was_not ({', '.join(w.handle for w in was_not or [])}) left fewer than "
@@ -425,13 +484,13 @@ async def change_scan(
         cells_scanned=st.cells_scanned, clusters_probed=0, ms=st.ms, build_id=str(getattr(st, "build_ids", [""])[0]),
     )  # fmt: skip
     info = ChangeInfo(
-        direction=direction, line_from=line_from, line_to=line_to, exact=st.exact, mode=st.mode,
-        examples_dropped=len(found.dropped), was=was.handle if was else None, was_min=was_min,
-        was_not=[w.handle for w in was_not or []], was_not_max=[line for _, line, _ in nots],
+        direction=direction, method=how, rank=use_rank, line_from=line_from, line_to=line_to, exact=st.exact,
+        mode=st.mode, examples_both=len(found.kept), examples_dropped=dropped, was=was.handle if was else None,
+        was_min=was_min, was_not=[w.handle for w in was_not or []], was_not_max=[line for _, line, _ in nots],
         was_not_dropped=not_dropped,
     )  # fmt: skip
     return RoundScan(
-        direction=q, sites=sites, stats=stats, warnings=warnings, change=info, example_ids=found.kept,
+        direction=q, sites=sites, stats=stats, warnings=warnings, change=info, example_ids=used,
         lr=fitted.lr if fitted else None, label_count=fitted.label_count if fitted else 0,
     )  # fmt: skip
 
@@ -452,6 +511,19 @@ async def initial_scan(
     return RoundScan(direction=m, sites=resp.sites, stats=resp.stats)
 
 
+def round_next(n: int, found: int, labelled: int, potential: int, change: ChangeInfo | None) -> str:
+    """SearchOut.next: check the round; a change round that found nothing, or far fewer places than asked for, also
+    names the other ways to ask (method, rank, `was`), because one of them often finds more."""
+    if not found:
+        if change is not None:
+            return "No places found: try another method, another `was` setup, other examples or a wider scope."
+        return "No places found: try other examples, another type or a wider scope."
+    nxt = f"Run check on round {n}: {found - labelled} new places to check, {labelled} keep their labels."
+    if change is not None and found < WAS_NOT_MIN_SHARE * potential:
+        nxt += f" Only {found} of {potential} places: another method or `was` setup may find more."
+    return nxt
+
+
 def current_bias(labels: list[Label]) -> CheckBias:
     """The check bias in use: the one of the search's newest label."""
     return max(labels, key=lambda lab: lab.created_at).bias if labels else CheckBias.none
@@ -459,16 +531,19 @@ def current_bias(labels: list[Label]) -> CheckBias:
 
 def round_fingerprint(
     *, type: SearchType, scope_id: UUID, resolution_m: Resolution, potential_results: int,
-    example_ids: list[UUID], labels: list[Label], was: str | None = None,
+    example_ids: list[UUID], labels: list[Label], was: str | None = None, how: str | None = None,
 ) -> str:  # fmt: skip
-    """G4: a round is new when it differs in scope, resolution, type, potential results or examples; a refine round
-    also when the labels it fits on changed (labels and their bias cannot move an initial direction)."""
+    """G4: a round is new when it differs in scope, resolution, type, potential results or examples; a change round
+    also in its `was` concepts or in the method or rank asked for (`how`); a refine round also when the labels it
+    fits on changed (labels and their bias cannot move an initial direction)."""
     body: dict[str, object] = {
         "type": type.value, "scope": str(scope_id), "res": int(resolution_m), "k": potential_results,
         "examples": sorted(str(i) for i in example_ids),
     }  # fmt: skip
     if was:
         body["was"] = was
+    if how:
+        body["how"] = how
     if type is not SearchType.initial:
         latest = latest_labels(labels).values()
         body["labels"] = sorted(f"{lab.place_id}:{lab.label.value}:{lab.source.value}" for lab in latest)
@@ -494,6 +569,12 @@ async def was_key(
     return key
 
 
+def how_key(method: str = "auto", rank: str = "auto") -> str | None:
+    """What a named change method or rank adds to the fingerprint (None for the defaults, so a round saved before
+    these inputs existed keeps its fingerprint). The words asked for count, not what `auto` turned into."""
+    return None if method == "auto" and rank == "auto" else f"{method}:{rank}"
+
+
 async def plan_fingerprint(
     store: ChatStore,
     search_id: UUID,
@@ -501,6 +582,8 @@ async def plan_fingerprint(
     was: str | None = None,
     was_year: str = "earlier",
     was_not: Sequence[str] = (),
+    method: str = "auto",
+    rank: str = "auto",
 ) -> str | None:
     """The fingerprint the next round of this type would get (None without a scope). For the G4 gate."""
     s = await store.get_search(search_id)
@@ -510,6 +593,7 @@ async def plan_fingerprint(
         type=type, scope_id=s.scope_id, resolution_m=s.resolution_m, potential_results=s.potential_results,
         example_ids=[p.id for p in accepted_examples(await store.get_places(search_id))],
         labels=await store.labels_for_search(search_id), was=await was_key(store, s.chat_id, was, was_year, was_not),
+        how=how_key(method, rank),
     )  # fmt: skip
 
 
@@ -623,6 +707,13 @@ class SearchTool:
                 nots.append(Was(other.handle, ex, "earlier", negate=True))
             with_not = cast("Callable[..., Awaitable[RoundScan]]", direction_fn)  # change_scan, refine_scan
             direction_fn = functools.partial(with_not, was_not=nots)
+        if inp.method != "auto" or inp.rank != "auto":
+            if scope.time_kind != "change":
+                raise ToolFail(
+                    ToolStatus.error, "`method` and `rank` are for change searches", "Leave `method` and `rank` out."
+                )  # fmt: skip
+            with_how = cast("Callable[..., Awaitable[RoundScan]]", direction_fn)  # change_scan, refine_scan
+            direction_fn = functools.partial(with_how, method=inp.method, rank=inp.rank)
         places = await ctx.store.get_places(search.id)
         labels = await ctx.store.labels_for_search(search.id)
         examples = accepted_examples(places)
@@ -636,12 +727,14 @@ class SearchTool:
             type=inp.type, scope_id=scope.id, resolution_m=scope.resolution_m,
             potential_results=search.potential_results, example_ids=[p.id for p in examples], labels=labels,
             was=await was_key(ctx.store, ctx.chat_id, inp.was, inp.was_year, inp.was_not),
+            how=how_key(inp.method, inp.rank),
         )  # fmt: skip
         same = next((r for r in rounds if r.fingerprint == fp), None)
         if same is not None:
             raise ToolFail(
                 ToolStatus.refused, f"identical to round {same.n}",
-                "Change something real first: new examples, a differently biased check, the scope or the type.",
+                "Change something real first: new examples, a differently biased check, the scope, the type, or on a "
+                "change search another method, rank or `was`.",
                 Gate.G4,
             )  # fmt: skip
 
@@ -690,16 +783,15 @@ class SearchTool:
 
         labelled = sum(it.check_score is not None for it in items)
         secs = round(time.monotonic() - t0, 2)
-        to_check = len(items) - labelled
+        ch = scan.change
         out = SearchOut(
             status=ToolStatus.ok,
-            next=(
-                f"Run check on round {n}: {to_check} new places to check, {labelled} keep their labels."
-                if items else "No places found: try other examples, another type or a wider scope."
-            ),
+            next=round_next(n, len(items), labelled, search.potential_results, ch),
             budget=await ctx.budget(), warnings=scan.warnings, search_id=search.handle, round=n, type=inp.type,
             results=len(items), already_labelled=labelled, cells_in_scope=scan.stats.cells_in_scope,
             cells_scanned=scan.stats.cells_scanned, seconds=secs, changed=changed,
+            method=ch.method if ch else None, rank=ch.rank if ch else None,
+            examples_used=len(used) if ch else None, examples_both_years=ch.examples_both if ch else None,
             top=[
                 TopResult(ref=result_ref(n, it.rank), score=round(it.score, 4), region=it.region, tier=it.tier)
                 for it in items[:10]
@@ -708,10 +800,12 @@ class SearchTool:
         log.info(
             "v2 search round",
             extra={"run_id": ctx.run_id, "job_id": ctx.job_id, "search": str(search.id), "round": n,
-                   "type": inp.type.value, "results": len(items), "labelled": labelled, "seconds": secs},
+                   "type": inp.type.value, "results": len(items), "labelled": labelled, "seconds": secs,
+                   "method": ch.method if ch else None, "rank": ch.rank if ch else None},
         )  # fmt: skip
+        kind = f"{inp.type.value}, change by {ch.method}" if ch and ch.method else inp.type.value
         summary = (
-            f"{search.handle} round {n} ({inp.type.value}): {len(items)} places, {labelled} already labelled, "
+            f"{search.handle} round {n} ({kind}): {len(items)} places, {labelled} already labelled, "
             f"{(scan.stats.cells_scanned or 0) / 1e6:.1f} M cells in {secs:.1f} s"
         )
         return ToolResult(output=out, summary=summary, search_id=search.id)

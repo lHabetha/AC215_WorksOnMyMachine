@@ -36,6 +36,9 @@ shown with the results, marked as examples.
 - `search_id`: the search (`s1`).
 - `target`: `results` (default: every potential result of `round`, default the latest round), `examples`, or
   `places` with refs in `places` (`e7` = example 7, `r2.15` = round 2, rank 15).
+- `top` (results only): check just the first `top` places of the round. A cheap look at a round, for example to
+  compare two rounds of a change search (20 places each) before you check the better one in full. The places left
+  out stay unchecked, and the diagnosis of a partly checked round is only a hint.
 - `bias`: `none`, `strict`, `lenient`, or `exclude` with the look-alikes in `exclude`. Use another bias for "try
   again" or when the diagnosis says the check was too generous or too harsh.
 - `features`: rewritten defining features, for this check only.

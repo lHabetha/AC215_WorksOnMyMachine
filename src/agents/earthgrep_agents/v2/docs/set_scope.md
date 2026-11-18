@@ -30,8 +30,8 @@ again with that search's handle (`s1`).
   it, so it stays fixed once the search has rounds. On a `change` search the card describes the thing itself as one
   photo shows it, never the change: "Developed land: buildings, pavement", not "Newly developed land: farmland
   before, buildings after". Code adds the before/after question to the result checks itself. Examples are checked
-  on one photo against this card and must already have been the thing in `year_from`, so a card that asks for
-  "new" or "converted" rejects every usable example.
+  on one photo against this card (of the year the thing must be in), so a card that asks for "new" or "converted"
+  rejects every usable example.
 - `expected_results` and `expected_basis`: how many real hits you expect among the places Haiku sees. Leave it out
   if you have no basis; find_examples fills it from the OSM count.
 - `potential_results`: places returned and checked, default 100, at most 500. Raise it only when the user asks:
@@ -46,9 +46,11 @@ again with that search's handle (`s1`).
     the places became the thing ("solar farms built since 2018", "new housing between 2017 and 2023") and `lost`
     when they stopped being it ("forest cleared in Maine since 2020", "wetlands lost since 2017"). "Since 2018"
     means `year_from=2018`. Change searches run at 40 m.
-  For a change with two things ("farmland turned into solar farms"), this search is about the thing at the end
-  (solar farms); open a second search for the earlier thing (farmland), give it examples, and name it in
-  `search(was=...)`.
+  For a change with two things ("farmland turned into solar farms"), this search is about the thing the place must
+  be (gained: the thing at the end, solar farms); open a second search for the other thing (farmland) with the same
+  area, kind and years, give it examples, and name it in `search(was=...)`. A thing described by the ground it
+  replaced is two things in the same way. How the change itself is searched (`method`, `rank`) is chosen in
+  `search`, not here.
 - `year`, `year_from`, `direction`: as above. Code checks the years: 2017 to 2025, the earlier one first.
 
 ## Statuses
