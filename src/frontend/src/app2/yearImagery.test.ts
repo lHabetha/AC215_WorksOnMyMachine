@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { sentinel } from "../lib/wayback";
-import { roundYears, showImagery, startYear } from "./yearImagery";
+import { compareYear, roundYears, showImagery, startYear } from "./yearImagery";
 
 vi.mock("maplibre-gl", () => ({ addProtocol: vi.fn() }));
 
@@ -28,6 +28,22 @@ describe("the slider's year for the round on the map", () => {
 
   it("keys on the round, so a new round sets the slider again", () => {
     expect(roundYears(round({ year: 2019 }))?.key).not.toBe(roundYears(round({ year: 2019, round_id: "r2" }))?.key);
+  });
+
+  it("swaps in one click: a change round between its years, any other round to the far end and back", () => {
+    const change = roundYears(round({ year: 2024, year_from: 2018, direction: "gained" }));
+    expect(compareYear(change, 2024)).toBe(2018);
+    expect(compareYear(change, 2018)).toBe(2024);
+    expect(compareYear(change, 2021)).toBe(2018); // dragged between them: the earlier one
+    // A 2025 round (Linus, 18 Nov: "built since" that ended as a 2025 search): 2017 and back.
+    const today = roundYears(round({ year: 2025 }));
+    expect(compareYear(today, 2025)).toBe(2017);
+    expect(compareYear(today, 2017)).toBe(2025);
+    expect(compareYear(today, 2020)).toBe(2025);
+    expect(compareYear(null, 2025)).toBe(2017); // no search yet
+    const older = roundYears(round({ year: 2019 }));
+    expect(compareYear(older, 2019)).toBe(2025);
+    expect(compareYear(older, 2025)).toBe(2019);
   });
 
   it("keeps years in 2017-2025", () => {

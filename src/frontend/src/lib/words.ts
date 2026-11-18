@@ -318,6 +318,7 @@ export const YEAR_WORDS = {
   slider: "Year of the map's photo",
   swap: (y: number) => `Show ${y}`,
   swapTitle: (from: number, to: number) => `The search compared ${from} with ${to}: switch between them`,
+  compareTitle: (from: number, to: number) => `Compare the photos of ${from} and ${to}: switch between them`,
   /** The folded label of a change search, read aloud ("2018 → 2024" shows an arrow). */
   pair: (from: number, to: number, shown: number) => `${from} to ${to}, showing ${shown}`,
 } as const;
