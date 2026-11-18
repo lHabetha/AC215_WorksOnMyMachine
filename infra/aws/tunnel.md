@@ -58,7 +58,11 @@ infra/aws/put-secret.sh shared/ANTHROPIC_API_KEY_FALLBACK                       
 infra/aws/put-secret.sh shared/CLOUDFLARE_TUNNEL_TOKEN                               # paste (hidden)
 ```
 
-Rotating a key: put the new value, re-run `fetch-secrets.sh` on both App VMs, restart each stack's `agents` service.
+Rotating the Anthropic key (`aws login --profile earthgrep-mgmt` alone first):
+`infra/aws/rotate-anthropic-key.sh` (or `--fallback`). It tests the pasted key against the API, stores it, runs
+`infra/aws/app/deploy.sh refresh` (both stacks re-read their secrets and restart on the same commit) and then
+`deploy.sh keycheck` (each agents container calls the API; only the key's last 4 characters are shown). For any
+other shared secret: `put-secret.sh`, then `deploy.sh refresh`.
 
 ## Cloudflare dashboard steps (Linus)
 
