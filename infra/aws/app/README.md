@@ -58,6 +58,8 @@ infra/aws/app/deploy.sh dev                 # dev.earthgrep.com <- origin/main (
 infra/aws/app/deploy.sh release             # tag the commit dev runs as vYYYY.MM.DD[.n], app.earthgrep.com <- that tag
 infra/aws/app/deploy.sh rollback v2026.10.28 # app.earthgrep.com <- an earlier release
 infra/aws/app/deploy.sh status              # what each stack runs on each VM, and its /health
+infra/aws/app/deploy.sh refresh             # after a secret changed: both stacks re-read secrets, restart, same commit
+infra/aws/app/deploy.sh keycheck            # Anthropic key each agents container has (last 4 chars) + API answer
 infra/aws/app/set-password.sh dev           # new password for dev.earthgrep.com (stores only the argon2id hash)
 aws ssm start-session --profile earthgrep-mgmt --target <instance-id>   # a shell, if ever needed
 ```
