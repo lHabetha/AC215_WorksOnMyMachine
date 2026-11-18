@@ -484,9 +484,10 @@ async def change_scan(
         cells_scanned=st.cells_scanned, clusters_probed=0, ms=st.ms, build_id=str(getattr(st, "build_ids", [""])[0]),
     )  # fmt: skip
     info = ChangeInfo(
-        direction=direction, method=how, rank=use_rank, line_from=line_from, line_to=line_to, exact=st.exact,
-        mode=st.mode, examples_both=len(found.kept), examples_dropped=dropped, was=was.handle if was else None,
-        was_min=was_min, was_not=[w.handle for w in was_not or []], was_not_max=[line for _, line, _ in nots],
+        direction=direction, method=how, rank=use_rank, method_asked=method, rank_asked=rank, line_from=line_from,
+        line_to=line_to, exact=st.exact, mode=st.mode, examples_both=len(found.kept), examples_dropped=dropped,
+        was=was.handle if was else None, was_min=was_min, was_year=was.year if was else None,
+        was_not=[w.handle for w in was_not or []], was_not_max=[line for _, line, _ in nots],
         was_not_dropped=not_dropped,
     )  # fmt: skip
     return RoundScan(
@@ -567,6 +568,53 @@ async def was_key(
     for h in sorted(was_not):
         key += f"|not:{h}:{await ids(h)}"
     return key
+
+
+async def kept_way(store: ChatStore, search_id: UUID, inp: SearchIn) -> tuple[SearchIn, Round | None]:
+    """A refine round refines what the search found last. On a change search that includes the latest change round's
+    way of asking: its `was`, `was_year`, `was_not`, `method` and `rank`. A refine call that names none of them gets
+    them from that round (returned too, for the note in the output), so a plain `search(type="refine")` does not lose
+    the second thing of an "A then B" question. A call that names any of them runs exactly as written."""
+    named = inp.was is not None or inp.was_not or inp.method != "auto" or inp.rank != "auto"
+    if inp.type is not SearchType.refine or named:
+        return inp, None
+    last = next((r for r in reversed(await store.list_rounds(search_id)) if r.change is not None), None)
+    if last is None or last.change is None:
+        return inp, None
+    ch = last.change
+    kept = inp.model_copy(
+        update={
+            "was": ch.was, "was_year": ch.was_year or "earlier", "was_not": list(ch.was_not),
+            "method": ch.method_asked or "auto", "rank": ch.rank_asked or "auto",
+        }
+    )  # fmt: skip
+    same = (kept.was, kept.was_not, kept.method, kept.rank) == (inp.was, inp.was_not, inp.method, inp.rank)
+    return (inp, None) if same else (kept, last)
+
+
+def kept_note(inp: SearchIn, last: Round) -> str:
+    """The line that tells the agent what a plain refine kept (kept_way), so the final message stays true."""
+    parts = [f"was={inp.was}" + (" in the later year" if inp.was_year == "later" else "")] if inp.was else []
+    parts += [f"was_not={', '.join(inp.was_not)}"] if inp.was_not else []
+    parts += [f"method={inp.method}"] if inp.method != "auto" else []
+    parts += [f"rank={inp.rank}"] if inp.rank != "auto" else []
+    kept = ", ".join(parts)
+    return f"refine kept round {last.n}'s way of asking ({kept}); name `was`, `method` or `rank` to change it"
+
+
+def dropped_note(before: Round, now: ChangeInfo) -> str | None:
+    """A round that no longer tests what the round before tested (`was`, `was_not`) says so: its places are a
+    different answer, and the final message must not claim the old condition for them."""
+    assert before.change is not None
+    gone = [before.change.was] if before.change.was and before.change.was != now.was else []
+    gone_not = [h for h in before.change.was_not if h not in now.was_not]
+    if not gone and not gone_not:
+        return None
+    parts = [f"were {h} before" for h in gone] + [f"were not {h} before" for h in gone_not]
+    return (
+        f"round {before.n} tested that the places {' and '.join(parts)}; this round does not, so do not say it of "
+        "these places (pass `was` / `was_not` again to keep the test)"
+    )
 
 
 def how_key(method: str = "auto", rank: str = "auto") -> str | None:
@@ -660,6 +708,9 @@ class SearchTool:
         loaded = await load_search(ctx, inp.search_id)
         search, scope = loaded.search, loaded.scope
         assert scope is not None  # load_search refuses without one
+        kept_from: Round | None = None
+        if scope.time_kind == "change":
+            inp, kept_from = await kept_way(ctx.store, search.id, inp)
         direction_fn = self.directions.get(inp.type)
         if direction_fn is None or (inp.type is SearchType.refine and not ctx.settings.lr_enabled):
             raise ToolFail(ToolStatus.error, f"{inp.type.value} search is not available yet", "Use type=initial.")
@@ -739,6 +790,12 @@ class SearchTool:
             )  # fmt: skip
 
         scan = await direction_fn(ctx, search, scope, examples, labels)
+        if kept_from is not None:
+            scan.warnings.insert(0, kept_note(inp, kept_from))
+        before = next((r for r in reversed(rounds) if r.change is not None), None)
+        if scan.change is not None and before is not None and before.change is not None:
+            gone = dropped_note(before, scan.change)
+            scan.warnings += [gone] if gone else []
         used = scan.example_ids if scan.example_ids is not None else examples
         now = datetime.now(UTC)
         matched = _match(scan.sites, places)
@@ -804,6 +861,7 @@ class SearchTool:
                    "method": ch.method if ch else None, "rank": ch.rank if ch else None},
         )  # fmt: skip
         kind = f"{inp.type.value}, change by {ch.method}" if ch and ch.method else inp.type.value
+        kind += f", was {ch.was}" if ch and ch.was else ""
         summary = (
             f"{search.handle} round {n} ({kind}): {len(items)} places, {labelled} already labelled, "
             f"{(scan.stats.cells_scanned or 0) / 1e6:.1f} M cells in {secs:.1f} s"

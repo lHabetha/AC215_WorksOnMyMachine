@@ -599,3 +599,8 @@ the fly, with nothing hardcoded per kind of thing.
 - Which way fits is described in the system prompt ("Years and change") and the search tool doc ("Change searches:
   which way to ask"), with examples as descriptions only. Not built: a line for `new_thing` calibrated on the
   examples that changed between the years, and showing the union of several rounds.
+- Dev test of 5 change questions (18 Nov 2026): a bare `search(type="refine")` lost `was` ("forest turned into
+  housing": the refine round had no forest condition, the answer still named it). So a refine call that names no
+  `was`, `was_not`, `method` or `rank` keeps those of the latest change round (`ChangeInfo.was_year`,
+  `method_asked`, `rank_asked`), the same rule in gate G4, and any round that drops a `was` / `was_not` the round
+  before had warns that its places were not tested for it.

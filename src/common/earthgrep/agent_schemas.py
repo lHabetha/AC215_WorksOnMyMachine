@@ -485,6 +485,9 @@ class ChangeInfo(Record):
     direction: Direction
     method: ChangeMethod | None = None  # how the other year was tested; None = a round from before methods (same_thing)
     rank: Literal["change", "thing"] | None = None  # the order of the places (POST /v1/change rank)
+    # what the call asked for ("auto" or a name), so that a refine round can keep the way of the round it refines
+    method_asked: str | None = None
+    rank_asked: str | None = None
     line_from: float  # "is X" in year_from: CHANGE_LINE_PERCENTILE of the examples' cell scores then
     line_to: float  # ... and in the later year (new_thing: one year's line in both; a_then_b: NO_LINE in the other)
     examples_both: int | None = None  # accepted examples that were the thing in both years (same_thing uses these)
@@ -493,6 +496,7 @@ class ChangeInfo(Record):
     examples_dropped: int = 0  # examples left out: not the thing in the years the method needs (SAME_THING_COS)
     was: str | None = None  # the handle of the search whose examples the earlier year had to be ("was farmland")
     was_min: float | None = None  # ... its line in the earlier year
+    was_year: Literal["earlier", "later"] | None = None  # ... or the later year (SearchIn.was_year)
     was_not: list[str] = Field(default_factory=list)  # searches the earlier year must NOT have been (SearchIn.was_not)
     was_not_max: list[float] = Field(default_factory=list)  # ... their lines (a place stays below each)
     was_not_dropped: bool = False  # the was_not conditions left too few places, so the round ran without them
