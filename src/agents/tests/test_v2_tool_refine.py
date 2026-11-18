@@ -216,3 +216,41 @@ async def test_a_change_refine_keeps_the_method_and_rank_it_is_given() -> None:
     req = [r for name, r in ctx.search.calls if name == "change"][-1]  # type: ignore[attr-defined]
     assert (req.line_from, req.rank, len(req.conditions)) == (1.0, "change", 1)
     assert len(_lr_req(ctx).places) >= 8 + 8  # every example of 2025 and the checked results
+
+
+async def test_a_plain_change_refine_keeps_the_way_of_the_round_before() -> None:
+    """Dev, 18 Nov 2026 ("forest turned into housing"): the agent refined with a bare search(type="refine") and the
+    round lost `was`, so the forest condition was gone while the answer still named it. A refine call that names no
+    `was`, `method` or `rank` keeps those of the latest change round and says so."""
+    ctx = await make_context()
+    await seed_search(ctx, title="Forest")  # s1: what the places were
+    s = await seed_search(ctx, title="Housing", time_kind="change", year_from=2018, year=2025, direction="gained")
+    how = {"method": "a_then_b", "rank": "change", "was": "s1"}
+    assert _out(await TOOL.run(ctx, SearchIn(search_id="s2", type=SearchType.initial, **how))).status is ToolStatus.ok
+    await _label_at(ctx, s, [CheckLabel.sure_yes] * 3 + [CheckLabel.sure_no] * 5, 2025, 2018)
+    out = _out(await TOOL.run(ctx, SearchIn(search_id="s2", type=SearchType.refine)))
+    assert out.status is ToolStatus.ok, out.warnings
+    assert (out.method, out.rank) == ("a_then_b", "change")
+    assert any("kept round 1's way" in w and "was=s1" in w for w in out.warnings)
+    req = [r for name, r in ctx.search.calls if name == "change"][-1]  # type: ignore[attr-defined]
+    assert (req.line_from, req.rank, len(req.conditions)) == (1.0, "change", 1)
+    rnd = (await ctx.store.list_rounds(s.id))[1]
+    assert rnd.change is not None
+    assert (rnd.change.was, rnd.change.was_year, rnd.change.method_asked) == ("s1", "earlier", "a_then_b")
+
+
+async def test_a_change_refine_that_names_its_way_is_run_as_written() -> None:
+    """Only a bare refine inherits: naming a method (or rank, `was`) is the agent's choice and drops the rest."""
+    ctx = await make_context()
+    await seed_search(ctx, title="Forest")
+    s = await seed_search(ctx, title="Housing", time_kind="change", year_from=2018, year=2025, direction="gained")
+    first = SearchIn(search_id="s2", type=SearchType.initial, method="a_then_b", was="s1")
+    assert _out(await TOOL.run(ctx, first)).status is ToolStatus.ok
+    await _label_at(ctx, s, [CheckLabel.sure_yes] * 3 + [CheckLabel.sure_no] * 5, 2025, 2018)
+    out = _out(await TOOL.run(ctx, SearchIn(search_id="s2", type=SearchType.refine, method="new_thing")))
+    assert out.status is ToolStatus.ok, out.warnings
+    assert out.method == "new_thing"
+    assert not any("way of asking" in w for w in out.warnings)
+    assert any("round 1 tested that the places were s1 before; this round does not" in w for w in out.warnings)
+    req = [r for name, r in ctx.search.calls if name == "change"][-1]  # type: ignore[attr-defined]
+    assert len(req.conditions) == 0

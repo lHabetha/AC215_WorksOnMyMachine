@@ -36,7 +36,7 @@ from earthgrep_agents.v2.api import GateCheck, GateVerdict, ToolContext, ToolRes
 from earthgrep_agents.v2.schemas import TOOLS, SearchIn, ToolIn
 from earthgrep_agents.v2.tools.common import ToolFail, fail_result
 from earthgrep_agents.v2.tools.find_feedback import diagnosis_accepted
-from earthgrep_agents.v2.tools.search import accepted_examples, plan_fingerprint
+from earthgrep_agents.v2.tools.search import accepted_examples, kept_way, plan_fingerprint
 
 log = get_logger("agents")
 
@@ -134,6 +134,8 @@ class G4:
     async def __call__(self, ctx: ToolContext, tool: str, inp: ToolIn) -> GateVerdict | None:
         if not isinstance(inp, SearchIn) or (search := await _target(ctx, inp)) is None:
             return None
+        if search.time_kind == "change":  # a plain refine keeps the latest change round's way, as the tool does
+            inp, _ = await kept_way(ctx.store, search.id, inp)
         fp = await plan_fingerprint(
             ctx.store, search.id, inp.type, inp.was, inp.was_year, inp.was_not, inp.method, inp.rank
         )
