@@ -5,8 +5,9 @@
 // Wayback release whose photo at the map centre was taken closest to the year, else the year's Sentinel-2 mosaic
 // (lib/wayback.ts); 2025 is today's basemap. When the map shows an older-year round the slider starts at its year; a
 // change round marks both years on the track and its folded label names both ("2018 → 2024"), with a button that
-// switches between them to compare before and after. It starts on the year that shows the found things (gained: the
-// later year; lost: the earlier one).
+// switches between them to compare before and after. Any other round has that button too, to the far end of the
+// slider and back (a 2025 round: 2017; an older year: 2025). It starts on the year that shows the found things
+// (gained: the later year; lost: the earlier one).
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { IControl, Map as MapLibreMap } from "maplibre-gl";
@@ -16,7 +17,7 @@ import { shownRound } from "./exportRound";
 import { usePicked } from "./results";
 import { Retract } from "./retract";
 import { useApp2 } from "./store";
-import { roundYears, startYear, useYearImagery, type Round } from "./yearImagery";
+import { compareYear, roundYears, startYear, useYearImagery, type Round } from "./yearImagery";
 
 /** Under the track: the first and last year, and a change search's two years (an end too close to one is left out). */
 const tickLabelled = (y: number, marks: number[]) =>
@@ -94,7 +95,8 @@ function YearSlider({ map }: { map: MapLibreMap }) {
   const pending = (img === null && year !== LATEST_YEAR) || (img?.kind === "sentinel" && img.why === "slow");
   const words = dateWords(img);
   const marks = ry?.yearFrom != null ? [ry.yearFrom, ry.year].sort((a, b) => a - b) : [];
-  const other = marks.length ? (year === marks[0] ? marks[1]! : marks[0]!) : null;
+  // One click to the other year: a change round's other year, else the far end of the slider and back.
+  const other = compareYear(ry, year);
   const panel = useId();
   const provider = img && img.kind !== "sentinel" ? img.capture?.provider : null;
 
@@ -129,11 +131,15 @@ function YearSlider({ map }: { map: MapLibreMap }) {
             <span className="year-now" title={provider ? `${words} (${provider})` : words}>
               <strong className="num">{year}</strong> · {words}
             </span>
-            {other !== null && (
+            {other !== year && (
               <button
                 type="button"
                 className="year-swap num"
-                title={YEAR_WORDS.swapTitle(marks[0]!, marks[1]!)}
+                title={
+                  marks.length
+                    ? YEAR_WORDS.swapTitle(marks[0]!, marks[1]!)
+                    : YEAR_WORDS.compareTitle(Math.min(year, other), Math.max(year, other))
+                }
                 onClick={() => {
                   setYear(other);
                   retract.poke();

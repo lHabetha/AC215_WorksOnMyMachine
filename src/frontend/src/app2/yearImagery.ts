@@ -33,6 +33,18 @@ export function startYear(r: RoundYears | null): number {
   return r.yearFrom !== null && r.direction === "lost" ? r.yearFrom : r.year;
 }
 
+/** The year the slider's swap button shows: a change round's other year; otherwise, from the round's year, the far
+ * end of the slider (a 2025 round: 2017; an older-year round: 2025), and back (Linus, 18 Nov: a "got built since"
+ * question that ended as a 2025 search had no one-click before/after). */
+export function compareYear(r: RoundYears | null, year: number): number {
+  if (r?.yearFrom != null) {
+    const [a, b] = [r.yearFrom, r.year].sort((x, y) => x - y) as [number, number];
+    return year === a ? b : a;
+  }
+  const home = startYear(r);
+  return year === home ? (home === LATEST_YEAR ? FIRST_YEAR : LATEST_YEAR) : home;
+}
+
 // ---- the year's imagery on the map ----
 
 /** The id of the year's imagery layer (and its source); each new imagery gets `imagery-year-<n>`. */
