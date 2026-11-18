@@ -145,7 +145,7 @@ export function sentinel(year: number): Sentinel {
 export type YearImagery =
   | { kind: "today"; capture: Capture | null } // today's basemap; the newest release's photo date at the centre
   | { kind: "wayback"; release: Release; capture: Capture }
-  | { kind: "sentinel"; sentinel: Sentinel; why: "no-photo" | "zoomed-out" | "unavailable" };
+  | { kind: "sentinel"; sentinel: Sentinel; why: "no-photo" | "zoomed-out" | "unavailable" | "slow" };
 
 /** The credit of a Wayback release: the copyrightText of the releases' metadata services (the same in every release
  * checked, 2018-2026; Esri's "Geograpics" typo fixed). */
@@ -166,15 +166,18 @@ export function dateWords(img: YearImagery | null): string {
   const s = img.sentinel.label.includes("–") ? `Sentinel-2 ${img.sentinel.label}` : "Sentinel-2";
   if (img.why === "zoomed-out") return `${s} · zoom in for photos`;
   if (img.why === "unavailable") return `${s} · photo dates unavailable`;
+  if (img.why === "slow") return `${s} · finding the photo…`;
   return `${s} · no photo within a year`;
 }
 
 // ---- fetching (cached: a release's photo at a point never changes) ----
 
-export type Fetch = (
+/** A fetch; `background` marks the prefetch's (app2/imageryPrefetch.ts): its requests wait in a queue and stop when
+ * the round goes, so the slider never waits for one of them (captureAt asks itself). */
+export type Fetch = ((
   url: string,
   init?: { signal?: AbortSignal },
-) => Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }>;
+) => Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }>) & { background?: boolean };
 const defaultFetch: Fetch = (url, init) => fetch(url, init);
 
 let releasesPromise: Promise<Release[]> | null = null;
@@ -204,12 +207,31 @@ export function waybackTileUrl(num: number, z: number, y: number, x: number): st
   return r ? r.tiles.replace("{z}", String(z)).replace("{y}", String(y)).replace("{x}", String(x)) : null;
 }
 
-const captures = new Map<string, Promise<Capture | null>>();
+/** A photo asked for: its answer, whether the prefetch asked it (in its queue, stopped with the round), and done. */
+interface Asked {
+  p: Promise<Capture | null>;
+  background: boolean;
+  done: boolean;
+}
+const captures = new Map<string, Asked>();
 const settled = new Map<string, Capture | null>(); // the answers that are in, by the same key (knownImagery)
 
+/** `p`, or a rejection as soon as `signal` aborts (`p` itself goes on). */
+function until<T>(p: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return p;
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise<T>((ok, fail) => {
+    const stop = () => fail(signal.reason);
+    signal.addEventListener("abort", stop, { once: true });
+    p.then(ok, fail).finally(() => signal.removeEventListener("abort", stop));
+  });
+}
+
 /** The photo of a release at a point (rounded to ~100 m) and zoom's layer; throws when the service cannot be read.
- * `signal` aborts the request (a lookup superseded by a newer one); the aborted answer is forgotten at once, so the
- * next lookup at the same spot asks again. */
+ * `signal` stops the wait (a lookup superseded by a newer one: another year, the map moved). The slider's request
+ * itself goes on and its answer is cached, so going back to that year finds it (Linus, 18 Nov: switching between
+ * older years kept asking again). Only the prefetch's requests (a `background` fetch) are stopped with its signal. A
+ * slider lookup that finds the prefetch's request still pending asks too; the first answer counts. */
 export function captureAt(
   r: Release,
   lat: number,
@@ -217,30 +239,36 @@ export function captureAt(
   layer: number,
   get: Fetch = defaultFetch,
   signal?: AbortSignal,
-) {
+): Promise<Capture | null> {
   const key = `${r.num}/${layer}/${lat.toFixed(3)},${lon.toFixed(3)}`;
-  let p = captures.get(key);
-  if (!p) {
+  const background = get.background === true;
+  let a = captures.get(key);
+  if (!a || (a.background && !a.done && !background)) {
     const url = captureUrl(r, Number(lat.toFixed(3)), Number(lon.toFixed(3)), layer);
-    const asked = get(url, signal && { signal }).then(async (res) => {
+    const own = get(url, background && signal ? { signal } : undefined).then(async (res) => {
       if (!res.ok) throw new Error(`Wayback metadata ${r.num}: ${res.status}`);
       const json = await res.json();
       if ((json as { error?: unknown })?.error) throw new Error(`Wayback metadata ${r.num}: error`);
-      const capture = parseCapture(json);
-      if (settled.size > 2000) settled.clear();
-      settled.set(key, capture);
-      return capture;
+      return parseCapture(json);
     });
-    const forget = () => {
-      if (captures.get(key) === asked) captures.delete(key); // not cached: asked again next time
-    };
-    asked.catch(forget);
-    signal?.addEventListener("abort", forget, { once: true });
+    const behind = a;
+    const p = behind ? Promise.any([own, behind.p]).catch(() => own) : own;
+    const mine: Asked = { p, background: background && !behind, done: false };
+    p.then(
+      (capture) => {
+        mine.done = true;
+        if (settled.size > 2000) settled.clear();
+        settled.set(key, capture);
+      },
+      () => {
+        if (captures.get(key) === mine) captures.delete(key); // not cached: asked again next time
+      },
+    );
     if (captures.size > 2000) captures.clear();
-    captures.set(key, asked);
-    p = asked;
+    captures.set(key, mine);
+    a = mine;
   }
-  return p;
+  return until(a.p, signal);
 }
 
 /** What was last shown for a year at a spot (year, layer, centre to ~100 m): a lookup there in which some releases
@@ -252,6 +280,14 @@ const chosenNear = new Map<string, YearImagery>();
 const spotKey = (lat: number, lon: number) => `${lat.toFixed(3)},${lon.toFixed(3)}`;
 // Lookups whose choice is redone in the background (some releases did not answer in time), so one runs at a time.
 const refreshing = new Set<string>();
+
+/** Which imagery a choice shows: the same key, the same tiles. */
+export const choiceKey = (img: YearImagery) =>
+  img.kind === "today"
+    ? "today"
+    : img.kind === "wayback"
+      ? `wb${img.release.num}/${img.capture.date}`
+      : `${img.sentinel.layer}/${img.why}`;
 
 /** What can be shown for a year at a point and zoom without asking anyone, or null: today's basemap (dated when the
  * newest release's photo date is already in), Sentinel-2 when zoomed out, the release chosen there before (at this
@@ -269,9 +305,10 @@ export function knownImagery(year: number, lat: number, lon: number, zoom: numbe
   );
 }
 
-/** What the map shows for a year at a centre and zoom. `early` gets the best photo among the releases that have
- * answered so far, each time it changes, while the rest are still asked (a first lookup at a spot). A spot chosen
- * before answers at once; when some releases had not answered then, the choice is redone in the background. */
+/** What the map shows for a year at a centre and zoom. `update` gets each better choice than the one the map has:
+ * on a first lookup at a spot, the best photo among the releases that have answered so far, each time it changes,
+ * while the rest are still asked; after the answer, the choice redone once releases that missed the time are in. A
+ * spot chosen before answers at once; when some releases had not answered then, the choice is redone behind it. */
 export async function imageryFor(
   year: number,
   lat: number,
@@ -280,7 +317,7 @@ export async function imageryFor(
   get: Fetch = defaultFetch,
   probeMs = PROBE_MS,
   signal?: AbortSignal,
-  early?: (img: YearImagery) => void,
+  update?: (img: YearImagery) => void,
 ): Promise<YearImagery> {
   const layer = metadataLayer(zoom);
   if (year >= LATEST_YEAR) {
@@ -303,17 +340,21 @@ export async function imageryFor(
   const before = chosen.get(spot);
   if (before) {
     if (!before.complete && !refreshing.has(spot)) {
-      refreshing.add(spot); // without the caller's signal: the answer is for the next time
-      void choose(releases, year, lat, lon, layer, get, probeMs).finally(() => refreshing.delete(spot));
+      refreshing.add(spot); // without the caller's signal: the answers are cached for the next time too
+      const later = (img: YearImagery) => !signal?.aborted && update?.(img);
+      void choose(releases, year, lat, lon, layer, get, probeMs, undefined, undefined, later)
+        .then((img) => choiceKey(img) !== choiceKey(before.img) && later(img))
+        .finally(() => refreshing.delete(spot));
     }
     return before.img;
   }
-  return choose(releases, year, lat, lon, layer, get, probeMs, signal, early);
+  return choose(releases, year, lat, lon, layer, get, probeMs, signal, update, update);
 }
 
 /** Asks the year's candidate releases at the spot (each up to probeMs) and keeps the closest photo as the spot's
  * choice. A lookup in which some releases did not answer keeps the release shown there before, so a slow probe does
- * not switch the map to another release and back. */
+ * not switch the map to another release and back. `early` gets the best photo so far while releases are asked;
+ * `later` the choice redone once the releases that missed the time have answered, when it is another one. */
 async function choose(
   releases: Release[],
   year: number,
@@ -324,46 +365,81 @@ async function choose(
   probeMs: number,
   signal?: AbortSignal,
   early?: (img: YearImagery) => void,
+  later?: (img: YearImagery) => void,
 ): Promise<YearImagery> {
   const asked = candidates(releases, year);
+  const spot = `${year}/${layer}/${spotKey(lat, lon)}`;
   const sofar: Probe[] = [];
-  let earlyKey = "";
+  let told = "";
+  let returned = false;
+  let failed = 0; // releases whose metadata could not be read
+  const answers = asked.map((release) =>
+    captureAt(release, lat, lon, layer, get, signal).then(
+      (capture): Probe => {
+        const p = { release, capture };
+        sofar.push(p);
+        const best =
+          early && !returned && sofar.length < asked.length && !signal?.aborted ? closest(year, sofar) : null;
+        const img: YearImagery | null = best && { kind: "wayback", ...best };
+        if (img && choiceKey(img) !== told) {
+          told = choiceKey(img);
+          early!(img);
+        }
+        return p;
+      },
+      () => {
+        failed++;
+        return null;
+      },
+    ),
+  );
   const probes = await Promise.all(
-    asked.map((release) => {
+    answers.map((answer) => {
       let timer: ReturnType<typeof setTimeout> | undefined;
       return Promise.race([
-        captureAt(release, lat, lon, layer, get, signal).then(
-          (capture): Probe | null => {
-            const p = { release, capture };
-            sofar.push(p);
-            const best = early && sofar.length < asked.length && !signal?.aborted ? closest(year, sofar) : null;
-            const key = best ? `${best.release.num}/${best.capture.date}` : "";
-            if (best && key !== earlyKey) {
-              earlyKey = key;
-              early!({ kind: "wayback", ...best });
-            }
-            return p;
-          },
-          () => null,
-        ),
+        answer,
         new Promise<null>((done) => (timer = setTimeout(() => done(null), probeMs))),
       ]).finally(() => clearTimeout(timer));
     }),
   );
-  const answered = probes.filter((p): p is Probe => p !== null);
-  const spot = `${year}/${layer}/${spotKey(lat, lon)}`;
-  const complete = answered.length === asked.length;
-  const before = chosen.get(spot);
-  if (!complete && before) return before.img;
-  const best = closest(year, answered);
-  const img: YearImagery = best
-    ? { kind: "wayback", ...best }
-    : { kind: "sentinel", sentinel: sentinel(year), why: answered.length ? "no-photo" : "unavailable" };
-  if (answered.length && !signal?.aborted) {
+  returned = true;
+  /** The choice from the photos in; with none in, "slow" while some are still asked. */
+  const decide = (got: Probe[], asking: boolean): YearImagery => {
+    const best = closest(year, got);
+    if (best) return { kind: "wayback", ...best };
+    const why = got.length ? "no-photo" : asking ? "slow" : "unavailable";
+    return { kind: "sentinel", sentinel: sentinel(year), why };
+  };
+  const keep = (img: YearImagery, complete: boolean) => {
     if (chosen.size > 500) chosen.clear();
     if (chosenNear.size > 500) chosenNear.clear();
     chosen.set(spot, { img, complete });
     chosenNear.set(`${year}/${spotKey(lat, lon)}`, img);
+  };
+  const answered = probes.filter((p): p is Probe => p !== null);
+  const complete = answered.length === asked.length;
+  const before = chosen.get(spot);
+  const img = !complete && before ? before.img : decide(answered, failed < asked.length);
+  if (!(!complete && before) && answered.length && !signal?.aborted) keep(img, complete);
+  if (!complete && !signal?.aborted) {
+    // The releases that missed the time still answer (their requests go on; Esri's metadata services took up to 50 s
+    // on 18 Nov): each answer redoes the choice, and a new one goes to `later`.
+    const got = [...answered];
+    let left = asked.length - answered.length;
+    let current = img;
+    answers.forEach((answer, i) => {
+      if (probes[i] !== null) return;
+      void answer.then((p) => {
+        left--;
+        if (signal?.aborted) return;
+        if (p) got.push(p);
+        const next = decide(got, left > 0);
+        if (got.length) keep(next, got.length === asked.length);
+        if (choiceKey(next) === choiceKey(current)) return;
+        current = next;
+        later?.(next);
+      });
+    });
   }
   return img;
 }

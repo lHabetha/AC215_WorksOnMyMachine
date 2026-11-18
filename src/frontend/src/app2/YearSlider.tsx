@@ -89,8 +89,9 @@ function YearSlider({ map }: { map: MapLibreMap }) {
   const pick = usePicked().places.find((p) => p.place_id === selected);
   const picked = useMemo(() => (pick ? { lat: pick.lat, lon: pick.lon } : null), [pick]);
   const img = useYearImagery(map, year, open, picked);
-  // An older year's photo is being looked up (up to wayback.PROBE_MS; the map still shows the one before).
-  const pending = img === null && year !== LATEST_YEAR;
+  // An older year's photo is being looked up (up to wayback.PROBE_MS; the map still shows the one before), or Esri's
+  // dates are slow and the year's Sentinel-2 mosaic is shown until they are in.
+  const pending = (img === null && year !== LATEST_YEAR) || (img?.kind === "sentinel" && img.why === "slow");
   const words = dateWords(img);
   const marks = ry?.yearFrom != null ? [ry.yearFrom, ry.year].sort((a, b) => a - b) : [];
   const other = marks.length ? (year === marks[0] ? marks[1]! : marks[0]!) : null;

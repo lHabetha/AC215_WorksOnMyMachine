@@ -189,7 +189,12 @@ export class Prefetcher {
     const spot = this.deps.spotOf(job.id);
     if (!spot) return;
     const signal = this.ctrl.signal;
-    const get: Fetch = (url, init) => this.limit.run(() => this.deps.get(url, init), init?.signal ?? signal);
+    // A background fetch: the slider does not wait behind it in the queue (wayback.ts captureAt).
+    const get: Fetch = Object.assign(
+      (url: string, init?: { signal?: AbortSignal }) =>
+        this.limit.run(() => this.deps.get(url, init), init?.signal ?? signal),
+      { background: true },
+    );
     const img = await this.deps.lookup(job.year, spot, get, signal);
     if (signal.aborted) return;
     const { ns, maxzoom } = tileSet(img);

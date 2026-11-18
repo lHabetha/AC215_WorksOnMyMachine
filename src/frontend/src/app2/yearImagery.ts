@@ -35,45 +35,69 @@ export function startYear(r: RoundYears | null): number {
 
 // ---- the year's imagery on the map ----
 
+/** The id of the year's imagery layer (and its source); each new imagery gets `imagery-year-<n>`. */
 export const YEAR_LAYER = "imagery-year";
 export const BASE_LAYER = "imagery"; // today's basemap (MapPane.tsx)
-const shownKey = new WeakMap<MapLibreMap, string>();
-const stopWaiting = new WeakMap<MapLibreMap, () => void>();
+
+/** A year's imagery on a map: its layer (= source) id, what it shows. */
+interface OnMap {
+  id: string;
+  key: string;
+  img: YearImagery;
+}
+/** Per map: the year's layer that has loaded (`shown`), and the one loading over it (`coming`). */
+interface Layers {
+  shown: OnMap | null;
+  coming: OnMap | null;
+  stop?: () => void;
+}
+const onMaps = new WeakMap<MapLibreMap, Layers>();
+let layerSeq = 0;
 
 const keyOf = (img: YearImagery | null) =>
   !img || img.kind === "today" ? "" : img.kind === "wayback" ? `wb${img.release.num}` : img.sentinel.layer;
+
+/** The same photo (capture day and provider) from another Wayback release: a later release shows the photo of an
+ * older one where nothing newer came in, so one photo is often the choice for two or three years (Worcester, MA: the
+ * Jun 2021 photo for 2020, 2021 and 2022, from three releases). The map keeps the release it has then. */
+const samePhoto = (a: YearImagery, b: YearImagery) =>
+  a.kind === "wayback" &&
+  b.kind === "wayback" &&
+  a.capture.date === b.capture.date &&
+  a.capture.provider === b.capture.provider;
 
 function showBase(m: MapLibreMap, visible: boolean) {
   if (m.getLayer(BASE_LAYER)) m.setLayoutProperty(BASE_LAYER, "visibility", visible ? "visible" : "none");
 }
 
-/** Hides today's basemap once the year's layer has loaded over it: a Wayback release (filled where it has no tile,
- * like the basemap) or the EOX mosaic covers it entirely, so its tiles would only be fetched to stay hidden. Until
- * then it shows through, so a new year never flashes the map's background. */
-function hideBaseWhenLoaded(m: MapLibreMap) {
-  const onData = (e: MapSourceDataEvent) => {
-    if (e.sourceId !== YEAR_LAYER || !m.getSource(YEAR_LAYER) || !m.isSourceLoaded(YEAR_LAYER)) return;
-    stop();
-    showBase(m, false);
-  };
-  const stop = () => {
-    m.off("sourcedata", onData);
-    stopWaiting.delete(m);
-  };
-  m.on("sourcedata", onData);
-  stopWaiting.set(m, stop);
+function drop(m: MapLibreMap, id: string) {
+  if (m.getLayer(id)) m.removeLayer(id);
+  if (m.getSource(id)) m.removeSource(id);
 }
 
-/** Puts the year's imagery over today's basemap (under the places and the area), or takes it off. */
+/** Puts the year's imagery over today's basemap (under the places and the area), or takes it off. A new year's layer
+ * loads over the one shown before, which goes (with today's basemap under it) only once the new one has loaded: a
+ * Wayback release (filled where it has no tile, like the basemap) or the EOX mosaic covers the map entirely, so
+ * switching years never flashes today's photo or the map's background (Linus, 18 Nov). The same photo from another
+ * release keeps the layer shown (samePhoto). */
 export function showImagery(m: MapLibreMap, img: YearImagery | null) {
+  let s = onMaps.get(m);
+  if (!s) onMaps.set(m, (s = { shown: null, coming: null }));
+  const target = s.coming ?? s.shown;
   const key = keyOf(img);
-  if ((shownKey.get(m) ?? "") === key) return;
-  stopWaiting.get(m)?.();
-  if (m.getLayer(YEAR_LAYER)) m.removeLayer(YEAR_LAYER);
-  if (m.getSource(YEAR_LAYER)) m.removeSource(YEAR_LAYER);
-  showBase(m, true);
-  shownKey.set(m, key);
-  if (!img || img.kind === "today") return;
+  if ((target?.key ?? "") === key) return;
+  if (img && target && samePhoto(target.img, img)) return;
+  s.stop?.();
+  s.stop = undefined;
+  if (s.coming) drop(m, s.coming.id); // superseded before it loaded: the one shown stays
+  s.coming = null;
+  if (!img || img.kind === "today") {
+    if (s.shown) drop(m, s.shown.id);
+    s.shown = null;
+    showBase(m, true);
+    return;
+  }
+  const id = `${YEAR_LAYER}-${++layerSeq}`;
   const source: RasterSourceSpecification =
     img.kind === "wayback"
       ? {
@@ -85,11 +109,28 @@ export function showImagery(m: MapLibreMap, img: YearImagery | null) {
         }
       : // Sentinel-2 is 10 m: tiles past z14 are only enlarged, so MapLibre enlarges z14 itself.
         { type: "raster", tiles: [img.sentinel.tiles], tileSize: 256, maxzoom: 14, attribution: img.sentinel.credit };
-  m.addSource(YEAR_LAYER, source);
+  m.addSource(id, source);
   const layers = m.getStyle().layers ?? [];
-  const above = layers[layers.findIndex((l) => l.id === "imagery") + 1]?.id;
-  m.addLayer({ id: YEAR_LAYER, type: "raster", source: YEAR_LAYER }, above);
-  hideBaseWhenLoaded(m);
+  const below = s.shown && m.getLayer(s.shown.id) ? s.shown.id : BASE_LAYER;
+  const above = layers[layers.findIndex((l) => l.id === below) + 1]?.id;
+  m.addLayer({ id, type: "raster", source: id }, above);
+  const coming: OnMap = { id, key, img };
+  s.coming = coming;
+  const layersOf = s;
+  const onData = (e: MapSourceDataEvent) => {
+    if (e.sourceId !== id || !m.getSource(id) || !m.isSourceLoaded(id)) return;
+    stop();
+    if (layersOf.shown) drop(m, layersOf.shown.id);
+    layersOf.shown = coming;
+    layersOf.coming = null;
+    showBase(m, false);
+  };
+  const stop = () => {
+    m.off("sourcedata", onData);
+    if (layersOf.stop === stop) layersOf.stop = undefined;
+  };
+  m.on("sourcedata", onData);
+  s.stop = stop;
 }
 
 const MOVE_MS = 400; // after the map stops: the photo at the new centre
@@ -147,16 +188,22 @@ export function useYearImagery(
         setShown({ year, img });
       };
       // What is known already goes on the map at once (today's basemap, a release chosen here before, also at
-      // another zoom); else the first photo that answers, until every release has.
+      // another zoom); else the first photo that answers, until every release has. A better choice that comes in
+      // after the answer (releases that were slow) goes on the map too.
       const known = knownImagery(year, at.lat, at.lon, zoom);
       if (known) put(known);
       const ctrl = (asking = new AbortController());
-      const early = (img: YearImagery) => {
-        if (mine === seq && !ctrl.signal.aborted && !known) put(img);
-      };
-      void imageryFor(year, at.lat, at.lon, zoom, undefined, undefined, ctrl.signal, early).then((img) => {
+      let answered = false;
+      let better: YearImagery | null = null; // came in before the answer to a known spot: it wins
+      const update = (img: YearImagery) => {
         if (mine !== seq || ctrl.signal.aborted) return;
-        put(img);
+        if (answered || !known) put(img);
+        else better = img;
+      };
+      void imageryFor(year, at.lat, at.lon, zoom, undefined, undefined, ctrl.signal, update).then((img) => {
+        if (mine !== seq || ctrl.signal.aborted) return;
+        answered = true;
+        put(better ?? img);
       });
     };
     const later = (ms: number) => {

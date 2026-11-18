@@ -246,14 +246,43 @@ describe("imageryFor", () => {
     expect(again).toBe(first); // not the 2018-10-17 release for a moment
   });
 
-  it("aborts a superseded lookup's requests, and asks again at the same spot afterwards", async () => {
-    const signals: AbortSignal[] = [];
+  it("stops waiting when superseded, and its answers still fill the cache for going back (Linus, 18 Nov)", async () => {
     const ok = fakeFetch((r) => photoOn(r.date));
+    let release!: () => void;
+    const gate = new Promise<void>((go) => (release = go));
+    const inits: unknown[] = [];
     const get = vi.fn<Fetch>((url, init) => {
       if (url === WAYBACK_CONFIG) return ok(url);
-      signals.push(init!.signal!);
-      return new Promise((_, fail) => init!.signal!.addEventListener("abort", () => fail(new Error("aborted"))));
+      inits.push(init);
+      return gate.then(() => ok(url));
     });
+    const ctrl = new AbortController();
+    const asked = imageryFor(2017, 42.27, -71.8, 16, get, 5000, ctrl.signal);
+    await vi.waitFor(() => expect(inits).toHaveLength(10));
+    expect(inits.every((i) => i === undefined)).toBe(true); // the slider's requests are never aborted
+    ctrl.abort(); // the user moved on to another year
+    await asked; // at once, without waiting for Esri
+    release(); // the requests answer anyway
+    await vi.waitFor(() => expect(get.mock.results.length).toBe(11));
+    await new Promise((r) => setTimeout(r, 0));
+    // Back to that year: nothing asked again, the photo is there.
+    const t = performance.now();
+    expect(await imageryFor(2017, 42.27, -71.8, 16, get)).toMatchObject({ capture: { date: "2017-05-04" } });
+    expect(get).toHaveBeenCalledTimes(11);
+    expect(performance.now() - t).toBeLessThan(40);
+  });
+
+  it("aborts the prefetch's (background) requests with its signal, and asks again at the same spot afterwards", async () => {
+    const signals: AbortSignal[] = [];
+    const ok = fakeFetch((r) => photoOn(r.date));
+    const get = Object.assign(
+      vi.fn<Fetch>((url, init) => {
+        if (url === WAYBACK_CONFIG) return ok(url);
+        signals.push(init!.signal!);
+        return new Promise((_, fail) => init!.signal!.addEventListener("abort", () => fail(new Error("aborted"))));
+      }),
+      { background: true },
+    );
     const ctrl = new AbortController();
     const asked = imageryFor(2017, 42.27, -71.8, 16, get, 5000, ctrl.signal);
     await vi.waitFor(() => expect(signals).toHaveLength(10));
@@ -261,8 +290,102 @@ describe("imageryFor", () => {
     await asked;
     expect(signals.every((s) => s.aborted)).toBe(true);
     // Nothing aborted stays cached: the next lookup there asks Esri again and gets the photo.
-    get.mockImplementation((url) => ok(url));
-    expect(await imageryFor(2017, 42.27, -71.8, 16, get)).toMatchObject({ capture: { date: "2017-05-04" } });
+    expect(await imageryFor(2017, 42.27, -71.8, 16, ok)).toMatchObject({ capture: { date: "2017-05-04" } });
+  });
+
+  it("never waits behind a request the prefetch still has in its queue: it asks too", async () => {
+    const ok = fakeFetch((r) => photoOn(r.date));
+    const queued = Object.assign(
+      vi.fn<Fetch>((url) => (url === WAYBACK_CONFIG ? ok(url) : new Promise(() => {}))), // stuck in the queue
+      { background: true },
+    );
+    void imageryFor(2017, 42.27, -71.8, 16, queued, 30_000, new AbortController().signal);
+    await vi.waitFor(() => expect(queued).toHaveBeenCalledTimes(11));
+    const slider = fakeFetch((r) => photoOn(r.date));
+    const img = await imageryFor(2017, 42.27, -71.8, 16, slider, 50);
+    expect(img).toMatchObject({ kind: "wayback", capture: { date: "2017-05-04" } }); // not "photo dates unavailable"
+    expect(slider).toHaveBeenCalledTimes(10);
+    // The prefetch, asking the same again, takes the slider's answers.
+    queued.mockClear();
+    await imageryFor(2017, 42.27, -71.8, 16, queued, 30_000, new AbortController().signal);
+    expect(queued).not.toHaveBeenCalled();
+  });
+
+  it("puts a release that missed the time on the map once it answers", async () => {
+    const ok = fakeFetch((r) => photoOn(r.date));
+    let release!: () => void;
+    const gate = new Promise<void>((go) => (release = go));
+    // the 2018-07-25 release (the May 2017 photo, also in the 2019-01-09 one) is slow
+    const get = vi.fn<Fetch>((url) => (url.includes("/r1081/") ? gate.then(() => ok(url)) : ok(url)));
+    const update = vi.fn();
+    const first = await imageryFor(2017, 42.27, -71.8, 16, get, 50, undefined, update);
+    expect(first).toMatchObject({ capture: { date: "2017-05-04" }, release: { date: "2019-01-09" } });
+    update.mockClear();
+    release();
+    // The same photo is in later releases too: the choice redone with it is the same, so nothing changes.
+    await new Promise((r) => setTimeout(r, 10));
+    expect(update).not.toHaveBeenCalled();
+    expect(knownImagery(2017, 42.27, -71.8, 16)).toEqual(first);
+  });
+
+  it("gives the better choice to update when a slow release changes it", async () => {
+    // Only the slow release has a photo of the year.
+    const get0 = fakeFetch((r) => (r.date === "2018-07-25" ? "2017-05-04" : "2011-04-08"));
+    let release!: () => void;
+    const gate = new Promise<void>((go) => (release = go));
+    const get = vi.fn<Fetch>((url) => (url.includes("/r1081/") ? gate.then(() => get0(url)) : get0(url)));
+    const update = vi.fn();
+    const first = await imageryFor(2017, 42.27, -71.8, 16, get, 50, undefined, update);
+    expect(first).toMatchObject({ kind: "sentinel", why: "no-photo" });
+    release();
+    await vi.waitFor(() =>
+      expect(update).toHaveBeenLastCalledWith(
+        expect.objectContaining({ capture: expect.objectContaining({ date: "2017-05-04" }) }),
+      ),
+    );
+    expect(knownImagery(2017, 42.27, -71.8, 16)).toMatchObject({ kind: "wayback", release: { date: "2018-07-25" } });
+  });
+
+  it("shows Sentinel-2 while every release is slow, then the photo once they answer", async () => {
+    const ok = fakeFetch((r) => photoOn(r.date));
+    let release!: () => void;
+    const gate = new Promise<void>((go) => (release = go));
+    const get = vi.fn<Fetch>((url) => (url === WAYBACK_CONFIG ? ok(url) : gate.then(() => ok(url))));
+    const update = vi.fn();
+    const first = await imageryFor(2017, 42.27, -71.8, 16, get, 20, undefined, update);
+    expect(first).toMatchObject({ kind: "sentinel", why: "slow" }); // not "photo dates unavailable"
+    expect(dateWords(first)).toBe("Sentinel-2 2017–18 · finding the photo…");
+    expect(knownImagery(2017, 42.27, -71.8, 16)).toBeNull(); // nothing kept: the next lookup asks (the same requests)
+    release();
+    await vi.waitFor(() =>
+      expect(update).toHaveBeenLastCalledWith(
+        expect.objectContaining({ kind: "wayback", capture: expect.objectContaining({ date: "2017-05-04" }) }),
+      ),
+    );
+    expect(get).toHaveBeenCalledTimes(11);
+  });
+
+  it("says the dates are unavailable once the slow releases fail", async () => {
+    let fail!: () => void;
+    const gate = new Promise<void>((go) => (fail = go));
+    const ok = fakeFetch(() => null);
+    const get = vi.fn<Fetch>((url) => (url === WAYBACK_CONFIG ? ok(url) : gate.then(() => answer({}, 503))));
+    const update = vi.fn();
+    expect(await imageryFor(2017, 42.27, -71.8, 16, get, 20, undefined, update)).toMatchObject({ why: "slow" });
+    fail();
+    await vi.waitFor(() => expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ why: "unavailable" })));
+  });
+
+  it("only a 2019 photo there: 2019 and 2020 both show it, from two releases (Linus, 18 Nov)", async () => {
+    // Every release from Jul 2019 on shows the Apr 2019 photo; the older ones a 2016 photo.
+    const get = fakeFetch((r) => (r.date >= "2019-07-01" ? "2019-04-03" : "2016-08-03"));
+    const y2019 = await imageryFor(2019, 42.27, -71.8, 16, get);
+    const y2020 = await imageryFor(2020, 42.27, -71.8, 16, get);
+    expect(y2019).toMatchObject({ kind: "wayback", capture: { date: "2019-04-03" } });
+    expect(y2020).toMatchObject({ kind: "wayback", capture: { date: "2019-04-03" } });
+    // Two releases with the same photo: the map keeps the one it shows (yearImagery.ts showImagery).
+    if (y2019.kind === "wayback" && y2020.kind === "wayback") expect(y2019.release).not.toBe(y2020.release);
+    expect(await imageryFor(2021, 42.27, -71.8, 16, get)).toMatchObject({ kind: "sentinel", why: "no-photo" });
   });
 
   it("knows at once what it chose at a spot, also after zooming in there (Linus, 6 Nov)", async () => {
