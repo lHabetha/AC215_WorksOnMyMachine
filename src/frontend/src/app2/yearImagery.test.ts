@@ -70,22 +70,72 @@ function fakeMap() {
 
 describe("the year's imagery on the map", () => {
   const sentinelImg = (y: number) => ({ kind: "sentinel", sentinel: sentinel(y), why: "no-photo" }) as const;
+  const release = (num: number, date: string) => ({ num, date, tiles: "", metadata: "" });
+  const photo = (num: number, date: string, provider: string | null = "Maxar") =>
+    ({ kind: "wayback", release: release(num, "2021-01-01"), capture: { date, provider } }) as const;
+  const ids = (f: ReturnType<typeof fakeMap>) => f.layers.map((l) => l.id);
 
   it("goes just above today's basemap, which is hidden once it has loaded and shown again for today", () => {
     const f = fakeMap();
     const map = f.m as unknown as MapLibreMap;
     showImagery(map, sentinelImg(2019));
-    expect(f.layers.map((l) => l.id)).toEqual(["imagery", "imagery-year", "places"]);
-    f.fire("imagery-year", false);
+    const [, first] = ids(f);
+    expect(first).toMatch(/^imagery-year-\d+$/);
+    expect(ids(f)).toEqual(["imagery", first, "places"]);
+    f.fire(first!, false);
     expect(f.base()).toBe("visible"); // still loading: today's shows through
-    f.fire("imagery-year", true);
+    f.fire(first!, true);
     expect(f.base()).toBe("none"); // covered: its tiles are not fetched
     expect(f.listeners.size).toBe(0);
-    showImagery(map, sentinelImg(2021)); // another year: today's shows through until it has loaded
-    expect(f.base()).toBe("visible");
     showImagery(map, { kind: "today", capture: null });
     expect(f.base()).toBe("visible");
-    expect(f.layers.map((l) => l.id)).toEqual(["imagery", "places"]);
+    expect(ids(f)).toEqual(["imagery", "places"]);
     expect(f.listeners.size).toBe(0);
+  });
+
+  it("loads another year over the one shown, which goes once the new one has loaded (no flash of today's)", () => {
+    const f = fakeMap();
+    const map = f.m as unknown as MapLibreMap;
+    showImagery(map, sentinelImg(2019));
+    const [, y2019] = ids(f);
+    f.fire(y2019!, true);
+    showImagery(map, photo(7, "2021-06-29"));
+    const [, , y2021] = ids(f);
+    expect(ids(f)).toEqual(["imagery", y2019, y2021, "places"]); // the new one on top, the old one under it
+    expect(f.base()).toBe("none"); // today's photo stays hidden
+    f.fire(y2021!, false);
+    expect(ids(f)).toContain(y2019);
+    f.fire(y2021!, true);
+    expect(ids(f)).toEqual(["imagery", y2021, "places"]);
+    expect(f.base()).toBe("none");
+    expect(f.listeners.size).toBe(0);
+  });
+
+  it("drops a year that was superseded before it loaded, and keeps the one shown", () => {
+    const f = fakeMap();
+    const map = f.m as unknown as MapLibreMap;
+    showImagery(map, sentinelImg(2019));
+    const [, y2019] = ids(f);
+    f.fire(y2019!, true);
+    showImagery(map, sentinelImg(2021));
+    showImagery(map, sentinelImg(2023)); // the slider moved on before 2021 loaded
+    const [, , y2023] = ids(f);
+    expect(ids(f)).toEqual(["imagery", y2019, y2023, "places"]);
+    expect(f.listeners.size).toBe(1);
+    f.fire(y2023!, true);
+    expect(ids(f)).toEqual(["imagery", y2023, "places"]);
+  });
+
+  it("keeps the layer for the same photo from another release (one photo for 2019 and 2020)", () => {
+    const f = fakeMap();
+    const map = f.m as unknown as MapLibreMap;
+    showImagery(map, photo(5, "2019-04-03"));
+    const before = ids(f);
+    f.fire(before[1]!, true);
+    showImagery(map, photo(9, "2019-04-03")); // 2020: the same photo, a later release
+    expect(ids(f)).toEqual(before);
+    expect(f.listeners.size).toBe(0);
+    showImagery(map, photo(9, "2019-04-03", "USDA FSA")); // another provider's photo of that day: another photo
+    expect(ids(f)).toHaveLength(4);
   });
 });

@@ -67,6 +67,22 @@ Wayback is skipped for `wayback_breaker_s` (90 s). A failed lookup (also a 429) 
 limit the agent waits for; when releases did not answer and none of the others has a photo, the chip is not cached as
 "no photo". The map keeps the release it showed at a spot when a lookup there times out.
 
+How the map's year slider switches years (`src/frontend/src/lib/wayback.ts`, `src/frontend/src/app2/yearImagery.ts`;
+Linus, 18 Nov: switching between older years was buggy where one photo serves several years):
+
+- **Same photo, no reload.** One photo is often the choice for two or three years (Worcester: the Jun 2021 photo for
+  2020, 2021 and 2022, from three releases; a place whose newest photo is from 2019: the same photo for 2019 and
+  2020). When the new year's choice has the same capture day and provider, the map keeps the layer it shows.
+- **No flash.** A new year's layer loads over the one shown, which goes only once the new one has loaded, so today's
+  photo never shows through in between.
+- **Nothing asked twice.** The slider's metadata requests are never aborted: a lookup the user leaves (another year,
+  the map moved) stops waiting, but its answers are cached, so going back to that year is instant. Only the prefetch's
+  queued requests stop with its round. A slider lookup never waits for a request still in the prefetch's queue; it
+  asks too, and the first answer counts.
+- **Late answers count.** The metadata services took 1-60 s per request on 18 Nov. After the slider's 6 s, the map
+  shows the best photo so far (or the Sentinel-2 mosaic with "finding the photo…" when none has answered yet), and
+  each later answer redoes the choice; a better photo then goes on the map.
+
 The map looks a picked result up at the result's own point (not the map centre, which for a fitted outline is the
 box's middle), and fetches it ahead for older-year and change rounds (`src/frontend/src/app2/imageryPrefetch.ts`): for
 the first 20 listed results and any one picked or hovered, each year's release is chosen there and the 3 x 3 tiles
