@@ -71,9 +71,9 @@ limit the agent waits for; when releases did not answer and none of the others h
 places of one Ontario query ("deforested areas in Ontario since 2020": 30 OSM examples checked on 2020 images, 100
 change results checked on 2020/newest pairs, 16 fetches at a time as the checker does): Wayback took 6-10 s per chip
 (median), mostly queueing ~1,330 metadata lookups through the semaphore of 10, and found a 2020 photo at only 44 % of the
-places; Sentinel-2 alone took ~0.5 s per chip, but its labels matched Hansen forest loss 2021-2025 a little less often
-(accuracy 0.61-0.63 vs 0.65-0.67, recall 0.77-0.80 vs 0.85-0.87, same precision). So the sharp image is kept and the
-wait is cut instead:
+places; Sentinel-2 alone took ~0.5 s per chip. The source changed ~1 in 6 change labels, but against Hansen forest loss
+2021-2025 the difference in accuracy (0.65-0.67 with Esri, 0.61-0.63 without) is within noise at 100 places
+(`experiments/imagery-year-speed/README.md`). Two flags cut Wayback's wait and keep part of the sharp images:
 - `wayback_first_releases` (`EARTHGREP_TOOLS_WAYBACK_FIRST_RELEASES`, 0 = off; 3 suggested): ask the newest candidate
   and the two released closest to a year after 1 July of the year first (`esri.first_round`). A photo within the window
   among them is taken (it can be another release, rarely another photo, than the map's pick); if the newest candidate's

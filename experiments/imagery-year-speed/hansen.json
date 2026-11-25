@@ -217,6 +217,26 @@
    ],
    "forest": {
     "truth_forest": 8,
+    "LF3": {
+     "yes": 18,
+     "tp": 6,
+     "fp": 12,
+     "fn": 2,
+     "tn": 10,
+     "accuracy": 0.533,
+     "precision": 0.333,
+     "recall": 0.75
+    },
+    "LF3R4": {
+     "yes": 16,
+     "tp": 6,
+     "fp": 10,
+     "fn": 2,
+     "tn": 12,
+     "accuracy": 0.6,
+     "precision": 0.375,
+     "recall": 0.75
+    },
     "Lesri1": {
      "yes": 14,
      "tp": 5,
@@ -974,6 +994,26 @@
    ],
    "line_0.1": {
     "truth_lost": 66,
+    "LF3": {
+     "yes": 67,
+     "tp": 45,
+     "fp": 22,
+     "fn": 21,
+     "tn": 12,
+     "accuracy": 0.57,
+     "precision": 0.672,
+     "recall": 0.682
+    },
+    "LF3R4": {
+     "yes": 76,
+     "tp": 52,
+     "fp": 24,
+     "fn": 14,
+     "tn": 10,
+     "accuracy": 0.62,
+     "precision": 0.684,
+     "recall": 0.788
+    },
     "Lesri1": {
      "yes": 77,
      "tp": 55,
@@ -1027,6 +1067,26 @@
    },
    "line_0.2": {
     "truth_lost": 60,
+    "LF3": {
+     "yes": 67,
+     "tp": 43,
+     "fp": 24,
+     "fn": 17,
+     "tn": 16,
+     "accuracy": 0.59,
+     "precision": 0.642,
+     "recall": 0.717
+    },
+    "LF3R4": {
+     "yes": 76,
+     "tp": 49,
+     "fp": 27,
+     "fn": 11,
+     "tn": 13,
+     "accuracy": 0.62,
+     "precision": 0.645,
+     "recall": 0.817
+    },
     "Lesri1": {
      "yes": 77,
      "tp": 52,
@@ -1080,6 +1140,26 @@
    },
    "line_0.4": {
     "truth_lost": 40,
+    "LF3": {
+     "yes": 67,
+     "tp": 30,
+     "fp": 37,
+     "fn": 10,
+     "tn": 23,
+     "accuracy": 0.53,
+     "precision": 0.448,
+     "recall": 0.75
+    },
+    "LF3R4": {
+     "yes": 76,
+     "tp": 33,
+     "fp": 43,
+     "fn": 7,
+     "tn": 17,
+     "accuracy": 0.5,
+     "precision": 0.434,
+     "recall": 0.825
+    },
     "Lesri1": {
      "yes": 77,
      "tp": 35,
