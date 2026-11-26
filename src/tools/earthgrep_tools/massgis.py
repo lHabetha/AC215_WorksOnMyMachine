@@ -179,3 +179,46 @@ async def parcel_at(lon: float, lat: float, ctx: ToolContext | None = None) -> l
     return [
         {k: v for k, v in (f.get("attributes") or {}).items() if k in PARCEL_FIELDS} for f in data.get("features", [])
     ]
+
+
+SUFFIXES = {
+    "STREET": "ST", "ROAD": "RD", "AVENUE": "AVE", "LANE": "LN", "DRIVE": "DR", "COURT": "CT", "PLACE": "PL",
+    "CIRCLE": "CIR", "BOULEVARD": "BLVD", "TERRACE": "TER", "HIGHWAY": "HWY", "PARKWAY": "PKWY", "SQUARE": "SQ",
+}  # fmt: skip  # how the assessors write SITE_ADDR (e.g. "740 MAIN ST"), checked on the parcel layer 26 Nov 2026
+
+
+def site_addr(street: str) -> str:
+    """A street address the way SITE_ADDR stores it: upper case, no dots or commas, short suffixes."""
+    words = street.upper().replace(".", " ").replace(",", " ").split()
+    return " ".join(SUFFIXES.get(w, w) for w in words)
+
+
+def _sql(text: str) -> str:
+    return "'" + text.replace("'", "''") + "'"
+
+
+async def parcel_by_address(street: str, town: str, ctx: ToolContext | None = None) -> list[dict[str, Any]]:
+    """The parcels with this street address in this town (PARCEL_FIELDS plus `lon`/`lat`, the parcel's centroid),
+    never owner names. Exact SITE_ADDR first, then addresses that start with it; at most 10."""
+    ctx = resolve(ctx)
+    addr, city = site_addr(street), " ".join(town.upper().split())
+    for where in (f"SITE_ADDR = {_sql(addr)}", f"SITE_ADDR LIKE {_sql(addr.replace('%', '') + '%')}"):
+        params = {
+            "where": f"{where} AND UPPER(CITY) = {_sql(city)}", "outFields": ",".join(PARCEL_FIELDS),
+            "returnGeometry": "false", "returnCentroid": "true", "outSR": "4326", "resultRecordCount": "10",
+            "f": "json",
+        }  # fmt: skip
+        r = await ctx.request("massgis", "GET", PARCELS, params=params, timeout_s=ctx.settings.esri_timeout_s)
+        data = r.json()
+        if "error" in data:
+            raise ToolError("massgis", f"parcels: {str(data['error'])[:300]}")
+        found = []
+        for f in data.get("features", []):
+            row = {k: v for k, v in (f.get("attributes") or {}).items() if k in PARCEL_FIELDS}
+            c = f.get("centroid") or {}
+            if "x" in c and "y" in c:
+                row |= {"lon": round(float(c["x"]), 6), "lat": round(float(c["y"]), 6)}
+            found.append(row)
+        if found:
+            return found
+    return []

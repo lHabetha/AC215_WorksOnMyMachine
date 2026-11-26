@@ -12,7 +12,7 @@ The model refers to searches by handle (`s1`) and to places by ref: `e7` = examp
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from earthgrep.agent_schemas import (
     DEFAULT_POTENTIAL,
@@ -505,16 +505,32 @@ class MassgisLookOut(ToolOut):
     images_left: int = 0
 
 
-class ParcelInfoIn(ToolIn):
-    """The property tax parcel(s) at points in Massachusetts and their assessor values (never owner names)."""
+class MassAddress(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    street: str = Field(min_length=3, max_length=80, description="House number and street, e.g. 740 Main St")
+    town: str = Field(min_length=2, max_length=40, description="The town or city, e.g. Harwich")
+    label: str | None = Field(None, max_length=60, description="Your name for it in the answer")
 
-    points: list[MassPoint] = Field(min_length=1, max_length=10)
+
+class ParcelInfoIn(ToolIn):
+    """The property tax parcel(s) at points or street addresses in Massachusetts and their assessor values (never
+    owner names)."""
+
+    points: list[MassPoint] = Field(default_factory=list, max_length=10)
+    addresses: list[MassAddress] = Field(default_factory=list, max_length=5)
+
+    @model_validator(mode="after")
+    def _one_or_more(self) -> ParcelInfoIn:
+        if not self.points and not self.addresses:
+            raise ValueError("give points or addresses")
+        return self
 
 
 class ParcelAt(BaseModel):
     label: str
-    lon: float
-    lat: float
+    lon: float | None = None  # an address: the parcel's centroid, once found
+    lat: float | None = None
+    address: str | None = None  # the address asked for, as SITE_ADDR writes it
     parcels: list[dict[str, str | int | float | None]] = Field(default_factory=list)
     error: str | None = None
 
