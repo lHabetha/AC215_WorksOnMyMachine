@@ -47,7 +47,7 @@ export default function Users() {
   useEffect(() => {
     getSession()
       .then((s) => {
-        if (!s.authenticated || !s.user) throw new SessionExpired();
+        if (!s.authenticated || !s.user || s.user.email_verified === false) throw new SessionExpired();
         setMe(s.user);
         if (s.user.role === "admin") return listUsers().then((l) => setUsers(l.users));
       })
@@ -68,7 +68,10 @@ export default function Users() {
     }
   }
 
-  async function change(u: UserInfo, body: { role?: "admin" | "member"; status?: "active" | "disabled" }) {
+  async function change(
+    u: UserInfo,
+    body: { role?: "admin" | "member"; status?: "active" | "disabled"; email_verified?: boolean },
+  ) {
     setBusy(u.id);
     setError(null);
     try {
@@ -148,6 +151,9 @@ export default function Users() {
                       {u.name}
                       {u.role === "admin" && <span className="ml-2 text-[11px] text-phosphor">admin</span>}
                       {u.status === "disabled" && <span className="ml-2 text-[11px] text-pin">disabled</span>}
+                      {u.email_verified === false && (
+                        <span className="ml-2 text-[11px] text-amber">email not confirmed</span>
+                      )}
                     </p>
                     <p className="truncate text-[12px] text-muted">
                       {u.email} · last sign-in {when(u.last_login_at)}
@@ -155,6 +161,16 @@ export default function Users() {
                   </div>
                   {u.id !== me?.id && (
                     <div className="flex gap-1.5">
+                      {u.email_verified === false && (
+                        <button
+                          type="button"
+                          className={small}
+                          disabled={busy !== null}
+                          onClick={() => change(u, { email_verified: true })}
+                        >
+                          Mark confirmed
+                        </button>
+                      )}
                       <button type="button" className={small} disabled={busy !== null} onClick={() => invite(u.email)}>
                         Reset link
                       </button>

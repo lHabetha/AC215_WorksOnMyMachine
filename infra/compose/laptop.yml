@@ -14,6 +14,7 @@ services:
     environment:
       <<: *laptop-env
       EARTHGREP_COOKIE_SECURE: "false"   # plain http://localhost
+      EARTHGREP_EMAIL_VERIFICATION: "false"  # no SES on a laptop: sign-ups count as verified
       # argon2id hash of the dev-only password "dev" ($ doubled for compose)
       EARTHGREP_APP_PASSWORD_HASH: "$$argon2id$$v=19$$m=65536,t=3,p=4$$aoGH1Ch/CKad7mNWFB8erw$$8qykrNW8HcziLH+5RgWjFEyPCoXKefKlWSGm/Tc9ADc"
       EARTHGREP_REQUIRE_SEARCH: "false"  # the laptop search is the MS1 stub; the fake agent brings its own

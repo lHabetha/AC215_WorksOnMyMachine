@@ -180,6 +180,17 @@ def test_other_accounts_messages_are_404(api, accounts):
     assert_error(r, 404, "not_found")
 
 
+def test_unverified_account_is_refused(api, accounts):
+    from dataclasses import replace
+
+    client, state, _ = api
+    key = make_key(client)
+    accounts.users["u-ada"] = replace(accounts.users["u-ada"], email_verified_at=None)
+    client.app.state.v1.state.users._d.clear()  # the 30 s user cache
+    assert_error(ask(client, key), 403, "email_unverified")
+    assert state["enqueued"] == []
+
+
 def test_ms2_harness_refuses(tmp_path, accounts):
     settings = ApiSettings(_env_file=None, session_secret="s", frontend_dist=tmp_path, require_search=False)
     app = create_app(settings, redis=fakeredis.FakeAsyncRedis(), enqueue=lambda _: None, accounts=accounts)

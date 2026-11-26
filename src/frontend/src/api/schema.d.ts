@@ -62,7 +62,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Make an account with an email and a password and log in. No verification. */
+        /** @description Make an account with an email and a password and log in. A verify link is mailed (1.3.11); until it is opened, Session.user.email_verified is false and the app's endpoints answer 403 email_unverified. */
         post: operations["signup"];
         delete?: never;
         options?: never;
@@ -81,6 +81,40 @@ export interface paths {
         put?: never;
         /** @description Mail a reset link, valid 2 hours. Same answer whether or not the email has an account. */
         post: operations["forgotPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/session/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 1.3.11. Open a mailed verify link (/verify/{token}): the account's email counts as verified. Needs no session, opening it again does no harm, and it does not log in. The link works for 7 days. */
+        post: operations["verifyEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/session/verify/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 1.3.11. Mail the logged-in (not yet verified) account a new verify link. Rate limited per account; does nothing once the email is verified. */
+        post: operations["resendVerifyEmail"];
         delete?: never;
         options?: never;
         head?: never;
@@ -377,7 +411,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description The account's API key (its first characters only) and what API messages cost so far (1.3.11). */
+        /** @description The account's API key (its first characters only) and what API messages cost so far (1.3.12). */
         get: operations["getApiKey"];
         put?: never;
         /** @description Make the account's API key, or replace it: the old key stops at once. One key per account. The full key is in this answer only. The spend stays with the account, so a new key never resets the limit. */
@@ -430,7 +464,7 @@ export interface components {
             error: components["schemas"]["ErrorBody"];
         };
         ErrorBody: {
-            /** @description unauthenticated | invalid_password | forbidden | conflict | not_found | validation_error | rate_limited | search_unavailable | accounts_unavailable | concept_unknown | region_unknown | llm_unavailable | internal. More may be added; show unknown codes with their message. */
+            /** @description unauthenticated | invalid_password | email_unverified (1.3.11) | forbidden | conflict | not_found | validation_error | rate_limited | search_unavailable | accounts_unavailable | concept_unknown | region_unknown | llm_unavailable | internal. More may be added; show unknown codes with their message. */
             code: string;
             message: string;
             retry_after_s?: number | null;
@@ -513,6 +547,9 @@ export interface components {
         PasswordForgot: {
             email: string;
         };
+        EmailVerify: {
+            token: string;
+        };
         UserInfo: {
             id: string;
             email: string;
@@ -525,6 +562,11 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             last_login_at?: string | null;
+            /**
+             * @description 1.3.11. False while a signed-up account has not opened its verify link (the app is locked).
+             * @default true
+             */
+            email_verified: boolean;
         };
         UserList: {
             users: components["schemas"]["UserInfo"][];
@@ -534,6 +576,8 @@ export interface components {
             role?: "admin" | "member" | null;
             /** @enum {string|null} */
             status?: "active" | "disabled" | null;
+            /** @description 1.3.11. An admin marks the email verified or not. */
+            email_verified?: boolean | null;
         };
         InviteCreate: {
             email: string;
@@ -1679,6 +1723,55 @@ export interface operations {
             429: components["responses"]["Error"];
         };
     };
+    verifyEmail: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Earthgrep-Client": components["parameters"]["ClientHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailVerify"];
+            };
+        };
+        responses: {
+            /** @description The email is verified */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    resendVerifyEmail: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Earthgrep-Client": components["parameters"]["ClientHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A new verify link is on its way (none if already verified) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
     createInvite: {
         parameters: {
             query?: never;
@@ -2292,6 +2385,7 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             402: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
@@ -2331,6 +2425,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             404: components["responses"]["Error"];
         };
     };

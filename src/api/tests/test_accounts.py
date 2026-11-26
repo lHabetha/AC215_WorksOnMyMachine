@@ -23,15 +23,17 @@ class FakeMailer:
     async def send_reset(self, to, link):
         self.sent.append((to, link))
 
+    async def send_verify(self, to, link):
+        self.sent.append((to, link))
+
 
 def make_client(tmp_path, accounts, mailer=None, **overrides):
+    base = {"session_secret": "test-secret", "public_url": "https://dev.example.com/"}
     settings = ApiSettings(
         _env_file=None,
         app_password_hash=PasswordHasher().hash(SETUP_PW),
-        session_secret="test-secret",
         frontend_dist=tmp_path / "dist",
-        public_url="https://dev.example.com/",
-        **overrides,
+        **(base | overrides),
     )
     fake_mail = mailer or FakeMailer()
     app = create_app(
@@ -236,6 +238,7 @@ def test_signup_makes_a_member_and_logs_in(client):
     assert r.status_code == 204, r.text
     u = client.get("/api/v1/session").json()["user"]
     assert (u["email"], u["name"], u["role"]) == ("new.person@example.com", "new.person", "member")
+    assert u["email_verified"] is False
     client.cookies.clear()
     assert login(client, "new.person@example.com", "abcd").status_code == 204
 
@@ -322,3 +325,125 @@ def test_forgot_retries_once_when_a_pooled_db_connection_died(tmp_path, accounts
         wait_for(lambda: mailer.sent)
     assert len(calls) == 2
     assert mailer.sent[0][0] == "ada@example.com"
+
+
+# ---- email verification ---------------------------------------------------------------------------------------------
+
+
+def verify(c, link_or_token):
+    token = link_or_token.rsplit("/verify/", 1)[-1]
+    return c.post("/api/v1/session/verify", json={"token": token}, headers=H)
+
+
+def test_signup_mails_a_verify_link_and_the_app_waits_for_it(tmp_path, accounts):
+    mailer = FakeMailer()
+    with make_client(tmp_path, accounts, mailer) as c:
+        assert signup(c, "New@Example.com").status_code == 204
+        wait_for(lambda: mailer.sent)
+        to, link = mailer.sent[0]
+        assert to == "new@example.com"
+        assert link.startswith("https://dev.example.com/verify/")
+        # signed in, but the app is locked until the link is opened
+        s = c.get("/api/v1/session").json()
+        assert (s["authenticated"], s["user"]["email_verified"]) == (True, False)
+        r = c.get("/api/v1/concepts")
+        assert (r.status_code, code(r)) == (403, "email_unverified")
+        # the link works without a session (another browser or the phone), twice, and does not log in
+        with make_client(tmp_path, accounts) as phone:
+            assert verify(phone, link).status_code == 204
+            assert verify(phone, link).status_code == 204
+            assert phone.get("/api/v1/session").json()["authenticated"] is False
+        s = c.get("/api/v1/session").json()  # the waiting browser goes on at once (no 30 s cache wait)
+        assert s["user"]["email_verified"] is True
+        assert c.get("/api/v1/concepts").status_code == 200
+
+
+def test_verify_refuses_a_bad_or_foreign_token(tmp_path, accounts, client):
+    r = verify(client, "nonsense")
+    assert (r.status_code, code(r)) == (404, "not_found")
+    mailer = FakeMailer()
+    with make_client(tmp_path, accounts, mailer, session_secret="another secret") as other:
+        assert signup(other).status_code == 204
+        wait_for(lambda: mailer.sent)
+    r = verify(client, mailer.sent[0][1])  # signed with another stack's secret
+    assert (r.status_code, code(r)) == (404, "not_found")
+
+
+def test_verify_link_expires(tmp_path, accounts, monkeypatch):
+    mailer = FakeMailer()
+    with make_client(tmp_path, accounts, mailer) as c:
+        assert signup(c).status_code == 204
+        wait_for(lambda: mailer.sent)
+        now = time.time()
+        monkeypatch.setattr(time, "time", lambda: now + acc.VERIFY_TTL.total_seconds() + 60)
+        r = verify(c, mailer.sent[0][1])
+        assert (r.status_code, code(r)) == (404, "not_found")
+
+
+def test_resend_is_rate_limited_and_quiet_once_verified(tmp_path, accounts):
+    mailer = FakeMailer()
+    with make_client(tmp_path, accounts, mailer, verify_mails_per_hour=2) as c:
+        resend = lambda: c.post("/api/v1/session/verify/resend", headers=H)  # noqa: E731
+        assert resend().status_code == 401  # needs a session
+        assert signup(c).status_code == 204
+        wait_for(lambda: len(mailer.sent) == 1)
+        assert resend().status_code == 204
+        wait_for(lambda: len(mailer.sent) == 2)
+        r = resend()  # the sign-up mail counted too
+        assert (r.status_code, code(r)) == (429, "rate_limited")
+        assert verify(c, mailer.sent[1][1]).status_code == 204
+        assert resend().status_code == 204
+        time.sleep(0.05)
+        assert len(mailer.sent) == 2
+
+
+def test_signup_mail_failure_leaves_the_account_able_to_resend(tmp_path, accounts):
+    class Broken(FakeMailer):
+        async def send_verify(self, to, link):
+            raise OSError("ses down")
+
+    with make_client(tmp_path, accounts, Broken()) as c:
+        assert signup(c).status_code == 204
+        time.sleep(0.05)
+        assert c.get("/api/v1/session").json()["user"]["email_verified"] is False
+        assert c.post("/api/v1/session/verify/resend", headers=H).status_code == 204
+
+
+def test_verification_off_and_other_ways_in_count_as_verified(tmp_path, accounts):
+    mailer = FakeMailer()
+    with make_client(tmp_path, accounts, mailer, email_verification=False) as c:
+        assert signup(c).status_code == 204
+        assert c.get("/api/v1/session").json()["user"]["email_verified"] is True
+        assert c.get("/api/v1/concepts").status_code == 200
+    time.sleep(0.05)
+    assert mailer.sent == []
+    with make_client(tmp_path, accounts) as c:  # an invite
+        login(c)
+        inv = invite(c, "bob@example.com")
+        c.cookies.clear()
+        assert accept(c, inv["path"]).status_code == 204
+        assert c.get("/api/v1/session").json()["user"]["email_verified"] is True
+
+
+def test_reset_link_verifies_and_admin_can_mark_by_hand(tmp_path, accounts):
+    mailer = FakeMailer()
+    with make_client(tmp_path, accounts, mailer) as c:
+        assert signup(c, "carl@example.com").status_code == 204
+        wait_for(lambda: mailer.sent)
+        mailer.sent.clear()
+        c.cookies.clear()
+        assert forgot(c, "carl@example.com").status_code == 204
+        wait_for(lambda: mailer.sent)
+        path = mailer.sent[0][1].removeprefix("https://dev.example.com")
+        assert accept(c, path, password="new one", name=None).status_code == 204
+        assert c.get("/api/v1/session").json()["user"]["email_verified"] is True
+
+    with make_client(tmp_path, accounts) as c:
+        assert signup(c, "dora@example.com").status_code == 204
+        dora = c.get("/api/v1/session").json()["user"]["id"]
+        c.cookies.clear()
+        login(c)
+        assert c.patch(f"/api/v1/users/{dora}", json={"email_verified": True}, headers=H).json()["email_verified"]
+        users = {u["email"]: u for u in c.get("/api/v1/users").json()["users"]}
+        assert users["dora@example.com"]["email_verified"] is True
+        assert users["ada@example.com"]["email_verified"] is True

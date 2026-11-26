@@ -1,8 +1,8 @@
 # API keys and the agent API
 
-Since API 1.3.11 (26 Nov 2026). Code: `src/api/earthgrep_api/agent_api.py` (routes), `apikeys.py` (key store),
+Since API 1.3.12 (26 Nov 2026). Code: `src/api/earthgrep_api/agent_api.py` (routes), `apikeys.py` (key store),
 migration `0013_api_keys.sql`, the per-message cap in `src/agents/earthgrep_agents/v2/meter.py` (`cap_message`).
-Contract: `docs/ms2/api/openapi.yaml` (`/api-key`, `/agent/messages`). Decision D42 in `decisions.md`.
+Contract: `docs/ms2/api/openapi.yaml` (`/api-key`, `/agent/messages`). Decision D43 in `decisions.md`.
 
 ## What it is
 
@@ -86,6 +86,7 @@ Errors use the usual shape `{"error": {"code", "message", "retry_after_s", "deta
 |---|---|---|
 | 401 | `unauthenticated` | no key, a wrong key, a replaced or deleted key, or a disabled account |
 | 402 | `spend_limit_reached` | less than $0.05 left of the account's limit |
+| 403 | `email_unverified` | the account has not opened its email link yet (same rule as the app) |
 | 404 | `not_found` | `chat_id` or `message_id` is not this account's |
 | 409 | `busy` | the key has a message running (`details.message_id` names it) |
 | 422 | `validation_error` | no `agent`, an unknown agent, `text` empty or too long, `wait_s` over 60 |

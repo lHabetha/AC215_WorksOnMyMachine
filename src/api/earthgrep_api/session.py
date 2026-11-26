@@ -1,7 +1,8 @@
 """Login session (frontend contract 4.2): an HttpOnly cookie `eg_session` holding {sid, uid, v}, signed with
 EARTHGREP_SESSION_SECRET (itsdangerous, timestamped). Any App VM accepts any cookie, because they share the secret.
 `uid` is the account (earthgrep_api.accounts), `v` its session_version: disabling a user or changing their password
-bumps the version and so ends every session of that user. `sid` is per login (job idempotency keys hang on it)."""
+bumps the version and so ends every session of that user. `sid` is per login (job idempotency keys hang on it).
+The mailed verify link (accounts.VERIFY_TTL) is signed with the same secret: {uid, e} under its own salt."""
 
 import secrets
 from dataclasses import dataclass
@@ -10,7 +11,7 @@ from datetime import UTC, datetime, timedelta
 from fastapi import Request, Response
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
-from earthgrep_api.accounts import User
+from earthgrep_api.accounts import VERIFY_TTL, User
 from earthgrep_api.errors import ApiError
 from earthgrep_api.settings import ApiSettings
 
@@ -35,6 +36,7 @@ class SessionCodec:
         # Without a secret (laptop, tests) cookies are signed with a random per-process key: they die on restart.
         secret = settings.session_secret or secrets.token_hex(32)
         self._s = URLSafeTimedSerializer(secret, salt="eg-session-v2")  # v1 cookies (shared password) are invalid
+        self._verify = URLSafeTimedSerializer(secret, salt="eg-verify-email")
         self.max_age = settings.session_max_age_s
         self.secure = settings.cookie_secure
 
@@ -50,6 +52,20 @@ class SessionCodec:
             path="/",
         )
         return sid
+
+    def verify_token(self, user: User) -> str:
+        """The token of a verify link for the user's email (no database row: opening it twice does no harm)."""
+        return self._verify.dumps({"uid": user.id, "e": user.email})
+
+    def read_verify_token(self, token: str) -> tuple[str, str] | None:
+        """(user id, email) of a validly signed verify token not older than VERIFY_TTL, else None."""
+        try:
+            data = self._verify.loads(token, max_age=int(VERIFY_TTL.total_seconds()))
+        except SignatureExpired, BadSignature:
+            return None
+        if not isinstance(data, dict) or not isinstance(data.get("uid"), str) or not isinstance(data.get("e"), str):
+            return None
+        return data["uid"], data["e"]
 
     def clear(self, response: Response) -> None:
         response.delete_cookie(COOKIE, path="/", httponly=True, secure=self.secure, samesite="lax")
@@ -72,7 +88,7 @@ class SessionCodec:
 
 
 async def current_caller(request: Request) -> Caller | None:
-    """The request's logged-in, active user, or None."""
+    """The request's logged-in, active user, or None. The email may not be verified yet: require_session checks."""
     s = request.app.state.sessions.read(request)
     users = request.app.state.users
     if s is None or users is None:
@@ -84,11 +100,20 @@ async def current_caller(request: Request) -> Caller | None:
     return Caller(user=user, session_id=sid, expires_at=expires_at)
 
 
-async def require_session(request: Request) -> Caller:
-    """FastAPI dependency: the logged-in user, or 401 unauthenticated."""
+async def require_login(request: Request) -> Caller:
+    """FastAPI dependency: the logged-in user, verified or not, or 401 unauthenticated. Only for asking for a new
+    verify link; everything else uses require_session."""
     caller = await current_caller(request)
     if caller is None:
         raise ApiError(401, "unauthenticated", "Please log in again.")
+    return caller
+
+
+async def require_session(request: Request) -> Caller:
+    """FastAPI dependency: the logged-in user with a verified email, or 401 unauthenticated / 403 email_unverified."""
+    caller = await require_login(request)
+    if not caller.user.email_verified:
+        raise ApiError(403, "email_unverified", "Please confirm your email first. Open the link we mailed you.")
     return caller
 
 

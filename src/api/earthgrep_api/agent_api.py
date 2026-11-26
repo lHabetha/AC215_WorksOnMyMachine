@@ -117,6 +117,8 @@ def install(
         user = await users.get(k.user_id) if k is not None and users is not None else None
         if k is None or user is None or user.status != "active":
             raise ak.unauthorized()
+        if not user.email_verified:  # same rule as the app (session.require_session)
+            raise ApiError(403, "email_unverified", "Please confirm your email first. Open the link we mailed you.")
         return k, user.id
 
     async def spend(k: ak.ApiKey) -> AgentKeySpend:
@@ -163,6 +165,7 @@ def install(
         202: {"model": AgentReply, "description": "Still working: poll GET /agent/messages/{message_id}"},
         401: ERR,
         402: ERR,
+        403: ERR,
         404: ERR,
         409: ERR,
         422: ERR,
@@ -236,7 +239,7 @@ def install(
 
     @v1.get(
         "/agent/messages/{message_id}", operation_id="getAgentMessage", response_model=AgentReply,
-        responses={k: v for k, v in agent_responses.items() if k in (200, 202, 401, 404)},
+        responses={k: v for k, v in agent_responses.items() if k in (200, 202, 401, 403, 404)},
         openapi_extra={"security": BEARER},
     )  # fmt: skip
     async def get_agent_message(

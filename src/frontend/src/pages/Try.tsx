@@ -1,9 +1,21 @@
 // "/" and "/try": sign in with email and password (frontend-contract 3.1, 4.2), make an account, or ask for a reset
 // link. Signed in already: straight on to the app. While Earthgrep has no accounts yet, the same screen creates the
-// first admin, unlocked by the old shared password.
+// first admin, unlocked by the old shared password. Signed in with an email not confirmed yet (API 1.3.11): a "check
+// your inbox" screen until the mailed link is opened, which this screen notices by itself.
 import { useEffect, useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { ApiError, forgotPassword, getSession, setupFirstAdmin, signIn, signup } from "../api/client";
+import {
+  ApiError,
+  forgotPassword,
+  getSession,
+  resendVerifyEmail,
+  setupFirstAdmin,
+  signIn,
+  signOut,
+  signup,
+  type Session,
+  type UserInfo,
+} from "../api/client";
 import { Wordmark } from "../components/Bits";
 import { Field, primary } from "../components/Form";
 import { failure } from "../lib/failure";
@@ -11,12 +23,19 @@ import { useCountdown } from "../lib/format";
 
 type Mode = "signin" | "signup" | "forgot";
 const SWITCH = "text-sm text-phosphor underline";
+const RECHECK_MS = 4000; // how often the inbox screen asks whether the link was opened
+
+/** Signed in, but the email is not confirmed yet (older APIs leave email_verified out: confirmed). */
+const unverified = (s: Session) => (s.authenticated && s.user?.email_verified === false ? s.user : null);
 
 export default function Try() {
   const navigate = useNavigate();
-  const asked = (useLocation().state as { next?: unknown } | null)?.next;
+  const state = useLocation().state as { next?: unknown; verified?: unknown } | null;
+  const asked = state?.next;
+  const justVerified = state?.verified === true;
   const next = typeof asked === "string" && asked.startsWith("/app") ? asked : "/app"; // only back into the app
   const [checking, setChecking] = useState(true);
+  const [waiting, setWaiting] = useState<UserInfo | null>(null);
   const [setup, setSetup] = useState(false);
   const [email, setEmail] = useState("");
   const [mode, setMode] = useState<Mode>("signin");
@@ -35,7 +54,11 @@ export default function Try() {
     getSession()
       .then((s) => {
         if (!live) return;
-        if (s.authenticated) navigate(next, { replace: true });
+        const u = unverified(s);
+        if (u) {
+          setWaiting(u);
+          setChecking(false);
+        } else if (s.authenticated) navigate(next, { replace: true });
         else {
           setSetup(s.setup_required ?? false);
           setChecking(false);
@@ -79,7 +102,13 @@ export default function Try() {
         await setupFirstAdmin({ setup_password: setupPassword, email: email.trim(), name: name.trim(), password });
       else if (creating) await signup({ email: email.trim(), password });
       else await signIn(email.trim(), password);
-      navigate(next, { replace: true });
+      const u = unverified(await getSession());
+      if (u) {
+        setBusy(false);
+        setPassword("");
+        setAgain("");
+        setWaiting(u);
+      } else navigate(next, { replace: true });
     } catch (err) {
       setBusy(false);
       if (err instanceof ApiError && err.code === "invalid_password") setError(err.message);
@@ -96,6 +125,15 @@ export default function Try() {
         <Wordmark />
         {checking ? (
           <p className="mt-8 text-sm text-muted">Checking…</p>
+        ) : waiting ? (
+          <CheckInbox
+            user={waiting}
+            onVerified={() => navigate(next, { replace: true })}
+            onSignedOut={() => {
+              setWaiting(null);
+              go("signin");
+            }}
+          />
         ) : (
           <form onSubmit={submit} className="mt-8 space-y-4">
             {setup && (
@@ -136,6 +174,11 @@ export default function Try() {
               <Field label="Again" type="password" autoComplete="new-password" value={again} onChange={setAgain} />
             )}
             {mismatch && <p className="text-sm text-amber">The two passwords differ.</p>}
+            {justVerified && mode === "signin" && !setup && (
+              <p className="text-sm text-phosphor" role="status">
+                Your email is confirmed. Sign in to start.
+              </p>
+            )}
             {mailed && (
               <p className="text-sm text-ink-2" role="status">
                 If that email has an account, a reset link is on its way. It works for 2 hours.
@@ -177,5 +220,74 @@ export default function Try() {
         )}
       </div>
     </main>
+  );
+}
+
+/** Signed in with an email that is not confirmed yet: wait for the mailed link (checked every few seconds). */
+function CheckInbox(props: { user: UserInfo; onVerified: () => void; onSignedOut: () => void }) {
+  const { onVerified } = props;
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [until, setUntil] = useState<number | null>(null);
+  const wait = useCountdown(until);
+
+  useEffect(() => {
+    const t = setInterval(() => {
+      getSession()
+        .then((s) => s.authenticated && !unverified(s) && onVerified())
+        .catch(() => undefined); // offline for a moment: the next check tries again
+    }, RECHECK_MS);
+    return () => clearInterval(t);
+  }, [onVerified]);
+
+  async function resend() {
+    setBusy(true);
+    setError(null);
+    setSent(false);
+    try {
+      await resendVerifyEmail();
+      setSent(true);
+    } catch (err) {
+      setError(failure(err, setUntil));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function out() {
+    await signOut().catch(() => undefined);
+    props.onSignedOut();
+  }
+
+  return (
+    <div className="mt-8 space-y-4">
+      <h1 className="text-lg text-ink">Check your inbox</h1>
+      <p className="text-sm text-ink-2">
+        We sent a link to <span className="text-ink">{props.user.email}</span>. Open it to confirm your email and start
+        using Earthgrep. This page goes on by itself once you have.
+      </p>
+      {sent && (
+        <p className="text-sm text-ink-2" role="status">
+          A new link is on its way. It can take a minute. Look in your spam folder too.
+        </p>
+      )}
+      {wait > 0 && (
+        <p className="text-sm text-amber" role="alert">
+          Too many mails. Wait {wait} s.
+        </p>
+      )}
+      {error && wait === 0 && (
+        <p className="text-sm text-pin" role="alert">
+          {error}
+        </p>
+      )}
+      <button type="button" disabled={busy || wait > 0} onClick={resend} className={primary}>
+        {busy ? "Sending…" : "Send the link again"}
+      </button>
+      <button type="button" className={SWITCH} onClick={out}>
+        Sign out
+      </button>
+    </div>
   );
 }

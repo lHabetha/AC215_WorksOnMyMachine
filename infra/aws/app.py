@@ -40,6 +40,9 @@ for stack in STACKS:
     _secret(f"earthgrep/{stack}/EARTHGREP_SESSION_SECRET", _random(f"{stack}-session-secret"))
     _secret(f"earthgrep/{stack}/EARTHGREP_APP_PASSWORD_HASH")  # value: set-password.sh (empty = nobody gets in)
 
+# Join token of the k3s cluster over the App VMs (infra/aws/app/vm/k3s-install.sh reads it on both VMs).
+_secret("earthgrep/shared/K3S_TOKEN", _random("k3s-token"))
+
 # Read-only GitHub deploy key the VMs clone the private repo with; value: infra/aws/app/deploy-key.sh.
 _secret("earthgrep/shared/GITHUB_DEPLOY_KEY_B64")
 

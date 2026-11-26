@@ -126,8 +126,11 @@ export function apiClient(baseUrl = BASE, fetch?: ClientOptions["fetch"]) {
     signup: (body: Schemas["SignupCreate"]) => call(api.POST("/session/signup", { body, params: { header: CLIENT } })),
     forgotPassword: (email: string) =>
       call(api.POST("/session/forgot", { body: { email }, params: { header: CLIENT } })),
+    // API 1.3.11: the mailed verify link, and "Send the link again".
+    verifyEmail: (token: string) => call(api.POST("/session/verify", { body: { token }, params: { header: CLIENT } })),
+    resendVerifyEmail: () => call(api.POST("/session/verify/resend", { params: { header: CLIENT } })),
     getUsage: (before?: string) => call(api.GET("/usage", { params: { query: { before } } })),
-    // API 1.3.11: the account's API key (the agent API itself takes the key, not the session).
+    // API 1.3.12: the account's API key (the agent API itself takes the key, not the session).
     getApiKey: () => call(api.GET("/api-key")),
     createApiKey: () => call(api.POST("/api-key", { params: { header: CLIENT } })),
     deleteApiKey: () => call(api.DELETE("/api-key", { params: { header: CLIENT } })),
@@ -168,6 +171,8 @@ export const {
   setupFirstAdmin,
   signup,
   forgotPassword,
+  verifyEmail,
+  resendVerifyEmail,
   getUsage,
   getApiKey,
   createApiKey,

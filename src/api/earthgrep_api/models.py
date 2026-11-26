@@ -47,7 +47,8 @@ class _Closed(BaseModel):
 
 class ErrorBody(_Open):
     code: str = Field(
-        description="unauthenticated | invalid_password | not_found | validation_error | rate_limited | "
+        description="unauthenticated | invalid_password | email_unverified | not_found | validation_error | "
+        "rate_limited | "
         "search_unavailable | concept_unknown | region_unknown | llm_unavailable | internal. More may be added; "
         "show unknown codes with their message."
     )
@@ -81,6 +82,7 @@ class UserInfo(_Open):
     status: Literal["active", "disabled"]
     created_at: datetime
     last_login_at: datetime | None = None
+    email_verified: bool = True  # 1.3.11: false = signed up, verify link not opened yet (the app is locked)
 
 
 class SessionFeatures(_Open):
@@ -123,6 +125,10 @@ class PasswordForgot(_Closed):
     email: Email
 
 
+class EmailVerify(_Closed):
+    token: str = Field(min_length=1, max_length=500)  # from the mailed link /verify/{token}
+
+
 class UserList(_Open):
     users: list[UserInfo]
 
@@ -130,6 +136,7 @@ class UserList(_Open):
 class UserUpdate(_Closed):
     role: Role | None = None
     status: Literal["active", "disabled"] | None = None
+    email_verified: bool | None = None  # 1.3.11: an admin marks an email verified (or not) by hand
 
 
 class InviteCreate(_Closed):
@@ -448,7 +455,7 @@ class StepDetail(_Open):
     step: Step
 
 
-# ---- API keys and the agent API (1.3.11, earthgrep_api.apikeys, docs/api-keys.md) ---------------------------------
+# ---- API keys and the agent API (1.3.12, earthgrep_api.apikeys, docs/api-keys.md) ---------------------------------
 
 
 class ApiAgent(StrEnum):

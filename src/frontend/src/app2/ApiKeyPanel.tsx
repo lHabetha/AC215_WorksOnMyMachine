@@ -1,4 +1,4 @@
-// The API key panel, opened from the account menu (API 1.3.11): the account's one key (its first characters), what
+// The API key panel, opened from the account menu (API 1.3.12): the account's one key (its first characters), what
 // API messages cost so far out of the account's limit, and create / regenerate / delete. The full key is shown once,
 // right after it is made: the server keeps only its hash. Drawn like the usage panel, at the app's root.
 import { useEffect, useRef, useState } from "react";
