@@ -1,4 +1,4 @@
-# Geofabrik extracts for the 43 countries of the index (infra/aws/osm/build.sh downloads <path>-latest.osm.pbf).
+# Geofabrik extracts for the countries of the index (43 live + the 8 of the 2025 recluster: docs/ms5/recluster.md) (infra/aws/osm/build.sh downloads <path>-latest.osm.pbf).
 # Whole continents where we cover (nearly) all of it; country files in Europe. Overlaps are merged away.
 north-america                         # US, Canada, Mexico (+ Greenland, 20 MB)
 central-america                       # GT BZ HN SV NI CR PA (+ Caribbean)
@@ -24,3 +24,11 @@ europe/portugal
 europe/greece
 europe/romania
 europe/hungary
+europe/iceland
+europe/luxembourg
+europe/estonia
+europe/latvia
+europe/lithuania
+europe/slovenia
+europe/slovakia
+europe/ukraine
