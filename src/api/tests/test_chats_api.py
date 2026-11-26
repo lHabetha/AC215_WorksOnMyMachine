@@ -197,6 +197,22 @@ def test_chat_detail_and_steps(env, accounts):
     assert_error(client.get(f"{V1}/steps/{step.id}"), 404, "not_found")
 
 
+def test_chat_detail_shows_the_unsure_examples_like_show(env):
+    """A reopened chat's `shown` has the search's unsure examples after the round's places, as `show` sent them."""
+    client, _, _ = env
+    login(client)
+    chat_id = uuid.uuid4()
+    job_id = job_in(client, chat_id).json()["job_id"]
+    _, ps, _ = seed_search(client, chat_id, job_id)  # ps[0] is the example
+    unsure = a.Label(id=a.new_id(), search_id=ps[0].search_id, place_id=ps[0].id, label=a.CheckLabel.unsure, lon=-71,
+                     lat=42, score=0.0, source=a.LabelSource.haiku, created_at=now())  # fmt: skip
+    call(client, chats(client).add_labels, [unsure])
+    (sd,) = client.get(f"{V1}/chats/{chat_id}").json()["searches"]
+    assert sd["shown"]["place_ids"] == [str(ps[1].id), str(ps[3].id), str(ps[0].id)]
+    assert sd["shown"]["note"] == "1 unsure examples shown too"
+    assert str(ps[0].id) in {p["id"] for p in sd["places"]}  # the app can draw it
+
+
 def test_cancel(env):
     client, _, _ = env
     login(client)

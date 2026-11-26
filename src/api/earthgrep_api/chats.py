@@ -30,6 +30,7 @@ from earthgrep.agent_schemas import (
 )
 from earthgrep.chats import ChatStore, InMemoryChatStore, StoreError, latest_labels, utcnow
 from earthgrep.runlog import get_logger
+from earthgrep.showing import shown_examples
 from earthgrep_api.errors import ApiError
 from earthgrep_api.models import ChatDetail, ChatSummary, SearchDetail
 
@@ -106,7 +107,8 @@ async def open_jobs(store: ChatStore, chat_id: UUID) -> list[str]:
 
 async def shown(store: ChatStore, s: Search, detail: SearchDetail) -> ShowData | None:
     """The last `show` of the search, rebuilt from its step (filter and round) and the labels: places of that round
-    whose tier the filter keeps, in rank order, at most MAX_SHOWN."""
+    whose tier the filter keeps, in rank order, then the search's unsure examples (as `show` adds them), at most
+    MAX_SHOWN."""
     shows = [x for x in await store.steps_for_search(s.id) if x.name == "show" and x.status in (None, "ok")]
     if not shows or detail.latest_round is None:
         return None
@@ -127,8 +129,14 @@ async def shown(store: ChatStore, s: Search, detail: SearchDetail) -> ShowData |
         if x
     )
     note = f"{MAX_SHOWN} of {len(ids)} shown; the export has all" if len(ids) > MAX_SHOWN else None
-    return ShowData(search_id=s.id, round_id=rnd.id, filter=filt, place_ids=ids[:MAX_SHOWN], total=len(results),
-                    note=note, scope_line=line)  # fmt: skip
+    # The search's unsure examples come after the round's places, as the agent's `show` put them (earthgrep.showing).
+    extra = [
+        p.id for p in shown_examples(await store.get_places(s.id), best, {r.place_id for r in results}, len(results))
+    ]
+    if extra:
+        note = "; ".join(x for x in (note, f"{len(extra)} unsure examples shown too") if x)
+    return ShowData(search_id=s.id, round_id=rnd.id, filter=filt, place_ids=ids[: MAX_SHOWN - len(extra)] + extra,
+                    total=len(results), note=note, scope_line=line)  # fmt: skip
 
 
 async def chat_detail(store: ChatStore, chat: Chat) -> ChatDetail:
