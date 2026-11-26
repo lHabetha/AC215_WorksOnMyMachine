@@ -60,6 +60,7 @@ from earthgrep_search.history.share import (
     layer_keys,
     mem_bytes,
     read_region,
+    region_keys,
     served,
 )
 from earthgrep_search.remote import open_store
@@ -457,7 +458,12 @@ def run_build(args: argparse.Namespace) -> dict:
     if store is None:
         raise SystemExit(f"cannot open {args.store}")
     years = tuple(YEARS)
-    keys, cells = layer_keys(store, years, args.level)
+    if args.layer_roots:
+        rkeys, cells = region_keys(store, years, args.level, args.layer_roots)
+        keys: dict = {"roots": args.layer_roots, "builds": sorted({k for v in rkeys.values() for k in v.values()})}
+    else:
+        one, cells = layer_keys(store, years, args.level)
+        rkeys, keys = {r: one for r in cells}, one
     regions = [r for r in (args.regions or sorted(cells)) if served(r) and cells[r] > 0]
     scratch, out = Path(args.scratch), Path(args.out)
     sel, st = scratch / "sel", scratch / "store"
@@ -511,7 +517,7 @@ def run_build(args: argparse.Namespace) -> dict:
     run_pool(
         todo,
         lambda pool, r: pool.submit(
-            select_region, args.store, keys, r, args.tau, sel, args.threads, args.io_threads, args.chunk, rate
+            select_region, args.store, rkeys[r], r, args.tau, sel, args.threads, args.io_threads, args.chunk, rate
         ),
         args.workers,
         budget,
@@ -654,6 +660,11 @@ def add_parser(sub: argparse._SubParsersAction) -> None:
     p.add_argument("--regions", nargs="+", help="only these regions (tests, trial runs)")
     p.add_argument("--select-only", action="store_true", help="stop after select (timing trials)")
     p.add_argument("--level", type=int, default=40)
+    p.add_argument(
+        "--layer-roots",
+        nargs="+",
+        help="prefixes holding l<level>-<year>/<build>/, first match per region and year (default: index/ only)",
+    )
     p.add_argument("--coarse", type=int, default=1024)
     p.add_argument("--fine", type=int, default=256)
     p.add_argument("--dims", type=int, default=96)
