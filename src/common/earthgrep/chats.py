@@ -21,6 +21,7 @@ from typing import Any, Protocol
 from uuid import UUID
 
 from earthgrep.agent_schemas import (
+    AgentName,
     Chat,
     ChatFile,
     ConceptCard,
@@ -61,7 +62,9 @@ class Usage:
 
 class ChatStore(Protocol):
     # chats (owned by user_id; soft delete)
-    async def create_chat(self, user_id: str, chat_id: UUID | None = None, title: str = "") -> Chat: ...
+    async def create_chat(
+        self, user_id: str, chat_id: UUID | None = None, title: str = "", agent: AgentName = AgentName.default
+    ) -> Chat: ...
     async def get_chat(self, chat_id: UUID, user_id: str) -> Chat | None: ...
     async def list_chats(self, user_id: str, limit: int = 50, before: datetime | None = None) -> list[Chat]: ...
     async def rename_chat(self, chat_id: UUID, user_id: str, title: str) -> Chat | None: ...
@@ -152,7 +155,9 @@ class InMemoryChatStore:
         return table[key]
 
     # chats
-    async def create_chat(self, user_id: str, chat_id: UUID | None = None, title: str = "") -> Chat:
+    async def create_chat(
+        self, user_id: str, chat_id: UUID | None = None, title: str = "", agent: AgentName = AgentName.default
+    ) -> Chat:
         cid = chat_id or new_id()
         if cid in self.chats:
             existing = self.chats[cid]
@@ -160,7 +165,7 @@ class InMemoryChatStore:
                 raise StoreError(f"chat {cid} belongs to another user")
             return self._copy(existing)
         now = utcnow()
-        self.chats[cid] = Chat(id=cid, user_id=user_id, title=title, created_at=now, updated_at=now)
+        self.chats[cid] = Chat(id=cid, user_id=user_id, title=title, agent=agent, created_at=now, updated_at=now)
         return self._copy(self.chats[cid])
 
     def _own(self, chat_id: UUID, user_id: str) -> Chat | None:

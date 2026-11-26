@@ -38,11 +38,12 @@ from earthgrep.agent_schemas import (
     search_line,
 )
 from earthgrep.runlog import get_logger
+from earthgrep_agents.v2.agents import registry_for
 from earthgrep_agents.v2.api import BudgetExceeded, GateVerdict, Tool, ToolContext, ToolResult
 from earthgrep_agents.v2.easter_eggs import easter_egg
 from earthgrep_agents.v2.gates import Phase, phase, refusal_result, run_gates
 from earthgrep_agents.v2.prompting import chat_state, prompt_version, system_prompt, user_turn
-from earthgrep_agents.v2.registry import ToolRegistry, default_registry
+from earthgrep_agents.v2.registry import ToolRegistry
 from earthgrep_agents.v2.schemas import ToolIn
 from earthgrep_agents.v2.tools.common import changed_line
 from earthgrep_agents.v2.tools.show import finalize
@@ -111,7 +112,7 @@ class Turn:
         p: dict[str, Any] = {
             "model": s.agent_model,
             "max_tokens": MAX_TOKENS,
-            "system": [{"type": "text", "text": system_prompt()}],
+            "system": [{"type": "text", "text": system_prompt(self.ctx.agent)}],
             "tools": self.registry.definitions(s),
             "messages": self.messages,
             "cache_control": {"type": "ephemeral"},
@@ -343,7 +344,7 @@ async def run_message(
     egg = await easter_egg(ctx, text)  # "find Waldo" (Linus 5 Nov): answered without the agent; else no change
     if egg is not None:
         return egg
-    turn = Turn(ctx, steps, registry or default_registry())
+    turn = Turn(ctx, steps, registry or registry_for(ctx.agent))
     searches = await ctx.store.list_searches(ctx.chat_id)
     ctx.handles.update({s.handle: s.id for s in searches})
     chat = await ctx.store.get_chat(ctx.chat_id, ctx.user_id)
@@ -357,7 +358,8 @@ async def run_message(
     log.info(
         "v2 message started",
         extra={"run_id": ctx.run_id, "job_id": ctx.job_id, "message_id": str(ctx.message_id), "searches": len(searches),
-               "clicked": str(clicked) if clicked else None, "prompt_version": prompt_version()},
+               "clicked": str(clicked) if clicked else None, "prompt_version": prompt_version(),
+               "agent": ctx.agent.value},
     )  # fmt: skip
     if searches:
         await turn.searches_event()

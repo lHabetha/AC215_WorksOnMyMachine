@@ -21,7 +21,7 @@ from fastapi.responses import JSONResponse
 from redis.asyncio import Redis
 
 from earthgrep import jobs as store
-from earthgrep.agent_schemas import Tier
+from earthgrep.agent_schemas import AgentName, Tier
 from earthgrep.chats import ChatStore
 from earthgrep.results_export import ATTRIBUTION, export_rows
 from earthgrep.runlog import get_logger
@@ -248,7 +248,8 @@ def install(
                            retry_after_s=wait)  # fmt: skip
         chat_id, cmid = body.chat_id or uuid.uuid4(), uuid.uuid4()
         try:
-            await ch.start_turn(chats(), uid, chat_id, cmid, job_id, body.text, None)
+            wanted = AgentName(body.agent.value)
+            chat = await ch.start_turn(chats(), uid, chat_id, cmid, job_id, body.text, None, wanted)
         except ApiError:
             await give_back(user_key, day_key)
             raise
@@ -258,7 +259,7 @@ def install(
         options = {"agent": agent, "budget_usd": round(left, 4), "via": "api_key"}
         await store.create_job(r, job_id=job_id, session_id=f"apikey:{uid}", user_id=uid,
                                conversation_id=str(chat_id), client_msg_id=str(cmid), text=body.text,
-                               options=options)  # fmt: skip
+                               options=options, agent=chat.agent.value)  # fmt: skip
         await enqueue(job_id)
         log.info("api message queued", extra={"job_id": job_id, "user_id": uid, "agent": agent, "left_usd": left})
         return await reply(k, job_id, agent, body.wait_s, body.results)

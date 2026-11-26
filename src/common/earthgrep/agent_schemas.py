@@ -275,6 +275,7 @@ class Gate(StrEnum):
     G5 = "G5"  # a follow-up on an earlier search runs find_feedback (record, then diagnosis) first
     G6 = "G6"  # warning: many example rounds / long time before the first search
     G7 = "G7"  # per message: wrap up at WRAP_UP_S, stop at MESSAGE_WALL_S or MESSAGE_BUDGET_USD
+    G8 = "G8"  # the chat's agent covers this area only (the Massachusetts agent: Massachusetts)
 
 
 class StepKind(StrEnum):
@@ -341,10 +342,19 @@ class ConceptCard(Record):
     volatile: bool = False  # changes fast (solar farms, construction): old images cannot give sure_no
 
 
+class AgentName(StrEnum):
+    """Which agent a chat talks to (fixed per chat; the first message sets it). `default`: Earthgrep over the whole
+    index. `massachusetts`: only Massachusetts, with MassGIS aerial photos and parcels (infra/aws/massgis/)."""
+
+    default = "default"
+    massachusetts = "massachusetts"
+
+
 class Chat(Record):
     id: UUID
     user_id: str
     title: str = ""
+    agent: AgentName = AgentName.default
     active_search_id: UUID | None = None
     created_at: datetime
     updated_at: datetime

@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, RootModel, WithJsonSchema
 
 from earthgrep.agent_schemas import (
     MAX_POTENTIAL,
+    AgentName,
     CheckResultData,
     CostData,
     ExamplesData,
@@ -196,6 +197,9 @@ class JobCreate(_Closed):
     text: str = Field(min_length=1, max_length=500)
     conversation_id: UUID
     client_msg_id: UUID
+    # Which agent: fixed per chat, set by its first message (default when left out). In an existing chat, left out =
+    # the chat's agent; another agent than the chat's is a 409 agent_mismatch (start a new chat to switch).
+    agent: AgentName | None = None
     # The contract writes options inline as `type: [object, "null"]`; the model validates the same thing.
     options: Annotated[
         JobOptions | None,
@@ -399,6 +403,7 @@ class Job(_Open):
 class ChatSummary(_Open):
     id: UUID
     title: str
+    agent: AgentName = AgentName.default
     active_search_id: UUID | None = None
     created_at: datetime
     updated_at: datetime
@@ -459,9 +464,10 @@ class StepDetail(_Open):
 
 
 class ApiAgent(StrEnum):
-    """Which agent answers an API message. More agents (massachusetts) are added here as they ship."""
+    """Which agent answers an API message: the same names as earthgrep.agent_schemas.AgentName (D44)."""
 
     default = "default"
+    massachusetts = "massachusetts"
 
 
 class ApiKeyInfo(_Open):
@@ -481,7 +487,12 @@ class ApiKeyCreated(ApiKeyInfo):
 
 
 class AgentMessageCreate(_Closed):
-    agent: ApiAgent = Field(description="Which agent answers. Required; `default` is the search agent.")
+    agent: ApiAgent = Field(
+        description=(
+            "Which agent answers. Required; `default` is the search agent, `massachusetts` the Massachusetts agent. A"
+            " follow-up (chat_id) must name the chat's agent (409 agent_mismatch)."
+        )
+    )
     text: str = Field(min_length=1, max_length=500, examples=["solar farms in Arizona"])
     chat_id: UUID | None = Field(None, description="Continue this chat (a follow-up). Omitted: a new chat.")
     wait_s: int = Field(

@@ -20,6 +20,7 @@ from earthgrep.runlog import get_logger
 from earthgrep.search_v2 import SearchV2
 from earthgrep_agents.backends import LLMUnavailable
 from earthgrep_agents.settings import AgentSettings
+from earthgrep_agents.v2.agents import agent_of
 from earthgrep_agents.v2.api import Checker, Meter, PlaceImages, ToolContext
 from earthgrep_agents.v2.loop import run_message
 from earthgrep_agents.v2.replay import replay_of, run_replay
@@ -69,8 +70,11 @@ async def run_v2_job(
         job_id=job_id, user_id=meta.get("user_id") or "", chat_id=agent.chat_id, message_id=agent.id, store=store,
         search=search, checker=checker, meter=meter, events=RedisSink(r, job_id), settings=settings, run_id=job_id,
         search_id=user.search_id, handles={s.handle: s.id for s in await store.list_searches(agent.chat_id)},
-        images=images,
+        images=images, agent=agent_of(meta.get("agent")),
     )  # fmt: skip
+    if not meta.get("agent"):  # a job queued before agents existed, or by another route: the chat's own agent
+        chat = await store.get_chat(agent.chat_id, ctx.user_id)
+        ctx.agent = chat.agent if chat else ctx.agent
     steps = StepRecorder(ctx, cancel_check=lambda: jobs.cancel_requested(r, job_id))
     await jobs.set_status(r, job_id, "running")
     await jobs.append_event(r, job_id, "status", {"phase": "running", "detail": None})

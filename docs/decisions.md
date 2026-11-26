@@ -636,3 +636,22 @@ names the agent (`agent`, required; only `default` now, `massachusetts` comes fr
   answers 202 while the agent works; `GET /agent/messages/{id}` polls.
 - API messages are ordinary jobs and chats of the account (same queue, limits and chat list), so the app can open
   them (`app_url`). Details: `docs/api-keys.md`.
+
+## D44. Agents per chat: the search agent and a Massachusetts agent; MassGIS aerials archived on S3 [decision, 26 Nov 2026 (Linus)]
+
+Linus: a second agent that knows Massachusetts in depth, picked "like a model picker" in the composer, and all
+MassGIS aerial years kept in our own S3 (never deleted there).
+- **One agent per chat.** `JobCreate.agent` / `AgentMessageCreate.agent` (`default`, `massachusetts`); the first
+  message fixes it (`chats.agent`, migration `0015_chat_agent.sql`), another agent in that chat is 409
+  `agent_mismatch`. Clients that leave it out get the chat's agent, so old clients keep working. Reason: one history
+  per agent; a switch mid-chat would mix tools and prompts.
+- **Massachusetts agent v1** (`earthgrep_agents.v2.agents`): the same loop and tools plus `massgis_look` (MassGIS
+  aerial photos of up to 4 points, flights 1990–2025, 15–30 cm, from MassGIS's public tile caches) and `parcel_info`
+  (the tax parcel under a point; owner fields are never read). Gate G8 keeps `set_scope` and `set_polygon` inside
+  Massachusetts. Prompt addendum `prompts/massachusetts.md` (DRAFT). What it does with high-res imagery beyond
+  looking is open (Linus decides later).
+- **MassGIS raw archive:** all 10 aerial sets (~0.96 TB JP2/SID) copied server side to
+  `s3://earthgrep-data-094028239533-usw2/massgis/raw/` (STANDARD_IA, `infra/aws/massgis/`). S3 is the durable copy;
+  the search box NVMe gets a copy only after the recluster frees room (`to-nvme.sh`, not started). A `massgis`
+  database on the data box (parcels, assessor, building outlines) is a later step.
+- **Rejected:** a per-message agent switch; copying MassGIS onto the search box now (587 GB free, live index there).

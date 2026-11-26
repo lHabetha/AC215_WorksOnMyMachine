@@ -640,6 +640,8 @@ export interface components {
             conversation_id: string;
             /** Format: uuid */
             client_msg_id: string;
+            /** @description Which agent answers. Fixed per chat by its first message (default when left out). In an existing chat, left out means the chat's agent; another agent is a 409 agent_mismatch. */
+            agent?: components["schemas"]["AgentName"] | null;
             options?: {
                 regions?: string[] | null;
                 k?: number | null;
@@ -647,6 +649,8 @@ export interface components {
                 search_id?: string | null;
             } | null;
         };
+        /** @enum {string} */
+        AgentName: "default" | "massachusetts";
         /** @enum {string} */
         JobStatus: "queued" | "running" | "done" | "failed" | "cancelled";
         JobCreated: {
@@ -859,6 +863,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             title: string;
+            agent?: components["schemas"]["AgentName"];
             /** Format: uuid */
             active_search_id?: string | null;
             /** Format: date-time */
@@ -1401,10 +1406,10 @@ export interface components {
          */
         ToolStatus: "ok" | "refused" | "error" | "not_possible" | "needs_polygon" | "unresolved" | "ambiguous_place" | "not_supported" | "ready" | "can_search" | "cannot";
         /**
-         * @description Which agent answers an API message. More agents (massachusetts) are added here as they ship.
+         * @description Which agent answers an API message: the same names as earthgrep.agent_schemas.AgentName (D44).
          * @enum {string}
          */
-        ApiAgent: "default";
+        ApiAgent: "default" | "massachusetts";
         /** @description The account's API key, without the key itself (only its first characters). */
         ApiKeyInfo: {
             /** @description False before the first key and after a delete */
@@ -1449,7 +1454,7 @@ export interface components {
             [key: string]: unknown;
         };
         AgentMessageCreate: {
-            /** @description Which agent answers. Required; `default` is the search agent. */
+            /** @description Which agent answers. Required; `default` is the search agent, `massachusetts` the Massachusetts agent. A follow-up (chat_id) must name the chat's agent (409 agent_mismatch). */
             agent: components["schemas"]["ApiAgent"];
             /** @example solar farms in Arizona */
             text: string;
@@ -2002,6 +2007,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Error"];
+            409: components["responses"]["Error"];
             422: components["responses"]["Error"];
             429: components["responses"]["Error"];
             503: components["responses"]["Error"];

@@ -210,7 +210,30 @@ class G7:
         return None
 
 
-GATES: tuple[GateCheck, ...] = (G7(), G1(), G5(), G2G3(), G4(), G6())
+class G8:
+    """The chat's agent covers one area only (v2/agents.py; the Massachusetts agent: US-MA): a set_scope whose region
+    terms name index regions outside it is refused before it opens or changes a search. Terms that need a polygon
+    pass here; the Massachusetts agent's set_polygon refuses a polygon outside its area after building it."""
+
+    gate = Gate.G8
+
+    async def __call__(self, ctx: ToolContext, tool: str, inp: ToolIn) -> GateVerdict | None:
+        from earthgrep_agents.v2.agents import OUTSIDE_MA, area_regions
+
+        allowed = area_regions(ctx.agent)
+        if allowed is None or tool != "set_scope":
+            return None
+        from earthgrep_tools import aliases
+
+        terms = [str(t) for t in getattr(inp, "regions", [])]
+        outside = [m.term for m in aliases.resolve_all(terms)
+                   if m.status == "outside" or (m.status == "regions" and not set(m.regions) <= allowed)]  # fmt: skip
+        if not outside:
+            return None
+        return _refuse(Gate.G8, f"{OUTSIDE_MA[0]} ({', '.join(outside[:5])})", OUTSIDE_MA[1])
+
+
+GATES: tuple[GateCheck, ...] = (G7(), G8(), G1(), G5(), G2G3(), G4(), G6())
 
 
 def default_gates() -> list[GateCheck]:

@@ -35,7 +35,7 @@ Body of `POST /api/v1/agent/messages`:
 
 | field | | |
 |---|---|---|
-| `agent` | required | which agent answers. Now only `default` (the search agent). More agents get added to the enum `ApiAgent`. |
+| `agent` | required | which agent answers: `default` (the search agent) or `massachusetts` (Massachusetts only, MassGIS aerials and parcels). A follow-up must name the chat's agent, else 409 `agent_mismatch`. |
 | `text` | required | the question, 1 to 500 characters |
 | `chat_id` | optional | continue an earlier chat (a follow-up such as "and in Maine"). Without it a new chat starts. |
 | `wait_s` | optional | wait up to this many seconds for the answer, 0 to 60, default 30 |
