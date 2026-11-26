@@ -62,6 +62,9 @@ async def run_v2_job(
     if agent is None or user is None:
         log.error("v2 job without its chat messages", extra={"job_id": job_id, "run_id": job_id})
         return await fail_job(r, job_id, "internal", "This message was not saved. Please send it again.")
+    cap = api_budget(meta)  # an API key's message: its money left is a hard cap (earthgrep_api.agent_api)
+    if cap is not None:
+        settings = settings.model_copy(update={"message_budget_usd": min(settings.message_budget_usd, cap)})
     ctx = ToolContext(
         job_id=job_id, user_id=meta.get("user_id") or "", chat_id=agent.chat_id, message_id=agent.id, store=store,
         search=search, checker=checker, meter=meter, events=RedisSink(r, job_id), settings=settings, run_id=job_id,
@@ -75,12 +78,17 @@ async def run_v2_job(
     log.info("v2 job started", extra={"job_id": job_id, "run_id": job_id, "message_id": str(agent.id)})
     final: FinalData | None = None
     error = ERROR
+    capping = getattr(meter, "cap_message", None)
+    if cap is not None and capping is not None:
+        capping(agent.id, cap)
     try:
         final = await run_message(ctx, steps, user.text, [m for m in msgs if m.created_at < user.created_at])
     except Exception as e:
         if isinstance(e, LLMUnavailable):
             error = ERROR | {"code": "llm_unavailable", "message": "The AI service is not reachable. Try again later."}
         log.exception("v2 loop failed", extra={"job_id": job_id, "run_id": job_id, "error": repr(e)[:300]})
+    if cap is not None and capping is not None:
+        capping(agent.id, None)
     cancelled = await steps.poll_cancel()
     status = MessageStatus.failed if final is None else MessageStatus.cancelled if cancelled else MessageStatus.done
     fields: dict[str, Any] = {"status": status, "finished_at": utcnow(), "cost_usd": await meter.message_usd(agent.id)}
@@ -96,6 +104,15 @@ async def run_v2_job(
     log.info("v2 job ended", extra={"job_id": job_id, "run_id": job_id, "status": status.value,
                                     "usd": fields["cost_usd"], "steps": steps.seq})  # fmt: skip
     return f"{status.value} ${fields['cost_usd']:.3f} {steps.seq} steps"
+
+
+def api_budget(meta: dict[str, Any]) -> float | None:
+    """The `budget_usd` an API message's job carries (the key's money left), else None."""
+    v = (meta.get("options") or {}).get("budget_usd")
+    try:
+        return None if v is None else max(0.0, float(v))
+    except TypeError, ValueError:
+        return None
 
 
 # ---- worker wiring (earthgrep_agents.worker, AGENT_HARNESS=v2) ----------------------------------------------------

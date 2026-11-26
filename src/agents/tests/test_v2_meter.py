@@ -101,6 +101,23 @@ async def test_budget_refuses_agent_calls_but_never_checks(use_redis: bool) -> N
     assert await m.message_usd(msg) == pytest.approx(2 * ONE, abs=1e-5)
 
 
+@pytest.mark.parametrize("use_redis", [False, True])
+async def test_api_cap_stops_checks_too_and_lifts(use_redis: bool) -> None:
+    redis = aioredis.FakeRedis() if use_redis else None
+    m = AnthropicMeter(ScriptedMessages(), Ledger(None), redis, message_budget_usd=2.0)
+    msg, other = uuid.uuid4(), uuid.uuid4()
+    m.cap_message(msg, ONE * 1.01)  # an API key with about one call's money left
+    await m.create(call(msg), **PARAMS)
+    with pytest.raises(BudgetExceeded):
+        await m.create(call(msg, LlmPurpose.check), **PARAMS)  # unlike the message budget: checks stop too
+    with pytest.raises(BudgetExceeded):
+        await m.create(call(msg), **PARAMS)
+    await m.create(call(other, LlmPurpose.check), **PARAMS)  # other messages keep their own rules
+    assert await m.message_usd(msg) == pytest.approx(ONE, abs=1e-5)
+    m.cap_message(msg, None)
+    await m.create(call(msg, LlmPurpose.check), **PARAMS)
+
+
 async def test_failed_call_releases_reservation() -> None:
     m = AnthropicMeter(ScriptedMessages(fail=True), Ledger(None), None, message_budget_usd=1.0)
     msg = uuid.uuid4()

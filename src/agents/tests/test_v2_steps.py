@@ -1,5 +1,6 @@
 """P15: the step recorder (agent_steps rows, events, cancel) and the v2 job lifecycle (chat message, job status)."""
 
+import json
 from datetime import timedelta
 from types import SimpleNamespace
 
@@ -152,6 +153,31 @@ async def test_job_runs_the_loop_and_finishes_the_message():
     assert job["status"] == "done"
     assert [e["type"] for e in job["events"]] == ["status", "status", "tool_start", "tool_end", "status"]
     assert len(await store.steps_for_message(agent.id)) == 1
+
+
+async def test_api_message_runs_under_the_keys_money_left():
+    """An API key's job carries budget_usd: the message budget shrinks to it and the meter caps the message."""
+    r, store = fakeredis.FakeAsyncRedis(), InMemoryChatStore()
+    agent = await turn(r, store)
+    await r.hset(jobs.job_key("j1"), "options", json.dumps({"agent": "default", "budget_usd": 0.3}))  # ty: ignore[invalid-await]
+    caps = []
+
+    class CappedMeter(FakeMeter):
+        def cap_message(self, message_id, usd):
+            caps.append((message_id, usd))
+
+    seen = {}
+
+    async def loop(ctx, steps, text, history):
+        seen["budget"] = ctx.settings.message_budget_usd
+        return FinalData(kind=FinalKind.reply, text="ok")
+
+    assert (await run(r, store, loop, meter=CappedMeter())).startswith("done")
+    assert seen["budget"] == 0.3
+    assert caps == [(agent.id, 0.3), (agent.id, None)]
+    assert SETTINGS.message_budget_usd > 0.3  # the worker's own settings are untouched
+    assert v2job.api_budget({"options": {}}) is None
+    assert v2job.api_budget({"options": {"budget_usd": "x"}}) is None
 
 
 async def test_stop_pressed_ends_cancelled():

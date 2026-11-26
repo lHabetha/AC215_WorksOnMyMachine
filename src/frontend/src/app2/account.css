@@ -209,3 +209,90 @@
     color: var(--ink);
   }
 }
+
+/* The API key panel (ApiKeyPanel): the usage panel's frame, with text, the key once, and a curl example. */
+.eg2 .apikey-panel {
+  width: min(640px, 100%);
+}
+.eg2 .apikey-body {
+  padding: 4px 16px 16px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.eg2 .apikey-text {
+  margin: 10px 0;
+  line-height: 1.5;
+}
+.eg2 .apikey-body .usage-note {
+  padding: 8px 0;
+}
+.eg2 .apikey-error {
+  color: var(--ink);
+}
+.eg2 .apikey-fresh {
+  margin: 10px 0;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid rgb(var(--accent-rgb) / 0.45);
+  background: rgb(var(--accent-rgb) / 0.08);
+  color: var(--ink);
+}
+.eg2 .apikey-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+.eg2 .apikey-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--hover);
+  color: var(--ink);
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 12px;
+}
+.eg2 .apikey-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+  margin: 10px 0;
+}
+.eg2 .apikey-facts dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+.eg2 .apikey-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 14px;
+}
+.eg2 .apikey-btn {
+  display: inline-block;
+  margin: 0;
+  border: 1px solid var(--line);
+}
+.eg2 .apikey-btn.primary {
+  border-color: rgb(var(--accent-rgb) / 0.45);
+  color: var(--ink);
+}
+.eg2 .apikey-confirm {
+  color: var(--ink);
+}
+.eg2 .apikey-body code,
+.eg2 .apikey-example {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 12px;
+}
+.eg2 .apikey-example {
+  margin: 0;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--hover);
+  color: var(--ink);
+  white-space: pre-wrap;
+  word-break: break-all;
+}

@@ -370,6 +370,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The account's API key (its first characters only) and what API messages cost so far (1.3.11). */
+        get: operations["getApiKey"];
+        put?: never;
+        /** @description Make the account's API key, or replace it: the old key stops at once. One key per account. The full key is in this answer only. The spend stays with the account, so a new key never resets the limit. */
+        post: operations["createApiKey"];
+        delete: operations["deleteApiKey"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Ask the agent with an API key (Authorization: Bearer eg_...). The message runs like an app message (same chat, map and limits) and waits up to wait_s for the answer: 200 with the final text and the results as JSON, or 202 while the agent still works (poll GET /agent/messages/{message_id}). The account's API messages together never cost more than its limit_usd ($2): each message runs on what is left, and below $0.05 left the answer is 402 spend_limit_reached. One message at a time per key (409 busy). */
+        post: operations["createAgentMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/messages/{message_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description An API message of the key's account. 202 while the agent works, 200 with its answer when done. */
+        get: operations["getAgentMessage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1304,6 +1356,135 @@ export interface components {
          * @enum {string}
          */
         ToolStatus: "ok" | "refused" | "error" | "not_possible" | "needs_polygon" | "unresolved" | "ambiguous_place" | "not_supported" | "ready" | "can_search" | "cannot";
+        /**
+         * @description Which agent answers an API message. More agents (massachusetts) are added here as they ship.
+         * @enum {string}
+         */
+        ApiAgent: "default";
+        /** @description The account's API key, without the key itself (only its first characters). */
+        ApiKeyInfo: {
+            /** @description False before the first key and after a delete */
+            exists: boolean;
+            /**
+             * @description The key's first characters
+             * @example eg_3q2xY7a
+             */
+            prefix?: string | null;
+            /** Format: date-time */
+            created_at?: string | null;
+            /** Format: date-time */
+            last_used_at?: string | null;
+            /** @description Hard cap on what all API messages of the account cost together */
+            limit_usd: number;
+            /** @description What the account's API messages cost so far (all its keys) */
+            spent_usd: number;
+            left_usd: number;
+        } & {
+            [key: string]: unknown;
+        };
+        ApiKeyCreated: {
+            /** @description False before the first key and after a delete */
+            exists: boolean;
+            /**
+             * @description The key's first characters
+             * @example eg_3q2xY7a
+             */
+            prefix?: string | null;
+            /** Format: date-time */
+            created_at?: string | null;
+            /** Format: date-time */
+            last_used_at?: string | null;
+            /** @description Hard cap on what all API messages of the account cost together */
+            limit_usd: number;
+            /** @description What the account's API messages cost so far (all its keys) */
+            spent_usd: number;
+            left_usd: number;
+            /** @description The full key. Shown once: only its hash is stored. */
+            key: string;
+        } & {
+            [key: string]: unknown;
+        };
+        AgentMessageCreate: {
+            /** @description Which agent answers. Required; `default` is the search agent. */
+            agent: components["schemas"]["ApiAgent"];
+            /** @example solar farms in Arizona */
+            text: string;
+            /**
+             * Format: uuid
+             * @description Continue this chat (a follow-up). Omitted: a new chat.
+             */
+            chat_id?: string | null;
+            /**
+             * @description Wait up to this long for the answer; 202 with status running if it takes longer
+             * @default 30
+             */
+            wait_s: number;
+        };
+        /** @description One result of the shown round, as in the JSON export (earthgrep.results_export). */
+        AgentResultRow: {
+            /** @example s1 */
+            search: string;
+            round: number;
+            type: string;
+            rank: number;
+            /** @example r1.1 */
+            ref: string;
+            /** @description sure_yes | likely_yes | unsure | unchecked | likely_no | sure_no (more may be added) */
+            tier: string;
+            check_score?: number | null;
+            search_score: number;
+            reason?: string | null;
+            instead?: string | null;
+            lon: number;
+            lat: number;
+            region?: string | null;
+            area_m2?: number | null;
+            resolution_m: number;
+            year?: number | null;
+            scope?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        AgentResults: {
+            attribution: string;
+            count: number;
+            results: components["schemas"]["AgentResultRow"][];
+        } & {
+            [key: string]: unknown;
+        };
+        AgentKeySpend: {
+            spent_usd: number;
+            limit_usd: number;
+            left_usd: number;
+        } & {
+            [key: string]: unknown;
+        };
+        AgentReply: {
+            /** @description Poll GET /agent/messages/{message_id} while status is queued or running */
+            message_id: string;
+            /** Format: uuid */
+            chat_id: string;
+            agent: components["schemas"]["ApiAgent"];
+            status: components["schemas"]["JobStatus"];
+            /** @description The agent's final answer, once done */
+            text?: string | null;
+            /** @description results | reply | question | cant_answer | error | cancelled */
+            kind?: string | null;
+            reason_code?: string | null;
+            /** @description What this message cost, once done */
+            cost_usd?: number | null;
+            /** Format: uuid */
+            search_id?: string | null;
+            /** @description The results of the search the answer is about */
+            results?: components["schemas"]["AgentResults"] | null;
+            /** @description The chat in the Earthgrep app (map, images, follow-ups) */
+            app_url: string;
+            /** Format: date-time */
+            created_at: string;
+            key: components["schemas"]["AgentKeySpend"];
+        } & {
+            [key: string]: unknown;
+        };
     };
     responses: {
         /** @description Error */
@@ -2002,6 +2183,151 @@ export interface operations {
                     "application/pdf": string;
                     "text/csv": string;
                     "application/geo+json": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getApiKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The key (exists false before the first key and after a delete) and its spend */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiKeyInfo"];
+                };
+            };
+            401: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    createApiKey: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Earthgrep-Client": components["parameters"]["ClientHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new key */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiKeyCreated"];
+                };
+            };
+            401: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    deleteApiKey: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Earthgrep-Client": components["parameters"]["ClientHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The key no longer works */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    createAgentMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentMessageCreate"];
+            };
+        };
+        responses: {
+            /** @description The agent finished within wait_s; its answer and results */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentReply"];
+                };
+            };
+            /** @description Still working; poll GET /agent/messages/{message_id} */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentReply"];
+                };
+            };
+            401: components["responses"]["Error"];
+            402: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    getAgentMessage: {
+        parameters: {
+            query?: {
+                wait_s?: number;
+            };
+            header?: never;
+            path: {
+                message_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done; the answer and results */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentReply"];
+                };
+            };
+            /** @description Still working */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentReply"];
                 };
             };
             401: components["responses"]["Error"];
