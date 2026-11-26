@@ -55,7 +55,12 @@ async def test_one_state_opens_a_search_with_a_scope() -> None:
 async def test_groups_countries_and_the_whole_index() -> None:
     out, _, _ = await _run(["New England", "Quebec"], resolution_m=Resolution.m320)
     assert out.regions == ["CA-QB", "US-CT", "US-MA", "US-ME", "US-NH", "US-RI", "US-VT"]
-    assert out.scope_line == "New England and Quebec · 2025 · 320 m"
+    # Quebec is in the cold tier (S3 only, docs/hot-cold-tiers.md): slower, and the agent is told to say so
+    assert out.scope_line == "New England and Quebec · 2025 · 320 m · slower: outside the default area"
+    assert any(w.startswith("Canada: outside the default area") for w in out.warnings)
+    out, _, _ = await _run(["New England", "Bavaria"], resolution_m=Resolution.m320)
+    assert out.scope_line == "New England and Bavaria · 2025 · 320 m"
+    assert not any("default area" in w for w in out.warnings)
     out, _, _ = await _run(["everywhere"])
     assert out.regions == ["ALL"]
     assert out.cells == pytest.approx(27e9, rel=0.03)

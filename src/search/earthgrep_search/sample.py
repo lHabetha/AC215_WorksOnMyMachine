@@ -78,7 +78,7 @@ def read_sample(
     vecs = np.empty((len(j), DIM), np.int8)
     for r in np.unique(regions).tolist():
         sel = np.flatnonzero(regions == r)
-        mm = np.memmap(build.path / f"{build.regions[r]}.bin", dtype=np.uint8, mode="r")
+        mm = np.memmap(build.bin(r), dtype=np.uint8, mode="r")
         vo = off[sel] + j[sel] * DIM
         io = off[sel] + cnt[sel] * DIM + j[sel] * 8
         vecs[sel] = gather(mm, vo, DIM).view(np.int8)

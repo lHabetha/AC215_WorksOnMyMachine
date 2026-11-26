@@ -11,6 +11,7 @@ from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from earthgrep.agent_schemas import SCAN_N_CELLS
+from earthgrep.coverage import hot_countries
 
 
 class SearchSettings(BaseSettings):
@@ -32,6 +33,17 @@ class SearchSettings(BaseSettings):
     mirror_max_gb: float = Field(200.0, gt=0)  # bytes all remote-layer mirrors may hold on disk
     # free space a fetch never takes the mirror's file system below (50 on the box: infra/compose/aws-search.yml)
     mirror_min_free_gb: float = Field(10.0, ge=0)
+    # Hot/cold tiers (docs/hot-cold-tiers.md): regions of a local layer whose files are not on disk are read from S3
+    # through the mirror above. Regions of countries not in hot_countries (earthgrep/data/hot_countries.txt) are the
+    # cold ones; with EARTHGREP_COLD_FROM_S3=1 their 40 m regions come from S3 even while their files are on the NVMe.
+    hot_countries: list[str] = Field(default_factory=lambda: sorted(hot_countries()))
+    cold_from_s3: bool = False
+    # Where index builds live in the store (infra/aws/search/sources.env): S3 prefixes, space separated; each layer
+    # comes from the first prefix that has a finished build of it (the 2025 recluster first, then the live index/).
+    index_prefixes: str = "index"
+    # The change store's S3 key (<...>/store) for its cold regions; None = the one history-sync copied (its SOURCE
+    # file), else the newest under history/build/ with the same build id.
+    history_store_key: str | None = None
 
     # /v1/search
     workers: int = Field(0, ge=0)  # scan processes; 0 = one per CPU

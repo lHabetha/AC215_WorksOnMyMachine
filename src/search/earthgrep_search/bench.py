@@ -33,7 +33,7 @@ from earthgrep_search.sites import cell_centres, make_sites
 
 def random_cells(build: Build, region: int, n: int, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
     """n random (int8 vectors [n, 64], cell ids [n]) of one region, uniform over its cells."""
-    raw = np.memmap(build.path / f"{build.regions[region]}.bin", dtype=np.uint8, mode="r")
+    raw = np.memmap(build.bin(region), dtype=np.uint8, mode="r")
     cum = np.cumsum(build.counts[region])
     vecs, ids = [], []
     for r in np.sort(rng.choice(int(cum[-1]), n, replace=False)):

@@ -46,12 +46,18 @@ EARTHGREP_STORE='$EARTHGREP_STORE'
 EARTHGREP_LAYER='l40-${EARTHGREP_CURRENT_YEAR}'
 AWS_REGION='$AWS_REGION'
 ENV
+# S3 sources of the index and the change store (hot/cold tiers, docs/hot-cold-tiers.md)
+grep -E '^EARTHGREP_[A-Z_]+=' "$DIR/repo/infra/aws/search/sources.env" >>"$TMP" || true
 mv "$TMP" "$DIR/repo/.env"   # compose reads .env from the project directory
 
 mkdir -p /mnt/index/.remote /mnt/index/.scopes
 # the search image runs as uid 10001 and writes the S3 mirror (.remote) and polygon masks + extents (.scopes) here
 chown 10001 /mnt/index/.remote /mnt/index/.scopes
 cd "$DIR/repo"
+# The boot-time sync scripts from this checkout (hot/cold tiers: they skip the cold countries' files,
+# docs/hot-cold-tiers.md)
+install -m 755 infra/aws/search/vm/index-sync.sh "$EG/index-sync.sh"
+if [ -f /etc/systemd/system/history-sync.service ]; then bash infra/aws/search/vm/history-sync.sh --no-start; fi
 docker compose build -q search
 docker compose up -d --remove-orphans
 # The gate's nginx config is a bind-mounted template, rendered only when the container starts; compose does not see a

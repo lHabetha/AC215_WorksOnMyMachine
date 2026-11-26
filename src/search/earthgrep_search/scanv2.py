@@ -109,12 +109,17 @@ def _rows(mask_dir: Path, region: str) -> np.ndarray:
 
 
 def scan_scope(
-    work: np.ndarray, Q: np.ndarray, top: int, chunk_rows: int, source: tuple[str, tuple[str, ...], str | None]
+    work: np.ndarray,
+    Q: np.ndarray,
+    top: int,
+    chunk_rows: int,
+    source: tuple[str, tuple[str, ...], tuple[str, ...], str | None],
 ) -> list[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]]:
     """index.scan for v2 work rows. Q [m, 64] float32 (any length: LR passes its weights). source = (build path,
-    regions, mask dir or None). Returns per query (scores, cell ids, region index, vector byte offset), best first."""
-    path, regions, mask_dir = source
-    init_worker(path, regions)
+    each region's .bin, region names, mask dir or None). Returns per query (scores, cell ids, region index, vector
+    byte offset), best first."""
+    path, files, regions, mask_dir = source
+    init_worker(path, files)
     mdir = Path(mask_dir) if mask_dir else None
     m = len(Q)
     best = [(np.empty(0, np.float32), np.empty((0, 3), np.int64)) for _ in range(m)]  # loc: region, vec off, id off
@@ -173,7 +178,8 @@ def run_scope(
     Q = np.ascontiguousarray(np.atleast_2d(Q), dtype=np.float32)
     per_part = max(1024, min(scanner.chunk_rows, -(-p.cells // (scanner.processes * 4))))
     parts = split(scope_pieces(scanner.build, p, scope, per_part), scanner.processes)
-    source = (str(scanner.build.path), scanner.build.regions, str(scope.mask_dir) if scope.mask_dir else None)
+    b = scanner.build
+    source = (str(b.path), scanner.source[1], b.regions, str(scope.mask_dir) if scope.mask_dir else None)
     if scanner.pool is None:
         outs = [scan_scope(w, Q, top, scanner.chunk_rows, source) for w in parts]
     else:
@@ -188,7 +194,7 @@ def read_vectors(build: Build, regions: np.ndarray, offsets: np.ndarray) -> np.n
     out = np.empty((len(offsets), DIM), np.int8)
     for r in np.unique(regions).tolist():
         sel = np.flatnonzero(regions == r)
-        mm = np.memmap(build.path / f"{build.regions[r]}.bin", dtype=np.uint8, mode="r")
+        mm = np.memmap(build.bin(r), dtype=np.uint8, mode="r")
         out[sel] = mm[np.asarray(offsets)[sel][:, None] + np.arange(DIM)].view(np.int8)
     return out
 
