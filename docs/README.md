@@ -4,6 +4,7 @@
 
 | doc | what it is | read it when |
 |---|---|---|
+| [`ms5/recluster.md`](ms5/recluster.md) | the full recluster of Nov 2026 (retraining at world scale with a quality gate): steps, gate, outputs, disk, cost | you check on the recluster or write MS5 |
 | [`ms3/`](ms3/) | MS3 entry point: what changed since MS2, rubric map, how to reproduce, deploy and call the API | you want to grade or present MS3 |
 | [`ms2/`](ms2/) | MS2 runbook and submission material: [`README.md`](ms2/README.md) (what runs, how to run it), [`ground-truth.md`](ms2/ground-truth.md) (the whole MVP in one file, incl. a repository tour), [`overview.pdf`](ms2/overview.pdf) (4-page summary), [`ci.md`](ms2/ci.md) (CI/CD) | you want to run or grade MS2 |
 | [`agent/`](agent/) | search agent v2 (being built): [`README.md`](agent/README.md) (how a message runs, where the code lives, how to run it), [`multiyear.md`](agent/multiyear.md) (proposal: years and change queries in v2), [`CONTRACTS.md`](agent/CONTRACTS.md) (binding interfaces), [`experiment-log.md`](agent/experiment-log.md) (every change to the loop and what it did to the benchmark: precision, recall, time, cost) | you work on the agent, its tools or `/app2` |
