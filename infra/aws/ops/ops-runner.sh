@@ -46,7 +46,7 @@ allowed() {
   local n='^[1-8]$'
   case "$*" in
     "deploy dev" | "deploy status" | "deploy refresh" | "deploy keycheck" | "deploy k8s-install" | "deploy k8s-status" | \
-      "deploy to-k8s dev" | "deploy to-compose dev") return 0 ;;
+      "deploy to-k8s dev" | "deploy to-compose dev" | "search-health") return 0 ;;
   esac
   [ "$1 ${2:-}" = "deploy dev" ] && [ $# = 3 ] && [[ $3 =~ ^[0-9a-f]{40}$ ]] && return 0
   [ "$1 ${2:-} ${3:-}" = "deploy k8s-scale api" ] && [ $# = 4 ] && [[ $4 =~ $n ]] && return 0
@@ -54,7 +54,8 @@ allowed() {
   [ "$1" = confirm-email ] && [ $# = 3 ] && [[ $2 =~ ^(dev|app)$ && $3 =~ ^[a-z0-9._+-]+-probe@earthgrep\.local$ ]] && return 0
   return 1
 }
-script_for() { case $1 in deploy) echo infra/aws/app/deploy.sh ;; confirm-email) echo infra/aws/app/confirm-email.sh ;; esac; }
+script_for() { case $1 in deploy) echo infra/aws/app/deploy.sh ;; confirm-email) echo infra/aws/app/confirm-email.sh ;;
+  search-health) echo infra/aws/app/search-health.sh ;; esac; }
 
 # status <step> <state> <commit> <command> <rc> <started> [log file]: the step's JSON, redacted, to S3
 status() {
