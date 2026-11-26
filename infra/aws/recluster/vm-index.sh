@@ -62,7 +62,9 @@ log "recluster start: year $YEAR, $T CPUs, $MEMGB GB RAM, commit ${COMMIT:0:7}"
 
 # --- regions: the live build's file minus RO/GR, plus the 8 added countries --------------------------------------------
 REGIONS=$N/regions/regions.parquet
-aws s3 cp --only-show-errors "$PREFIX/regions-old.parquet" $N/regions/old.parquet || fail "regions-old download failed"
+# The live build's own file (copied by hand on 26 Nov from the test bucket's worldtest/, which expires after 60 days).
+# No rebuild from geoBoundaries: their current release renamed regions (Argentina) and moved outlines since 26 Oct.
+aws s3 cp --only-show-errors "$PREFIX/regions-old.parquet" $N/regions/old.parquet || fail "no regions-old.parquet"
 (cd $N/repo && $UV run --frozen --no-dev python -u infra/aws/recluster/regions.py $N/regions/old.parquet $REGIONS \
   --cache-dir $N/cache) >>$OUT/run.log 2>&1 || fail "regions failed"
 aws s3 cp --only-show-errors $REGIONS "$PREFIX/regions.parquet" || fail "regions upload failed"

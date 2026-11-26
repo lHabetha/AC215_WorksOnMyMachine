@@ -2,7 +2,7 @@
 # Recluster step 10: the new 40 m + 320 m cluster index of all served regions for one year. Runs ON the data box,
 # started by runner.sh once go/10-index is on main (its line = this script's arguments):
 #   10-index.sh [--year 2025] [--hours 20] [--types "i4i.32xlarge i7ie.24xlarge i4i.16xlarge"]
-# Steps: the live build's regions.parquet (test bucket worldbuild/) -> s3://<data>/history/recluster/<year>-v1/
+# Steps: needs the live build's regions.parquet at s3://<data>/history/recluster/<year>-v1/regions-old.parquet (copied by hand);
 # regions-old.parquet; code at the runner's commit -> code.tgz there; start one eg-history-build VM (role may read
 # index/ and write history/ only; shutdown = terminate) with vm-index.sh as user data; wait for DONE/FAILED and print
 # progress. Writes only under history/recluster/. Idempotent: a finished run (DONE) is not started again.
@@ -10,7 +10,6 @@ set -euo pipefail
 export AWS_REGION=${AWS_REGION:-us-west-2} AWS_PAGER=""
 ACCOUNT=094028239533
 BUCKET=earthgrep-data-$ACCOUNT-usw2
-TEST=s3://earthgrep-test-$ACCOUNT-usw2/worldbuild
 AZ=us-west-2b
 SRC=${RC_SRC:-$(cd "$(dirname "$0")/../../.." && pwd)}
 COMMIT=${RC_COMMIT:-unknown}
@@ -25,19 +24,22 @@ while [ $# -gt 0 ]; do
   shift
 done
 PREFIX=s3://$BUCKET/history/recluster/$YEAR-v1
-log() { echo "$(date -u +%FT%TZ) [rc-10-index] $*"; }
-exec 9>/run/eg-rc-10-index.lock
+log() { echo "$(date -u +%FT%TZ) [rc-${STEP:-10-index}] $*"; }
+exec 9>/run/eg-rc-${STEP:-10-index}.lock
 flock -n 9 || { log "already running"; exit 1; }
 
 if aws s3 ls "$PREFIX/DONE" >/dev/null 2>&1; then log "already done: $PREFIX"; exit 0; fi
 aws s3 rm --quiet "$PREFIX/FAILED" 2>/dev/null || true   # a retry (needs s3:DeleteObject; harmless without)
 
 # --- inputs ---------------------------------------------------------------------------------------------------------
-if ! aws s3 cp --only-show-errors "$TEST/regions.parquet" "$PREFIX/regions-old.parquet"; then
-  log "no $TEST/regions.parquet; looking for it"
-  aws s3 ls "$TEST/" || true
-  exit 1
-fi
+# The live build's regions file: s3://<test>/worldtest/regions.parquet (26 Oct), copied by hand into $PREFIX on 26 Nov
+# (the data box may read only worldbuild/ in the test bucket).
+for i in $(seq 72); do   # up to 6 h, so the step can be merged before the copy
+  aws s3 ls "$PREFIX/regions-old.parquet" >/dev/null 2>&1 && break
+  [ "$i" = 1 ] && log "waiting for $PREFIX/regions-old.parquet"
+  [ "$i" = 72 ] && { log "no $PREFIX/regions-old.parquet after 6 h"; exit 1; }
+  sleep 300
+done
 TMP=$(mktemp -d)
 tar -czf "$TMP/code.tgz" -C "$SRC" pyproject.toml uv.lock .python-version src infra/aws/recluster
 aws s3 cp --only-show-errors "$TMP/code.tgz" "$PREFIX/code.tgz"
