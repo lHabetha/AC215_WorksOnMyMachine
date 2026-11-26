@@ -38,8 +38,12 @@ aws s3 rm --quiet "$PREFIX/FAILED" 2>/dev/null || true   # a retry (needs s3:Del
 # --- inputs ---------------------------------------------------------------------------------------------------------
 # The live build's regions file: s3://<test>/worldtest/regions.parquet (26 Oct), copied by hand into $PREFIX on 26 Nov
 # (the data box may read only worldbuild/ in the test bucket).
+TMPR=$(mktemp)
 if [ -n "$FROM" ] && ! aws s3 ls "$PREFIX/regions-old.parquet" >/dev/null 2>&1; then
-  aws s3 cp --only-show-errors "$FROM" "$PREFIX/regions-old.parquet" && log "regions-old.parquet <- $FROM"
+  # Down and up again: an S3-to-S3 copy also reads the object's tags, which the data box role may not.
+  aws s3 cp --only-show-errors "$FROM" "$TMPR" && aws s3 cp --only-show-errors "$TMPR" "$PREFIX/regions-old.parquet" &&
+    log "regions-old.parquet <- $FROM"
+  rm -f "$TMPR"
 fi
 for i in $(seq 72); do   # up to 6 h, so the step can be merged before the copy
   aws s3 ls "$PREFIX/regions-old.parquet" >/dev/null 2>&1 && break

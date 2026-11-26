@@ -13,17 +13,35 @@ COMMIT=@COMMIT@
 shutdown -h +$((HOURS * 60)) "recluster watchdog"
 
 apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -yq mdadm xfsprogs nvme-cli jq sysstat
-DEVS=$(nvme list -o json 2>/dev/null | jq -r '.Devices[] | select(.ModelNumber | test("Instance Storage")) | .DevicePath')
-DEV=""
-if [ -n "$DEVS" ]; then
-  if [ "$(echo "$DEVS" | wc -l)" -gt 1 ]; then
-    # shellcheck disable=SC2086  # one word per device
-    mdadm --create /dev/md0 --level=0 --raid-devices="$(echo "$DEVS" | wc -l)" $DEVS --run && DEV=/dev/md0
-  else
-    DEV=$DEVS
+# Instance-store NVMe as one RAID0 at /mnt/nvme. On 26 Nov the old `nvme list -o json` way left both i4i.32xlarge VMs
+# without RAID (9 NVMe devices in lsblk, no md0), so they ran on the 400 GB root disk and the store filled it; the
+# i4i.8xlarge got its RAID. Now: lsblk's model, wait until the device count is stable, retry mdadm, log every step.
+nvme_setup() {
+  local devs="" n=0 prev=-1 dev
+  for _ in $(seq 36); do   # devices can appear late on the big types
+    devs=$(lsblk -dpno NAME,MODEL | awk '/Instance Storage/{print $1}')
+    n=$(echo "$devs" | grep -c /dev/)
+    [ "$n" -gt 0 ] && [ "$n" = "$prev" ] && break
+    prev=$n
+    sleep 5
+  done
+  echo "instance-store devices: $n: $(echo $devs)"
+  [ "$n" -gt 0 ] || return 1
+  dev=$devs
+  if [ "$n" -gt 1 ]; then
+    for _ in 1 2 3; do
+      # shellcheck disable=SC2086  # one word per device
+      mdadm --create /dev/md0 --level=0 --raid-devices="$n" $devs --run --force && break
+      mdadm --stop /dev/md0 2>/dev/null
+      sleep 10
+    done
+    [ -b /dev/md0 ] || return 1
+    dev=/dev/md0
   fi
-  [ -n "$DEV" ] && mkfs.xfs -f "$DEV" && mkdir -p /mnt/nvme && mount -o noatime "$DEV" /mnt/nvme
-fi
+  mkfs.xfs -f -K "$dev" && mkdir -p /mnt/nvme && mount -o noatime "$dev" /mnt/nvme
+}
+DEVS=$(lsblk -dpno NAME,MODEL | awk '/Instance Storage/{print $1}' | tr '\n' ' ')
+nvme_setup 2>&1 | tee /var/log/eg-nvme.log
 N=/work
 [ -d /mnt/nvme ] && N=/mnt/nvme
 OUT=$N/out
@@ -40,7 +58,7 @@ for _ in 1 2 3 4 5; do snap install aws-cli --classic && break; sleep 10; done
 command -v aws >/dev/null || { echo "no aws cli"; shutdown -h now; exit 1; }
 # Every type we start has instance-store NVMe; without it the job would run on the 400 GB root disk and fill it.
 mountpoint -q /mnt/nvme || fail "no instance-store NVMe mounted at /mnt/nvme (devices: ${DEVS:-none})"
-log "disk $N: $(df -h --output=size,avail $N | tail -1)"
+log "disk $N: $(df -h --output=size,avail $N | tail -1); $(tail -2 /var/log/eg-nvme.log | tr '\n' ' ')"
 aws configure set default.s3.max_concurrent_requests 64
 aws s3 cp --only-show-errors "$PREFIX/code.tgz" $N/code.tgz || fail "code.tgz download failed"
 tar -xzf $N/code.tgz -C $N/repo || fail "code.tgz unpack failed"
