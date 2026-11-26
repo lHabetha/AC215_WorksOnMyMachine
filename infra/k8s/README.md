@@ -129,6 +129,7 @@ Now it is a liveness probe once a minute, with no readiness probe (the workers h
 
 - **Deploy on merge.** A job on every merge to main that runs `deploy.sh dev <sha>`. Either a GitHub Actions job with an
   AWS role through OIDC (needs a Pulumi role, and GitHub minutes after 1 Dec), or a runner on an AWS box that watches
-  main, like the recluster runner. Nothing here needs to change for either.
+  main: the ops runner ([`infra/aws/ops/go/README.md`](../aws/ops/go/README.md)) already runs merged `deploy dev`
+  steps, so a merge hook there is small. Nothing here needs to change for either.
 - **app.earthgrep.com on Kubernetes**: `to-k8s app` once dev has run there for a while (the overlay exists).
 - **Autoscaling on queue length** (KEDA), and a node autoscaler if we ever add VMs.
