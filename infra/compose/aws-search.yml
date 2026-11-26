@@ -29,6 +29,7 @@ services:
       # vm/deploy-search.sh; hot/cold tiers: docs/hot-cold-tiers.md)
       EARTHGREP_INDEX_PREFIXES: "${EARTHGREP_INDEX_PREFIXES:-index}"
       EARTHGREP_HISTORY_STORE_KEY: "${EARTHGREP_HISTORY_STORE_KEY:-}"
+      EARTHGREP_COLD_FROM_S3: "${EARTHGREP_COLD_FROM_S3:-0}"
       AWS_REGION: "${AWS_REGION:?}"
     volumes: ["/mnt/index:/mnt/index"]
     ports: !override ["127.0.0.1:9201:9200"]
