@@ -15,6 +15,7 @@ Allowed first lines (anything else is refused):
 | `deploy to-k8s dev` / `deploy to-compose dev` | move dev between compose and Kubernetes |
 | `deploy k8s-scale api <1-8>` / `deploy k8s-scale agents <1-8 or auto>` | scale by hand |
 | `confirm-email <dev or app> <name>-probe@earthgrep.local` | mark a probe test account's email as confirmed |
+| `search-health` | `infra/aws/app/search-health.sh`: the search box's /health (cold regions, S3 mirror) and two small test searches (cold CA-QB, hot US-RI) with their S3 stats; read only |
 
 Not allowed here: `deploy.sh release` / `rollback` (app.earthgrep.com, and release pushes a git tag), Pulumi, IAM,
 anything that deletes data. Those stay with Linus.
