@@ -47,7 +47,7 @@ EARTHGREP_LAYER='l40-${EARTHGREP_CURRENT_YEAR}'
 AWS_REGION='$AWS_REGION'
 ENV
 # S3 sources of the index and the change store (hot/cold tiers, docs/hot-cold-tiers.md)
-grep -E '^EARTHGREP_[A-Z_]+=' "$DIR/repo/infra/aws/search/sources.env" >>"$TMP" || true
+grep -E '^EARTHGREP_[A-Z0-9_]+=' "$DIR/repo/infra/aws/search/sources.env" >>"$TMP" || true
 mv "$TMP" "$DIR/repo/.env"   # compose reads .env from the project directory
 
 mkdir -p /mnt/index/.remote /mnt/index/.scopes
