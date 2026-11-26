@@ -31,16 +31,19 @@ def call(path, body=None):
     with urllib.request.urlopen(req, timeout=300) as r:
         return json.loads(r.read())
 h = call("/health")
-print("health:", json.dumps({k: h.get(k) for k in ("status", "layer", "build_id", "cold_regions", "mirror")}))
+print("health:", json.dumps({k: h.get(k) for k in ("status", "build_id", "cold_regions", "remote_layers")}))
+print("mirror:", json.dumps({k: (h.get("mirror") or {}).get(k) for k in ("used_gb", "max_gb", "free_gb")}))
 hist = h.get("history") or {}
 print("history:", json.dumps({k: hist.get(k) for k in ("build_id", "cold_regions", "loaded") if k in hist}))
 for region in ("CA-QB", "US-RI"):
     v = [random.gauss(0, 1) for _ in range(64)]
     t = time.time()
-    r = call("/v1/search", {"vector": v, "regions": [region], "k_sites": 5, "min_cells": 0, "scan_fraction": 0.001})
+    # the v2 body (scan_rule): its stats name the cold regions (hot/cold code, #298); an older search build lacks the key
+    r = call("/v1/search", {"vector": v, "regions": [region], "k_sites": 5, "scan_rule": "base", "return_cells": True})
     st = r.get("stats", {})
-    keep = ("regions", "cells_scanned", "s3_requests", "s3_bytes", "fetch_ms", "cold_regions")
-    print(f"search {region}: {round(time.time() - t, 1)} s", json.dumps({k: st[k] for k in keep if k in st}))
+    keep = ("regions", "cells_scanned", "s3_requests", "s3_bytes", "cold_regions")
+    out = {k: st[k] for k in keep if k in st} | {"has_cold_key": "cold_regions" in st}
+    print(f"search {region}: {round(time.time() - t, 1)} s", json.dumps(out))
 PY
 VM
 
