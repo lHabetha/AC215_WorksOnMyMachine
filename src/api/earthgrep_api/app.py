@@ -8,7 +8,7 @@ import asyncio
 import re
 import time
 import uuid
-from collections.abc import AsyncGenerator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable, Coroutine
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -26,8 +26,9 @@ from earthgrep.chats import ChatStore
 from earthgrep.regions import us_states
 from earthgrep.runlog import get_logger
 from earthgrep_api import accounts as acc
+from earthgrep_api import agent_api, errors, mail, ratelimit
+from earthgrep_api import apikeys as ak
 from earthgrep_api import chats as ch
-from earthgrep_api import errors, mail, ratelimit
 from earthgrep_api.errors import ApiError
 from earthgrep_api.models import (
     ChatDetail,
@@ -35,6 +36,7 @@ from earthgrep_api.models import (
     ChatRename,
     ChatSummary,
     ConceptList,
+    EmailVerify,
     ErrorResponse,
     Health,
     InviteAccept,
@@ -60,7 +62,15 @@ from earthgrep_api.models import (
     UserList,
     UserUpdate,
 )
-from earthgrep_api.session import Caller, SessionCodec, client_ip, current_caller, require_admin, require_session
+from earthgrep_api.session import (
+    Caller,
+    SessionCodec,
+    client_ip,
+    current_caller,
+    require_admin,
+    require_login,
+    require_session,
+)
 from earthgrep_api.settings import ApiSettings
 
 log = get_logger("api")
@@ -70,6 +80,7 @@ REPLAYS_PER_HOUR = 120  # POST /jobs/{id}/replay per user: Postgres reads and im
 ERR = {"model": ErrorResponse, "description": "Error"}
 ClientHeader = Annotated[str, Header(alias="X-Earthgrep-Client", examples=["web/1"])]
 LoggedIn = Annotated[Caller, Depends(require_session)]
+SignedIn = Annotated[Caller, Depends(require_login)]  # email may be unverified: only for "send the link again"
 Admin = Annotated[Caller, Depends(require_admin)]
 
 # MS2: the agent finds its own examples, so there is no fixed concept list (frontend contract 1 predates the agent).
@@ -110,7 +121,7 @@ class SearchProbe:
 
 
 def user_info(u: acc.User) -> UserInfo:
-    keys = ("id", "email", "name", "role", "status", "created_at", "last_login_at")
+    keys = ("id", "email", "name", "role", "status", "created_at", "last_login_at", "email_verified")
     return UserInfo.model_validate({k: getattr(u, k) for k in keys})
 
 
@@ -129,6 +140,7 @@ def create_app(
     accounts: acc.AccountStore | None = None,
     chats: ChatStore | None = None,
     mailer: mail.Mailer | None = None,
+    api_keys: ak.ApiKeyStore | None = None,
 ) -> FastAPI:
     """`redis`, `enqueue`, `http`, `accounts`, `chats` and `mailer` are injectable for tests; by default they come from
     the settings (accounts and chats: Postgres at DATABASE_URL; without one nobody can log in, chats stay in memory)."""
@@ -154,6 +166,8 @@ def create_app(
             pg = acc.PgAccounts(settings.database_url)
             await pg.open()  # the pool connects lazily after the first connection: a DB outage fails logins only
             set_accounts(pg)
+            if api_keys is None:
+                v1.state.api_keys = ak.PgApiKeys(pg.pool)
         own_chats = chats is None
         v1.state.chats = chats or await ch.open_store(settings.database_url)
         yield
@@ -181,6 +195,7 @@ def create_app(
         a.state.sessions = SessionCodec(settings)
         a.state.accounts, a.state.users = None, None
     v1.state.chats = chats
+    v1.state.api_keys = api_keys if api_keys is not None else (ak.MemoryApiKeys() if accounts is not None else None)
 
     def set_accounts(store: acc.AccountStore) -> None:
         cache = acc.UserCache(store)
@@ -321,7 +336,8 @@ def create_app(
         responses={**login_responses, 403: ERR, 409: ERR},
     )
     async def signup(body: SignupCreate, request: Request, x_earthgrep_client: ClientHeader) -> Response:
-        """Make an account with an email and a password and log in. No verification."""
+        """Make an account with an email and a password and log in. The account gets a verify link by mail and can't
+        use the app until it is opened (403 email_unverified), unless EARTHGREP_EMAIL_VERIFICATION=false."""
         s = v1.state.settings
         if not s.signup_open:
             raise ApiError(403, "forbidden", "Accounts are by invitation right now.")
@@ -332,12 +348,78 @@ def create_app(
         pw = await asyncio.to_thread(acc.hash_password, body.password)
         name = acc.normalize_email(body.email).split("@")[0][:100]
         try:
-            user = await st.create_user(email=body.email, name=name, password_hash=pw, role="member")
+            user = await st.create_user(
+                email=body.email, name=name, password_hash=pw, role="member", verified=not s.email_verification
+            )
         except acc.EmailTaken as e:
             raise ApiError(409, "conflict", "This email has an account already. Log in instead.") from e
         assert user is not None
-        log.info("signup", extra={"user_id": user.id})
+        log.info("signup", extra={"user_id": user.id, "verified": user.email_verified})
+        if not user.email_verified:
+            in_background(mail_verify(user))
         return await logged_in(user)
+
+    def in_background(work: Coroutine[Any, Any, None]) -> None:
+        """Run a mail send after the answer went out (the loop keeps only weak references to tasks)."""
+        task = asyncio.create_task(work)
+        mailing.add(task)
+        task.add_done_callback(mailing.discard)
+
+    def verify_limit_key(user: acc.User) -> str:
+        return f"rl:verify:{user.id}"
+
+    async def mail_verify(user: acc.User, counted: bool = False) -> None:
+        """Mail the verify link. counted: the caller already counted it against verify_mails_per_hour."""
+        try:
+            s = v1.state.settings
+            if not counted:
+                await ratelimit.hit(r, verify_limit_key(user), s.verify_mails_per_hour, 3600)
+            link = f"{s.public_url.rstrip('/')}/verify/{v1.state.sessions.verify_token(user)}"
+            await mailer.send_verify(user.email, link)
+            log.info("verify link mailed", extra={"user_id": user.id})
+        except Exception as e:  # nobody is waiting for this any more: the log is the only place it can show
+            log.error("verify mail failed", extra={"user_id": user.id, "error": repr(e)})
+
+    @v1.post(
+        "/session/verify",
+        operation_id="verifyEmail",
+        status_code=204,
+        openapi_extra={"security": []},
+        responses={204: {"description": "The email is verified"}, 404: ERR, 422: ERR, 429: ERR},
+    )
+    async def verify_email(body: EmailVerify, request: Request, x_earthgrep_client: ClientHeader) -> Response:
+        """Open a mailed verify link: the account's email counts as verified. Needs no session, and opening the link
+        again does no harm. Does not log in (the link works for 7 days and may sit in a shared inbox)."""
+        await login_rate_limit(request)
+        st = store_()
+        got = v1.state.sessions.read_verify_token(body.token)
+        user = await st.by_id(got[0]) if got else None
+        if got is None or user is None or user.email != got[1]:
+            raise ApiError(404, "not_found", "This link is not valid any more. Sign in to get a new one.")
+        if not user.email_verified:
+            user = await st.update_user(user.id, email_verified=True)
+            assert user is not None
+            log.info("email verified", extra={"user_id": user.id})
+        v1.state.users.put(user)
+        return Response(status_code=204)
+
+    @v1.post(
+        "/session/verify/resend",
+        operation_id="resendVerifyEmail",
+        status_code=204,
+        responses={
+            204: {"description": "A new verify link is on its way (none if already verified)"},
+            401: ERR,
+            429: ERR,
+        },
+    )
+    async def resend_verify_email(caller: SignedIn, x_earthgrep_client: ClientHeader) -> Response:
+        """Mail the caller a new verify link (rate limited per account)."""
+        if caller.user.email_verified:
+            return Response(status_code=204)
+        await rate_limit(verify_limit_key(caller.user), v1.state.settings.verify_mails_per_hour, 3600)
+        in_background(mail_verify(caller.user, counted=True))
+        return Response(status_code=204)
 
     async def mail_reset(email: str) -> None:
         """Runs after POST /session/forgot answered, so its time says nothing about the email having an account."""
@@ -376,9 +458,7 @@ def create_app(
     async def forgot(body: PasswordForgot, request: Request, x_earthgrep_client: ClientHeader) -> Response:
         """Mail a reset link, valid 2 hours. Same answer whether or not the email has an account."""
         await rate_limit(f"rl:forgot:ip:{client_ip(request)}", v1.state.settings.resets_per_ip_hour, 3600)
-        task = asyncio.create_task(mail_reset(body.email))
-        mailing.add(task)
-        task.add_done_callback(mailing.discard)
+        in_background(mail_reset(body.email))
         return Response(status_code=204)
 
     @v1.delete(
@@ -448,7 +528,8 @@ def create_app(
             except acc.EmailTaken as e:
                 raise ApiError(409, "conflict", "This email has an account already. Log in instead.") from e
         else:
-            user = await st.update_user(inv.user_id or "", password_hash=pw)
+            # The link reached the person (mailed, or sent by an admin): that proves the email too.
+            user = await st.update_user(inv.user_id or "", password_hash=pw, email_verified=True)
         if user is None or user.status != "active":
             raise ApiError(403, "forbidden", "This account is disabled. Ask an admin.")
         log.info("invite used", extra={"kind": inv.kind, "user_id": user.id})
@@ -463,12 +544,21 @@ def create_app(
     async def update_user(user_id: str, body: UserUpdate, caller: Admin, x_earthgrep_client: ClientHeader) -> UserInfo:
         if user_id == caller.user_id and (body.status == "disabled" or body.role == "member"):
             raise ApiError(409, "conflict", "You can't disable or demote yourself. Ask another admin.")
-        user = await store_().update_user(user_id, role=body.role, status=body.status)
+        user = await store_().update_user(
+            user_id, role=body.role, status=body.status, email_verified=body.email_verified
+        )
         if user is None:
             raise ApiError(404, "not_found", "No such user.")
         v1.state.users.put(user)
         log.info(
-            "user updated", extra={"user_id": user_id, "by": caller.user_id, "role": body.role, "status": body.status}
+            "user updated",
+            extra={
+                "user_id": user_id,
+                "by": caller.user_id,
+                "role": body.role,
+                "status": body.status,
+                "email_verified": body.email_verified,
+            },
         )
         return user_info(user)
 
@@ -758,6 +848,13 @@ def create_app(
         name = re.sub(r"[^A-Za-z0-9._-]", "_", f.name)[:120] or "earthgrep"
         headers = file_headers | {"Content-Disposition": f'attachment; filename="{name}"'}
         return Response(content, media_type=f.media_type, headers=headers)
+
+    def api_keys_() -> ak.ApiKeyStore:
+        if v1.state.api_keys is None:
+            raise ApiError(503, "accounts_unavailable", "Accounts are not available right now. Try again later.")
+        return v1.state.api_keys
+
+    agent_api.install(v1, settings=settings, redis=r, enqueue=do_enqueue, keys=api_keys_, chats=chats_)
 
     @v1.api_route("/{path:path}", methods=["GET", "POST", "DELETE", "PUT", "PATCH"], include_in_schema=False)
     async def unknown(path: str) -> Response:

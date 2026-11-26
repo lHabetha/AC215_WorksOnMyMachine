@@ -1,9 +1,11 @@
 """User accounts in Postgres (migration 0003_users.sql): users and invite/reset links, plus a short in-process cache
 so the login check on every request does not hit the database.
 
-Anyone can make an account with an email and a password (POST /session/signup, no verification). An admin can also
-make a link (POST /invites) and send it themselves; the person sets their password on it. A reset link is the same
-thing for an existing account, and POST /session/forgot mails one. The first admin is created on an empty users table
+Anyone can make an account with an email and a password (POST /session/signup). It is mailed a verify link, and until
+the link is opened (POST /session/verify) the account can sign in but not use the app (session.require_session).
+Accounts made any other way count as verified. An admin can also make a link (POST /invites) and send it themselves;
+the person sets their password on it. A reset link is the same thing for an existing account, and POST
+/session/forgot mails one. The first admin is created on an empty users table
 with the old shared password (POST /session/setup). The user id is on every job and query_runs row, so cost can be
 added up per user."""
 
@@ -23,6 +25,7 @@ from asyncpg.exceptions import InterfaceError, PostgresConnectionError
 DB_CONNECTION_ERRORS: tuple[type[Exception], ...] = (PostgresConnectionError, InterfaceError)
 INVITE_TTL = timedelta(days=7)
 RESET_TTL = timedelta(hours=2)  # a mailed reset link (mail.py says the same)
+VERIFY_TTL = timedelta(days=7)  # a mailed verify link (mail.py says the same)
 _hasher = PasswordHasher()
 _DUMMY_HASH = _hasher.hash("not a password")  # verified against when the email is unknown: same time either way
 
@@ -37,7 +40,12 @@ class User:
     session_version: int
     created_at: datetime
     last_login_at: datetime | None = None
+    email_verified_at: datetime | None = None  # None: signed up, verify link not opened yet (migration 0014)
     password_hash: str = field(default="", repr=False)
+
+    @property
+    def email_verified(self) -> bool:
+        return self.email_verified_at is not None
 
 
 @dataclass(frozen=True)
@@ -89,15 +97,30 @@ class AccountStore(Protocol):
     async def by_email(self, email: str) -> User | None: ...
     async def list_users(self) -> list[User]: ...
     async def create_user(
-        self, *, email: str, name: str, password_hash: str, role: str, only_if_empty: bool = False
+        self,
+        *,
+        email: str,
+        name: str,
+        password_hash: str,
+        role: str,
+        only_if_empty: bool = False,
+        verified: bool = True,
     ) -> User | None:
-        """None when only_if_empty and a user exists already; EmailTaken when the email has an account."""
+        """None when only_if_empty and a user exists already; EmailTaken when the email has an account.
+        verified=False only for open sign-up: the account waits for its verify link."""
         ...
 
     async def update_user(
-        self, user_id: str, *, role: str | None = None, status: str | None = None, password_hash: str | None = None
+        self,
+        user_id: str,
+        *,
+        role: str | None = None,
+        status: str | None = None,
+        password_hash: str | None = None,
+        email_verified: bool | None = None,
     ) -> User | None:
-        """Changing status or password bumps session_version, which signs the user out everywhere."""
+        """Changing status or password bumps session_version, which signs the user out everywhere. email_verified=True
+        keeps an earlier verification time; False makes the account wait for a verify link again."""
         ...
 
     async def touch_login(self, user_id: str) -> None: ...
@@ -108,7 +131,9 @@ class AccountStore(Protocol):
         ...
 
 
-_USER_COLS = "id, email, name, role, status, session_version, created_at, last_login_at, password_hash"
+_USER_COLS = (
+    "id, email, name, role, status, session_version, created_at, last_login_at, email_verified_at, password_hash"
+)
 
 
 def _user(row: Any) -> User | None:
@@ -131,6 +156,11 @@ class PgAccounts:
             self.dsn, min_size=1, max_size=5, timeout=10, command_timeout=10, max_inactive_connection_lifetime=60
         )
 
+    @property
+    def pool(self) -> Any:
+        """The asyncpg pool (open() made it); the API key store shares it."""
+        return self._pool
+
     async def close(self) -> None:
         if self._pool is not None:
             await self._pool.close()
@@ -150,14 +180,22 @@ class PgAccounts:
         return [u for u in map(_user, rows) if u is not None]
 
     async def create_user(
-        self, *, email: str, name: str, password_hash: str, role: str, only_if_empty: bool = False
+        self,
+        *,
+        email: str,
+        name: str,
+        password_hash: str,
+        role: str,
+        only_if_empty: bool = False,
+        verified: bool = True,
     ) -> User | None:
         import asyncpg
 
         guard = "WHERE NOT EXISTS (SELECT 1 FROM users)" if only_if_empty else ""
+        verified_at = "now()" if verified else "NULL"
         sql = (
-            f"INSERT INTO users (id, email, name, password_hash, role) SELECT $1, $2, $3, $4, $5 {guard} "
-            f"RETURNING {_USER_COLS}"
+            "INSERT INTO users (id, email, name, password_hash, role, email_verified_at) "
+            f"SELECT $1, $2, $3, $4, $5, {verified_at} {guard} RETURNING {_USER_COLS}"
         )
         async with self._pool.acquire() as conn, conn.transaction():
             if only_if_empty:  # two first-admin setups at once: the second waits, then sees the first user
@@ -169,18 +207,27 @@ class PgAccounts:
         return _user(row)
 
     async def update_user(
-        self, user_id: str, *, role: str | None = None, status: str | None = None, password_hash: str | None = None
+        self,
+        user_id: str,
+        *,
+        role: str | None = None,
+        status: str | None = None,
+        password_hash: str | None = None,
+        email_verified: bool | None = None,
     ) -> User | None:
         bump = 1 if status is not None or password_hash is not None else 0
         row = await self._pool.fetchrow(
             "UPDATE users SET role = coalesce($2, role), status = coalesce($3, status), "
-            "password_hash = coalesce($4, password_hash), session_version = session_version + $5 "
+            "password_hash = coalesce($4, password_hash), session_version = session_version + $5, "
+            "email_verified_at = CASE WHEN $6::boolean IS NULL THEN email_verified_at "
+            "WHEN $6::boolean THEN coalesce(email_verified_at, now()) ELSE NULL END "
             f"WHERE id = $1 RETURNING {_USER_COLS}",
             user_id,
             role,
             status,
             password_hash,
             bump,
+            email_verified,
         )
         return _user(row)
 
@@ -223,7 +270,9 @@ class UserCache:
 
     async def get(self, user_id: str) -> User | None:
         hit = self._d.get(user_id)
-        if hit and time.monotonic() - hit[0] < self.ttl_s:
+        # Not verified yet: always ask the database, so the link opened on another App VM (or the phone) lets the
+        # waiting browser in at once. Only those few accounts pay the read.
+        if hit and time.monotonic() - hit[0] < self.ttl_s and (hit[1] is None or hit[1].email_verified):
             return hit[1]
         u = await self.store.by_id(user_id)
         if len(self._d) > 10_000:

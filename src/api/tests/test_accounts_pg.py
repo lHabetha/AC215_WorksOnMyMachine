@@ -108,3 +108,31 @@ def test_api_on_postgres(store, tmp_path):
         r = c.post("/api/v1/session", json={"email": "linus@x.io", "password": "a long password"}, headers=h)
         assert r.status_code == 204
         assert len(c.get("/api/v1/users").json()["users"]) == 2
+
+
+async def test_email_verification(store):
+    a = await store.create_user(email="a@x.io", name="A", password_hash="h", role="admin")
+    assert a.email_verified  # every way in but open sign-up counts as verified
+    b = await store.create_user(email="b@x.io", name="B", password_hash="h", role="member", verified=False)
+    assert (b.email_verified_at, b.session_version) == (None, 1)
+    u = await store.update_user(b.id, email_verified=True)
+    first = u.email_verified_at
+    assert first is not None
+    assert u.session_version == 1  # verifying keeps sessions
+    u = await store.update_user(b.id, email_verified=True)
+    assert u.email_verified_at == first  # a second link keeps the first time
+    assert (await store.update_user(b.id, role="admin")).email_verified_at == first
+    assert (await store.update_user(b.id, email_verified=False)).email_verified_at is None
+
+
+async def test_migration_0014_marks_existing_accounts_verified(store):
+    """Accounts from before email verification (email_verified_at NULL) must not be locked out by the migration."""
+    import asyncpg
+
+    old = await store.create_user(email="old@x.io", name="Old", password_hash="h", role="member", verified=False)
+    assert DSN
+    conn = await asyncpg.connect(DSN)
+    await conn.execute("DELETE FROM schema_migrations WHERE name = '0014_email_verified.sql'")
+    await conn.close()
+    assert await db.migrate(DSN) == ["0014_email_verified.sql"]
+    assert (await store.by_id(old.id)).email_verified_at == old.created_at

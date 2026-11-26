@@ -604,3 +604,54 @@ the fly, with nothing hardcoded per kind of thing.
   `was`, `was_not`, `method` or `rank` keeps those of the latest change round (`ChangeInfo.was_year`,
   `method_asked`, `rank_asked`), the same rule in gate G4, and any round that drops a `was` / `was_not` the round
   before had warns that its places were not tested for it.
+
+## D42. Open sign-up verifies the email before the app opens [decision, 26 Nov 2026 (Linus)]
+
+- **What:** `POST /session/signup` still signs the person in, but mails a link (SES, `noreply@earthgrep.com`, one
+  "Confirm my email" button). Until it is opened, `GET /session` says `user.email_verified: false` and every other
+  endpoint answers 403 `email_unverified` (`session.require_session`: the API decides, not the frontend). The
+  sign-in screen shows "Check your inbox" with "Send the link again" (3 mails per account per hour) and goes on by
+  itself once the link was opened, also from another device.
+- **Link:** `/verify/{token}`, an itsdangerous token `{uid, e}` signed with the session secret (own salt), 7 days, no
+  database row. Opening it twice does no harm; it does not log in (it can sit in a shared inbox for days).
+- **Who counts as verified:** every account that existed at migration `0014_email_verified.sql` (incl. the
+  `*-probe@earthgrep.local` test accounts), the first admin, invited accounts, and anyone who used a reset link
+  (the link reached the inbox). Admins can mark an account by hand on `/app/users`. The laptop stack turns it off
+  (`EARTHGREP_EMAIL_VERIFICATION=false`, no SES there).
+- **Rejected:** blocking sign-in itself (the person could not ask for a new link), a database row per link (nothing
+  to revoke: verifying is idempotent).
+
+## D43. API keys: one per account, a hard spend limit, the agent behind a Bearer key [decision, 26 Nov 2026 (Linus)]
+
+Linus: a public API. Each account can make one API key (regenerate replaces it). The key has a hard $2 spend cap,
+the settings show what it has spent, and a call returns the agent's final text plus the results as JSON. The request
+names the agent (`agent`, required; only `default` now, `massachusetts` comes from the Massachusetts thread).
+- The spend stays with the account across regenerations (Linus agreed 26 Nov): a reset per key would give unlimited
+  free spend by regenerating. `api_keys.limit_usd` (default `EARTHGREP_API_KEY_LIMIT_USD` = 2) can be raised per
+  account in the database; no admin screen.
+- The cap is hard: spend comes from the ledger (`llm_calls` of the jobs in `api_key_jobs`), each message runs with
+  `budget_usd` = what is left, and the meter caps every call of that message, checks included (app messages still
+  let a running check finish). One message at a time per key. Below $0.05 left: 402.
+- Async with a short wait: `POST /agent/messages` waits up to `wait_s` (≤ 60 s, under Cloudflare's 100 s cut) and
+  answers 202 while the agent works; `GET /agent/messages/{id}` polls.
+- API messages are ordinary jobs and chats of the account (same queue, limits and chat list), so the app can open
+  them (`app_url`). Details: `docs/api-keys.md`.
+
+## D44. Agents per chat: the search agent and a Massachusetts agent; MassGIS aerials archived on S3 [decision, 26 Nov 2026 (Linus)]
+
+Linus: a second agent that knows Massachusetts in depth, picked "like a model picker" in the composer, and all
+MassGIS aerial years kept in our own S3 (never deleted there).
+- **One agent per chat.** `JobCreate.agent` / `AgentMessageCreate.agent` (`default`, `massachusetts`); the first
+  message fixes it (`chats.agent`, migration `0015_chat_agent.sql`), another agent in that chat is 409
+  `agent_mismatch`. Clients that leave it out get the chat's agent, so old clients keep working. Reason: one history
+  per agent; a switch mid-chat would mix tools and prompts.
+- **Massachusetts agent v1** (`earthgrep_agents.v2.agents`): the same loop and tools plus `massgis_look` (MassGIS
+  aerial photos of up to 4 points, flights 1990–2025, 15–30 cm, from MassGIS's public tile caches) and `parcel_info`
+  (the tax parcel under a point; owner fields are never read). Gate G8 keeps `set_scope` and `set_polygon` inside
+  Massachusetts. Prompt addendum `prompts/massachusetts.md` (DRAFT). What it does with high-res imagery beyond
+  looking is open (Linus decides later).
+- **MassGIS raw archive:** all 10 aerial sets (~0.96 TB JP2/SID) copied server side to
+  `s3://earthgrep-data-094028239533-usw2/massgis/raw/` (STANDARD_IA, `infra/aws/massgis/`). S3 is the durable copy;
+  the search box NVMe gets a copy only after the recluster frees room (`to-nvme.sh`, not started). A `massgis`
+  database on the data box (parcels, assessor, building outlines) is a later step.
+- **Rejected:** a per-message agent switch; copying MassGIS onto the search box now (587 GB free, live index there).

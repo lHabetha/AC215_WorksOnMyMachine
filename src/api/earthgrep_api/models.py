@@ -48,7 +48,8 @@ class _Closed(BaseModel):
 
 class ErrorBody(_Open):
     code: str = Field(
-        description="unauthenticated | invalid_password | not_found | validation_error | rate_limited | "
+        description="unauthenticated | invalid_password | email_unverified | not_found | validation_error | "
+        "rate_limited | "
         "search_unavailable | concept_unknown | region_unknown | llm_unavailable | internal. More may be added; "
         "show unknown codes with their message."
     )
@@ -82,6 +83,7 @@ class UserInfo(_Open):
     status: Literal["active", "disabled"]
     created_at: datetime
     last_login_at: datetime | None = None
+    email_verified: bool = True  # 1.3.11: false = signed up, verify link not opened yet (the app is locked)
 
 
 class SessionFeatures(_Open):
@@ -124,6 +126,10 @@ class PasswordForgot(_Closed):
     email: Email
 
 
+class EmailVerify(_Closed):
+    token: str = Field(min_length=1, max_length=500)  # from the mailed link /verify/{token}
+
+
 class UserList(_Open):
     users: list[UserInfo]
 
@@ -131,6 +137,7 @@ class UserList(_Open):
 class UserUpdate(_Closed):
     role: Role | None = None
     status: Literal["active", "disabled"] | None = None
+    email_verified: bool | None = None  # 1.3.11: an admin marks an email verified (or not) by hand
 
 
 class InviteCreate(_Closed):
@@ -451,3 +458,95 @@ class StepDetail(_Open):
     """A process-panel item's full tool input and output."""
 
     step: Step
+
+
+# ---- API keys and the agent API (1.3.12, earthgrep_api.apikeys, docs/api-keys.md) ---------------------------------
+
+
+class ApiAgent(StrEnum):
+    """Which agent answers an API message: the same names as earthgrep.agent_schemas.AgentName (D44)."""
+
+    default = "default"
+    massachusetts = "massachusetts"
+
+
+class ApiKeyInfo(_Open):
+    """The account's API key, without the key itself (only its first characters)."""
+
+    exists: bool = Field(description="False before the first key and after a delete")
+    prefix: str | None = Field(None, examples=["eg_3q2xY7a"], description="The key's first characters")
+    created_at: datetime | None = None
+    last_used_at: datetime | None = None
+    limit_usd: float = Field(description="Hard cap on what all API messages of the account cost together")
+    spent_usd: float = Field(description="What the account's API messages cost so far (all its keys)")
+    left_usd: float
+
+
+class ApiKeyCreated(ApiKeyInfo):
+    key: str = Field(description="The full key. Shown once: only its hash is stored.")
+
+
+class AgentMessageCreate(_Closed):
+    agent: ApiAgent = Field(
+        description=(
+            "Which agent answers. Required; `default` is the search agent, `massachusetts` the Massachusetts agent. A"
+            " follow-up (chat_id) must name the chat's agent (409 agent_mismatch)."
+        )
+    )
+    text: str = Field(min_length=1, max_length=500, examples=["solar farms in Arizona"])
+    chat_id: UUID | None = Field(None, description="Continue this chat (a follow-up). Omitted: a new chat.")
+    wait_s: int = Field(
+        30, ge=0, le=60, description="Wait up to this long for the answer; 202 with status running if it takes longer"
+    )
+
+
+class AgentResultRow(_Open):
+    """One result of the shown round, as in the JSON export (earthgrep.results_export)."""
+
+    search: str = Field(examples=["s1"])
+    round: int
+    type: str
+    rank: int
+    ref: str = Field(examples=["r1.1"])
+    tier: str = Field(
+        description="sure_yes | likely_yes | unsure | unchecked | likely_no | sure_no (more may be added)"
+    )
+    check_score: float | None = None
+    search_score: float
+    reason: str | None = None
+    instead: str | None = None
+    lon: float
+    lat: float
+    region: str | None = None
+    area_m2: float | None = None
+    resolution_m: int
+    year: int | None = None
+    scope: str | None = None
+
+
+class AgentResults(_Open):
+    attribution: str
+    count: int
+    results: list[AgentResultRow]
+
+
+class AgentKeySpend(_Open):
+    spent_usd: float
+    limit_usd: float
+    left_usd: float
+
+
+class AgentReply(_Open):
+    message_id: str = Field(description="Poll GET /agent/messages/{message_id} while status is queued or running")
+    chat_id: UUID
+    agent: ApiAgent
+    status: JobStatus
+    text: str | None = Field(None, description="The agent's final answer, once done")
+    kind: str | None = Field(None, description="results | reply | question | cant_answer | error | cancelled")
+    reason_code: str | None = None
+    cost_usd: float | None = Field(None, description="What this message cost, once done")
+    search_id: UUID | None = None
+    results: AgentResults | None = Field(None, description="The results of the search the answer is about")
+    app_url: str = Field(description="The chat in the Earthgrep app (map, images, follow-ups)")
+    created_at: datetime
+    key: AgentKeySpend

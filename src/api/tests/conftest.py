@@ -26,7 +26,9 @@ class MemoryAccounts:
     async def list_users(self) -> list[acc.User]:
         return sorted(self.users.values(), key=lambda u: u.created_at)
 
-    async def create_user(self, *, email, name, password_hash, role, only_if_empty=False) -> acc.User | None:
+    async def create_user(
+        self, *, email, name, password_hash, role, only_if_empty=False, verified=True
+    ) -> acc.User | None:
         if only_if_empty and self.users:
             return None
         if await self.by_email(email):
@@ -39,12 +41,15 @@ class MemoryAccounts:
             status="active",
             session_version=1,
             created_at=datetime.now(UTC),
+            email_verified_at=datetime.now(UTC) if verified else None,
             password_hash=password_hash,
         )
         self.users[u.id] = u
         return u
 
-    async def update_user(self, user_id, *, role=None, status=None, password_hash=None) -> acc.User | None:
+    async def update_user(
+        self, user_id, *, role=None, status=None, password_hash=None, email_verified=None
+    ) -> acc.User | None:
         u = self.users.get(user_id)
         if u is None:
             return None
@@ -55,6 +60,13 @@ class MemoryAccounts:
             status=status or u.status,
             password_hash=password_hash or u.password_hash,
             session_version=u.session_version + bump,
+            email_verified_at=(
+                u.email_verified_at
+                if email_verified is None
+                else (u.email_verified_at or datetime.now(UTC))
+                if email_verified
+                else None
+            ),
         )
         self.users[user_id] = u
         return u
@@ -90,6 +102,7 @@ def seeded_accounts() -> MemoryAccounts:
         status="active",
         session_version=1,
         created_at=datetime.now(UTC),
+        email_verified_at=datetime.now(UTC),
         password_hash=acc.hash_password(PASSWORD),
     )
     a.users[u.id] = u

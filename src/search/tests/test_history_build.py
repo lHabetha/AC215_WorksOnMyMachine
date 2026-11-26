@@ -134,3 +134,40 @@ def test_select_missing_cells_and_resume_from_copied_sel(tmp_path, year_layer_wr
     assert (sel / "AA-1.2017").stat().st_mtime_ns == stamp
     assert build.selected_ok(sel, "AA-2", 0.90, YEARS) is not None
     assert not list(sel.glob(".*"))  # no temporary files left
+
+
+def test_build_from_several_layer_roots(tmp_path, year_layer_writer):
+    """--layer-roots (recluster, 26 Nov 2026): a new newest year in one root, the added region's older years in a
+    supplement root, the old regions' older years in index/. Regions are those of the newest year: a region only in
+    the old builds (AA-2, a dropped country) is left out; the added one (AA-3) is joined across its two roots."""
+    rng = np.random.default_rng(3)
+    n = 2000
+    data = {}
+    for ri, name in enumerate(("AA-1", "AA-2", "AA-3")):
+        ids = (np.arange(n, dtype=np.uint64) * 3 + ri * 10_000_000).astype(np.uint64)
+        data[name] = (ids, {y: quantise(unit(rng.normal(size=(n, DIM)))) for y in YEARS})  # every cell changes
+    newest = YEARS[-1]
+    for y in YEARS:
+        old = {r: (data[r][0], data[r][1][y]) for r in ("AA-1", "AA-2")}
+        year_layer_writer(tmp_path, y, old)  # index/: the live builds, every year
+        if y == newest:
+            year_layer_writer(tmp_path / "rc", y, {r: (data[r][0], data[r][1][y]) for r in ("AA-1", "AA-3")})
+        else:
+            year_layer_writer(tmp_path / "supp", y, {"AA-3": (data["AA-3"][0], data["AA-3"][1][y])})
+    out, scratch = tmp_path / "out", tmp_path / "scratch"
+    argv = ["build", str(tmp_path), "--out", str(out), "--scratch", str(scratch), "--coarse", "4", "--fine", "2"]
+    argv += ["--dims", "8", "--sample", "1000", "--workers", "2", "--threads", "2"]
+    argv += ["--layer-roots", "rc/index", "supp/index", "index"]
+    main(argv)
+    st = scratch / "store"
+    m = json.loads((st / "manifest.json").read_text())
+    assert sorted(m["regions"]) == ["AA-1", "AA-3"]
+    assert m["sources"]["roots"] == ["rc/index", "supp/index", "index"]
+    for name in ("AA-1", "AA-3"):
+        ids0, vec = data[name]
+        ids = np.fromfile(st / f"{name}.ids", "<u8")
+        assert len(ids) == n
+        where = np.searchsorted(ids0, ids)
+        for year in YEARS:
+            v = np.fromfile(st / f"{name}.{year}", np.int8).reshape(n, DIM)
+            assert np.array_equal(v, vec[year][where])

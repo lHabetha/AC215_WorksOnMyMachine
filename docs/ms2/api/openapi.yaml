@@ -31,8 +31,14 @@ info:
     Round carries year_from and change (ChangeInfo); RoundData year_from and direction; CantAnswerReason
     year_not_served. CheckResultData captured, and for a change pair before_chip_id, before_chip_url and
     before_captured (chip_id is then the after photo).
+    1.3.11: email verification. Open sign-up mails a verify link; until it is opened the account can sign in but every
+    other endpoint answers 403 email_unverified. POST /session/verify (the link's token), POST /session/verify/resend,
+    UserInfo.email_verified, UserUpdate.email_verified (admin, by hand).
+    1.3.12: API keys and the agent API (docs/api-keys.md): GET/POST/DELETE /api-key (one key per account, with its
+    spend), POST /agent/messages and GET /agent/messages/{message_id} (security apiKey: Authorization Bearer; the
+    final text plus the results as JSON; a hard spend limit per account, $2 by default).
     1.4.0: Agents. JobCreate.agent (AgentName: default, massachusetts), fixed per chat by its first message;
-    another agent in an existing chat is 409 agent_mismatch. ChatSummary.agent.
+    another agent in an existing chat is 409 agent_mismatch. ChatSummary.agent. ApiAgent adds massachusetts.
 servers:
   - url: /api/v1
 security:
@@ -108,7 +114,9 @@ paths:
   /session/signup:
     post:
       operationId: signup
-      description: Make an account with an email and a password and log in. No verification.
+      description: >
+        Make an account with an email and a password and log in. A verify link is mailed (1.3.11); until it is
+        opened, Session.user.email_verified is false and the app's endpoints answer 403 email_unverified.
       security: []
       parameters:
         - $ref: "#/components/parameters/ClientHeader"
@@ -144,6 +152,39 @@ paths:
         "204":
           description: If the email has an account, a reset link is on its way
         "422": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+  /session/verify:
+    post:
+      operationId: verifyEmail
+      description: >
+        1.3.11. Open a mailed verify link (/verify/{token}): the account's email counts as verified. Needs no session,
+        opening it again does no harm, and it does not log in. The link works for 7 days.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EmailVerify" }
+      responses:
+        "204":
+          description: The email is verified
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+  /session/verify/resend:
+    post:
+      operationId: resendVerifyEmail
+      description: >
+        1.3.11. Mail the logged-in (not yet verified) account a new verify link. Rate limited per account; does
+        nothing once the email is verified.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "204":
+          description: A new verify link is on its way (none if already verified)
+        "401": { $ref: "#/components/responses/Error" }
         "429": { $ref: "#/components/responses/Error" }
   /invites:
     post:
@@ -561,12 +602,117 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
+  /api-key:
+    get:
+      operationId: getApiKey
+      description: The account's API key (its first characters only) and what API messages cost so far (1.3.12).
+      responses:
+        "200":
+          description: The key (exists false before the first key and after a delete) and its spend
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiKeyInfo" }
+        "401": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createApiKey
+      description: >
+        Make the account's API key, or replace it: the old key stops at once. One key per account. The full key is
+        in this answer only. The spend stays with the account, so a new key never resets the limit.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "201":
+          description: The new key
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiKeyCreated" }
+        "401": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteApiKey
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "204": { description: The key no longer works }
+        "401": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /agent/messages:
+    post:
+      operationId: createAgentMessage
+      security:
+        - apiKey: []
+      description: >
+        Ask the agent with an API key (Authorization: Bearer eg_...). The message runs like an app message (same chat,
+        map and limits) and waits up to wait_s for the answer: 200 with the final text and the results as JSON, or 202
+        while the agent still works (poll GET /agent/messages/{message_id}). The account's API messages together never
+        cost more than its limit_usd ($2): each message runs on what is left, and below $0.05 left the answer is 402
+        spend_limit_reached. One message at a time per key (409 busy).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AgentMessageCreate" }
+      responses:
+        "200":
+          description: The agent finished within wait_s; its answer and results
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentReply" }
+        "202":
+          description: Still working; poll GET /agent/messages/{message_id}
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentReply" }
+        "401": { $ref: "#/components/responses/Error" }
+        "402": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /agent/messages/{message_id}:
+    get:
+      operationId: getAgentMessage
+      security:
+        - apiKey: []
+      description: An API message of the key's account. 202 while the agent works, 200 with its answer when done.
+      parameters:
+        - name: message_id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: wait_s
+          in: query
+          required: false
+          schema: { type: integer, minimum: 0, maximum: 60, default: 0 }
+      responses:
+        "200":
+          description: Done; the answer and results
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentReply" }
+        "202":
+          description: Still working
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentReply" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
 components:
   securitySchemes:
     sessionCookie:
       type: apiKey
       in: cookie
       name: eg_session
+    apiKey:
+      type: http
+      scheme: bearer
+      description: An account's API key (eg_...), made in the app's settings (POST /api-key). Only /agent/* takes it.
   parameters:
     ClientHeader:
       name: X-Earthgrep-Client
@@ -592,8 +738,8 @@ components:
         code:
           type: string
           description: >
-            unauthenticated | invalid_password | forbidden | conflict | not_found | validation_error | rate_limited |
-            search_unavailable | accounts_unavailable | concept_unknown | region_unknown | llm_unavailable | internal.
+            unauthenticated | invalid_password | email_unverified (1.3.11) | forbidden | conflict | not_found |
+            validation_error | rate_limited | search_unavailable | accounts_unavailable | concept_unknown | region_unknown | llm_unavailable | internal.
             More may be added; show unknown codes with their message.
         message: { type: string }
         retry_after_s: { type: [integer, "null"] }
@@ -671,6 +817,12 @@ components:
       additionalProperties: false
       properties:
         email: { type: string, minLength: 3, maxLength: 254, pattern: "^[^@\\s]+@[^@\\s]+$" }
+    EmailVerify:
+      type: object
+      required: [token]
+      additionalProperties: false
+      properties:
+        token: { type: string, minLength: 1, maxLength: 500 }
     UserInfo:
       type: object
       required: [id, email, name, role, status, created_at]
@@ -682,6 +834,10 @@ components:
         status: { type: string, enum: [active, disabled] }
         created_at: { type: string, format: date-time }
         last_login_at: { type: [string, "null"], format: date-time }
+        email_verified:
+          type: boolean
+          default: true
+          description: 1.3.11. False while a signed-up account has not opened its verify link (the app is locked).
     UserList:
       type: object
       required: [users]
@@ -695,6 +851,7 @@ components:
       properties:
         role: { type: [string, "null"], enum: [admin, member] }
         status: { type: [string, "null"], enum: [active, disabled] }
+        email_verified: { type: [boolean, "null"], description: 1.3.11. An admin marks the email verified or not. }
     InviteCreate:
       type: object
       required: [email]
@@ -2420,3 +2577,275 @@ components:
       - can_search
       - cannot
       description: '`status` of a tool result. Each tool doc (v2/docs/<tool>.md) lists the values it uses.'
+    ApiAgent:
+      type: string
+      enum:
+      - default
+      - massachusetts
+      description: 'Which agent answers an API message: the same names as earthgrep.agent_schemas.AgentName (D44).'
+    ApiKeyInfo:
+      properties:
+        exists:
+          type: boolean
+          description: False before the first key and after a delete
+        prefix:
+          type:
+          - string
+          - 'null'
+          description: The key's first characters
+          examples:
+          - eg_3q2xY7a
+        created_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        last_used_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        limit_usd:
+          type: number
+          description: Hard cap on what all API messages of the account cost together
+        spent_usd:
+          type: number
+          description: What the account's API messages cost so far (all its keys)
+        left_usd:
+          type: number
+      additionalProperties: true
+      type: object
+      required:
+      - exists
+      - limit_usd
+      - spent_usd
+      - left_usd
+      description: The account's API key, without the key itself (only its first characters).
+    ApiKeyCreated:
+      properties:
+        exists:
+          type: boolean
+          description: False before the first key and after a delete
+        prefix:
+          type:
+          - string
+          - 'null'
+          description: The key's first characters
+          examples:
+          - eg_3q2xY7a
+        created_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        last_used_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        limit_usd:
+          type: number
+          description: Hard cap on what all API messages of the account cost together
+        spent_usd:
+          type: number
+          description: What the account's API messages cost so far (all its keys)
+        left_usd:
+          type: number
+        key:
+          type: string
+          description: 'The full key. Shown once: only its hash is stored.'
+      additionalProperties: true
+      type: object
+      required:
+      - exists
+      - limit_usd
+      - spent_usd
+      - left_usd
+      - key
+    AgentMessageCreate:
+      properties:
+        agent:
+          $ref: '#/components/schemas/ApiAgent'
+          description: 'Which agent answers. Required; `default` is the search agent, `massachusetts` the Massachusetts
+            agent. A follow-up (chat_id) must name the chat''s agent (409 agent_mismatch).'
+        text:
+          type: string
+          maxLength: 500
+          minLength: 1
+          examples:
+          - solar farms in Arizona
+        chat_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: 'Continue this chat (a follow-up). Omitted: a new chat.'
+        wait_s:
+          type: integer
+          maximum: 60.0
+          minimum: 0.0
+          description: Wait up to this long for the answer; 202 with status running if it takes longer
+          default: 30
+      additionalProperties: false
+      type: object
+      required:
+      - agent
+      - text
+    AgentResultRow:
+      properties:
+        search:
+          type: string
+          examples:
+          - s1
+        round:
+          type: integer
+        type:
+          type: string
+        rank:
+          type: integer
+        ref:
+          type: string
+          examples:
+          - r1.1
+        tier:
+          type: string
+          description: sure_yes | likely_yes | unsure | unchecked | likely_no | sure_no (more may be added)
+        check_score:
+          type:
+          - number
+          - 'null'
+        search_score:
+          type: number
+        reason:
+          type:
+          - string
+          - 'null'
+        instead:
+          type:
+          - string
+          - 'null'
+        lon:
+          type: number
+        lat:
+          type: number
+        region:
+          type:
+          - string
+          - 'null'
+        area_m2:
+          type:
+          - number
+          - 'null'
+        resolution_m:
+          type: integer
+        year:
+          type:
+          - integer
+          - 'null'
+        scope:
+          type:
+          - string
+          - 'null'
+      additionalProperties: true
+      type: object
+      required:
+      - search
+      - round
+      - type
+      - rank
+      - ref
+      - tier
+      - search_score
+      - lon
+      - lat
+      - resolution_m
+      description: One result of the shown round, as in the JSON export (earthgrep.results_export).
+    AgentResults:
+      properties:
+        attribution:
+          type: string
+        count:
+          type: integer
+        results:
+          items:
+            $ref: '#/components/schemas/AgentResultRow'
+          type: array
+      additionalProperties: true
+      type: object
+      required:
+      - attribution
+      - count
+      - results
+    AgentKeySpend:
+      properties:
+        spent_usd:
+          type: number
+        limit_usd:
+          type: number
+        left_usd:
+          type: number
+      additionalProperties: true
+      type: object
+      required:
+      - spent_usd
+      - limit_usd
+      - left_usd
+    AgentReply:
+      properties:
+        message_id:
+          type: string
+          description: Poll GET /agent/messages/{message_id} while status is queued or running
+        chat_id:
+          type: string
+          format: uuid
+        agent:
+          $ref: '#/components/schemas/ApiAgent'
+        status:
+          $ref: '#/components/schemas/JobStatus'
+        text:
+          type:
+          - string
+          - 'null'
+          description: The agent's final answer, once done
+        kind:
+          type:
+          - string
+          - 'null'
+          description: results | reply | question | cant_answer | error | cancelled
+        reason_code:
+          type:
+          - string
+          - 'null'
+        cost_usd:
+          type:
+          - number
+          - 'null'
+          description: What this message cost, once done
+        search_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        results:
+          description: The results of the search the answer is about
+          oneOf:
+          - $ref: '#/components/schemas/AgentResults'
+          - type: 'null'
+        app_url:
+          type: string
+          description: The chat in the Earthgrep app (map, images, follow-ups)
+        created_at:
+          type: string
+          format: date-time
+        key:
+          $ref: '#/components/schemas/AgentKeySpend'
+      additionalProperties: true
+      type: object
+      required:
+      - message_id
+      - chat_id
+      - agent
+      - status
+      - app_url
+      - created_at
+      - key

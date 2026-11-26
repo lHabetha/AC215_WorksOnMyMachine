@@ -39,7 +39,23 @@ AMERICAS_EUROPE: list[tuple[str, str, bool]] = [
     *((iso3, iso2, True) for iso3, iso2 in [("AUT", "AT"), ("CZE", "CZ"), ("CHE", "CH"), ("BEL", "BE")]),
     *((iso3, iso2, False) for iso3, iso2 in [("PRT", "PT"), ("IRL", "IE"), ("DNK", "DK"), ("NLD", "NL")]),
 ]
-SETS = {"americas-europe": AMERICAS_EUROPE}
+# Recluster of 26 Nov 2026 (Linus, project chat): Romania and Greece dropped; 8 European countries added. Small
+# countries are one region (ADM0); Slovakia and Ukraine are split by admin-1 like their neighbours.
+EUROPE_ADDED_2026_11: list[tuple[str, str, bool]] = [
+    *((iso3, iso2, False) for iso3, iso2 in [("ISL", "IS"), ("LUX", "LU"), ("EST", "EE"), ("LVA", "LV")]),
+    *((iso3, iso2, False) for iso3, iso2 in [("LTU", "LT"), ("SVN", "SI")]),
+    *((iso3, iso2, True) for iso3, iso2 in [("SVK", "SK"), ("UKR", "UA")]),
+]
+EUROPE_DROPPED_2026_11 = {"RO", "GR"}
+AMERICAS_EUROPE_V2: list[tuple[str, str, bool]] = [
+    *(c for c in AMERICAS_EUROPE if c[1] not in EUROPE_DROPPED_2026_11),
+    *EUROPE_ADDED_2026_11,
+]
+SETS = {
+    "americas-europe": AMERICAS_EUROPE,
+    "americas-europe-v2": AMERICAS_EUROPE_V2,
+    "europe-added-2026-11": EUROPE_ADDED_2026_11,
+}
 # geoBoundaries' ADM1 is not the level people use here: Italy's ADM1 is 5 macro-regions, its ADM2 the 20 regioni.
 LEVEL_OVERRIDE = {"ITA": "ADM2"}
 
@@ -83,6 +99,7 @@ def geoboundaries(iso3: str, iso2: str, subgrouped: bool, cache_dir: Path) -> gp
         r.raise_for_status()
         path.write_bytes(r.content)
     g = gpd.read_file(path).to_crs(4326)
+    g["geometry"] = g.geometry.make_valid()  # Estonia's ADM0 (Nov 2026) has a free hole: union_all fails without this
     source = (
         f"geoBoundaries gbOpen {iso3} {level} ({meta.get('boundarySource', '')}; {meta.get('boundaryLicense', '')})"
     )
