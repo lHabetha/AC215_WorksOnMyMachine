@@ -3,6 +3,10 @@
 #   deploy-stack.sh dev <sha>       check out <sha> in /opt/earthgrep/dev/repo, build, up    (dev.earthgrep.com)
 #   deploy-stack.sh app <tag>       the same for the app stack with a release tag vYYYY.MM.DD[.n] (app.earthgrep.com)
 #   deploy-stack.sh <stack> --boot  redeploy what the stack ran before (boot script; refreshes secrets)
+# Runtime: compose (default) or k8s, from /opt/earthgrep/<stack>/RUNTIME (or EG_RUNTIME). With k8s, every VM builds
+# the images and imports them into k3s; the k3s server VM then applies them (k8s-apply.sh, infra/k8s/README.md) on
+# 127.0.0.1:<EG_K8S_PORT, default the stack's port>. The compose containers of the stack are not touched then:
+# `deploy.sh to-k8s` / `to-compose` switch a stack over.
 # Release = tag the commit dev runs and deploy that tag to app (infra/aws/app/deploy.sh release does both).
 # The app stack shows the "under development" page while it has no release (/opt/earthgrep/app/RELEASE missing).
 # Settings that are not secret come from /opt/earthgrep/vm.env (written by the boot script from Pulumi); secrets come
@@ -138,6 +142,21 @@ fi
 # --- build and start ----------------------------------------------------------------------------------------------
 cd "$DIR/repo"
 export EG_GIT_SHA=${SHA:0:7}   # baked into the images: /api/v1/health "version"
+RUNTIME=${EG_RUNTIME:-$(cat "$DIR/RUNTIME" 2>/dev/null || echo compose)}
+if [ "$RUNTIME" = k8s ] && [ "$PROFILE" = app ]; then
+  for _ in $(seq 36); do k3s ctr version >/dev/null 2>&1 && break; sleep 5; done   # at boot k3s may still start
+  log "build $(git log -1 --format='%h %s') for k8s"
+  docker compose build --quiet api agents
+  # Same images as compose builds, tagged by commit and imported into k3s's containerd (no registry; every VM builds)
+  for svc in api agents; do docker tag "eg-$STACK-$svc" "earthgrep-$svc:$EG_GIT_SHA"; done
+  docker save "earthgrep-api:$EG_GIT_SHA" "earthgrep-agents:$EG_GIT_SHA" | k3s ctr -n k8s.io images import - >/dev/null
+  log "images earthgrep-{api,agents}:$EG_GIT_SHA imported into k3s"
+  if [ -s /etc/rancher/k3s/k3s.yaml ]; then   # only the server has the admin kubeconfig: it applies, for all nodes
+    "$EG/bin/k8s-apply.sh" "$STACK" "$SHA" "${EG_K8S_PORT:-$PORT}"
+  fi
+  echo "${SHA}" >"$DIR/DEPLOYED.tmp" && mv "$DIR/DEPLOYED.tmp" "$DIR/DEPLOYED"
+  exit 0
+fi
 if [ "$PROFILE" = app ]; then
   log "build $(git log -1 --format='%h %s')"
   docker compose build --quiet

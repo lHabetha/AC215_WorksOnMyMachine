@@ -1,0 +1,66 @@
+# API + web app (src/api/Dockerfile builds the frontend into the image). Stateless: sessions and jobs live in
+# Postgres/Redis on the data box, so any copy can answer any request. One copy per node by default (spread), so the
+# Cloudflare connector on either VM always has a local copy; the Service still balances over all of them.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+spec:
+  replicas: 2
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels: { app.kubernetes.io/name: api }
+  strategy:
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }   # a deploy never drops below the current number of copies
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: api }
+    spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app.kubernetes.io/name: api }
+      securityContext: { runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001 }
+      containers:
+        - name: api
+          image: earthgrep-api   # tag set at deploy time (k8s-apply.sh): the 7-char git sha, imported on every node
+          imagePullPolicy: Never   # images are built on each VM and imported into k3s; there is no registry
+          envFrom:
+            - secretRef: { name: eg-env }
+          ports:
+            - { name: http, containerPort: 9000 }
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 20
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 4
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 1Gi }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+      volumes:
+        # Per-VM files the stack reads (NAIP footprint index, synced from S3 by deploy-stack.sh on every VM)
+        - name: data
+          hostPath: { path: /opt/earthgrep/data, type: DirectoryOrCreate }
+---
+# Reached only on loopback: k3s runs kube-proxy with nodeport-addresses=127.0.0.1/32, so the nodePort exists as
+# 127.0.0.1:<port> on every node and nowhere else. The Cloudflare connector on each VM forwards the hostname there
+# (dev.earthgrep.com -> 127.0.0.1:9001), exactly as it did for compose. The overlay sets the port.
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+spec:
+  type: NodePort
+  selector: { app.kubernetes.io/name: api }
+  ports:
+    - { name: http, port: 9000, targetPort: http, nodePort: 9001 }
