@@ -44,7 +44,7 @@ async def _step(ctx: ToolContext, name: str, output: dict | None = None) -> None
 
 
 async def test_g1_new_chat_and_scope() -> None:
-    assert [x.gate for x in g.default_gates()] == [Gate.G7, Gate.G1, Gate.G5, Gate.G2, Gate.G4, Gate.G6]
+    assert [x.gate for x in g.default_gates()] == [Gate.G7, Gate.G8, Gate.G1, Gate.G5, Gate.G2, Gate.G4, Gate.G6]
     ctx = await make_context()
     assert await _gate(ctx, "set_scope", SetScopeIn.model_construct(search_id="new")) is None
     assert await _gate(ctx, "set_scope", SetScopeIn.model_construct(search_id="s1")) is Gate.G1

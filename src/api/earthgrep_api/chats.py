@@ -15,6 +15,7 @@ from earthgrep import jobs as job_store
 from earthgrep.agent_schemas import (
     MAX_SHOWN,
     SHOW_TIERS,
+    AgentName,
     Chat,
     FileData,
     FinalKind,
@@ -54,7 +55,7 @@ async def open_store(database_url: str | None) -> ChatStore:
 
 def summary(c: Chat) -> ChatSummary:
     return ChatSummary.model_validate(
-        c.model_dump(include={"id", "title", "active_search_id", "created_at", "updated_at"})
+        c.model_dump(include={"id", "title", "agent", "active_search_id", "created_at", "updated_at"})
     )
 
 
@@ -64,16 +65,24 @@ def chat_title(text: str) -> str:
 
 
 async def start_turn(
-    store: ChatStore, user_id: str, chat_id: UUID, client_msg_id: UUID, job_id: str, text: str, search_id: UUID | None
-) -> Message:
+    store: ChatStore, user_id: str, chat_id: UUID, client_msg_id: UUID, job_id: str, text: str, search_id: UUID | None,
+    agent: AgentName | None = None,
+) -> Chat:  # fmt: skip
     """Write (or reuse) the chat and add the user's and the agent's message of a new job. 404 for another user's or a
-    deleted chat, or a search_id outside this chat. Returns the agent message."""
+    deleted chat, or a search_id outside this chat; 409 agent_mismatch for another agent than the chat's (the first
+    message fixes it). Returns the chat (its `agent` is the one that answers)."""
     try:
-        chat = await store.create_chat(user_id, chat_id=chat_id, title=chat_title(text))
+        chat = await store.create_chat(
+            user_id, chat_id=chat_id, title=chat_title(text), agent=agent or AgentName.default
+        )
     except StoreError as e:
         raise not_found() from e
     if chat.deleted_at is not None:
         raise not_found()
+    if agent is not None and chat.agent != agent:
+        raise ApiError(
+            409, "agent_mismatch", f"This chat talks to the {chat.agent.value} agent. Start a new chat to switch."
+        )
     if search_id is not None:
         s = await store.get_search(search_id)
         if s is None or s.chat_id != chat.id:
@@ -81,12 +90,13 @@ async def start_turn(
     now = utcnow()
     user = Message(id=client_msg_id, chat_id=chat.id, role="user", text=text, job_id=job_id, search_id=search_id,
                    created_at=now)  # fmt: skip
-    agent = Message(id=new_id(), chat_id=chat.id, role="agent", job_id=job_id, search_id=search_id,
+    reply = Message(id=new_id(), chat_id=chat.id, role="agent", job_id=job_id, search_id=search_id,
                     status=MessageStatus.queued, created_at=now + timedelta(microseconds=1))  # fmt: skip
     await store.add_message(user)
-    await store.add_message(agent)
-    log.info("chat turn written", extra={"job_id": job_id, "chat_id": str(chat.id), "message_id": str(agent.id)})
-    return agent
+    await store.add_message(reply)
+    log.info("chat turn written", extra={"job_id": job_id, "chat_id": str(chat.id), "message_id": str(reply.id),
+                                         "agent": chat.agent.value})  # fmt: skip
+    return chat
 
 
 async def open_jobs(store: ChatStore, chat_id: UUID) -> list[str]:

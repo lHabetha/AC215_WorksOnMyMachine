@@ -21,6 +21,7 @@ import asyncpg
 from pydantic import BaseModel
 
 from earthgrep.agent_schemas import (
+    AgentName,
     Chat,
     ChatFile,
     ConceptCard,
@@ -145,10 +146,12 @@ class PostgresChatStore:
 
     # ---- chats -------------------------------------------------------------------------------------------------------
 
-    async def create_chat(self, user_id: str, chat_id: UUID | None = None, title: str = "") -> Chat:
+    async def create_chat(
+        self, user_id: str, chat_id: UUID | None = None, title: str = "", agent: AgentName = AgentName.default
+    ) -> Chat:
         cid = chat_id or new_id()
         now = utcnow()
-        chat = Chat(id=cid, user_id=user_id, title=title, created_at=now, updated_at=now)
+        chat = Chat(id=cid, user_id=user_id, title=title, agent=agent, created_at=now, updated_at=now)
         async with self._tx() as conn:
             cols = _columns("chats")
             await conn.execute(

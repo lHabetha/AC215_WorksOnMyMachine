@@ -463,6 +463,66 @@ class MakeFileOut(ToolOut):
     files: list[MadeFile] = Field(default_factory=list)
 
 
+# ---- Massachusetts agent (v2/agents.py): massgis_look, parcel_info ---------------------------------------------------
+
+MASSGIS_PER_CALL = 8  # images per massgis_look call (points x years)
+
+
+class MassPoint(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    lon: float = Field(ge=-74, le=-69.5)
+    lat: float = Field(ge=41, le=43.1)
+    label: str | None = Field(None, max_length=60, description="Your name for the point in captions, e.g. r2.14")
+
+
+class MassgisLookIn(ToolIn):
+    """Shows you MassGIS's aerial photos of points in Massachusetts for the years you pick, one image per point and
+    year."""
+
+    points: list[MassPoint] = Field(min_length=1, max_length=4)
+    years: list[int] = Field(
+        default_factory=lambda: [2025, 2023], min_length=1, max_length=4,
+        description="Flight years: 2025, 2023, 2021, 2019, 2013 (2013/14), 2008 (2008/09), 2005, 2001, 1990 (1990s); "
+        "another year gets the nearest flight",
+    )  # fmt: skip
+    size_m: int = Field(120, ge=20, le=1500, description="Image width in metres (120: a house lot and its neighbours)")
+
+
+class MassgisImage(BaseModel):
+    image: int | None = None  # Image n in this result; None: no image
+    label: str
+    lon: float
+    lat: float
+    year: int  # the flight's year (2013 = the 2013/14 flight)
+    flight: str  # "2013/14", "Mar-Apr 2025"
+    m_per_px: float | None = None
+    size_m: float
+    error: str | None = None
+
+
+class MassgisLookOut(ToolOut):
+    images: list[MassgisImage] = Field(default_factory=list)
+    images_left: int = 0
+
+
+class ParcelInfoIn(ToolIn):
+    """The property tax parcel(s) at points in Massachusetts and their assessor values (never owner names)."""
+
+    points: list[MassPoint] = Field(min_length=1, max_length=10)
+
+
+class ParcelAt(BaseModel):
+    label: str
+    lon: float
+    lat: float
+    parcels: list[dict[str, str | int | float | None]] = Field(default_factory=list)
+    error: str | None = None
+
+
+class ParcelInfoOut(ToolOut):
+    found: list[ParcelAt] = Field(default_factory=list)
+
+
 TOOLS: dict[str, tuple[type[ToolIn], type[ToolOut]]] = {
     "set_scope": (SetScopeIn, SetScopeOut),
     "set_polygon": (SetPolygonIn, SetPolygonOut),
@@ -473,4 +533,6 @@ TOOLS: dict[str, tuple[type[ToolIn], type[ToolOut]]] = {
     "show": (ShowIn, ShowOut),
     "find_feedback": (FindFeedbackIn, FindFeedbackOut),
     "make_file": (MakeFileIn, MakeFileOut),
+    "massgis_look": (MassgisLookIn, MassgisLookOut),
+    "parcel_info": (ParcelInfoIn, ParcelInfoOut),
 }

@@ -544,6 +544,8 @@ export interface components {
             conversation_id: string;
             /** Format: uuid */
             client_msg_id: string;
+            /** @description Which agent answers. Fixed per chat by its first message (default when left out). In an existing chat, left out means the chat's agent; another agent is a 409 agent_mismatch. */
+            agent?: components["schemas"]["AgentName"] | null;
             options?: {
                 regions?: string[] | null;
                 k?: number | null;
@@ -551,6 +553,8 @@ export interface components {
                 search_id?: string | null;
             } | null;
         };
+        /** @enum {string} */
+        AgentName: "default" | "massachusetts";
         /** @enum {string} */
         JobStatus: "queued" | "running" | "done" | "failed" | "cancelled";
         JobCreated: {
@@ -763,6 +767,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             title: string;
+            agent?: components["schemas"]["AgentName"];
             /** Format: uuid */
             active_search_id?: string | null;
             /** Format: date-time */
@@ -1713,6 +1718,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Error"];
+            409: components["responses"]["Error"];
             422: components["responses"]["Error"];
             429: components["responses"]["Error"];
             503: components["responses"]["Error"];

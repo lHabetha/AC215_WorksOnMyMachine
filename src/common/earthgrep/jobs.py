@@ -96,8 +96,10 @@ async def create_job(
     text: str,
     options: dict[str, Any] | None = None,
     user_id: str = "",
+    agent: str = "default",
 ) -> dict[str, Any]:
-    """Write the job hash (status queued) and its first `status` event. Idempotency is the caller's job."""
+    """Write the job hash (status queued) and its first `status` event. Idempotency is the caller's job.
+    `agent`: the chat's agent (earthgrep.agent_schemas.AgentName), which the worker runs."""
     now = now_iso()
     fields = {
         "status": "queued",
@@ -106,6 +108,7 @@ async def create_job(
         "conversation_id": conversation_id,
         "client_msg_id": client_msg_id,
         "text": text,
+        "agent": agent,
         "options": json.dumps(options or {}),
         "created_at": now,
         "updated_at": now,

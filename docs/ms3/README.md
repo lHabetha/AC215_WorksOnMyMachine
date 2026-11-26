@@ -227,7 +227,7 @@ search service.
 
 | Layer | Endpoints | Spec | Code | Tests |
 |---|---|---|---|---|
-| Public API, `/api/v1` | `GET /health`; `POST /session` (log in, sets a cookie); `POST /jobs` (start a search); `GET /jobs/{id}?after=` (events, results); `GET /chats/{id}`; `GET /chips/{id}`; `GET /usage` | [`docs/ms2/api/openapi.yaml`](../ms2/api/openapi.yaml) (OpenAPI 3.1, v1.3.10, changelog at the top) | `src/api/earthgrep_api/app.py` | `src/api/tests/`; `make openapi` (code vs spec, oasdiff); `make e2e`, `make smoke`, `scripts/e2e_v2.py` |
+| Public API, `/api/v1` | `GET /health`; `POST /session` (log in, sets a cookie); `POST /jobs` (start a search); `GET /jobs/{id}?after=` (events, results); `GET /chats/{id}`; `GET /chips/{id}`; `GET /usage` | [`docs/ms2/api/openapi.yaml`](../ms2/api/openapi.yaml) (OpenAPI 3.1, v1.4.0, changelog at the top) | `src/api/earthgrep_api/app.py` | `src/api/tests/`; `make openapi` (code vs spec, oasdiff); `make e2e`, `make smoke`, `scripts/e2e_v2.py` |
 | Search service (internal, `X-Internal-Token`) | `POST /v1/search` (ranked sites for a query vector), `/v1/vectors` (vectors of example places), `/v1/change` (places that changed between two years), `/v1/lr` (fit and scan a logistic regression), `/v1/scopes` (polygon scopes), `/v1/sample` (background cells) | [`docs/ms2/search.md`](../ms2/search.md), [`docs/multiyear-change-store.md`](../multiyear-change-store.md) | `src/search/earthgrep_search/app.py` | `src/search/tests/` |
 
 A search takes 30 to 200 s (find examples, search, check photos, maybe refine), so it is a job: `POST /jobs` queues it

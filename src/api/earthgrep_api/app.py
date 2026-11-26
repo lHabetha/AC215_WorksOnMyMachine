@@ -498,6 +498,7 @@ def create_app(
                 "description": "Duplicate client_msg_id from the same session; the existing job",
             },
             401: ERR,
+            409: ERR,
             422: ERR,
             429: ERR,
             503: ERR,
@@ -541,9 +542,9 @@ def create_app(
             return JSONResponse(JobCreated.model_validate(_created(meta)).model_dump(mode="json"), 200)  # ty: ignore[invalid-return-type]
         options = body.options.model_dump(mode="json") if body.options else {}
         try:
-            await ch.start_turn(
+            chat = await ch.start_turn(
                 chats_(), uid, body.conversation_id, body.client_msg_id, job_id, body.text,
-                body.options.search_id if body.options else None,
+                body.options.search_id if body.options else None, body.agent,
             )  # fmt: skip
         except ApiError:
             await r.delete(store.idem_key(sid, cmid))
@@ -559,6 +560,7 @@ def create_app(
             client_msg_id=cmid,
             text=body.text,
             options=options,
+            agent=chat.agent.value,
         )
         await do_enqueue(job_id)
         log.info("job queued", extra={"job_id": job_id, "chars": len(body.text)})
@@ -578,7 +580,7 @@ def create_app(
             job["cost_usd"] = agent.cost_usd if agent else None
         if job is None:
             raise ApiError(404, "not_found", "This job does not exist or has expired.")
-        for k in ("session_id", "user_id", "options", "cancel_requested"):
+        for k in ("session_id", "user_id", "options", "cancel_requested", "agent"):
             job.pop(k, None)
         return Job.model_validate(job)
 

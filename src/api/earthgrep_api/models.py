@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, RootModel, WithJsonSchema
 
 from earthgrep.agent_schemas import (
     MAX_POTENTIAL,
+    AgentName,
     CheckResultData,
     CostData,
     ExamplesData,
@@ -189,6 +190,9 @@ class JobCreate(_Closed):
     text: str = Field(min_length=1, max_length=500)
     conversation_id: UUID
     client_msg_id: UUID
+    # Which agent: fixed per chat, set by its first message (default when left out). In an existing chat, left out =
+    # the chat's agent; another agent than the chat's is a 409 agent_mismatch (start a new chat to switch).
+    agent: AgentName | None = None
     # The contract writes options inline as `type: [object, "null"]`; the model validates the same thing.
     options: Annotated[
         JobOptions | None,
@@ -392,6 +396,7 @@ class Job(_Open):
 class ChatSummary(_Open):
     id: UUID
     title: str
+    agent: AgentName = AgentName.default
     active_search_id: UUID | None = None
     created_at: datetime
     updated_at: datetime

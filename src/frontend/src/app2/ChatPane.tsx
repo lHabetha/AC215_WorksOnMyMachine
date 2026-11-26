@@ -6,6 +6,8 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Wordmark } from "../components/Bits";
 import { useExamplePrompts } from "../lib/catalog";
 import { capitalise, CHAT_WORDS, PANE_WORDS } from "../lib/words";
+import type { AgentName } from "../api/client";
+import AgentPicker from "./AgentPicker";
 import AgentTurn from "./AgentTurn";
 import { exportRound } from "./exportRound";
 import { withChatScopes } from "./results";
@@ -24,6 +26,9 @@ interface Props {
   onRetry?: (key: string) => void;
   onReload?: (key: string) => void; // "Show results again" on an old answer
   about?: Pick | null; // the clicked search the next message is about
+  agent?: AgentName; // which agent this chat talks to (a new chat: the picker's choice)
+  agentLocked?: boolean; // a chat with messages keeps its agent
+  onPickAgent?: (a: AgentName) => void;
 }
 
 export default function ChatPane({
@@ -37,6 +42,9 @@ export default function ChatPane({
   onRetry,
   onReload,
   about,
+  agent = "default",
+  agentLocked = false,
+  onPickAgent,
 }: Props) {
   // The map and the results show the latest turn with a round, or the one whose "Show" the user clicked. A message
   // just sent clears them until its own turn has a round, or ends without one (a file): then the earlier results come
@@ -149,6 +157,9 @@ export default function ChatPane({
         onStop={onStop}
         about={about ?? null}
         onClearAbout={() => onPickSearch?.(null)}
+        agent={agent}
+        agentLocked={agentLocked || !onPickAgent}
+        onPickAgent={onPickAgent ?? (() => {})}
       />
     </div>
   );
@@ -190,6 +201,9 @@ function Composer({
   onStop,
   about,
   onClearAbout,
+  agent,
+  agentLocked,
+  onPickAgent,
 }: {
   busy: boolean;
   disabled: boolean;
@@ -197,6 +211,9 @@ function Composer({
   onStop: () => void;
   about: Pick | null;
   onClearAbout: () => void;
+  agent: AgentName;
+  agentLocked: boolean;
+  onPickAgent: (a: AgentName) => void;
 }) {
   const [text, setText] = useState("");
   const box = useRef<HTMLTextAreaElement>(null);
@@ -268,6 +285,7 @@ function Composer({
           onChange={(e) => setText(e.target.value)}
           onKeyDown={key}
         />
+        <AgentPicker agent={agent} locked={agentLocked} onPick={onPickAgent} />
         {busy ? (
           <button type="button" className="send stop" onClick={onStop}>
             {CHAT_WORDS.stop}

@@ -16,7 +16,7 @@ from functools import cache
 from pathlib import Path
 from uuid import UUID
 
-from earthgrep.agent_schemas import Message, Search, search_line
+from earthgrep.agent_schemas import AgentName, Message, Search, search_line
 
 V2 = Path(__file__).parent
 PROMPTS = V2 / "prompts"
@@ -30,9 +30,15 @@ def strip_comments(text: str) -> str:
     return _COMMENT.sub("", text).strip()
 
 
+AGENT_PROMPTS = {AgentName.massachusetts: "massachusetts.md"}  # added after system.md (v2/agents.py)
+
+
 @cache
-def system_prompt() -> str:
-    return strip_comments((PROMPTS / "system.md").read_text())
+def system_prompt(agent: AgentName = AgentName.default) -> str:
+    text = strip_comments((PROMPTS / "system.md").read_text())
+    if (extra := AGENT_PROMPTS.get(agent)) is not None:
+        text += "\n\n" + strip_comments((PROMPTS / extra).read_text())
+    return text
 
 
 def prompt_files() -> list[Path]:
