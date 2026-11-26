@@ -22,6 +22,8 @@ class ApiSettings(Settings):
     signups_per_ip_hour: int = Field(10, ge=1)
     resets_per_ip_hour: int = Field(10, ge=1)
     resets_per_email_hour: int = Field(3, ge=1)
+    email_verification: bool = True  # EARTHGREP_EMAIL_VERIFICATION=false: sign-ups count as verified (laptop, no SES)
+    verify_mails_per_hour: int = Field(3, ge=1)  # per account: "Send the link again" (the sign-up mail counts)
     public_url: str = "https://app.earthgrep.com"  # EARTHGREP_PUBLIC_URL: origin of mailed links, never the Host header
     mail_from: str = "Earthgrep <noreply@earthgrep.com>"
     ses_region: str = "us-west-2"

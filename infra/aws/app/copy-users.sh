@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Copy the accounts of dev.earthgrep.com to app.earthgrep.com, once, at the first release (from a laptop).
 #   infra/aws/app/copy-users.sh
-# Copies the `users` rows (email, name, argon2id password hash, role, status) from database earthgrep_dev to
-# earthgrep_app on the data box, so everyone logs in on app with their dev password and admins stay admins. Skips the
+# Copies the `users` rows (email, name, argon2id password hash, role, status, email verified) from database
+# earthgrep_dev to earthgrep_app on the data box, so everyone logs in on app with their dev password and admins stay admins. Skips the
 # latency test account and every email app already has (ON CONFLICT DO NOTHING), so running it again changes nothing.
 # Chats, jobs and invites stay on dev. Login cookies do not carry over (each stack has its own session secret).
 # Runs on ONE App VM through SSM (psql in a throwaway postgres:16 container, as infra/aws/app/vm/ensure-data-user.sh
@@ -26,7 +26,7 @@ export PGPASSWORD
 docker run --rm -i --network host -e PGPASSWORD postgres:16 sh -s "$EG_DATA_HOST" <<'SH'
 set -eu
 H=$1
-C=id,email,name,password_hash,role,status,session_version,created_at,last_login_at
+C=id,email,name,password_hash,role,status,session_version,created_at,last_login_at,email_verified_at
 psql -qX -v ON_ERROR_STOP=1 -h "$H" -U postgres -d earthgrep_dev \
   -c "\copy (SELECT $C FROM users WHERE email <> 'latency-probe@earthgrep.local') TO '/tmp/users.tsv'"
 echo "dev accounts to copy: $(wc -l </tmp/users.tsv)"

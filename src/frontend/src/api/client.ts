@@ -126,6 +126,9 @@ export function apiClient(baseUrl = BASE, fetch?: ClientOptions["fetch"]) {
     signup: (body: Schemas["SignupCreate"]) => call(api.POST("/session/signup", { body, params: { header: CLIENT } })),
     forgotPassword: (email: string) =>
       call(api.POST("/session/forgot", { body: { email }, params: { header: CLIENT } })),
+    // API 1.3.11: the mailed verify link, and "Send the link again".
+    verifyEmail: (token: string) => call(api.POST("/session/verify", { body: { token }, params: { header: CLIENT } })),
+    resendVerifyEmail: () => call(api.POST("/session/verify/resend", { params: { header: CLIENT } })),
     getUsage: (before?: string) => call(api.GET("/usage", { params: { query: { before } } })),
     getInvite: (token: string) => call(api.GET("/invites/{token}", { params: { path: { token } } })),
     acceptInvite: (token: string, body: Schemas["InviteAccept"]) =>
@@ -164,6 +167,8 @@ export const {
   setupFirstAdmin,
   signup,
   forgotPassword,
+  verifyEmail,
+  resendVerifyEmail,
   getUsage,
   getInvite,
   acceptInvite,

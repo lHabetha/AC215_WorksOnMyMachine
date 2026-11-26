@@ -74,7 +74,7 @@ export default function App2Page() {
     const toTry = () => live && navigate("/try", { replace: true, state: { next: location.pathname } });
     getSession()
       .then((s) => {
-        if (!s.authenticated) return toTry();
+        if (!s.authenticated || s.user?.email_verified === false) return toTry(); // /try: "check your inbox"
         if (live) setApp2({ user: s.user ?? null, features: s.features ?? null });
       })
       .catch((e: unknown) => e instanceof SessionExpired && toTry());

@@ -48,7 +48,8 @@ function Workspace({ id }: { id: string }) {
     getSession()
       .then((s) => {
         if (!live) return;
-        if (!s.authenticated) toTry();
+        if (!s.authenticated || s.user?.email_verified === false)
+          toTry(); // unverified: /try shows the inbox screen
         else if (s.features?.harness === "v2")
           navigate("/app2", { replace: true }); // v2 stacks land on the new app
         else setUser(s.user ?? null);
