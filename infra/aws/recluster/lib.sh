@@ -88,8 +88,8 @@ run_vm_retry() {   # run_vm, but retry the start every 15 minutes for up to 12 h
   done
 }
 
-userdata() {   # userdata BODY OUT: vm-head.sh + BODY with @PREFIX@ @HOURS@ @COMMIT@ @YEAR@ filled in
+userdata() {   # userdata BODY OUT: vm-head.sh + BODY with @PREFIX@ @HOURS@ @COMMIT@ @YEAR@ @RC@ @VER@ filled in
   cat "$SRC/infra/aws/recluster/vm-head.sh" "$SRC/infra/aws/recluster/$1" |
     sed -e "s|@PREFIX@|$PREFIX|g" -e "s|@HOURS@|$HOURS|g" -e "s|@COMMIT@|$COMMIT|g" -e "s|@YEAR@|${YEAR:-2025}|g" \
-      -e "s|@RC@|$RC|g" >"$2"
+      -e "s|@RC@|$RC|g" -e "s|@VER@|${VER:-v1}|g" >"$2"
 }

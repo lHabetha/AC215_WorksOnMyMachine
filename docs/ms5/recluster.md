@@ -1,6 +1,6 @@
 # MS5: the full recluster of November 2026 (retraining run with a quality gate)
 
-Status, 26 Nov 2026, 3:30 PM ET: run v1 failed its quality gate (wrong regions file, see the run log). Run v2 is on its way. This
+Status, 26 Nov 2026, 3:30 PM ET: run v1 failed its quality gate (wrong regions file, see the run log). Run v3 is on its way. This
 file gets the measured numbers, logs and screenshots as the steps finish. Nothing below changes the live product
 until the switch (step 40), which needs Linus.
 
@@ -76,6 +76,9 @@ All times are Boston time (ET).
 | 2:30 AM | **The quality gate fails** (`cells`: 519 of the 540 kept regions are missing). `worldtest/` was a small test run (21 of the kept regions), not the live world build. The gate does its job: nothing can switch to this build. |
 | 2:15–4:33 AM | Step 20 builds 2017–2024 for the 41 added regions with the live centroids (16 layers, DONE). These builds stay valid. |
 | 4:36–5:30 AM | Step 30 (change store) starts on the v1 index and stops with "not enough free space". Step 13 collects the machine data. |
+| 3:08 PM | Step 13 (diagnosis): both i4i.32xlarge VMs had 8 NVMe drives but no RAID, so they ran on the 400 GB root disk; that is why the store ran out of space. The i4i.8xlarge got its RAID. The old regions file had 21 regions; `osm/regions.parquet` had the 590 live ones. |
+| 3:10 PM | Run v2 does not start: the data box may not copy an S3 object to S3 (it reads tags). Nothing launched. |
+| 3:30 PM | Run v3 (`2025-v3`): the regions file goes down and up again, the RAID setup waits for the drives and retries, and a VM without RAID stops at once. Step 19 = index, 21 = gate, 32 = store (it now waits for `GATE_PASSED`). |
 | 26 Nov, afternoon | Fix: run v2 (`history/recluster/2025-v2/`) from `osm/regions.parquet`, which has the 590 live regions. `regions.py` now refuses a regions file whose ids differ from the live manifest. Build VMs refuse to run without instance-store NVMe. Steps 16 (index v2) and 17 (gate v2) start by themselves. |
 
 ## Results

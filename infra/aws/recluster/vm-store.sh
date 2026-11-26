@@ -9,7 +9,7 @@ B=s3://$(echo "$PREFIX" | cut -d/ -f3)
 S=$N/scratch
 mkdir -p $S
 PY -m earthgrep_search.history build "$B" --out $OUT --scratch $S --tau 0.90 \
-  --layer-roots history/recluster/@YEAR@-v1/index history/recluster/supp/index index >>$OUT/run.log 2>&1 ||
+  --layer-roots history/recluster/@YEAR@-@VER@/index history/recluster/supp/index index >>$OUT/run.log 2>&1 ||
   fail "store build failed"
 [ -f $S/store/manifest.json ] || fail "no store manifest"
 log "upload store ($(du -sh $S/store | cut -f1))"
