@@ -27,6 +27,7 @@ class ApiSettings(Settings):
     public_url: str = "https://app.earthgrep.com"  # EARTHGREP_PUBLIC_URL: origin of mailed links, never the Host header
     mail_from: str = "Earthgrep <noreply@earthgrep.com>"
     ses_region: str = "us-west-2"
+    api_key_limit_usd: float = Field(2.0, gt=0)  # EARTHGREP_API_KEY_LIMIT_USD: a new key's hard cap (apikeys.py)
     require_search: bool = True  # POST /jobs answers 503 search_unavailable while search is not up
     frontend_dist: Path = Path("/app/frontend/dist")  # the built SPA (src/frontend), served if index.html exists
     # Feature flags for GET /session (SessionFeatures): the agent worker's env names (AgentSettings), same compose env

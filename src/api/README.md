@@ -5,7 +5,8 @@
 The public API: `/api/v1` exactly as `docs/ms2/api/openapi.yaml` (contract: `docs/ms2/frontend-contract.md` §4).
 Shared-password session (argon2id hash, signed HttpOnly cookie), jobs on the Redis queue with events the browser
 polls, rate limits, imagery chips, regions. Serves the built frontend (`src/frontend` dist/) or a small test page.
-Details: `docs/ms2/agent.md`.
+Details: `docs/ms2/agent.md`. API keys and the agent API (`/api-key`, `/agent/messages`, Bearer key, $2 hard limit
+per account): `docs/api-keys.md`, code in `agent_api.py` and `apikeys.py`.
 
 ## Run
 

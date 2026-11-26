@@ -194,13 +194,26 @@ class AnthropicMeter:
         self.redis = redis
         self.budget = message_budget_usd
         self._mem: dict[str, dict[str, int]] = {}  # without Redis
+        self._caps: dict[UUID, float] = {}  # message id -> hard cap in $ (API messages; this process runs them)
         self._lock = asyncio.Lock()
 
     # -- counters --
 
     def _limit(self, call: CallContext) -> int:
+        cap = self._caps.get(call.message_id) if call.message_id is not None else None
+        if cap is not None:  # an API key's money left: a hard stop for every call of the message, checks too
+            return int(min(cap, self.budget if self.budget is not None else cap) * MICRO)
         enforce = self.budget is not None and call.message_id is not None and call.purpose is LlmPurpose.agent
         return int(self.budget * MICRO) if enforce and self.budget is not None else -1
+
+    def cap_message(self, message_id: UUID, usd: float | None) -> None:
+        """Hard-stop every model call of this message at `usd` (an API message: the key's money left, see
+        earthgrep_api.agent_api); None lifts it when the message ends. Checks are refused too: a check past the cap
+        leaves its places unchecked instead of passing the key's limit."""
+        if usd is None:
+            self._caps.pop(message_id, None)
+        else:
+            self._caps[message_id] = max(0.0, usd)
 
     async def reserve(self, call: CallContext, estimate_usd: float) -> Reservation:
         est = max(0, int(estimate_usd * MICRO))
@@ -214,7 +227,7 @@ class AnthropicMeter:
                 if ok:
                     c["held"] += est
         if not int(ok):
-            raise BudgetExceeded(f"message budget ${self.budget:.2f} reached")
+            raise BudgetExceeded(f"message budget ${limit / MICRO:.2f} reached")
         return Reservation(id=key, usd=est / MICRO)
 
     async def _settle_counter(self, res: Reservation, usd: float) -> None:

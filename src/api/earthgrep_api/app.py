@@ -26,8 +26,9 @@ from earthgrep.chats import ChatStore
 from earthgrep.regions import us_states
 from earthgrep.runlog import get_logger
 from earthgrep_api import accounts as acc
+from earthgrep_api import agent_api, errors, mail, ratelimit
+from earthgrep_api import apikeys as ak
 from earthgrep_api import chats as ch
-from earthgrep_api import errors, mail, ratelimit
 from earthgrep_api.errors import ApiError
 from earthgrep_api.models import (
     ChatDetail,
@@ -139,6 +140,7 @@ def create_app(
     accounts: acc.AccountStore | None = None,
     chats: ChatStore | None = None,
     mailer: mail.Mailer | None = None,
+    api_keys: ak.ApiKeyStore | None = None,
 ) -> FastAPI:
     """`redis`, `enqueue`, `http`, `accounts`, `chats` and `mailer` are injectable for tests; by default they come from
     the settings (accounts and chats: Postgres at DATABASE_URL; without one nobody can log in, chats stay in memory)."""
@@ -164,6 +166,8 @@ def create_app(
             pg = acc.PgAccounts(settings.database_url)
             await pg.open()  # the pool connects lazily after the first connection: a DB outage fails logins only
             set_accounts(pg)
+            if api_keys is None:
+                v1.state.api_keys = ak.PgApiKeys(pg.pool)
         own_chats = chats is None
         v1.state.chats = chats or await ch.open_store(settings.database_url)
         yield
@@ -191,6 +195,7 @@ def create_app(
         a.state.sessions = SessionCodec(settings)
         a.state.accounts, a.state.users = None, None
     v1.state.chats = chats
+    v1.state.api_keys = api_keys if api_keys is not None else (ak.MemoryApiKeys() if accounts is not None else None)
 
     def set_accounts(store: acc.AccountStore) -> None:
         cache = acc.UserCache(store)
@@ -841,6 +846,13 @@ def create_app(
         name = re.sub(r"[^A-Za-z0-9._-]", "_", f.name)[:120] or "earthgrep"
         headers = file_headers | {"Content-Disposition": f'attachment; filename="{name}"'}
         return Response(content, media_type=f.media_type, headers=headers)
+
+    def api_keys_() -> ak.ApiKeyStore:
+        if v1.state.api_keys is None:
+            raise ApiError(503, "accounts_unavailable", "Accounts are not available right now. Try again later.")
+        return v1.state.api_keys
+
+    agent_api.install(v1, settings=settings, redis=r, enqueue=do_enqueue, keys=api_keys_, chats=chats_)
 
     @v1.api_route("/{path:path}", methods=["GET", "POST", "DELETE", "PUT", "PATCH"], include_in_schema=False)
     async def unknown(path: str) -> Response:

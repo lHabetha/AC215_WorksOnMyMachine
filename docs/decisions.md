@@ -620,3 +620,19 @@ the fly, with nothing hardcoded per kind of thing.
   (`EARTHGREP_EMAIL_VERIFICATION=false`, no SES there).
 - **Rejected:** blocking sign-in itself (the person could not ask for a new link), a database row per link (nothing
   to revoke: verifying is idempotent).
+
+## D43. API keys: one per account, a hard spend limit, the agent behind a Bearer key [decision, 26 Nov 2026 (Linus)]
+
+Linus: a public API. Each account can make one API key (regenerate replaces it). The key has a hard $2 spend cap,
+the settings show what it has spent, and a call returns the agent's final text plus the results as JSON. The request
+names the agent (`agent`, required; only `default` now, `massachusetts` comes from the Massachusetts thread).
+- The spend stays with the account across regenerations (Linus agreed 26 Nov): a reset per key would give unlimited
+  free spend by regenerating. `api_keys.limit_usd` (default `EARTHGREP_API_KEY_LIMIT_USD` = 2) can be raised per
+  account in the database; no admin screen.
+- The cap is hard: spend comes from the ledger (`llm_calls` of the jobs in `api_key_jobs`), each message runs with
+  `budget_usd` = what is left, and the meter caps every call of that message, checks included (app messages still
+  let a running check finish). One message at a time per key. Below $0.05 left: 402.
+- Async with a short wait: `POST /agent/messages` waits up to `wait_s` (≤ 60 s, under Cloudflare's 100 s cut) and
+  answers 202 while the agent works; `GET /agent/messages/{id}` polls.
+- API messages are ordinary jobs and chats of the account (same queue, limits and chat list), so the app can open
+  them (`app_url`). Details: `docs/api-keys.md`.

@@ -156,6 +156,11 @@ class PgAccounts:
             self.dsn, min_size=1, max_size=5, timeout=10, command_timeout=10, max_inactive_connection_lifetime=60
         )
 
+    @property
+    def pool(self) -> Any:
+        """The asyncpg pool (open() made it); the API key store shares it."""
+        return self._pool
+
     async def close(self) -> None:
         if self._pool is not None:
             await self._pool.close()

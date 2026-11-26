@@ -26,6 +26,22 @@ describe("api client", () => {
     expect(new URL(seen[1]!.url).searchParams.get("after")).toBe("7");
   });
 
+  it("calls the API key routes with the client header", async () => {
+    const { api, seen } = client((req) =>
+      req.method === "DELETE" ? new Response(null, { status: 204 }) : json(req.method === "POST" ? 201 : 200, {}),
+    );
+    await api.getApiKey();
+    await api.createApiKey();
+    await api.deleteApiKey();
+    expect(seen.map((r) => `${r.method} ${new URL(r.url).pathname}`)).toEqual([
+      "GET /api/v1/api-key",
+      "POST /api/v1/api-key",
+      "DELETE /api/v1/api-key",
+    ]);
+    expect(seen[1]!.headers.get("X-Earthgrep-Client")).toBe("web/1");
+    expect(seen[2]!.headers.get("X-Earthgrep-Client")).toBe("web/1");
+  });
+
   it("calls the v2 chat, cancel and step routes", async () => {
     const { api, seen } = client((req) =>
       req.method === "DELETE" ? new Response(null, { status: 204 }) : json(200, {}),

@@ -130,6 +130,10 @@ export function apiClient(baseUrl = BASE, fetch?: ClientOptions["fetch"]) {
     verifyEmail: (token: string) => call(api.POST("/session/verify", { body: { token }, params: { header: CLIENT } })),
     resendVerifyEmail: () => call(api.POST("/session/verify/resend", { params: { header: CLIENT } })),
     getUsage: (before?: string) => call(api.GET("/usage", { params: { query: { before } } })),
+    // API 1.3.12: the account's API key (the agent API itself takes the key, not the session).
+    getApiKey: () => call(api.GET("/api-key")),
+    createApiKey: () => call(api.POST("/api-key", { params: { header: CLIENT } })),
+    deleteApiKey: () => call(api.DELETE("/api-key", { params: { header: CLIENT } })),
     getInvite: (token: string) => call(api.GET("/invites/{token}", { params: { path: { token } } })),
     acceptInvite: (token: string, body: Schemas["InviteAccept"]) =>
       call(api.POST("/invites/{token}/accept", { body, params: { path: { token }, header: CLIENT } })),
@@ -170,6 +174,9 @@ export const {
   verifyEmail,
   resendVerifyEmail,
   getUsage,
+  getApiKey,
+  createApiKey,
+  deleteApiKey,
   getInvite,
   acceptInvite,
   createInvite,
