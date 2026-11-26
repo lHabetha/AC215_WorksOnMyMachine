@@ -4,8 +4,8 @@
 # 1. Pulumi, targeted at three role policies only (infra/aws/iam.py): 3 to update (eg-data, eg-search, eg-app: read
 #    and write massgis/), nothing else. Answer "yes" when the preview says so.
 # 2. copy-raw.sh as a job on the data box: MassGIS bucket -> s3://<data>/massgis/raw/ (server-side, ~1 h, rough).
-# 3. to-nvme.sh as a job on the search box: waits for the S3 copy, then copies onto /mnt/index/massgis/ while there
-#    is room (see to-nvme.sh). After step 3 the Mac may sleep or go offline: both jobs run on AWS.
+# After step 2 the Mac may sleep or go offline: the job runs on AWS. The NVMe copy (to-nvme.sh) is NOT started here:
+# Linus (26 Nov) moves search to a new, smaller box after the recluster, and that box gets the data from S3.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 git fetch -q origin main
@@ -27,8 +27,5 @@ U=urn:pulumi:prod::earthgrep
 echo "waiting 20 s for the role changes to reach EC2 (IAM is eventually consistent)"
 sleep 20
 infra/aws/ops/run.sh infra/aws/massgis/copy-raw.sh
-EG_BOX=eg-search infra/aws/ops/run.sh infra/aws/massgis/to-nvme.sh
 echo
-echo "Started. Progress:"
-echo "  infra/aws/ops/run.sh status copy-raw"
-echo "  EG_BOX=eg-search infra/aws/ops/run.sh status to-nvme"
+echo "Started. Progress:  infra/aws/ops/run.sh status copy-raw"

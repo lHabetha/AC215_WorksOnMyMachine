@@ -21,7 +21,9 @@ bash infra/aws/massgis/start.sh
 ```
 
 `start.sh` applies the three role-policy changes in `infra/aws/iam.py` (targeted Pulumi: the data box may write
-`massgis/` and read MassGIS's bucket; the search box and the App VMs may read `massgis/`), then starts two jobs:
+`massgis/` and read MassGIS's bucket; the search box and the App VMs may read `massgis/`), then starts job 1 only.
+Job 2 waits for the new, smaller search box (Linus, 26 Nov: search moves to it after the recluster; it is started
+there by hand: `EG_BOX=eg-search infra/aws/ops/run.sh infra/aws/massgis/to-nvme.sh`).
 
 1. `copy-raw.sh` on the data box: server-side copy MassGIS -> `massgis/raw/`, newest year first; writes
    `massgis/raw/DONE` (files and bytes per set) at the end.
@@ -30,7 +32,7 @@ bash infra/aws/massgis/start.sh
    default) for the index, change-store rebuilds and the recluster. Without room it waits and checks every 10 min
    for up to 3 days, so it goes on by itself when another job frees space. Idle I/O priority, 300 MB/s cap.
 
-Progress (Mac): `infra/aws/ops/run.sh status copy-raw` and `EG_BOX=eg-search infra/aws/ops/run.sh status to-nvme`.
+Progress (Mac): `infra/aws/ops/run.sh status copy-raw` (later `EG_BOX=eg-search infra/aws/ops/run.sh status to-nvme`).
 Full logs: `s3://earthgrep-ops-094028239533-usw2/logs/{data,search}/jobs/`.
 
 ## Not done yet
