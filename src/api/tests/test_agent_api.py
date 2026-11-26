@@ -127,10 +127,15 @@ def test_message_answer_and_results(api):
     assert done.status_code == 200, done.text
     d = done.json()
     assert (d["status"], d["text"], d["kind"], d["cost_usd"]) == ("done", "Found 2 golf courses.", "results", 0.4)
-    assert d["results"]["count"] == 3
-    assert "AlphaEarth" in d["results"]["attribution"]
-    first = d["results"]["results"][0]
-    assert (first["rank"], first["tier"], first["lon"], first["lat"]) == (1, "sure_yes", -71, 42)
+    res = d["results"]  # by default what the map shows: the show step's default filter drops the sure_no
+    assert (res["selection"], res["count"], res["total"]) == ("shown", 2, 3)
+    assert "AlphaEarth" in res["attribution"]
+    assert [(r["rank"], r["tier"]) for r in res["results"]] == [(1, "sure_yes"), (3, "unchecked")]
+    first = res["results"][0]
+    assert (first["lon"], first["lat"]) == (-71, 42)
+    every = client.get(f"{V1}/agent/messages/{job_id}?results=all", headers=auth).json()["results"]
+    assert (every["selection"], every["count"], every["total"]) == ("all", 3, 3)
+    assert [r["rank"] for r in every["results"]] == [1, 2, 3]
     assert d["key"] == {"spent_usd": 0.4, "limit_usd": 2.0, "left_usd": 1.6}
 
     # a follow-up in the same chat; its budget is what the key has left
@@ -141,6 +146,23 @@ def test_message_answer_and_results(api):
     assert meta2["options"]["budget_usd"] == 1.6
     login(client)  # the API chat is in the app's chat list too
     assert [c["id"] for c in client.get(f"{V1}/chats").json()["chats"]] == [q["chat_id"]]
+
+
+def test_shown_results_come_yes_first(api):
+    client, _, _ = api
+    key = make_key(client)
+    q = ask(client, key).json()
+    _, ps, _ = seed_search(client, uuid.UUID(q["chat_id"]), q["message_id"])
+    st = client.app.state.v1.state.chats
+    later = [
+        a.Label(id=a.new_id(), search_id=ps[i].search_id, place_id=ps[i].id, label=a.CheckLabel(lab), lon=-71, lat=42,
+                score=a.CHECK_SCORES[a.CheckLabel(lab)], source=a.LabelSource.haiku, created_at=utcnow())
+        for i, lab in ((1, "unsure"), (3, "likely_yes"))
+    ]  # fmt: skip
+    call(client, st.add_labels, later)  # rank 1 is now unsure, rank 3 likely_yes
+    finish(client, q["message_id"], search_id=ps[0].search_id)
+    r = client.get(f"{V1}/agent/messages/{q['message_id']}", headers={"Authorization": f"Bearer {key}"}).json()
+    assert [(x["rank"], x["tier"]) for x in r["results"]["results"]] == [(3, "likely_yes"), (1, "unsure")]
 
 
 def test_one_message_at_a_time(api):

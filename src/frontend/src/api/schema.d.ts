@@ -1468,6 +1468,12 @@ export interface components {
              * @default 30
              */
             wait_s: number;
+            /**
+             * @description shown: the places the agent showed (as on the map), yes first; all: every result in rank order
+             * @default shown
+             * @enum {string}
+             */
+            results: "shown" | "all";
         };
         /** @description One result of the shown round, as in the JSON export (earthgrep.results_export). */
         AgentResultRow: {
@@ -1496,7 +1502,16 @@ export interface components {
         };
         AgentResults: {
             attribution: string;
+            /**
+             * @description shown: the places the agent showed, sure_yes first; all: every result in rank order
+             * @default all
+             * @enum {string}
+             */
+            selection: "shown" | "all";
+            /** @description Rows in `results` */
             count: number;
+            /** @description All results of the round (the `all` view has this many) */
+            total?: number | null;
             results: components["schemas"]["AgentResultRow"][];
         } & {
             [key: string]: unknown;
@@ -2403,6 +2418,8 @@ export interface operations {
         parameters: {
             query?: {
                 wait_s?: number;
+                /** @description shown (default): the places the agent showed, sure_yes first; all: every result by rank */
+                results?: "shown" | "all";
             };
             header?: never;
             path: {

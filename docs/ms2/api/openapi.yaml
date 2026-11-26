@@ -37,6 +37,9 @@ info:
     1.3.12: API keys and the agent API (docs/api-keys.md): GET/POST/DELETE /api-key (one key per account, with its
     spend), POST /agent/messages and GET /agent/messages/{message_id} (security apiKey: Authorization Bearer; the
     final text plus the results as JSON; a hard spend limit per account, $2 by default).
+    1.3.13: the agent API answers the places the agent showed (as on the map, sure_yes first) unless asked for
+    results=all (AgentMessageCreate.results, GET /agent/messages/{message_id}?results=); AgentResults.selection and
+    total.
     1.4.0: Agents. JobCreate.agent (AgentName: default, massachusetts), fixed per chat by its first message;
     another agent in an existing chat is 409 agent_mismatch. ChatSummary.agent. ApiAgent adds massachusetts.
 servers:
@@ -689,6 +692,11 @@ paths:
           in: query
           required: false
           schema: { type: integer, minimum: 0, maximum: 60, default: 0 }
+        - name: results
+          in: query
+          required: false
+          description: "shown (default): the places the agent showed, sure_yes first; all: every result by rank"
+          schema: { type: string, enum: [shown, all], default: shown }
       responses:
         "200":
           description: Done; the answer and results
@@ -2686,6 +2694,13 @@ components:
           minimum: 0.0
           description: Wait up to this long for the answer; 202 with status running if it takes longer
           default: 30
+        results:
+          type: string
+          enum:
+          - shown
+          - all
+          description: 'shown: the places the agent showed (as on the map), yes first; all: every result in rank order'
+          default: shown
       additionalProperties: false
       type: object
       required:
@@ -2764,8 +2779,21 @@ components:
       properties:
         attribution:
           type: string
+        selection:
+          type: string
+          enum:
+          - shown
+          - all
+          description: 'shown: the places the agent showed, sure_yes first; all: every result in rank order'
+          default: all
         count:
           type: integer
+          description: Rows in `results`
+        total:
+          type:
+          - integer
+          - 'null'
+          description: All results of the round (the `all` view has this many)
         results:
           items:
             $ref: '#/components/schemas/AgentResultRow'

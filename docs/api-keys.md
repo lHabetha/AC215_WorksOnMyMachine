@@ -1,6 +1,6 @@
 # API keys and the agent API
 
-Since API 1.3.12 (26 Nov 2026). Code: `src/api/earthgrep_api/agent_api.py` (routes), `apikeys.py` (key store),
+Since API 1.3.12 (26 Nov 2026); `results=shown|all` since 1.3.13. Code: `src/api/earthgrep_api/agent_api.py` (routes), `apikeys.py` (key store),
 migration `0013_api_keys.sql`, the per-message cap in `src/agents/earthgrep_agents/v2/meter.py` (`cap_message`).
 Contract: `docs/ms2/api/openapi.yaml` (`/api-key`, `/agent/messages`). Decision D43 in `decisions.md`.
 
@@ -39,6 +39,7 @@ Body of `POST /api/v1/agent/messages`:
 | `text` | required | the question, 1 to 500 characters |
 | `chat_id` | optional | continue an earlier chat (a follow-up such as "and in Maine"). Without it a new chat starts. |
 | `wait_s` | optional | wait up to this many seconds for the answer, 0 to 60, default 30 |
+| `results` | optional | `shown` (default): the places the agent showed, as on the map, `sure_yes` first. `all`: every result of the round in rank order. `GET /agent/messages/{id}?results=all` works the same. |
 
 Agent runs often take several minutes, and Cloudflare cuts any request at 100 s. So the call waits at most
 `wait_s`:
@@ -65,7 +66,9 @@ The answer (`AgentReply`):
   "search_id": "a7d2...",
   "results": {
     "attribution": "The AlphaEarth Foundations Satellite Embedding dataset is produced by Google and Google DeepMind ...",
-    "count": 41,
+    "selection": "shown",
+    "count": 23,
+    "total": 100,
     "results": [
       {"ref": "r1.1", "rank": 1, "tier": "sure_yes", "lon": -112.86, "lat": 33.36, "search_score": 0.91,
        "check_score": 0.95, "reason": "...", "region": "US-AZ", "resolution_m": 40, "year": 2025, "...": "..."}
@@ -77,8 +80,11 @@ The answer (`AgentReply`):
 }
 ```
 
-`results` has every result of the round the answer is about, in rank order (the same rows as the JSON export).
-It is `null` when the answer has no search, for example a question back to you.
+By default `results` has the places the agent showed on the map (`selection: "shown"`). They are sorted by tier
+(`sure_yes`, `likely_yes`, `unsure`, `unchecked`, `likely_no`), then by rank. Places checked as clearly not the
+thing are left out, as on the map. `total` says how many results the round has. With `results: "all"` you get
+every result of the round in rank order (`selection: "all"`). The rows are the same as in the JSON export.
+`results` is `null` when the answer has no search, for example a question back to you.
 
 Errors use the usual shape `{"error": {"code", "message", "retry_after_s", "details"}}`:
 
