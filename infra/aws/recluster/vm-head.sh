@@ -37,6 +37,9 @@ fail() {
 }
 for _ in 1 2 3 4 5; do snap install aws-cli --classic && break; sleep 10; done
 command -v aws >/dev/null || { echo "no aws cli"; shutdown -h now; exit 1; }
+# Every type we start has instance-store NVMe; without it the job would run on the 400 GB root disk and fill it.
+mountpoint -q /mnt/nvme || fail "no instance-store NVMe mounted at /mnt/nvme (devices: ${DEVS:-none})"
+log "disk $N: $(df -h --output=size,avail $N | tail -1)"
 aws configure set default.s3.max_concurrent_requests 64
 aws s3 cp --only-show-errors "$PREFIX/code.tgz" $N/code.tgz || fail "code.tgz download failed"
 tar -xzf $N/code.tgz -C $N/repo || fail "code.tgz unpack failed"

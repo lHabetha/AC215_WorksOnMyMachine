@@ -38,6 +38,9 @@ fail() {
 }
 for _ in 1 2 3 4 5; do snap install aws-cli --classic && break; sleep 10; done
 command -v aws >/dev/null || { echo "no aws cli"; shutdown -h now; exit 1; }
+# Every type we start has instance-store NVMe; without it the job would run on the 400 GB root disk and fill it.
+mountpoint -q /mnt/nvme || fail "no instance-store NVMe mounted at /mnt/nvme (devices: ${DEVS:-none})"
+log "disk $N: $(df -h --output=size,avail $N | tail -1)"
 aws configure set default.s3.max_concurrent_requests 64
 aws s3 cp --only-show-errors "$PREFIX/code.tgz" $N/code.tgz || fail "code.tgz download failed"
 tar -xzf $N/code.tgz -C $N/repo || fail "code.tgz unpack failed"
@@ -62,11 +65,17 @@ log "recluster start: year $YEAR, $T CPUs, $MEMGB GB RAM, commit ${COMMIT:0:7}"
 
 # --- regions: the live build's file minus RO/GR, plus the 8 added countries --------------------------------------------
 REGIONS=$N/regions/regions.parquet
-# The live build's own file (copied by hand on 26 Nov from the test bucket's worldtest/, which expires after 60 days).
-# No rebuild from geoBoundaries: their current release renamed regions (Argentina) and moved outlines since 26 Oct.
+# v1 (26 Nov) used the test bucket's worldtest/regions.parquet: a test file with 21 of the kept regions, not the live one, so v1 built
+# 62 regions and its gate failed. v2 uses osm/regions.parquet (the 590 live regions with names, 27 Oct), and
+# regions.py now refuses a file whose ids differ from the live build's manifest. No rebuild from geoBoundaries: their
+# current release renamed regions (Argentina) and moved outlines since 26 Oct.
 aws s3 cp --only-show-errors "$PREFIX/regions-old.parquet" $N/regions/old.parquet || fail "no regions-old.parquet"
+B=s3://$(echo "$PREFIX" | cut -d/ -f3)
+LIVE=$(aws s3 ls "$B/index/l40-$YEAR/" | awk '/PRE /{print $2}' | tr -d / | sort | tail -1)
+aws s3 cp --only-show-errors "$B/index/l40-$YEAR/$LIVE/manifest.json" $N/regions/live-manifest.json ||
+  fail "no live manifest for l40-$YEAR"
 (cd $N/repo && $UV run --frozen --no-dev python -u infra/aws/recluster/regions.py $N/regions/old.parquet $REGIONS \
-  --cache-dir $N/cache) >>$OUT/run.log 2>&1 || fail "regions failed"
+  --cache-dir $N/cache --live-manifest $N/regions/live-manifest.json) >>$OUT/run.log 2>&1 || fail "regions failed"
 aws s3 cp --only-show-errors $REGIONS "$PREFIX/regions.parquet" || fail "regions upload failed"
 
 unit() {   # unit LEVEL K SAMPLE_FRAC WORKERS

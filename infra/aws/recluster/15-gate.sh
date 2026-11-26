@@ -1,19 +1,26 @@
 #!/usr/bin/env bash
 # Recluster step 15: the quality gate of step 10's builds (gate.py), on the data box (runner.sh, go/15-gate):
-#   15-gate.sh [--year 2025]
+#   15-gate.sh [--year 2025] [--version v1]
 # Waits for step 10's DONE, then per layer (l40, l320) compares the new build with the live one under index/ and
 # writes gate-<layer>.json / .md and GATE_PASSED or GATE_FAILED next to the build. The switch (later, with Linus)
 # only uses a build whose gate passed.
 set -euo pipefail
 export AWS_REGION=${AWS_REGION:-us-west-2} AWS_PAGER=""
-STEP=15-gate
+STEP=${STEP:-15-gate}
 SRC=${RC_SRC:-$(cd "$(dirname "$0")/../../.." && pwd)}
 COMMIT=${RC_COMMIT:-unknown}
-YEAR=2025
-[ "${1:-}" = --year ] && YEAR=$2
+YEAR=2025 VER=v1
+while [ $# -gt 0 ]; do
+  case $1 in
+    --year) YEAR=$2; shift ;;
+    --version) VER=$2; shift ;;
+    *) echo "unknown option $1" >&2; exit 2 ;;
+  esac
+  shift
+done
 # shellcheck source=lib.sh
 source "$SRC/infra/aws/recluster/lib.sh"
-PREFIX=$RC/$YEAR-v1
+PREFIX=$RC/$YEAR-$VER
 wait_for "$PREFIX/DONE" 30
 W=$(mktemp -d)
 ok=1

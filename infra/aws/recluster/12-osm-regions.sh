@@ -9,7 +9,7 @@
 # cost disk. The old file is kept as osm/regions-590-20261026.parquet. Nothing is deleted.
 set -euo pipefail
 export AWS_REGION=${AWS_REGION:-us-west-2} AWS_PAGER=""
-STEP=12-osm-regions
+STEP=${STEP:-12-osm-regions}
 SRC=${RC_SRC:-$(cd "$(dirname "$0")/../../.." && pwd)}
 COMMIT=${RC_COMMIT:-unknown}
 # shellcheck source=lib.sh
@@ -25,7 +25,11 @@ docker run --rm -v "$W:/w" python:3.12-slim bash -c 'pip install -q geopandas py
 import geopandas as gpd, pandas as pd
 live = gpd.read_parquet(\"/w/live.parquet\")
 new = gpd.read_parquet(\"/w/new.parquet\").to_crs(live.crs)
-add = new[~new.region.isin(live.region)][live.columns]
+add = new[~new.region.isin(live.region)].copy()
+for c in live.columns:  # v1 regions file has no name column (regions.sql sets name = id anyway)
+    if c not in add.columns:
+        add[c] = add[\"region\"] if c == \"name\" else None
+add = add[live.columns]
 u = gpd.GeoDataFrame(pd.concat([live, add], ignore_index=True), crs=live.crs).sort_values(\"region\")
 assert u.region.is_unique and len(add) == 41, (len(add), u.region.duplicated().sum())
 u.to_parquet(\"/w/union.parquet\")

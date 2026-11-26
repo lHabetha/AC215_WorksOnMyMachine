@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Recluster step 10: the new 40 m + 320 m cluster index of all served regions for one year. Runs ON the data box,
 # started by runner.sh once go/10-index is on main (its line = this script's arguments):
-#   10-index.sh [--year 2025] [--hours 20] [--types "i4i.32xlarge i7ie.24xlarge i4i.16xlarge"]
+#   10-index.sh [--year 2025] [--hours 20] [--types "..."] [--version v1] [--regions-from s3://.../regions.parquet]
+# --version: the run's prefix <year>-<version> (v2 after v1's wrong regions file). --regions-from: copied to
+# <prefix>/regions-old.parquet if that is missing.
 # Steps: needs the live build's regions.parquet at s3://<data>/history/recluster/<year>-v1/regions-old.parquet (copied by hand);
 # regions-old.parquet; code at the runner's commit -> code.tgz there; start one eg-history-build VM (role may read
 # index/ and write history/ only; shutdown = terminate) with vm-index.sh as user data; wait for DONE/FAILED and print
@@ -13,17 +15,19 @@ BUCKET=earthgrep-data-$ACCOUNT-usw2
 AZ=us-west-2b
 SRC=${RC_SRC:-$(cd "$(dirname "$0")/../../.." && pwd)}
 COMMIT=${RC_COMMIT:-unknown}
-YEAR=2025 HOURS=20 TYPES="i4i.32xlarge i7ie.24xlarge i4i.16xlarge r7i.48xlarge"
+YEAR=2025 HOURS=20 TYPES="i4i.32xlarge i7ie.24xlarge i4i.16xlarge" VER=v1 FROM=""
 while [ $# -gt 0 ]; do
   case $1 in
     --year) YEAR=$2; shift ;;
     --hours) HOURS=$2; shift ;;
     --types) TYPES=$2; shift ;;
+    --version) VER=$2; shift ;;
+    --regions-from) FROM=$2; shift ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
   shift
 done
-PREFIX=s3://$BUCKET/history/recluster/$YEAR-v1
+PREFIX=s3://$BUCKET/history/recluster/$YEAR-$VER
 log() { echo "$(date -u +%FT%TZ) [rc-${STEP:-10-index}] $*"; }
 exec 9>/run/eg-rc-${STEP:-10-index}.lock
 flock -n 9 || { log "already running"; exit 1; }
@@ -34,6 +38,9 @@ aws s3 rm --quiet "$PREFIX/FAILED" 2>/dev/null || true   # a retry (needs s3:Del
 # --- inputs ---------------------------------------------------------------------------------------------------------
 # The live build's regions file: s3://<test>/worldtest/regions.parquet (26 Oct), copied by hand into $PREFIX on 26 Nov
 # (the data box may read only worldbuild/ in the test bucket).
+if [ -n "$FROM" ] && ! aws s3 ls "$PREFIX/regions-old.parquet" >/dev/null 2>&1; then
+  aws s3 cp --only-show-errors "$FROM" "$PREFIX/regions-old.parquet" && log "regions-old.parquet <- $FROM"
+fi
 for i in $(seq 72); do   # up to 6 h, so the step can be merged before the copy
   aws s3 ls "$PREFIX/regions-old.parquet" >/dev/null 2>&1 && break
   [ "$i" = 1 ] && log "waiting for $PREFIX/regions-old.parquet"
@@ -52,7 +59,7 @@ AMI=$(aws ssm get-parameter --name /aws/service/canonical/ubuntu/server/24.04/st
   --query Parameter.Value --output text)
 sed -e "s|@PREFIX@|$PREFIX|g" -e "s|@HOURS@|$HOURS|g" -e "s|@YEAR@|$YEAR|g" -e "s|@COMMIT@|$COMMIT|g" \
   "$SRC/infra/aws/recluster/vm-index.sh" >"$TMP/userdata"
-TAGS="{Key=Name,Value=eg-recluster-index},{Key=Project,Value=earthgrep},{Key=Role,Value=history-build},{Key=Run,Value=recluster-$YEAR-v1}"
+TAGS="{Key=Name,Value=eg-recluster-index},{Key=Project,Value=earthgrep},{Key=Role,Value=history-build},{Key=Run,Value=recluster-$YEAR-$VER}"
 IID="" TYPE=""
 for TYPE in $TYPES; do
   for az in $AZ us-west-2a us-west-2c; do
