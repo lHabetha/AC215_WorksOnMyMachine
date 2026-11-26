@@ -114,6 +114,44 @@ def layer_keys(store: Store, years: tuple[int, ...], level: int) -> tuple[dict[i
     return keys, {r: int(e["cells"]) for r, e in regions.items()}
 
 
+def region_keys(
+    store: Store, years: tuple[int, ...], level: int, roots: list[str]
+) -> tuple[dict[str, dict[int, str]], dict[str, int]]:
+    """Per region {year: key} when one year's cells come from several builds (the recluster of 26 Nov 2026: a new
+    newest year, plus supplement builds of the added countries for the older years). `roots` are prefixes holding
+    l<level>-<year>/<build>/ (e.g. "history/recluster/2025-v1/index", "index"); for each year a region is read from
+    the first root whose newest build lists it. The regions are those of the newest year's first build."""
+    per_root = [newest_builds(store, r) for r in roots]
+    listed: dict[str, dict[str, int]] = {}
+
+    def regions_of(key: str) -> dict[str, int]:
+        if key not in listed:
+            m = json.loads(store.get(f"{key}/manifest.json"))
+            if not isinstance(m["regions"], dict):
+                raise SystemExit(f"{key}/manifest.json: regions without cell counts")
+            listed[key] = {r: int(e["cells"]) for r, e in m["regions"].items()}
+        return listed[key]
+
+    def builds(y: int) -> list[str]:
+        name = f"l{level}-{y}"
+        return [f"{root}/{name}/{b[name]}" for root, b in zip(roots, per_root, strict=True) if name in b]
+
+    newest = builds(max(years))
+    if not newest:
+        raise SystemExit(f"no finished build of l{level}-{max(years)} under {roots}")
+    cells = regions_of(newest[0])
+    keys: dict[str, dict[int, str]] = {r: {} for r in cells}
+    for y in years:
+        for key in builds(y):
+            for r in regions_of(key):
+                if r in keys and y not in keys[r]:
+                    keys[r][y] = key
+        missing = sorted(r for r in keys if y not in keys[r])
+        if missing:
+            raise SystemExit(f"l{level}-{y}: no build under {roots} has {missing[:10]} ({len(missing)} regions)")
+    return keys, cells
+
+
 def read_region(store: Store, key: str, region: str, threads: int) -> tuple[np.ndarray, np.ndarray, int]:
     """(ids uint64 [n], int8 vectors [n, 64], bytes read) of one region in file order; the .bin is read whole in
     parallel ranged GETs (format: earthgrep_search.index)."""

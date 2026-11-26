@@ -75,6 +75,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             help="GeoParquet (region, geometry) of the regions to shard by; default: the CONUS states",
         )
         q.add_argument("--k", type=int, default=256 if sample else 16_384)
+        q.add_argument(
+            "--centroids",
+            type=Path,
+            default=None,
+            help="float32 [k, 64] file of an existing build: skip k-means and assign to these (add regions to a year)",
+        )
         q.add_argument("--sample-size", type=int, default=20_000_000)
         q.add_argument("--sample-frac", type=float, default=0.25 if sample else 0.005, help="pass-1 Bernoulli rate")
         q.add_argument("--seed", type=int, default=0)
@@ -216,7 +222,25 @@ class Build:
         a = self.a
         cpath = Path(a.scratch) / a.build_id / "centroids.f32"
 
+        def given() -> dict:
+            cents = np.fromfile(a.centroids, dtype="<f4")
+            if cents.size != a.k * 64:
+                raise SystemExit(f"{a.centroids}: {cents.size} floats, expected k x 64 = {a.k * 64}")
+            cpath.parent.mkdir(parents=True, exist_ok=True)
+            cents.tofile(cpath)
+            sha = file_sha256(cpath)
+            self.store.put(cpath, f"{self.tmp}/centroids.f32")
+            return {
+                "centroids_id": f"given-{sha[:12]}",
+                "centroids_sha256": sha,
+                "centroids_from": str(a.centroids),
+                "k": a.k,
+                "history": [],
+            }
+
         def go() -> dict:
+            if a.centroids is not None:
+                return given()
             os.environ.setdefault("OMP_NUM_THREADS", str(a.threads))
             import faiss
 
