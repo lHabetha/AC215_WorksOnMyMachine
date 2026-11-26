@@ -526,6 +526,10 @@ class AgentResultRow(_Open):
     resolution_m: int
     year: int | None = None
     scope: str | None = None
+    example: bool = Field(
+        False,
+        description="An example place (ref e1, e2, ...) that the map shows with the round: its check was unsure",
+    )
 
 
 class AgentResults(_Open):

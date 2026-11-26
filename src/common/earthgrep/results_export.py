@@ -10,8 +10,9 @@ import json
 from typing import Any
 from uuid import UUID
 
-from earthgrep.agent_schemas import tier_of
+from earthgrep.agent_schemas import MAX_POTENTIAL, tier_of
 from earthgrep.chats import ChatStore, latest_labels
+from earthgrep.showing import example_refs, shown_examples
 
 COLUMNS = (
     "search", "round", "type", "rank", "ref", "tier", "check_score", "search_score", "reason", "instead",
@@ -44,6 +45,33 @@ async def export_rows(store: ChatStore, search_id: UUID, round_n: int | None = N
             "reason": lab.reason if lab else None, "instead": lab.instead if lab else None,
             "lon": round(p.lon, 6), "lat": round(p.lat, 6), "region": p.region, "area_m2": p.area_m2,
             "resolution_m": int(rnd.resolution_m), "year": rnd.year, "scope": scope.label if scope else None,
+        })  # fmt: skip
+    return rows
+
+
+async def shown_example_rows(store: ChatStore, search_id: UUID, round_n: int) -> list[dict[str, Any]]:
+    """The examples the map shows after round `round_n`'s own places (earthgrep.showing), as rows like the round's:
+    rank continues after the round's last, ref is the example's e-ref, search_score 0, example True."""
+    search = await store.get_search(search_id)
+    rnd = next((r for r in await store.list_rounds(search_id) if r.n == round_n), None)
+    if search is None or rnd is None:
+        return []
+    results = await store.results_for_round(rnd.id)
+    places = await store.get_places(search_id)
+    labels = latest_labels(await store.labels_for_search(search_id))
+    scope = await store.get_scope(rnd.scope_id)
+    refs = example_refs(places)
+    rows = []
+    for i, p in enumerate(shown_examples(places, labels, {r.place_id for r in results}, len(results))):
+        lab = labels.get(p.id)
+        rows.append({
+            "search": search.handle, "round": rnd.n, "type": rnd.type.value,
+            "rank": min(len(results) + 1 + i, MAX_POTENTIAL), "ref": refs.get(p.id),
+            "tier": tier_of(lab.label if lab else None).value, "check_score": lab.score if lab else None,
+            "search_score": 0.0, "reason": lab.reason if lab else None, "instead": lab.instead if lab else None,
+            "lon": round(p.lon, 6), "lat": round(p.lat, 6), "region": p.region, "area_m2": p.area_m2,
+            "resolution_m": int(rnd.resolution_m), "year": rnd.year, "scope": scope.label if scope else None,
+            "example": True,
         })  # fmt: skip
     return rows
 

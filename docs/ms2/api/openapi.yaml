@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Earthgrep API
-  version: 1.4.0
+  version: 1.4.1
   description: >
     Contract between the Earthgrep frontend and the API (MS2). Additive changes only within v1.
     Clients must ignore unknown fields, event types and enum values.
@@ -42,6 +42,8 @@ info:
     total.
     1.4.0: Agents. JobCreate.agent (AgentName: default, massachusetts), fixed per chat by its first message;
     another agent in an existing chat is 409 agent_mismatch. ChatSummary.agent. ApiAgent adds massachusetts.
+    1.4.1: the agent API's shown results also list the unsure examples the map shows with the round
+    (AgentResultRow.example, ref e1, e2, ...), so the answer has the same places as the map and the agent's text.
 servers:
   - url: /api/v1
 security:
@@ -2761,6 +2763,10 @@ components:
           type:
           - string
           - 'null'
+        example:
+          type: boolean
+          default: false
+          description: 'An example place (ref e1, e2, ...) that the map shows with the round: its check was unsure'
       additionalProperties: true
       type: object
       required:
