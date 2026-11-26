@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Recluster step 15: the quality gate of step 10's builds (gate.py), on the data box (runner.sh, go/15-gate):
+#   15-gate.sh [--year 2025]
+# Waits for step 10's DONE, then per layer (l40, l320) compares the new build with the live one under index/ and
+# writes gate-<layer>.json / .md and GATE_PASSED or GATE_FAILED next to the build. The switch (later, with Linus)
+# only uses a build whose gate passed.
+set -euo pipefail
+export AWS_REGION=${AWS_REGION:-us-west-2} AWS_PAGER=""
+STEP=15-gate
+SRC=${RC_SRC:-$(cd "$(dirname "$0")/../../.." && pwd)}
+COMMIT=${RC_COMMIT:-unknown}
+YEAR=2025
+[ "${1:-}" = --year ] && YEAR=$2
+# shellcheck source=lib.sh
+source "$SRC/infra/aws/recluster/lib.sh"
+PREFIX=$RC/$YEAR-v1
+wait_for "$PREFIX/DONE" 30
+W=$(mktemp -d)
+ok=1
+for lv in 40 320; do
+  bid=$(aws s3 cp --quiet "$PREFIX/done/l$lv-$YEAR" - | awk '{print $1}')
+  live=$(aws s3 ls "s3://$BUCKET/index/l$lv-$YEAR/" | awk '/PRE /{print $2}' | tr -d / | sort | tail -1)
+  log "l$lv: new $bid, live $live"
+  aws s3 cp --quiet "$PREFIX/index/l$lv-$YEAR/$bid/manifest.json" "$W/new-$lv.json"
+  aws s3 cp --quiet "$PREFIX/out/verify-l$lv.json" "$W/verify-$lv.json" || echo '{}' >"$W/verify-$lv.json"
+  aws s3 cp --quiet "s3://$BUCKET/index/l$lv-$YEAR/$live/manifest.json" "$W/live-$lv.json"
+  if python3 "$SRC/infra/aws/recluster/gate.py" "$W/new-$lv.json" "$W/verify-$lv.json" "$W/live-$lv.json" "$W/l$lv"; then
+    log "l$lv gate passed"
+  else
+    log "l$lv gate FAILED"
+    ok=0
+  fi
+  aws s3 cp --quiet "$W/l$lv/gate.json" "$PREFIX/gate-l$lv.json"
+  aws s3 cp --quiet "$W/l$lv/gate.md" "$PREFIX/gate-l$lv.md"
+  cat "$W/l$lv/gate.md"
+done
+if [ $ok = 1 ]; then
+  echo "$COMMIT $(date -u +%FT%TZ)" | aws s3 cp --quiet - "$PREFIX/GATE_PASSED"
+else
+  echo "$COMMIT $(date -u +%FT%TZ)" | aws s3 cp --quiet - "$PREFIX/GATE_FAILED"
+  exit 1
+fi
