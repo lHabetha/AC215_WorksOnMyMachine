@@ -1,0 +1,14 @@
+# app.earthgrep.com: NOT USED YET. app stays on compose until Linus decides to move it (after dev has run on k8s).
+# Namespace eg-app, port 9000 (the tunnel's route for app.earthgrep.com), the app stack's .env.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: eg-app
+labels:
+  - pairs: { earthgrep/stack: app }
+    includeTemplates: true
+resources:
+  - namespace.yaml
+  - ../../base
+patches:
+  - target: { kind: Service, name: api }
+    patch: '[{"op": "replace", "path": "/spec/ports/0/nodePort", "value": 9000}]'

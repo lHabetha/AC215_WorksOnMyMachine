@@ -33,10 +33,11 @@ placeholder), then the tunnel (`infra/compose/tunnel.yml`). Logs: `/var/log/eart
 
 ## Kubernetes (k3s) over both VMs
 
-Work in progress (MS5): one k3s cluster over eg-app-1 (server) and eg-app-2 (agent), first for the dev stack. Once:
-`bash infra/aws/app/k8s-pulumi.sh` (targeted Pulumi: 3 security group rules eg-app -> eg-app on 6443/tcp,
-10250/tcp, 8472/udp, and the join token `earthgrep/shared/K3S_TOKEN`). Nothing runs on Kubernetes until the later
-steps; app.earthgrep.com and dev.earthgrep.com keep running on compose.
+MS5: one k3s cluster over eg-app-1 (server) and eg-app-2 (agent). The dev stack can run there instead of compose, on
+the same port, database and secrets: [`infra/k8s/README.md`](../../k8s/README.md) has the design, the commands and the
+test record. In short: `deploy.sh k8s-install` once, then `deploy.sh to-k8s dev` (and `to-compose dev` to go back).
+After that, `deploy.sh dev`, `refresh`, `status` and `keycheck` work as before, and `k8s-status` / `k8s-scale` show
+and scale the pods. app.earthgrep.com stays on compose.
 
 ## On the VM
 

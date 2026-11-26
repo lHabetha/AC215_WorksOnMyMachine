@@ -8,6 +8,15 @@
 #   infra/aws/app/deploy.sh status      what each stack runs on each VM
 #   infra/aws/app/deploy.sh refresh     after a secret changed: both stacks re-read their secrets and restart, same commit
 #   infra/aws/app/deploy.sh keycheck    each stack's agents: Anthropic key suffix (last 4 chars) and the API's answer
+# Kubernetes (k3s over both App VMs; infra/k8s/README.md). Run `deploy.sh dev` once first: it installs the VM scripts.
+#   infra/aws/app/deploy.sh k8s-install       install k3s: server on eg-app-1, agent on the others (idempotent)
+#   infra/aws/app/deploy.sh to-k8s dev        dev.earthgrep.com -> Kubernetes, same commit, no downtime: first on a
+#                                             spare port, then 127.0.0.1:9001, then compose dev stops
+#   infra/aws/app/deploy.sh to-compose dev    back to compose; Kubernetes dev is deleted
+#   infra/aws/app/deploy.sh k8s-status        nodes, pods (which VM), HPA, CPU/memory
+#   infra/aws/app/deploy.sh k8s-scale api <n>            scale the API by hand (the next deploy resets it to 2)
+#   infra/aws/app/deploy.sh k8s-scale agents <n|auto>    pin the workers to n copies, or back to the autoscaler (2-4)
+# With dev on Kubernetes, `deploy.sh dev [ref]` and `refresh` deploy there (deploy-stack.sh reads the stack's RUNTIME).
 # Needs `aws login --profile earthgrep-mgmt` (or AWS_PROFILE). Never prints secrets.
 set -euo pipefail
 export AWS_PROFILE=${AWS_PROFILE:-earthgrep-mgmt} AWS_REGION=${AWS_REGION:-us-west-2} AWS_PAGER=""
@@ -31,29 +40,38 @@ wait_cmd() {   # wait_cmd <command id> <instance id>: until SSM has a final stat
   return 1
 }
 
-run() {   # run <comment> <shell command>: on every App VM, wait, print each VM's output; fail if any failed
-  local cmd_id status=0 id
-  cmd_id=$(aws ssm send-command --document-name AWS-RunShellScript --instance-ids $ids --comment "$1" \
+run() {   # run <comment> <shell command>: on every App VM (or $targets), wait, print each VM's output; fail if any failed
+  local cmd_id status=0 id on=${targets:-$ids}
+  cmd_id=$(aws ssm send-command --document-name AWS-RunShellScript --instance-ids $on --comment "$1" \
     --timeout-seconds 1800 --parameters "$(python3 -c 'import json,sys; print(json.dumps({"commands": [sys.argv[1]], "executionTimeout": ["1800"]}))' "$2")" \
     --query Command.CommandId --output text)
-  for id in $ids; do
+  for id in $on; do
     wait_cmd "$cmd_id" "$id" || status=1
     echo "== $id"
     aws ssm get-command-invocation --command-id "$cmd_id" --instance-id "$id" \
-      --query '[Status, StandardOutputContent, StandardErrorContent]' --output text | tail -n 25
+      --query '[Status, StandardOutputContent, StandardErrorContent]' --output text | tail -n "${tail_lines:-25}"
   done
   return $status
 }
 
 VM=/opt/earthgrep/bin/deploy-stack.sh
+BIN=/opt/earthgrep/bin
+K3S_SERVER_IP=10.40.1.21   # eg-app-1: the k3s server (infra/aws/app/vm/k3s-install.sh)
+server=$(aws ec2 describe-instances --filters Name=tag:Role,Values=earthgrep-app-vm Name=instance-state-name,Values=running \
+  "Name=private-ip-address,Values=$K3S_SERVER_IP" --query 'Reservations[].Instances[].InstanceId' --output text)
+KUBECTL="k3s kubectl"
+need_k8s_scripts="[ -x $BIN/k8s-apply.sh ] || { echo 'VM scripts too old: run  deploy.sh dev  first'; exit 1; }"
 # keycheck, on a VM: each stack's agents container calls the Anthropic API (model list: free) with the keys it has and
 # prints only the last 4 characters of each key. The Python goes in on stdin, so no key is ever in argv or the output.
 read -r -d '' KEYCHECK <<'SH' || true
 for s in dev app; do
   c=$(docker ps -q --filter label=com.docker.compose.project=eg-$s --filter label=com.docker.compose.service=agents | head -n 1)
   echo "eg-$s agents:"
-  [ -n "$c" ] || { echo "  not running"; continue; }
-  docker exec -i "$c" python - <<'PY'
+  if [ -n "$c" ]; then exe=(docker exec -i "$c")
+  elif [ -s /etc/rancher/k3s/k3s.yaml ] && k3s kubectl get ns "eg-$s" >/dev/null 2>&1; then   # stack on Kubernetes
+    echo "  (Kubernetes, one worker pod)"; exe=(k3s kubectl -n "eg-$s" exec -i deploy/agents --)
+  else echo "  not running here"; continue; fi
+  "${exe[@]}" python - <<'PY'
 import os
 import urllib.error
 import urllib.request
@@ -117,5 +135,55 @@ case ${1:-} in
   keycheck)
     run keycheck "$KEYCHECK"
     ;;
-  *) sed -n '2,11p' "$0"; exit 2 ;;
+  k8s-install)
+    [ -n "$server" ] || { echo "k3s server VM ($K3S_SERVER_IP) is not running" >&2; exit 1; }
+    targets=$server run "k3s server" "$need_k8s_scripts && $BIN/k3s-install.sh"
+    agents=$(tr '\t ' '\n\n' <<<"$ids" | grep -vx "$server" | tr '\n' ' ' || true)
+    [ -z "${agents// /}" ] || targets=$agents run "k3s agents" "$need_k8s_scripts && $BIN/k3s-install.sh"
+    targets=$server run "k3s nodes" "$KUBECTL wait --for=condition=Ready node --all --timeout=180s && $KUBECTL get nodes -o wide"
+    ;;
+  to-k8s)
+    [ "${2:-}" = dev ] || { echo "usage: deploy.sh to-k8s dev   (app stays on compose for now)" >&2; exit 2; }
+    # 1. Kubernetes dev on a spare port (127.0.0.1:9011) beside compose dev, same commit. Nothing changes for users.
+    run "k8s dev preview" "$need_k8s_scripts && EG_RUNTIME=k8s EG_K8S_PORT=9011 $VM dev --boot"
+    # 2. Service onto 127.0.0.1:9001. kube-proxy's NodePort rule catches loopback traffic before Docker's port
+    #    forward does, so dev.earthgrep.com moves to Kubernetes without a gap; compose dev is still running.
+    targets=$server run "k8s dev on 9001" "$BIN/k8s-apply.sh dev \$(cat /opt/earthgrep/dev/DEPLOYED) 9001"
+    run "check 9001" 'curl -fsS --max-time 5 http://127.0.0.1:9001/health'
+    # 3. Mark dev as k8s on every VM (deploy, refresh and boot follow it) and stop compose dev (its agents drain).
+    run "compose dev off" 'echo k8s >/opt/earthgrep/dev/RUNTIME && cd /opt/earthgrep/dev/repo && docker compose --profile app rm -sf api agents'
+    targets=$server tail_lines=40 run "k8s status" "$KUBECTL -n eg-dev get deploy,hpa,pods -o wide"
+    ;;
+  to-compose)
+    [ "${2:-}" = dev ] || { echo "usage: deploy.sh to-compose dev" >&2; exit 2; }
+    # Compose dev first (same commit), then delete Kubernetes dev: its Service no longer catches 127.0.0.1:9001.
+    run "compose dev on" "rm -f /opt/earthgrep/dev/RUNTIME && $VM dev --boot"
+    targets=$server run "k8s dev off" "$KUBECTL delete namespace eg-dev --ignore-not-found --wait=true --timeout=10m"
+    run "check 9001" 'curl -fsS --max-time 5 http://127.0.0.1:9001/health'
+    ;;
+  k8s-status)
+    targets=$server tail_lines=60 run "k8s status" "$KUBECTL get nodes -o wide && echo && \
+      $KUBECTL get deploy,hpa,pods -A -l app.kubernetes.io/part-of=earthgrep -o wide && echo && \
+      ($KUBECTL top nodes && $KUBECTL top pods -A -l app.kubernetes.io/part-of=earthgrep || echo 'metrics not ready yet')"
+    ;;
+  k8s-scale)
+    what=${2:-} n=${3:-} stack=${4:-dev}
+    [[ $what =~ ^(api|agents)$ && $n =~ ^([0-9]+|auto)$ && $stack =~ ^(dev|app)$ && ! ($what = api && $n = auto) ]] \
+      || { echo "usage: deploy.sh k8s-scale api <n> [dev|app]   or   deploy.sh k8s-scale agents <n|auto> [dev|app]" >&2; exit 2; }
+    if [ "$what" = api ]; then
+      cmd="$KUBECTL -n eg-$stack scale deploy/api --replicas=$n"
+    else   # the HPA owns the agents' count: <n> pins it (min = max = n, applies at once), auto = back to 2..4 on CPU
+      [ "$n" = auto ] && lo=2 hi=4 || lo=$n hi=$n
+      cmd="$KUBECTL -n eg-$stack patch hpa agents --type=merge -p '{\"spec\": {\"minReplicas\": $lo, \"maxReplicas\": $hi}}'"
+      [ "$n" = auto ] && n=""   # nothing fixed to wait for
+    fi
+    # Scale, wait until the Deployment has that many ready copies (a removed worker drains for up to 5.5 min), show
+    # where the copies run. The output (with times) is the scaling log for the MS5 report.
+    wait_n=""
+    [ -z "$n" ] || wait_n="for i in \$(seq 120); do r=\$($KUBECTL -n eg-$stack get deploy/$what -o jsonpath='{.status.readyReplicas}/{.status.replicas}/{.spec.replicas}'); \
+        [ \"\$r\" = \"$n/$n/$n\" ] && break; sleep 5; done; echo \"ready/current/wanted: \$r\" && "
+    targets=$server tail_lines=40 run "k8s scale $what ${n:-auto}" "TZ=America/New_York date && $cmd && sleep 2 && $wait_n\
+      TZ=America/New_York date && $KUBECTL -n eg-$stack get hpa && $KUBECTL -n eg-$stack get pods -l app.kubernetes.io/name=$what -o wide"
+    ;;
+  *) sed -n '2,20p' "$0"; exit 2 ;;
 esac
