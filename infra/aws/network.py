@@ -49,12 +49,14 @@ sg_search = _group("eg-search", "Search box: gate 9200 from the App VMs")
 sg_data = _group("eg-data", "Data box: Postgres 5432 and Redis 6379 from the App VMs")
 
 
-def _allow(name: str, group: aws.ec2.SecurityGroup, port: int, source: aws.ec2.SecurityGroup) -> None:
+def _allow(
+    name: str, group: aws.ec2.SecurityGroup, port: int, source: aws.ec2.SecurityGroup, protocol: str = "tcp"
+) -> None:
     aws.vpc.SecurityGroupIngressRule(
         name,
         security_group_id=group.id,
         referenced_security_group_id=source.id,
-        ip_protocol="tcp",
+        ip_protocol=protocol,
         from_port=port,
         to_port=port,
         tags=tags(name),
@@ -64,3 +66,10 @@ def _allow(name: str, group: aws.ec2.SecurityGroup, port: int, source: aws.ec2.S
 _allow("search-9200-from-app", sg_search, 9200, sg_app)
 _allow("data-5432-from-app", sg_data, 5432, sg_app)
 _allow("data-6379-from-app", sg_data, 6379, sg_app)
+
+# k3s cluster over the two App VMs (infra/k8s/README.md): eg-app-1 is the server, eg-app-2 joins it. Only App VM to
+# App VM: the API server and supervisor (6443), the kubelet (10250, also scraped by metrics-server for the HPA) and
+# flannel's VXLAN pod network (8472/udp). Nothing from outside the group.
+_allow("app-6443-from-app", sg_app, 6443, sg_app)
+_allow("app-10250-from-app", sg_app, 10250, sg_app)
+_allow("app-8472-from-app", sg_app, 8472, sg_app, protocol="udp")
