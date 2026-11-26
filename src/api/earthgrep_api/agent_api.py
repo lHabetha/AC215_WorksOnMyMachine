@@ -14,13 +14,14 @@ works; GET /agent/messages/{id} answers the same shape, with the final text and 
 import asyncio
 import uuid
 from collections.abc import Awaitable, Callable
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import Depends, FastAPI, Header, Query, Request, Response
 from fastapi.responses import JSONResponse
 from redis.asyncio import Redis
 
 from earthgrep import jobs as store
+from earthgrep.agent_schemas import Tier
 from earthgrep.chats import ChatStore
 from earthgrep.results_export import ATTRIBUTION, export_rows
 from earthgrep.runlog import get_logger
@@ -37,6 +38,7 @@ from earthgrep_api.models import (
     ApiKeyInfo,
     ErrorResponse,
     JobStatus,
+    SearchDetail,
 )
 from earthgrep_api.session import Caller, require_session
 from earthgrep_api.settings import ApiSettings
@@ -46,6 +48,7 @@ ERR = {"model": ErrorResponse, "description": "Error"}
 LOCK_TTL_S = 2 * 3600  # longer than any message (20 min wall); a lock of a job that died just runs out
 POLL_S = 1.0
 BEARER = [{"apiKey": []}]
+TIER_ORDER = {t.value: i for i, t in enumerate(Tier)}  # sure_yes, likely_yes, unsure, unchecked, likely_no, sure_no
 LoggedIn = Annotated[Caller, Depends(require_session)]
 ClientHeader = Annotated[str, Header(alias="X-Earthgrep-Client", examples=["web/1"])]
 
@@ -133,7 +136,34 @@ def install(
         m = await chats().message_for_job(job_id)  # Redis forgot the job (24 h): the chat still knows
         return (JobStatus(m.status.value) if m else JobStatus.failed), None
 
-    async def reply(k: ak.ApiKey, job_id: str, agent: str, wait_s: float) -> JSONResponse:
+    async def result_rows(search_id: uuid.UUID, which: str) -> AgentResults | None:
+        """The results of the search's latest round. `shown`: the places the agent's last `show` put on the map, in
+        tier order (sure_yes first), then rank; nothing shown: all rows. `all`: every row by rank."""
+        st = chats()
+        rows = await export_rows(st, search_id)
+        if not rows:
+            return None
+        selection, total = "all", len(rows)
+        s = await st.get_search(search_id)
+        rounds = await st.list_rounds(search_id)
+        if which == "shown" and s is not None and rounds:
+            detail = SearchDetail(search=s, labels=await st.labels_for_search(search_id))
+            detail.latest_round = rounds[-1]
+            detail.results = await st.results_for_round(rounds[-1].id)
+            show = await ch.shown(st, s, detail)
+            if show is not None:
+                rnd = next(r for r in rounds if r.id == show.round_id)
+                rank = {r.place_id: r.rank for r in await st.results_for_round(rnd.id)}
+                keep = {rank[p] for p in show.place_ids if p in rank}
+                every = await export_rows(st, search_id, rnd.n)
+                rows = sorted(
+                    (r for r in every if r["rank"] in keep), key=lambda r: (TIER_ORDER.get(r["tier"], 9), r["rank"])
+                )
+                selection, total = "shown", len(every)
+        return AgentResults.model_validate({"attribution": ATTRIBUTION, "selection": selection, "count": len(rows),
+                                            "total": total, "results": rows})  # fmt: skip
+
+    async def reply(k: ak.ApiKey, job_id: str, agent: str, wait_s: float, which: str = "shown") -> JSONResponse:
         loop = asyncio.get_running_loop()
         until = loop.time() + wait_s
         status, _ = await status_of(job_id)
@@ -152,11 +182,7 @@ def install(
             body |= {"text": m.text or None, "kind": m.kind.value if m.kind else None,
                      "reason_code": m.reason_code.value if m.reason_code else None, "cost_usd": m.cost_usd,
                      "search_id": m.search_id}  # fmt: skip
-            rows = await export_rows(chats(), m.search_id) if m.search_id else []
-            if rows:
-                body["results"] = AgentResults.model_validate(
-                    {"attribution": ATTRIBUTION, "count": len(rows), "results": rows}
-                )
+            body["results"] = await result_rows(m.search_id, which) if m.search_id else None
         out = AgentReply.model_validate(body)
         return JSONResponse(out.model_dump(mode="json"), status_code=200 if done else 202)
 
@@ -235,7 +261,7 @@ def install(
                                options=options)  # fmt: skip
         await enqueue(job_id)
         log.info("api message queued", extra={"job_id": job_id, "user_id": uid, "agent": agent, "left_usd": left})
-        return await reply(k, job_id, agent, body.wait_s)
+        return await reply(k, job_id, agent, body.wait_s, body.results)
 
     @v1.get(
         "/agent/messages/{message_id}", operation_id="getAgentMessage", response_model=AgentReply,
@@ -243,11 +269,14 @@ def install(
         openapi_extra={"security": BEARER},
     )  # fmt: skip
     async def get_agent_message(
-        message_id: str, request: Request, wait_s: Annotated[int, Query(ge=0, le=60)] = 0
+        message_id: str,
+        request: Request,
+        wait_s: Annotated[int, Query(ge=0, le=60)] = 0,
+        results: Annotated[Literal["shown", "all"], Query()] = "shown",
     ) -> JSONResponse:
         """An API message: 202 while the agent works, 200 with its answer and results when it is done."""
         k, uid = await key_caller(request)
         agent = await keys().job_agent(uid, message_id)
         if agent is None:
             raise ApiError(404, "not_found", "This message does not exist or was sent with another account.")
-        return await reply(k, message_id, agent, wait_s)
+        return await reply(k, message_id, agent, wait_s, results)

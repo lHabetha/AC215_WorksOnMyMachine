@@ -487,6 +487,10 @@ class AgentMessageCreate(_Closed):
     wait_s: int = Field(
         30, ge=0, le=60, description="Wait up to this long for the answer; 202 with status running if it takes longer"
     )
+    results: Literal["shown", "all"] = Field(
+        "shown",
+        description="shown: the places the agent showed (as on the map), yes first; all: every result in rank order",
+    )
 
 
 class AgentResultRow(_Open):
@@ -515,7 +519,11 @@ class AgentResultRow(_Open):
 
 class AgentResults(_Open):
     attribution: str
-    count: int
+    selection: Literal["shown", "all"] = Field(
+        "all", description="shown: the places the agent showed, sure_yes first; all: every result in rank order"
+    )
+    count: int = Field(description="Rows in `results`")
+    total: int | None = Field(None, description="All results of the round (the `all` view has this many)")
     results: list[AgentResultRow]
 
 
