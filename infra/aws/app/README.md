@@ -31,6 +31,13 @@ the repo with the deploy key and installs the systemd unit `earthgrep-boot`, whi
 and at every boot: Docker, dev (newest main the first time, afterwards what it ran), app (its release or the
 placeholder), then the tunnel (`infra/compose/tunnel.yml`). Logs: `/var/log/earthgrep/{user-data,boot}.log`.
 
+## Kubernetes (k3s) over both VMs
+
+Work in progress (MS5): one k3s cluster over eg-app-1 (server) and eg-app-2 (agent), first for the dev stack. Once:
+`bash infra/aws/app/k8s-pulumi.sh` (targeted Pulumi: 3 security group rules eg-app -> eg-app on 6443/tcp,
+10250/tcp, 8472/udp, and the join token `earthgrep/shared/K3S_TOKEN`). Nothing runs on Kubernetes until the later
+steps; app.earthgrep.com and dev.earthgrep.com keep running on compose.
+
 ## On the VM
 
 | Path | What |
