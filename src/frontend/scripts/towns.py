@@ -1,5 +1,5 @@
 """Writes public/towns.json, the towns /app2 names its places by ("6 km NW of Amherst, MA"): every populated place of
-5,000 people or more in GeoNames' cities5000 (https://download.geonames.org/export/dump/, CC BY 4.0) in the 43
+5,000 people or more in GeoNames' cities5000 (https://download.geonames.org/export/dump/, CC BY 4.0) in the 49
 countries of the index's regions (src/tools/earthgrep_tools/data/region_outlines.json.gz). City sections, historical,
 abandoned and destroyed places are left out. Columns, not objects: name, lat, lon (2 decimals, about 1 km) and the
 area a name is followed by (the state for the US, else the country).

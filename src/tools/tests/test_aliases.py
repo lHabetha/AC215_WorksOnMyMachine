@@ -21,7 +21,7 @@ from earthgrep_tools.states import COUNTRY_NAMES, regions
 
 def test_every_index_region_is_in_the_table_with_a_wikidata_id():
     assert set(region_ids()) == {r.id for r in regions()}
-    assert len(region_ids()) == 590
+    assert len(region_ids()) == 581
     assert len(conus_ids()) == 49
     assert all(aliases._data()[0][r].wikidata for r in region_ids())
     assert all(resolve(r).regions == [r] for r in region_ids() if r != "PA")  # every id resolves to itself ...
@@ -101,9 +101,10 @@ def test_anything_else_needs_a_polygon(term):
 
 def test_partial_groups_name_what_is_missing():
     m = resolve("Europe")
-    assert "Luxembourg" in m.missing
+    assert "Croatia" in m.missing
     assert set(m.regions) <= set(COUNTRY_NAMES)
-    assert resolve("Benelux").missing == ["Luxembourg"]
+    assert resolve("Iberian Peninsula").missing == ["Andorra"]
+    assert resolve("Benelux").missing == []  # Luxembourg is in the index since the 2025 recluster
 
 
 def test_groups_only_name_known_regions():

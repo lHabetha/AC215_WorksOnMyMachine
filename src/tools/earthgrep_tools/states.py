@@ -1,13 +1,14 @@
-"""Regions: the 590 region files of the cluster index (43 countries), with ids, names, bounding boxes and outlines.
+"""Regions: the 581 region files of the cluster index (49 countries), with ids, names, bounding boxes and outlines.
 
-Source: the world build's regions.parquet (src/index/earthgrep_index/clusters/regionsets.py, set "americas-europe"):
+Source: the 2025 recluster's regions.parquet (Nov 2026: the world build's set "americas-europe" minus Romania and
+Greece, plus set "europe-added-2026-11"; src/index/earthgrep_index/clusters/regionsets.py):
 US Census cb_2024_us_state_5m states + DC, elsewhere geoBoundaries gbOpen ADM1 units (ADM2 for Italy) or whole
 countries. Ids as in the index: "US-MA", "DE-BY", "NL" (a whole country). The package ships
 `data/regions.geojson.gz`: outlines simplified to 0.002 deg (~200 m) for point-in-region lookups, bboxes from the
 full-resolution outlines. Rebuild with `python -m earthgrep_tools build-regions regions.parquet` (a parquet written by
 regionsets.py, which carries the `name` column).
 
-`searchable` = the region has a file in the index (all 590). `conus` = the 48 contiguous states + DC: what "CONUS"
+`searchable` = the region has a file in the index (all 581). `conus` = the 48 contiguous states + DC: what "CONUS"
 (no region, no bbox) means in osm_find. The outlines are clipped to the shoreline, so points in coastal water have no
 region. Bare two-letter codes are US states ("MA", "CA" = California); a country is its name ("Canada") or its ISO2
 code when that is not also a US state ("NL", "BR"), see country_regions().
@@ -24,15 +25,16 @@ from pydantic import BaseModel
 DATA_FILE = Path(__file__).parent / "data" / "regions.geojson.gz"
 NOT_CONUS = {"US-AK", "US-HI"}
 CONUS_BBOX = (-125.0, 24.4, -66.9, 49.4)  # west, south, east, north (earthgrep.regions.REGIONS["conus"])
-# The 43 countries of the index (regionsets.AMERICAS_EUROPE), ISO2 -> English name.
+# The 49 countries of the index (regionsets.AMERICAS_EUROPE_V2), ISO2 -> English name.
 COUNTRY_NAMES = {
     "AR": "Argentina", "AT": "Austria", "BE": "Belgium", "BO": "Bolivia", "BR": "Brazil", "BZ": "Belize",
     "CA": "Canada", "CH": "Switzerland", "CL": "Chile", "CO": "Colombia", "CR": "Costa Rica", "CZ": "Czechia",
-    "DE": "Germany", "DK": "Denmark", "EC": "Ecuador", "ES": "Spain", "FI": "Finland", "FR": "France",
-    "GB": "United Kingdom", "GF": "French Guiana", "GR": "Greece", "GT": "Guatemala", "GY": "Guyana",
-    "HN": "Honduras", "HU": "Hungary", "IE": "Ireland", "IT": "Italy", "MX": "Mexico", "NI": "Nicaragua",
-    "NL": "Netherlands", "NO": "Norway", "PA": "Panama", "PE": "Peru", "PL": "Poland", "PT": "Portugal",
-    "PY": "Paraguay", "RO": "Romania", "SE": "Sweden", "SR": "Suriname", "SV": "El Salvador",
+    "DE": "Germany", "DK": "Denmark", "EC": "Ecuador", "EE": "Estonia", "ES": "Spain", "FI": "Finland",
+    "FR": "France", "GB": "United Kingdom", "GF": "French Guiana", "GT": "Guatemala", "GY": "Guyana",
+    "HN": "Honduras", "HU": "Hungary", "IE": "Ireland", "IS": "Iceland", "IT": "Italy", "LT": "Lithuania",
+    "LU": "Luxembourg", "LV": "Latvia", "MX": "Mexico", "NI": "Nicaragua", "NL": "Netherlands", "NO": "Norway",
+    "PA": "Panama", "PE": "Peru", "PL": "Poland", "PT": "Portugal", "PY": "Paraguay", "SE": "Sweden",
+    "SI": "Slovenia", "SK": "Slovakia", "SR": "Suriname", "SV": "El Salvador", "UA": "Ukraine",
     "US": "United States", "UY": "Uruguay", "VE": "Venezuela",
 }  # fmt: skip
 
@@ -59,7 +61,7 @@ def _load() -> tuple[list[Region], dict]:
 
 
 def regions(searchable_only: bool = False, country: str | None = None) -> list[Region]:
-    """The index's regions (590), sorted by id; optionally only one country's (ISO2)."""
+    """The index's regions (581), sorted by id; optionally only one country's (ISO2)."""
     rs = [r for r in _load()[0] if not searchable_only or r.searchable]
     return [r for r in rs if r.country == country.upper()] if country else rs
 

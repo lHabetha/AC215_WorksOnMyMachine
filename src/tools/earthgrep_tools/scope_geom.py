@@ -7,7 +7,7 @@ set_polygon (P31) calls finish() before storing the mask with POST /v1/scopes.
   centre; within ~1 % up to ~1,000 km away, which covers a state or a small country). A part wider than that is
   buffered region by region (split along the index regions it touches), so "within 5 km of the US coast" stays right.
 - Lines and points only count after a buffer ("within 5 km of the coast"); without one they have no area.
-- coverage = share of the polygon's area inside the index's 590 regions (the shoreline-clipped outlines of
+- coverage = share of the polygon's area inside the index's 581 regions (the shoreline-clipped outlines of
   states.py), so coastal and marine scopes say how little of them we can search.
 - Cells are estimated from the clipped area (1,600 m² per 40 m cell); the search service counts the exact cells when
   the mask is stored.
@@ -143,7 +143,7 @@ def _region_geoms() -> Any:
 
 
 def index_tree() -> tuple[Any, list[str]]:
-    """STRtree over the 590 index region outlines and their ids (shared with states.region_of)."""
+    """STRtree over the 581 index region outlines and their ids (shared with states.region_of)."""
     tree, ids = _tree()
     return tree, ids
 

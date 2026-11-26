@@ -129,7 +129,7 @@ The rest of the table comes from `infra/aws/pipeline/results.sh qblgrxk63o44` (r
 
 ## Results
 
-To be filled from `2025-v1/out/` (run.log, verify-l40.json, manifest-l40.json, sar.json) and `gate-l40.md`.
+To be filled from `2025-v3/out/` (run.log, verify-l40.json, manifest-l40.json, sar.json) and `gate-l40.md`.
 
 | | live (26 Oct) | new |
 |---|---|---|
@@ -137,6 +137,26 @@ To be filled from `2025-v1/out/` (run.log, verify-l40.json, manifest-l40.json, s
 | cells (40 m) | | |
 | k-means objective | | |
 | build time | | |
+
+## The switch (step 40)
+
+The switch is one PR. It is merged only after `2025-v3/GATE_PASSED` and `store-2025-v3/DONE` exist. It changes:
+
+- `infra/aws/search/sources.env`: the new 2025 layers first, the live builds for 2017–2024, then the added
+  countries' older years. The change store key points to `history/recluster/store-2025-v3/store`.
+- The agent's region files in `src/tools/earthgrep_tools/data/`: `regions.geojson.gz` (581 regions in 49
+  countries), `region_aliases.json` (rebuilt from Wikidata; all 581 regions matched), `region_outlines.json.gz`, and
+  the town names in `src/frontend/public/towns.json` (GeoNames, 32,366 towns).
+- Country lists and groups in `earthgrep_tools.states` / `aliases`: Romania and Greece are out; Iceland, Luxembourg,
+  Estonia, Latvia, Lithuania, Slovenia, Slovakia and Ukraine are in. There is a new "Baltic states" group.
+  "Benelux", "Nordic countries" and "Visegrad countries" are now complete.
+
+Order: merge, deploy dev (`infra/aws/app/deploy.sh dev`) and the search box (`infra/aws/search/deploy.sh`), test a
+search in a new country on dev, then release the app. Fallback: revert the PR and deploy again. The old builds under
+`index/` and `history/build/` are unchanged.
+
+The OSM database got the new countries before the switch (step 12 and the 1 Dec rebuild), so OSM lookups work in the
+new countries from the first day.
 
 ## Disk after the switch (measured 25 Nov, rough after)
 

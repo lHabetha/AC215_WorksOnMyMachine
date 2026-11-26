@@ -47,7 +47,7 @@ HANDLE_OR_NEW = r"^(new|s[1-9][0-9]*)$"
 PLACE_REF = r"^(e[1-9][0-9]*|r[1-9][0-9]*\.[1-9][0-9]*)$"
 
 SERVER_TOOLS = ("web_search", "web_fetch")  # Anthropic's; max_uses from settings
-MAX_REGION_TERMS = 700  # no 60-region limit any more (01-final-proposal): the index has 590 regions
+MAX_REGION_TERMS = 700  # no 60-region limit any more (01-final-proposal): the index has 581 regions
 
 
 class ToolIn(BaseModel):

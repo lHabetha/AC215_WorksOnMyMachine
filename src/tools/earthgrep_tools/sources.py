@@ -4,7 +4,7 @@ Every caller of imagery (the agent's image checks, the chips the app shows, the 
 `imagery_chip`, so the choice of source lives in one place. A source is a function that cuts a Chip, plus the
 countries it can cover and its typical resolution. For a point the router:
 
-1. looks up the region (states.region_of, the index's 590 regions) and keeps the configured sources
+1. looks up the region (states.region_of, the index's 581 regions) and keeps the configured sources
    (`EARTHGREP_IMAGERY_SOURCES`) that cover the region or its country, or every global source at sea / outside our
    regions;
 2. tries them sharpest first; a source answers when its chip covers at least `imagery_min_coverage` of the square;

@@ -1,5 +1,5 @@
 // Where a found place is, in words: the nearest town of public/towns.json (scripts/towns.py: GeoNames towns of 5,000
-// people or more in the index's 43 countries), as "6 km NW of Amherst, MA", or "Amherst, MA" within 2 km. The file is
+// people or more in the index's 49 countries), as "6 km NW of Amherst, MA", or "Amherst, MA" within 2 km. The file is
 // fetched once, the first time places are listed; until it is in (or if it fails) a place keeps its region's name.
 import { useEffect, useState } from "react";
 import { regionName, useRegions } from "../lib/catalog";

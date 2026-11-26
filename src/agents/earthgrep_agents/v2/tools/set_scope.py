@@ -4,7 +4,7 @@ Code decides, not the model's memory (03-long-version "When to say I can't answe
 - region terms resolve through the alias table (earthgrep_tools.aliases): countries, states, the other index regions,
   "lower 48", "everywhere" and named groups. A term the table does not know needs a polygon (status needs_polygon,
   or not_supported while AGENT_POLYGONS is off); a name with several meanings is ambiguous_place (ask the user).
-- not possible (reply at once, reply_now): every term outside our 43 countries, fewer than MIN_SCOPE_CELLS cells,
+- not possible (reply at once, reply_now): every term outside our 49 countries, fewer than MIN_SCOPE_CELLS cells,
   the model judged the thing invisible in yearly 10 m data, or a year we do not serve.
 - partly outside ("Europe", "Kenya and Brazil"): the covered part is searched and the missing part is named.
 - time (`kind`): newest = 2025; older_year = one of 2017-2024; change = what became (gained) or stopped being (lost)
@@ -47,7 +47,7 @@ from earthgrep_tools import aliases, region_outlines
 log = get_logger("agents")
 _YEAR = re.compile(r"\b(19[5-9]\d|20[0-4]\d)\b")
 REASONS = {
-    CantAnswerReason.outside_coverage: "{what} is outside the area I can search (43 countries in the Americas and "
+    CantAnswerReason.outside_coverage: "{what} is outside the area I can search (49 countries in the Americas and "
     "Europe).",
     CantAnswerReason.too_few_cells: "The area is too small to search: {cells} cells at {res} m, at least {min} needed.",
     CantAnswerReason.not_visible: "This cannot be seen in yearly satellite embeddings at 10 m: {why}",
