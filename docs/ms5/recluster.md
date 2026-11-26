@@ -71,15 +71,30 @@ All times are Boston time (ET).
 | when (26 Nov) | what |
 |---|---|
 | 1:44 AM | Steps 10, 15, 20 and 30 start. Step 10 stops: there is no regions file at the path it expects. |
-| 2:10 AM | Step 11 (step 10 again) starts the build VM with `worldtest/regions.parquet` from the test bucket. |
+| 2:10 AM | **Run v1.** Step 11 (step 10 again) starts the build VM with `worldtest/regions.parquet` from the test bucket. |
 | 2:26 AM | The build is finished after 15 minutes. It has 62 regions and 0.76 B cells. The live build has 590 regions and 27.3 B cells. |
 | 2:30 AM | **The quality gate fails** (`cells`: 519 of the 540 kept regions are missing). `worldtest/` was a small test run (21 of the kept regions), not the live world build. The gate does its job: nothing can switch to this build. |
 | 2:15–4:33 AM | Step 20 builds 2017–2024 for the 41 added regions with the live centroids (16 layers, DONE). These builds stay valid. |
-| 4:36–5:30 AM | Step 30 (change store) starts on the v1 index and stops with "not enough free space". Step 13 collects the machine data. |
-| 3:08 PM | Step 13 (diagnosis): both i4i.32xlarge VMs had 8 NVMe drives but no RAID, so they ran on the 400 GB root disk; that is why the store ran out of space. The i4i.8xlarge got its RAID. The old regions file had 21 regions; `osm/regions.parquet` had the 590 live ones. |
+| 4:36–5:30 AM | Step 30 (change store) starts on the v1 index and stops with "not enough free space". |
+| 3:00 PM | We read the step logs on the ops status page and find both failures. **Run v2** (PR #324): start from `osm/regions.parquet` (the 590 live regions); `regions.py` refuses a file whose ids differ from the live manifest; a build VM without instance-store NVMe stops at once. |
+| 3:08 PM | Step 13 (diagnosis): both i4i.32xlarge VMs had 8 NVMe drives but no RAID, so they ran on the 400 GB root disk; that is why the store ran out of space. The i4i.8xlarge got its RAID. The old regions file had 21 regions in 3 countries. |
 | 3:10 PM | Run v2 does not start: the data box may not copy an S3 object to S3 (it reads tags). Nothing launched. |
-| 3:30 PM | Run v3 (`2025-v3`): the regions file goes down and up again, the RAID setup waits for the drives and retries, and a VM without RAID stops at once. Step 19 = index, 21 = gate, 32 = store (it now waits for `GATE_PASSED`). |
-| 26 Nov, afternoon | Fix: run v2 (`history/recluster/2025-v2/`) from `osm/regions.parquet`, which has the 590 live regions. `regions.py` now refuses a regions file whose ids differ from the live manifest. Build VMs refuse to run without instance-store NVMe. Steps 16 (index v2) and 17 (gate v2) start by themselves. |
+| 3:13 PM | **Run v3** (PR #325): the regions file goes down and up again, and the RAID setup waits for the drives and retries. Step 19 = index, 21 = gate, 32 = store (it now waits for `GATE_PASSED`). The VM checks pass: `old file = the live build's 590 region ids`, 581 regions after the change, `/dev/md0 28T` mounted. |
+| 5:37 PM | Step 22 (progress, PR #326): VM running, 5,150 of 9,454 tiles and 15.3 B cells assigned after 1.6 h (about 50 tiles a minute). |
+
+Log excerpt, step 22 (5:37 PM):
+
+```
+VM i-0ff90cf0c99e4b200 i4i.32xlarge started 2026-11-26T20:13:20Z: running
+/dev/md0         28T  537G   27T   2% /mnt/nvme
+old file = the live build's 590 region ids
+old 590 regions, dropped 50 (['GR', 'RO']), added 41
+{"msg": "assign progress", "done": 5150, "of": 9454, "cells": 15303537830, "s": 5786}
+```
+
+What the failures show for the presentation: the gate stopped a wrong build before it reached any user, and every
+failure left a log that named its cause. The fixes are checks that make the same mistakes stop at the start (wrong
+regions file, missing fast disk) instead of hours later.
 
 ## Results
 
@@ -104,10 +119,16 @@ to stay on this box for now.
 
 | item | rough |
 |---|---|
-| step 10: i4i.32xlarge, ~8–10 h | $90–110 |
-| step 20: i4i.8xlarge, ~6 h | $15–20 |
-| step 30: i4i.32xlarge ~8–10 h, plus S3 Infrequent Access reads of 8 older years (~16 TB) | $250–270 |
+| step 19 (index v3): i4i.32xlarge, ~5–6 h (measured pace) | $55–65 |
+| step 20: i4i.8xlarge, 2.3 h (done) | ~$7 |
+| step 32 (store v3): i4i.32xlarge ~8–10 h, plus S3 Infrequent Access reads of 8 older years (~16 TB) | $250–270 |
 | new S3 data while both versions are kept (~7 TB) | ~$160 per month |
+| failed runs v1 (index 15 min, store 1 h, both i4i.32xlarge) | ~$15 |
+
+AWS budget alert, 26 Nov: $2,427 actual for November of the $3,000 budget `earthgrep-monthly-3000` (paid from the
+account's credits). The rest of the recluster in November (index v3, store v3, its S3 reads, 4 days of the new S3
+data) is roughly $350, and the normal running cost for the last 4 days is roughly $300, so November ends near
+$3,000–3,150 (rough).
 
 ## Screenshots to take
 
