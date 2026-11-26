@@ -129,11 +129,12 @@ page (admins only).
 - **The autoscaler works, and it reacted at once.** At 2:14:57 the workers went back to `auto` and the HPA raised
   them from 2 to 4 within seconds, because the two older workers each used about 0.8 CPU against a 0.1 CPU request
   (802 % of the request, target 70 %). Scale-down waits for 10 min of low CPU.
-- **[verify] Why the workers used 0.8 CPU each.** The two older workers rose from about 0 to 0.8 CPU and from 0.2 to
-  1.7 GB in the minutes after the test chat. Other threads were testing on dev at the same time (their test
-  accounts were confirmed at 2:08 and 2:11 AM), so this is most likely real chat work. It could also be work that a
-  worker does after its first job. Step `20261126-29-k8s-status-settle` reads the state again after the 10 min scale-down window.
-  If idle workers stay at 0.8 CPU, the HPA target needs a higher CPU request or a queue-length signal (KEDA).
+- **Why the workers used 0.8 CPU each: real chat work.** Other threads were testing on dev at the same time (their
+  test accounts were confirmed at 2:08 and 2:11 AM). Step `20261126-29-k8s-status-settle` at 2:21 AM, with no chats
+  running: all four workers at 2 to 106m CPU, autoscaler at 28 % of target, still 4 copies inside its 10 min
+  scale-down window. So the CPU signal does follow the load.
+- **A worker keeps about 1.7 GB after its first big job** (2:21 AM: the two older workers at 1.7 GB, the new ones at
+  0.1 GB, all idle). The limit is 2 GB. Worth a look if workers restart with OOMKilled.
 - **Memory is the limit on these VMs.** eg-app-1 also runs app.earthgrep.com on compose and was at 78 % of 8 GB at
   the peak. Workers have a 2 GB limit each. Four workers fit; more need bigger VMs or the app stack moved off.
 - **Deploy on merge** and **app.earthgrep.com on Kubernetes** are not done; see "Later" in
