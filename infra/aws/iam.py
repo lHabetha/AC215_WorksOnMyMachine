@@ -134,3 +134,47 @@ profile_data = _profile(
         ]
     ),
 )
+
+
+# Ops runner (infra/aws/ops/ops-runner.sh, on the data box): merged step files on main run allowlisted deploy.sh /
+# confirm-email.sh commands, which work through SSM Run Command on the App VMs. So the data box may send shell
+# commands, but only the AWS-RunShellScript document and only to instances tagged Role=earthgrep-app-vm. It writes each
+# step's status JSON to s3://<ops>/status/ops/, which the App VMs read for GET /api/v1/ops/status (ops_status.py),
+# together with the recluster runner's logs and DONE/FAILED markers under s3://<data>/history/recluster/.
+def _ops_runner(data: str, ops: str) -> list[dict]:
+    return [
+        {
+            "Effect": "Allow",
+            "Action": "ssm:SendCommand",
+            "Resource": "arn:aws:ssm:*:*:document/AWS-RunShellScript",
+        },
+        {
+            "Effect": "Allow",
+            "Action": "ssm:SendCommand",
+            "Resource": "arn:aws:ec2:*:*:instance/*",
+            "Condition": {"StringEquals": {"ssm:resourceTag/Role": "earthgrep-app-vm"}},
+        },
+        {"Effect": "Allow", "Action": ["ssm:GetCommandInvocation", "ec2:DescribeInstances"], "Resource": "*"},
+        _list(ops, "status/ops/"),
+        _objects(ops, "status/ops/", write=True),
+    ]
+
+
+def _ops_status(data: str, ops: str) -> list[dict]:
+    return [
+        _list(ops, "status/"),
+        _objects(ops, "status/", write=False),
+        _list(data, "history/recluster/"),
+        _objects(data, "history/recluster/", write=False),
+    ]
+
+
+for _name, _profile_of, _fn in (
+    ("eg-data-ops-runner", profile_data, _ops_runner),
+    ("eg-app-ops-status", profile_app, _ops_status),
+):
+    aws.iam.RolePolicy(
+        _name,
+        role=_profile_of.role,
+        policy=_statements(_fn).apply(lambda s: json.dumps({"Version": "2012-10-17", "Statement": s})),
+    )
