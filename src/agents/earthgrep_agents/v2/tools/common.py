@@ -14,8 +14,6 @@ from earthgrep import coverage
 from earthgrep.agent_schemas import (
     Direction,
     Gate,
-    Place,
-    PlaceOrigin,
     Round,
     Scope,
     Search,
@@ -26,6 +24,7 @@ from earthgrep.agent_schemas import (
 )
 from earthgrep.runlog import get_logger
 from earthgrep.search_v2 import ScopeCreate
+from earthgrep.showing import example_refs as example_refs
 from earthgrep_agents.backends import SearchError
 from earthgrep_agents.v2.api import ToolContext, ToolResult
 from earthgrep_agents.v2.schemas import ToolOut
@@ -77,12 +76,6 @@ async def load_search(ctx: ToolContext, handle: str, need_scope: bool = True) ->
             "Answer the user now with the reason.", Gate.G1,
         )  # fmt: skip
     return Loaded(search, scope)
-
-
-def example_refs(places: list[Place]) -> dict[UUID, str]:
-    """e1, e2, ... for the search's examples (accepted or not) in the order they were added."""
-    ex = sorted((p for p in places if p.origin is PlaceOrigin.example), key=lambda p: p.created_at)
-    return {p.id: f"e{i}" for i, p in enumerate(ex, 1)}
 
 
 def result_ref(round_n: int, rank: int) -> str:

@@ -1497,6 +1497,11 @@ export interface components {
             resolution_m: number;
             year?: number | null;
             scope?: string | null;
+            /**
+             * @description An example place (ref e1, e2, ...) that the map shows with the round: its check was unsure
+             * @default false
+             */
+            example: boolean;
         } & {
             [key: string]: unknown;
         };
