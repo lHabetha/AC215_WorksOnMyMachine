@@ -136,3 +136,56 @@ async def test_massgis_live_chip_and_parcel() -> None:
     parcels = await massgis.parcel_at(-70.0726, 41.6868)
     assert parcels
     assert "OWNER1" not in parcels[0]
+
+
+async def test_massgis_tools_run_in_a_new_chat_and_refuse_cleanly() -> None:
+    """Found on dev 26 Nov: G1 refused parcel_info in a chat without a search, and the refusal crashed the message
+    (the output models have no search_id)."""
+    ctx = await make_context()
+    ctx.agent = AgentName.massachusetts
+    point = {"lon": -70.07, "lat": 41.69}
+    for name, inp in [("parcel_info", ParcelInfoIn(points=[point])), ("massgis_look", MassgisLookIn(points=[point]))]:
+        assert await g.run_gates(ctx, name, inp) == (None, [])
+        refusal = g.GateVerdict(gate=Gate.G7, refuse=True, message="wrapping up", next="Write the final message.")
+        res = await g.refusal_result(ctx, name, inp, refusal)
+        assert res.output.status is ToolStatus.refused
+
+
+def test_parcel_info_takes_points_or_addresses() -> None:
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        ParcelInfoIn()
+    inp = ParcelInfoIn(addresses=[{"street": "740 Main Street", "town": "Harwich"}])
+    assert inp.points == []
+    assert massgis.site_addr("740 Main Street.") == "740 MAIN ST"
+    assert massgis.site_addr("12 o'brien road") == "12 O'BRIEN RD"
+
+
+async def test_parcel_info_by_address(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def fake(street: str, town: str, ctx: object = None) -> list[dict]:
+        if town != "Harwich":
+            return []
+        return [{"SITE_ADDR": "740 MAIN ST", "CITY": "HARWICH", "YEAR_BUILT": 1731, "lon": -70.0723, "lat": 41.6866}]
+
+    monkeypatch.setattr(massgis, "parcel_by_address", fake)
+    ctx = await make_context()
+    inp = ParcelInfoIn(
+        addresses=[{"street": "740 Main St", "town": "Harwich"}, {"street": "1 Elm St", "town": "Nowhere"}]
+    )
+    res = await ParcelInfoTool().run(ctx, inp)
+    hit, miss = res.output.found
+    assert (hit.lon, hit.lat, hit.address) == (-70.0723, 41.6866, "740 MAIN ST, HARWICH")
+    assert hit.parcels == [{"SITE_ADDR": "740 MAIN ST", "CITY": "HARWICH", "YEAR_BUILT": 1731}]
+    assert miss.error
+    assert miss.lon is None
+    assert res.output.status is ToolStatus.ok
+
+
+@pytest.mark.network
+async def test_parcel_by_address_live() -> None:
+    found = await massgis.parcel_by_address("740 Main Street", "Harwich")
+    assert found
+    assert found[0]["SITE_ADDR"] == "740 MAIN ST"
+    assert abs(found[0]["lon"] + 70.072) < 0.01
+    assert not any(k.startswith("OWN") for k in found[0])

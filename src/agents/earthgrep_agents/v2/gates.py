@@ -43,6 +43,7 @@ log = get_logger("agents")
 NEEDS_SCOPE = {"find_examples", "search", "check", "show", "make_file"}
 READS_ONLY = {"find_feedback", "look", "make_file"}  # change no search: G5 lets them through on an earlier search
 WRAP_UP_TOOLS = {"show", "make_file"}  # still allowed while wrapping up (G7)
+NO_SEARCH = {"massgis_look", "parcel_info"}  # take coordinates, not a search: G1 lets them run in a chat without one
 
 
 class Phase(StrEnum):
@@ -76,6 +77,8 @@ class G1:
     gate = Gate.G1
 
     async def __call__(self, ctx: ToolContext, tool: str, inp: ToolIn) -> GateVerdict | None:
+        if tool in NO_SEARCH:
+            return None
         if not await ctx.store.list_searches(ctx.chat_id):
             if tool == "set_scope" and getattr(inp, "search_id", None) == "new":
                 return None
@@ -264,4 +267,6 @@ async def run_gates(ctx: ToolContext, tool: str, inp: ToolIn) -> tuple[GateVerdi
 async def refusal_result(ctx: ToolContext, tool: str, inp: ToolIn, v: GateVerdict) -> ToolResult:
     """A refusal as the tool's own output (status=refused, gate, reason in warnings, next), for the model."""
     fail = ToolFail(ToolStatus.refused, v.message, v.next, v.gate)
-    return await fail_result(ctx, TOOLS[tool][1], fail, search_id=getattr(inp, "search_id", "new"))
+    out = TOOLS[tool][1]
+    fields = {"search_id": getattr(inp, "search_id", "new")} if "search_id" in out.model_fields else {}
+    return await fail_result(ctx, out, fail, **fields)
