@@ -1,0 +1,14 @@
+# MassGIS aerial imagery sets copied for the Massachusetts agent: <prefix in the MassGIS bucket's images/> <label>.
+# Sizes listed from https://s3.us-east-1.amazonaws.com/download.massgis.digital.mass.gov/ on 26 Nov 2026 (960 GB).
+# Left out: coq2008_30cm_sidm and coq2014_30cm_sidm (county mosaics of the same flights) and
+# coq2005_hm_jp2_lossy_cs (a second copy of 2005). Newest first: the copies run in this order.
+coq2025_jp2            2025   245.1GB 12349 files, 15 cm (7.5 cm on Cape Cod), JPEG 2000, RGB+NIR
+coq2023_15cm_jp2       2023   204.9GB 10221 files, 15 cm, JPEG 2000, RGB+NIR
+coq2021_15cm_jp2       2021   202.9GB 10221 files, 15 cm, JPEG 2000, RGB+NIR
+coq2019_15cm_jp2       2019   134.6GB 10220 files, 15 cm, JPEG 2000, RGB+NIR
+coq2013_30cm_jp2       2013   52.1GB  10473 files, 30 cm, JPEG 2000 (2013/14 flight)
+coq2008_30cm_sid       2008   52.2GB  10371 files, 30 cm, MrSID (2008/09 flight)
+coq2008_15cm_sid       2008hi 20.5GB  1216 files, 15 cm in some towns, MrSID
+coq2005_hm_jp2_lossy   2005   24.8GB  1558 files, 50 cm, JPEG 2000
+coq2001_hm_sid         2001   16.1GB  1547 files, 50 cm, MrSID (2001/03)
+bwoq90s_hm_sid         1990s  6.8GB   1610 files, 50 cm black and white, MrSID
