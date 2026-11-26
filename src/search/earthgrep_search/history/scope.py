@@ -25,6 +25,7 @@ import numpy as np
 
 from earthgrep.runlog import get_logger
 from earthgrep_search.history.store import HistoryStore
+from earthgrep_search.remote import Lease
 from earthgrep_search.scopegrid import candidate_rows, clean_stale, load_grid, write_grid
 from earthgrep_search.scopes import CHUNK_CELLS, ScopeTooBig, inside, polygon, scope_id
 from earthgrep_search.sites import unpack_ids
@@ -58,7 +59,8 @@ class StoreScopes:
         gone = clean_stale(out)
         if gone:
             log.info("history grid temp files deleted", extra={"files": len(gone), "dir": str(out)})
-        todo = sorted(hist.regions, key=lambda r: -hist.rows[r])
+        # cold regions (read from S3) get their grid when a polygon first touches them (rows())
+        todo = sorted((r for r in hist.regions if r not in hist.cold), key=lambda r: -hist.rows[r])
         self.progress = {"build_id": hist.build_id, "regions": len(todo), "built": 0, "done": False}
         t0 = time.time()
         for r in todo:
@@ -89,9 +91,12 @@ class StoreScopes:
         assert got is not None
         return got
 
-    def rows(self, hist: HistoryStore, geometry: dict, regions: list[str]) -> dict[str, np.ndarray]:
+    def rows(
+        self, hist: HistoryStore, geometry: dict, regions: list[str], lease: Lease | None = None
+    ) -> dict[str, np.ndarray]:
         """{store region: sorted row numbers (int64) of its cells inside the polygon}, for the store regions among
-        `regions` (the scope's). Raises ScopeTooBig past max_read candidate rows."""
+        `regions` (the scope's). Raises ScopeTooBig past max_read candidate rows. A cold region's ids are fetched
+        from S3 first (all of them: its grid is built from them), pinned by `lease`."""
         d = self.dir(hist) / scope_id(geometry, "history", hist.build_id)
         if (d / "info.json").is_file():
             info = json.loads((d / "info.json").read_text())
@@ -100,6 +105,10 @@ class StoreScopes:
         names = [r for r in regions if r in hist.rows]
         cand = {}
         for r in names:
+            if r in hist.cold:
+                if lease is None:
+                    raise ScopeTooBig(f"{r} is read from S3: a polygon there needs a lease (the service passes one)")
+                hist.fetch_ids(r, lease)
             ids = hist.column(r, "ids")
             level = int(unpack_ids(np.asarray(ids[:1]))["level_m"][0])
             cand[r] = (candidate_rows(self.grid(hist, r), geom, level), level)

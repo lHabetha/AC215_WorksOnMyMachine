@@ -28,6 +28,9 @@ class ApiSettings(Settings):
     mail_from: str = "Earthgrep <noreply@earthgrep.com>"
     ses_region: str = "us-west-2"
     api_key_limit_usd: float = Field(2.0, gt=0)  # EARTHGREP_API_KEY_LIMIT_USD: a new key's hard cap (apikeys.py)
+    # GET /api/v1/ops/status (ops_status.py): runner state for cloud threads; unset bucket = the endpoint does not exist
+    ops_status_bucket: str | None = None  # EARTHGREP_OPS_STATUS_BUCKET: the ops bucket (status/ops/*.json)
+    ops_token_sha256: str | None = None  # EARTHGREP_OPS_TOKEN_SHA256: hex SHA-256 of the X-Ops-Token (not the token)
     require_search: bool = True  # POST /jobs answers 503 search_unavailable while search is not up
     frontend_dist: Path = Path("/app/frontend/dist")  # the built SPA (src/frontend), served if index.html exists
     # Feature flags for GET /session (SessionFeatures): the agent worker's env names (AgentSettings), same compose env

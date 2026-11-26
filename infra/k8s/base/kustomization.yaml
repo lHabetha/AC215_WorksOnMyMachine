@@ -1,0 +1,12 @@
+# The stateless app tier of one stack on k3s (infra/k8s/README.md): the API (serves the web app too) and the agent
+# workers. Postgres, Redis, the search box and the data box stay outside the cluster, as VMs.
+# Not applied on its own: infra/aws/app/vm/k8s-apply.sh renders an overlay (namespace, port) with the image tag and
+# the stack's settings (Secret eg-env, generated from /opt/earthgrep/<stack>/.env) and applies that.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  - pairs: { app.kubernetes.io/part-of: earthgrep }
+    includeTemplates: true   # pods too: `kubectl get pods -l app.kubernetes.io/part-of=earthgrep`
+resources:
+  - api.yaml
+  - agents.yaml

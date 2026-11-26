@@ -1,0 +1,12 @@
+# dev.earthgrep.com: namespace eg-dev, the dev stack's database, Redis DB and secrets (/opt/earthgrep/dev/.env).
+# Port 9001 is the one the Cloudflare tunnel routes dev.earthgrep.com to; k8s-apply.sh can override it (9011 while
+# compose dev still holds 9001, see `deploy.sh to-k8s`).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: eg-dev
+labels:
+  - pairs: { earthgrep/stack: dev }
+    includeTemplates: true
+resources:
+  - namespace.yaml
+  - ../../base

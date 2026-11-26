@@ -1,0 +1,33 @@
+# Hot tier (docs/hot-cold-tiers.md): countries whose 40 m index and change-store files live on the search box NVMe.
+# Every other country in the index is cold: its files stay in S3 only and are read on demand (slower).
+# One ISO 3166-1 alpha-2 code per line; "#" starts a comment. Read by earthgrep.coverage (search service, agent) and by
+# the search box's sync scripts (infra/aws/search/vm/index-sync.sh, history-sync.sh), which copy only these.
+# Linus, 26 Nov 2026: the US and Europe hot; Canada and Latin America cold. Europe = the 26 countries of the 2025
+# recluster: the live ones minus Romania and Greece, plus Iceland, Luxembourg, the Baltics, Slovenia, Slovakia, Ukraine.
+US
+AT
+BE
+CH
+CZ
+DE
+DK
+ES
+FI
+FR
+GB
+HU
+IE
+IT
+NL
+NO
+PL
+PT
+SE
+IS
+LU
+EE
+LV
+LT
+SI
+SK
+UA

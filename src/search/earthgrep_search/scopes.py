@@ -58,7 +58,7 @@ class ScopeTooBig(ValueError):
 
 def quick_ids(build: Build, r: int) -> list[np.ndarray]:
     """At most QUICK_PER_CLUSTER ids of each cluster, spread evenly over its rows."""
-    words = np.memmap(build.path / f"{build.regions[r]}.bin", dtype="<u8", mode="r")
+    words = np.memmap(build.bin(r), dtype="<u8", mode="r")
     n = build.counts[r]
     m = np.minimum(n, QUICK_PER_CLUSTER)
     c = np.repeat(np.arange(len(n)), m)
@@ -154,7 +154,7 @@ class ScopeStore:
     def __init__(self, root: Path, max_cells: int, max_read_cells: int) -> None:
         self.root, self.max_cells, self.max_read = Path(root), max_cells, max_read_cells
         self.lock = threading.Lock()
-        self.bounds: dict[str, dict[str, list[list[int]]]] = {}  # exact extents per build id
+        self.bounds: dict[str, dict[str, list[list[int]]]] = {}  # exact extents per layer/build id
         self.quick: dict[str, dict[str, list[list[int]]]] = {}
         self.grid_locks: dict[tuple[str, str], threading.Lock] = {}
 
@@ -178,8 +178,9 @@ class ScopeStore:
         return self.root / build.layer / f"bounds-{build.build_id}.json"
 
     def _all(self, build: Build, quick: bool) -> dict[str, list[list[int]]]:
-        """Extents of every served region: quick (sampled, padded) or exact (from the grids, built if missing)."""
-        regions = build.region_index(["ALL"])
+        """Extents of every served hot region: quick (sampled, padded) or exact (from the grids, built if missing).
+        Cold regions (read from S3: all of a remote layer's) are left out: their files are sparse until fetched."""
+        regions = [r for r in build.region_index(["ALL"]) if build.regions[r] not in build.cold]
         fn = (lambda r: region_bounds(build, r, True)) if quick else (lambda r: self.grid(build, r)[0].zones.tolist())
         with ThreadPoolExecutor(8 if quick else 4) as ex:
             ext = list(ex.map(fn, regions))
@@ -188,7 +189,7 @@ class ScopeStore:
     def _bounds(self, build: Build) -> dict[str, list[list[int]]]:
         """The exact extents if computed (memory, then disk), else the quick ones."""
         with self.lock:
-            bid = build.build_id
+            bid = f"{build.layer}/{build.build_id}"  # remote and local layers may share a build id
             if bid not in self.bounds and self._path(build).is_file():
                 self.bounds[bid] = json.loads(self._path(build).read_text())
             if bid in self.bounds:
@@ -214,7 +215,7 @@ class ScopeStore:
         tmp.write_text(json.dumps(b))
         tmp.replace(self._path(build))
         with self.lock:
-            self.bounds[build.build_id] = b
+            self.bounds[f"{build.layer}/{build.build_id}"] = b
         done.write_text(json.dumps({"build_id": build.build_id, "regions": len(b)}))
 
     def get(self, build: Build, sid: str) -> tuple[dict, Scope] | None:
@@ -246,9 +247,10 @@ class ScopeStore:
         extents: Build | None = None,
         prepare: Callable[[list[int]], object] | None = None,
     ) -> dict:
-        """Rasterize the polygon to the layer's cells (or return the stored mask); the ScopeInfo dict. A layer read
-        from S3 passes `extents` (a local layer whose region extents say which regions the polygon touches) and
-        `prepare` (called with those regions before their ids are read: the mirror fetches them)."""
+        """Rasterize the polygon to the layer's cells (or return the stored mask); the ScopeInfo dict. Hot regions use
+        their grids. Cold regions (read from S3: all of a remote layer's, or a local layer's cold tier) need
+        `extents` (a local layer whose region extents say which of them the polygon touches) and `prepare` (called
+        with those regions before their ids are read: the mirror fetches them); every cell of them is a candidate."""
         from pyproj import Geod
 
         sid = scope_id(geometry, build.layer, build.build_id)
@@ -256,28 +258,35 @@ class ScopeStore:
         if got is not None:
             return got[0]
         geom = polygon(geometry)
-        ext = extents if extents is not None else build
-        b = self._bounds(ext)
-        touched = [build.regions.index(n) for n, e in b.items() if n in build.regions and touches(e, geom, ext.level_m)]
-        cand: dict[int, np.ndarray] = {}
-        if extents is None:
-            missing = [r for r in touched if load_grid(self.grid_dir(build), build.regions[r]) is None]
-            if int(build.counts[missing].sum()) > min(self.max_read, BUILD_NOW_MAX_CELLS):
-                msg = f"the spatial index for {len(missing)} regions is still being built; retry in minutes"
-                raise ScopeTooBig(msg)
-            cand = {r: candidate_rows(self.grid(build, r), geom, build.level_m) for r in touched}
-            if sum(len(c) for c in cand.values()) > self.max_read:
-                raise ScopeTooBig(f"the polygon covers more than {self.max_read:,} cells; use regions")
-        else:  # remote: every cell of the touched regions is a candidate
-            if int(build.counts[touched].sum()) > self.max_read:
+        hot = [
+            build.regions.index(n)
+            for n, e in self._bounds(build).items()
+            if n in build.regions and n not in build.cold and touches(e, geom, build.level_m)
+        ]
+        cold: list[int] = []
+        if build.cold and extents is not None:
+            cold = [
+                build.regions.index(n)
+                for n, e in self._bounds(extents).items()
+                if n in build.cold and n in build.regions and touches(e, geom, extents.level_m)
+            ]
+        missing = [r for r in hot if load_grid(self.grid_dir(build), build.regions[r]) is None]
+        if int(build.counts[missing].sum()) > min(self.max_read, BUILD_NOW_MAX_CELLS):
+            msg = f"the spatial index for {len(missing)} regions is still being built; retry in minutes"
+            raise ScopeTooBig(msg)
+        cand: dict[int, np.ndarray] = {r: candidate_rows(self.grid(build, r), geom, build.level_m) for r in hot}
+        if sum(len(c) for c in cand.values()) > self.max_read:
+            raise ScopeTooBig(f"the polygon covers more than {self.max_read:,} cells; use regions")
+        if cold:  # every cell of the touched cold regions is a candidate
+            if int(build.counts[cold].sum()) > self.max_read:
                 raise ScopeTooBig(f"the polygon touches regions with more than {self.max_read:,} cells; use regions")
-            if prepare is not None and touched:
-                prepare(touched)
+            if prepare is not None:
+                prepare(cold)
         rows, counts, regions = {}, [], []
-        for r in touched:
+        for r in sorted(hot + cold):
             row0 = build.offsets[r] // ROW_BYTES
             parts = []
-            if extents is not None:
+            if r in cold:
                 start = 0
                 for ids in region_ids(build, r, CHUNK_CELLS):
                     parts.append(start + np.flatnonzero(inside(ids, geom, build.level_m)))

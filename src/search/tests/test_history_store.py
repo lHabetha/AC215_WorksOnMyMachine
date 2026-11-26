@@ -373,3 +373,81 @@ def test_store_grids_warm_in_background_once(store_dir, tmp_path, monkeypatch):
     assert len(rows["AA-1"]) == int(in_hbox(ids).sum())
     ss.warm(st)  # all on disk: nothing is built again
     assert len(built) == len(st.regions)
+
+
+# ---- hot/cold tiers (docs/hot-cold-tiers.md): a region whose store files are not on disk is read from S3 ----
+
+BBOX_COLD = utm_box(HIST_ROW0 + 405, HIST_ROW0 + 420, 6_410, 6_460)  # 15 x 50 cells of BB-1 (rows 400.. of the grid)
+
+
+def tiers(store_dir, tmp_path):
+    """(store with BB-1 hot, S3 layout with the whole store, local directory without BB-1's files)."""
+    import shutil
+
+    from earthgrep_search.remote import LocalStore
+
+    path, _ = store_dir
+    s3 = tmp_path / "s3" / "history" / "build" / "20261105T000000Z" / "store"
+    shutil.copytree(path, s3)
+    local = tmp_path / "nvme"
+    shutil.copytree(path, local, ignore=shutil.ignore_patterns("BB-1.*"))
+    return path, LocalStore(tmp_path / "s3"), local
+
+
+@pytest.mark.parametrize("direction", ["gained", "lost"])
+def test_store_cold_region_from_s3(store_dir, tmp_path, direction):
+    from earthgrep_search.remote import MirrorCache
+
+    full, s3, local = tiers(store_dir, tmp_path)
+    _, types = store_dir
+    q = types[2].astype(np.float32)
+    kw = {"direction": direction, "line_from": 0.5, "line_to": 0.5, "max_rows": 10**9, "top_cells": 10**6}
+    want = HistoryStore([full], threads=2).change(q, 2018, 2025, ["ALL"], **kw)
+
+    alone = HistoryStore([local], threads=2)  # no store: BB-1 is left out, the rest still loads
+    assert alone.regions == ["AA-1", "AA-2"]
+    assert not alone.cold
+
+    cache = MirrorCache()
+    st = HistoryStore([local], threads=2, store=s3, mirror_root=tmp_path / "mirror", cache=cache)
+    assert st.cold == {"BB-1"}
+    assert st.regions == ["AA-1", "AA-2", "BB-1"]
+    got = st.change(q, 2018, 2025, ["ALL"], **kw)
+    assert got.stats["cold_regions"] == ["BB-1"]
+    assert got.stats["s3_bytes"] > 0
+    assert sorted(got.ids.tolist()) == sorted(want.ids.tolist())
+    np.testing.assert_allclose(np.sort(got.change), np.sort(want.change), atol=1e-6)
+    assert st.change(q, 2018, 2025, ["AA"], **kw).stats["s3_bytes"] == 0  # hot regions only: nothing from S3
+    assert not any(f.pins.any() for f in st.mirror.files.values())  # the call's own lease is released
+
+    forced = HistoryStore([full], threads=2, store=s3, mirror_root=tmp_path / "m2", force_cold=["BB-1"])
+    assert forced.cold == {"BB-1"}
+    again = forced.change(q, 2018, 2025, ["BB"], **kw)
+    assert again.stats["s3_bytes"] > 0
+    assert set(again.ids.tolist()) == {i for i, r in zip(want.ids.tolist(), want.regions, strict=True) if r == "BB-1"}
+
+
+def test_store_cold_region_inside_a_polygon(store_dir, tmp_path):
+    from earthgrep_search.remote import MirrorCache
+
+    full, s3, local = tiers(store_dir, tmp_path)
+    _, types = store_dir
+    hot = HistoryStore([full], threads=2)
+    want = StoreScopes(tmp_path / "h-full", 10**9).rows(hot, BBOX_COLD, ["BB-1"])
+    assert len(want["BB-1"]) > 100
+
+    cache = MirrorCache()
+    st = HistoryStore([local], threads=2, store=s3, mirror_root=tmp_path / "mirror", cache=cache)
+    ss = StoreScopes(tmp_path / "h", 10**9)
+    ss.warm(st)
+    assert not (ss.dir(st) / "grid" / "BB-1.perm").exists()  # warm leaves cold regions to the first polygon
+    with pytest.raises(ScopeTooBig):
+        ss.rows(st, BBOX_COLD, ["BB-1"])  # a cold region needs a lease
+    with cache.lease() as lease:
+        rows = ss.rows(st, BBOX_COLD, ["BB-1"], lease)
+        np.testing.assert_array_equal(rows["BB-1"], want["BB-1"])
+        q = types[0].astype(np.float32)
+        kw = {"direction": "gained", "line_from": 0.5, "line_to": 0.5, "max_rows": 10**9, "top_cells": 10**6}
+        got = st.change(q, 2018, 2025, ["ALL"], rows=rows, lease=lease, **kw)
+        exp = hot.change(q, 2018, 2025, ["ALL"], rows=want, **kw)
+        assert sorted(got.ids.tolist()) == sorted(exp.ids.tolist())

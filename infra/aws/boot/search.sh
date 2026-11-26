@@ -66,6 +66,8 @@ UNIT
 mkdir -p /etc/systemd/system/docker.service.d
 printf '[Unit]\nRequires=nvme-mount.service\nAfter=nvme-mount.service\n' >/etc/systemd/system/docker.service.d/nvme.conf
 
+# First boot only: every search deploy replaces this with infra/aws/search/vm/index-sync.sh (which leaves the cold
+# countries' 40 m files in S3, docs/hot-cold-tiers.md).
 cat >/opt/earthgrep/index-sync.sh <<SYNC
 #!/usr/bin/env bash
 set -euo pipefail

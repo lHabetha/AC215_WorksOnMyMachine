@@ -35,7 +35,7 @@ from earthgrep.search_v2 import ScanRule, ScopeCreate, scan_cells
 from earthgrep_agents.backends import SearchError
 from earthgrep_agents.v2.api import ToolContext, ToolResult
 from earthgrep_agents.v2.schemas import PartFound, PolygonPart, SetPolygonIn, SetPolygonOut
-from earthgrep_agents.v2.tools.common import ToolFail, fail_result, load_search, scope_line
+from earthgrep_agents.v2.tools.common import ToolFail, cold_warning, fail_result, load_search, scope_line
 from earthgrep_agents.v2.tools.common import ensure_search_scope as ensure_search_scope  # re-exported
 from earthgrep_tools import aliases, scope_geom, scope_osm
 from earthgrep_tools.scope_osm import PartGeom
@@ -320,6 +320,8 @@ class SetPolygonTool:
             warn.append(
                 f"{f.dropped_parts} slivers under {scope_geom.MIN_PART_CELLS} cells left out ({f.dropped_km2} km²)"
             )
+        if slow := cold_warning(f.regions):
+            warn.append(slow)
         return await done(
             ToolStatus.ok, "Find examples next (find_examples), or search if the search already has examples.",
             search_possible=True, scope_line=scope_line(scope), area_km2=f.area_km2, cells=cells,

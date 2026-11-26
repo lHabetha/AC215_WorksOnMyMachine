@@ -84,7 +84,7 @@ class RowIndex:
 
 def region_ids(build: Build, r: int) -> np.ndarray:
     """Every cell id of a region in file order (each cluster's id block follows its vectors)."""
-    mm = np.memmap(build.path / f"{build.regions[r]}.bin", dtype=np.uint8, mode="r")
+    mm = np.memmap(build.bin(r), dtype=np.uint8, mode="r")
     parts = [
         mm[o + n * DIM : o + n * ROW_BYTES].view("<u8")
         for o, n in zip(build.offsets[r].tolist(), build.counts[r].tolist(), strict=True)
@@ -95,7 +95,7 @@ def region_ids(build: Build, r: int) -> np.ndarray:
 
 def read_rows(build: Build, r: int, rows: np.ndarray) -> np.ndarray:
     """int8 vectors [n, 64] of the given rows of region r."""
-    return gather(build.path / f"{build.regions[r]}.bin", build.offsets[r], build.counts[r], rows)
+    return gather(build.bin(r), build.offsets[r], build.counts[r], rows)
 
 
 def gather(bin_path: Path, offsets: np.ndarray, counts: np.ndarray, rows: np.ndarray) -> np.ndarray:
@@ -149,7 +149,7 @@ def scores_of(
         f_ids, f_rows = rowidx.files(build, r)
         sel = np.flatnonzero(names == name)
         for chunk in np.array_split(sel, -(-len(sel) // per_part)):
-            args = (str(build.path / f"{name}.bin"), build.offsets[r], build.counts[r], str(f_ids), str(f_rows))
+            args = (str(build.bin(r)), build.offsets[r], build.counts[r], str(f_ids), str(f_rows))
             args += (ids[chunk], Q)
             jobs.append((chunk, pool.submit(join_part, *args) if pool else join_part(*args)))
     for chunk, job in jobs:

@@ -26,7 +26,7 @@ from earthgrep.chats import ChatStore
 from earthgrep.regions import us_states
 from earthgrep.runlog import get_logger
 from earthgrep_api import accounts as acc
-from earthgrep_api import agent_api, errors, mail, ratelimit
+from earthgrep_api import agent_api, errors, mail, ops_status, ratelimit
 from earthgrep_api import apikeys as ak
 from earthgrep_api import chats as ch
 from earthgrep_api.errors import ApiError
@@ -141,6 +141,7 @@ def create_app(
     chats: ChatStore | None = None,
     mailer: mail.Mailer | None = None,
     api_keys: ak.ApiKeyStore | None = None,
+    ops_source: ops_status.OpsSource | None = None,
 ) -> FastAPI:
     """`redis`, `enqueue`, `http`, `accounts`, `chats` and `mailer` are injectable for tests; by default they come from
     the settings (accounts and chats: Postgres at DATABASE_URL; without one nobody can log in, chats stay in memory)."""
@@ -855,6 +856,7 @@ def create_app(
         return v1.state.api_keys
 
     agent_api.install(v1, settings=settings, redis=r, enqueue=do_enqueue, keys=api_keys_, chats=chats_)
+    ops_status.install(v1, settings=settings, current_caller=current_caller, source=ops_source)
 
     @v1.api_route("/{path:path}", methods=["GET", "POST", "DELETE", "PUT", "PATCH"], include_in_schema=False)
     async def unknown(path: str) -> Response:
