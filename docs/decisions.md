@@ -604,3 +604,19 @@ the fly, with nothing hardcoded per kind of thing.
   `was`, `was_not`, `method` or `rank` keeps those of the latest change round (`ChangeInfo.was_year`,
   `method_asked`, `rank_asked`), the same rule in gate G4, and any round that drops a `was` / `was_not` the round
   before had warns that its places were not tested for it.
+
+## D42. Open sign-up verifies the email before the app opens [decision, 26 Nov 2026 (Linus)]
+
+- **What:** `POST /session/signup` still signs the person in, but mails a link (SES, `noreply@earthgrep.com`, one
+  "Confirm my email" button). Until it is opened, `GET /session` says `user.email_verified: false` and every other
+  endpoint answers 403 `email_unverified` (`session.require_session`: the API decides, not the frontend). The
+  sign-in screen shows "Check your inbox" with "Send the link again" (3 mails per account per hour) and goes on by
+  itself once the link was opened, also from another device.
+- **Link:** `/verify/{token}`, an itsdangerous token `{uid, e}` signed with the session secret (own salt), 7 days, no
+  database row. Opening it twice does no harm; it does not log in (it can sit in a shared inbox for days).
+- **Who counts as verified:** every account that existed at migration `0014_email_verified.sql` (incl. the
+  `*-probe@earthgrep.local` test accounts), the first admin, invited accounts, and anyone who used a reset link
+  (the link reached the inbox). Admins can mark an account by hand on `/app/users`. The laptop stack turns it off
+  (`EARTHGREP_EMAIL_VERIFICATION=false`, no SES there).
+- **Rejected:** blocking sign-in itself (the person could not ask for a new link), a database row per link (nothing
+  to revoke: verifying is idempotent).

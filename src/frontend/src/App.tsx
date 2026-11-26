@@ -1,6 +1,7 @@
 import { createBrowserRouter, Navigate, RouterProvider } from "react-router";
 import Invite from "./pages/Invite";
 import Try from "./pages/Try";
+import Verify from "./pages/Verify";
 
 // The app screen (and MapLibre, most of the bundle) loads only when it is opened, so "/" and "/try" stay light.
 const app = async () => ({ Component: (await import("./pages/AppPage")).default });
@@ -13,6 +14,7 @@ const router = createBrowserRouter([
   { path: "/", element: <Try /> },
   { path: "/try", element: <Try /> },
   { path: "/invite/:token", element: <Invite /> },
+  { path: "/verify/:token", element: <Verify /> },
   { path: "/app", lazy: app },
   { path: "/app/users", lazy: users },
   { path: "/app/c/:conversationId", lazy: app },
