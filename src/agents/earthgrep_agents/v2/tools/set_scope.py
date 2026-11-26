@@ -41,7 +41,7 @@ from earthgrep.runlog import get_logger
 from earthgrep.search_v2 import ScanRule, scan_cells
 from earthgrep_agents.v2.api import ToolContext, ToolResult
 from earthgrep_agents.v2.schemas import Security, SetScopeIn, SetScopeOut
-from earthgrep_agents.v2.tools.common import ToolFail, fail_result, load_search, scope_line
+from earthgrep_agents.v2.tools.common import ToolFail, cold_warning, fail_result, load_search, scope_line
 from earthgrep_tools import aliases, region_outlines
 
 log = get_logger("agents")
@@ -224,6 +224,8 @@ class SetScopeTool:
             return await impossible(CantAnswerReason.too_few_cells, reason, regions=regions, cells=cells)
         if missing:
             warnings.append(f"not covered, say so in the final message: {', '.join(dict.fromkeys(missing))}")
+        if slow := cold_warning(regions):
+            warnings.append(slow)
         scan = scan_cells(ScanRule.base, cells)  # the search service's rule; n until E1 measures it
         scope = await self._save(
             ctx,

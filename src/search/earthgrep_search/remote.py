@@ -44,7 +44,7 @@ import re
 import shutil
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
@@ -155,6 +155,25 @@ def newest_builds(store: Store, prefix: str = "index") -> dict[str, str]:
                 out[layer] = build_id
                 break
     return out
+
+
+def split_prefixes(prefixes: str) -> list[str]:
+    """EARTHGREP_INDEX_PREFIXES ("history/recluster/2025-v1/index index") -> ["history/...", "index"]."""
+    return [p.strip("/") for p in prefixes.replace(",", " ").split() if p.strip("/")]
+
+
+def newest_sources(store: Store, prefixes: list[str]) -> dict[str, tuple[str, str]]:
+    """{layer: (prefix, newest build id)}: each layer from the first prefix that has a finished build of it."""
+    out: dict[str, tuple[str, str]] = {}
+    for p in prefixes:
+        for layer, build_id in newest_builds(store, p).items():
+            out.setdefault(layer, (p, build_id))
+    return out
+
+
+def build_prefix(store: Store, prefixes: list[str], layer: str, build_id: str) -> str | None:
+    """The first prefix holding <prefix>/<layer>/<build_id>/manifest.json (where a local build came from)."""
+    return next((p for p in prefixes if store.exists(f"{p}/{layer}/{build_id}/manifest.json")), None)
 
 
 def _runs(starts: np.ndarray, ends: np.ndarray, max_gap: int) -> list[tuple[int, int, int, int]]:
@@ -434,7 +453,7 @@ class MirrorCache:
             return 0
         owners: list[tuple[Region, np.ndarray]] = []
         for m in self.mirrors:
-            for st in m.regions.values():
+            for st in m.files.values():
                 c = np.flatnonzero((st.cnt > 0) & (st.pins == 0))
                 if len(c):
                     owners.append((st, c))
@@ -466,7 +485,7 @@ class MirrorCache:
             np.add.at(own.setdefault(id(st), np.zeros(st.chunks, np.int64)), c, 1)
         others = 0
         for m in self.mirrors:
-            for st in m.regions.values():
+            for st in m.files.values():
                 mine = own.get(id(st))
                 others += int(st.cnt[(st.pins - mine if mine is not None else st.pins) > 0].sum()) * PAGE
         held = (
@@ -535,7 +554,11 @@ Job = tuple[Region, int, int, int, int]  # region, start byte, end byte, first p
 
 class Mirror:
     """A sparse local copy of one S3 build (see the module docstring). `cache` is shared by all mirrors of the
-    service; None = a private one without limits."""
+    service; None = a private one without limits.
+
+    `only` (hot/cold tiers, docs/hot-cold-tiers.md): the mirror holds just these regions of a build whose other
+    regions are on local disk (the cold regions of a local layer). Its fetches skip every other region, so a plan
+    over hot and cold regions downloads only the cold part."""
 
     def __init__(
         self,
@@ -546,15 +569,25 @@ class Mirror:
         threads: int = 64,
         max_gap: int = 256 << 10,
         cache: MirrorCache | None = None,
+        only: Collection[str] | None = None,
+        prefix: str = "index",
     ) -> None:
         self.store, self.layer, self.build_id = store, layer, build_id
-        self.key = f"index/{layer}/{build_id}"
+        self.key = f"{prefix.strip('/')}/{layer}/{build_id}"
         self.path = Path(root) / layer / build_id
         self.threads, self.max_gap = threads, max_gap
+        self.only = frozenset(only) if only is not None else None
         self.lock = threading.Lock()  # materialize
-        self.regions: dict[str, Region] = {}
+        self.files: dict[str, Region] = {}  # file name ("US-MA.bin") -> what of it is on disk
         self.cache = cache if cache is not None else MirrorCache()
         self.cache.register(self)
+
+    def covers(self, region: str) -> bool:
+        return self.only is None or region in self.only
+
+    def data_files(self) -> list[Path]:
+        """The sparse data files on disk (load_state): every region's .bin."""
+        return sorted(self.path.glob("*.bin"))
 
     def load_state(self) -> int:
         """At registration: delete an old-format mirror, load the bitmaps of a finished one. Returns bytes on disk."""
@@ -566,24 +599,28 @@ class Mirror:
             shutil.rmtree(self.path, ignore_errors=True)
             return 0
         total = 0
-        for f in sorted(self.path.glob("*.bin")):
+        for f in self.data_files():
             st = Region(f)
             freed = st.reclaim()
             if freed:
                 log.info("mirror reclaimed", extra={"path": str(f), "bytes": freed})
             if st.cnt.any():
-                self.regions[f.name.removesuffix(".bin")] = st
+                self.files[f.name] = st
                 total += st.bytes
         return total
 
     def materialize(self) -> Path:
-        """Download the small files and create the sparse .bin files (once; markers .format, .complete)."""
+        """Download the small files and create the sparse .bin files (once; markers .format, .complete). A mirror of
+        `only` some regions creates each of them that is not there yet, also after .complete (the set may grow)."""
         with self.lock:
-            if (self.path / ".complete").is_file():
+            if (self.path / ".complete").is_file() and (
+                self.only is None or all((self.path / f"{r}.bin").is_file() for r in self.only)
+            ):
                 return self.path
             self.path.mkdir(parents=True, exist_ok=True)
             manifest = self.store.get(f"{self.key}/manifest.json")
-            regions = json.loads(manifest)["regions"]
+            regions = [r for r in json.loads(manifest)["regions"] if self.covers(r)]
+            regions = [r for r in regions if self.only is None or not (self.path / f"{r}.bin").is_file()]
             names = ["centroids.f32"] + [f"{r}.offsets" for r in regions]
 
             def pull(name: str) -> None:
@@ -594,20 +631,22 @@ class Mirror:
             for r in regions:
                 off = np.fromfile(self.path / f"{r}.offsets", dtype="<u8").reshape(-1, 2).astype(np.int64)
                 size = int(off[-1, 0] + off[-1, 1] * ROW_BYTES) if len(off) else 0
-                with open(self.path / f"{r}.bin", "ab") as f:
-                    f.truncate(size)
                 for side in ("pages", "used"):  # a rerun after a crash: start with nothing accounted
                     (self.path / f"{r}.{side}").unlink(missing_ok=True)
+                tmp = self.path / f".{r}.bin.tmp"
+                with open(tmp, "ab") as f:
+                    f.truncate(size)
+                tmp.replace(self.path / f"{r}.bin")  # last: a region whose .bin exists is complete
             (self.path / "manifest.json").write_bytes(manifest)  # last but the markers: load_build needs it
             (self.path / ".format").write_text(FORMAT)
             (self.path / ".complete").write_text(time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
             return self.path
 
-    def region(self, name: str) -> Region:
+    def file(self, name: str) -> Region:
         """Under cache.cond."""
-        if name not in self.regions:
-            self.regions[name] = Region(self.path / f"{name}.bin")
-        return self.regions[name]
+        if name not in self.files:
+            self.files[name] = Region(self.path / name)
+        return self.files[name]
 
     def fetch(
         self,
@@ -632,6 +671,14 @@ class Mirror:
     def fetch_pages(
         self, build: Build, pages: dict[int, np.ndarray], max_bytes: int | None = None, lease: Lease | None = None
     ) -> dict:
+        """fetch() for {region index: pages}; regions this mirror does not cover (hot ones) are skipped."""
+        files = {f"{build.regions[r]}.bin": pg for r, pg in pages.items() if self.covers(build.regions[r])}
+        return self.fetch_files(files, max_bytes, lease)
+
+    def fetch_files(
+        self, pages: dict[str, np.ndarray], max_bytes: int | None = None, lease: Lease | None = None
+    ) -> dict:
+        """Download the pages ({file name: sorted page numbers}) that are not on disk yet, pinned by `lease`."""
         t0 = time.perf_counter()
         own = lease is None
         lease = lease if lease is not None else self.cache.lease()
@@ -639,7 +686,7 @@ class Mirror:
         try:
             first = True
             while True:
-                waits = self._plan_jobs(build, pages, max_bytes, lease, first, stats)
+                waits = self._plan_jobs(pages, max_bytes, lease, first, stats)
                 first = False
                 if not waits:
                     break
@@ -654,7 +701,7 @@ class Mirror:
         return stats | {"ms": round((time.perf_counter() - t0) * 1e3, 1)}
 
     def _plan_jobs(
-        self, build: Build, pages: dict[int, np.ndarray], max_bytes: int | None, lease: Lease, first: bool, stats: dict
+        self, pages: dict[str, np.ndarray], max_bytes: int | None, lease: Lease, first: bool, stats: dict
     ) -> list[tuple[Region, np.ndarray]]:
         """One round of fetch_pages: pin, make room, download the missing pages no other fetch is downloading.
         Returns the pages other fetches were downloading."""
@@ -663,7 +710,7 @@ class Mirror:
         waits: list[tuple[Region, np.ndarray]] = []
         owned: list[tuple[Region, np.ndarray]] = []
         with cond:
-            regs = [(self.region(build.regions[r]), pg) for r, pg in pages.items()]
+            regs = [(self.file(name), pg) for name, pg in pages.items()]
             missing = 0
             for st, pg in regs:
                 miss = pg[~st.have[pg]]
@@ -730,3 +777,92 @@ class Mirror:
         finally:
             for fd in fds.values():
                 os.close(fd)
+
+
+class StoreMirror(Mirror):
+    """Sparse local copies of the change store's files of its cold regions (earthgrep_search.history.store, hot/cold
+    tiers: docs/hot-cold-tiers.md): <root>/history/<build_id>/, filled from <store>/<key>/ page by page like a layer
+    mirror's .bin files and sharing its cache (cap, free-space floor, eviction). Per cold region: <region>.clusters
+    whole (a few KB), <region>.ids and <region>.<year> sparse."""
+
+    def __init__(
+        self,
+        store: Store,
+        root: Path,
+        key: str,
+        build_id: str,
+        threads: int = 64,
+        max_gap: int = 256 << 10,
+        cache: MirrorCache | None = None,
+    ) -> None:
+        self.store, self.layer, self.build_id = store, "history", build_id
+        self.key = key.strip("/")
+        self.path = Path(root) / "history" / build_id
+        self.threads, self.max_gap = threads, max_gap
+        self.only = None
+        self.lock = threading.Lock()
+        self.files = {}
+        self.cache = cache if cache is not None else MirrorCache()
+        for old in self.path.parent.glob("*") if self.path.parent.is_dir() else []:  # older store builds' copies
+            if old.is_dir() and old != self.path:
+                shutil.rmtree(old, ignore_errors=True)
+                log.info("store mirror pruned", extra={"path": str(old)})
+        self.path.mkdir(parents=True, exist_ok=True)
+        if not (self.path / ".complete").is_file():
+            (self.path / ".format").write_text(FORMAT)
+            (self.path / ".complete").write_text(time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+        self.cache.register(self)
+
+    def data_files(self) -> list[Path]:
+        skip = (".pages", ".used", ".clusters", ".json")
+        return sorted(
+            f for f in self.path.iterdir() if f.is_file() and not f.name.startswith(".") and f.suffix not in skip
+        )
+
+    def prepare_region(self, region: str, rows: int, years: list[int]) -> None:
+        """The region's .clusters (downloaded whole) and its sparse .ids and year files, once."""
+        with self.lock:
+            sizes = {f"{region}.ids": rows * 8} | {f"{region}.{y}": rows * DIM for y in years}
+            for name, size in sizes.items():
+                if not (self.path / name).is_file():
+                    for side in ("pages", "used"):
+                        (self.path / f"{name}.{side}").unlink(missing_ok=True)
+                    tmp = self.path / f".{name}.tmp"
+                    with open(tmp, "ab") as f:
+                        f.truncate(size)
+                    tmp.replace(self.path / name)
+            name = f"{region}.clusters"
+            if not (self.path / name).is_file():
+                tmp = self.path / f".{name}.tmp"
+                tmp.write_bytes(self.store.get(f"{self.key}/{name}"))
+                tmp.replace(self.path / name)  # last: the region is ready
+
+    def fetch_rows(
+        self,
+        spans: dict[str, tuple[np.ndarray, np.ndarray]],
+        width: dict[str, int],
+        max_bytes: int | None,
+        lease: Lease,
+    ) -> dict:
+        """Download rows of store files: {file name: (first rows, row ends)}, `width` = bytes per row of each file."""
+        pages = {}
+        for name, (a, b) in spans.items():
+            w = width[name]
+            pg = span_pages(np.asarray(a, np.int64) * w, np.asarray(b, np.int64) * w)
+            if len(pg):
+                pages[name] = pg
+        return self.fetch_files(pages, max_bytes, lease)
+
+
+def find_store_key(store: Store, build_id: str, prefix: str = "history/build") -> str | None:
+    """The S3 key (<prefix>/<run>/store) of the change store with this build id, newest run first; None if none."""
+    for run in reversed(store.list_dirs(prefix)):
+        key = f"{prefix}/{run}/store"
+        if not store.exists(f"{key}/manifest.json"):
+            continue
+        try:
+            if json.loads(store.get(f"{key}/manifest.json")).get("build_id") == build_id:
+                return key
+        except ValueError:
+            continue
+    return None

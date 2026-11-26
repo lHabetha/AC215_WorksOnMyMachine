@@ -21,6 +21,7 @@ import json
 import mmap
 import os
 import time
+from collections.abc import Collection
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
 from multiprocessing import get_context
@@ -46,6 +47,17 @@ class Build:
     centroids: np.ndarray = field(repr=False)  # float32 [k, 64]
     offsets: np.ndarray = field(repr=False)  # int64 [R, k] byte offset of each cluster's block
     counts: np.ndarray = field(repr=False)  # int64 [R, k] cells per cluster
+    # hot/cold tiers (docs/hot-cold-tiers.md): each region's .bin, in self.regions order (the layer's directory, or a
+    # sparse copy in the S3 mirror), and the regions read from S3 (cold: a mirror fetches what a scan reads first)
+    files: tuple[str, ...] = ()
+    cold: frozenset[str] = frozenset()
+
+    def bin(self, r: int) -> Path:
+        """Region r's .bin (a cold region's is a sparse mirror file: fetch what you read first)."""
+        return Path(self.files[r]) if self.files else self.path / f"{self.regions[r]}.bin"
+
+    def cold_index(self) -> list[int]:
+        return [i for i, r in enumerate(self.regions) if r in self.cold]
 
     def region_index(self, names: list[str]) -> list[int]:
         """Region names -> sorted indices into self.regions. A name is a served region ("US-MA", "DE-BY"), a country
@@ -84,26 +96,48 @@ def resolve_build_dir(index_root: Path, layer: str, pin: str | None = None) -> P
     return path
 
 
-def load_build(path: Path, layer: str) -> Build:
+def load_build(
+    path: Path,
+    layer: str,
+    cold_dir: Path | None = None,
+    force_cold: Collection[str] = (),
+    remote: bool = False,
+) -> Build:
     """Manifest, centroids and every region's offsets (1 MiB each at k = 65,536); the .bin files are only opened by
-    the scan processes. Checks that each region's offsets tile its .bin exactly (cheap, catches a partial copy)."""
+    the scan processes. Checks that each region's offsets tile its .bin exactly (cheap, catches a partial copy).
+
+    Hot/cold tiers: a region whose .bin is not in `path` (or that is in `force_cold`) is taken from `cold_dir` (its
+    sparse copy in the S3 mirror, remote.Mirror with `only`) and marked cold; without a copy there it is left out.
+    `remote`: the whole build is a mirror (every region cold)."""
     path = Path(path)
     manifest = json.loads((path / "manifest.json").read_text())
     k = int(manifest["k"])
     centroids = np.fromfile(path / "centroids.f32", dtype="<f4").reshape(-1, DIM)
     if len(centroids) != k:
         raise ValueError(f"centroids.f32 has {len(centroids)} rows, manifest k = {k}")
-    regions = [r for r in manifest["regions"] if (path / f"{r}.bin").is_file()]
+    force = set(force_cold)
+    where: dict[str, Path] = {}
+    cold: set[str] = set()
+    for r in manifest["regions"]:
+        if r not in force and (path / f"{r}.bin").is_file():
+            where[r] = path
+            if remote:
+                cold.add(r)
+        elif cold_dir is not None and (Path(cold_dir) / f"{r}.bin").is_file():
+            where[r] = Path(cold_dir)
+            cold.add(r)
+    regions = list(where)
     if not regions:
         raise FileNotFoundError(f"no region shards in {path}")
     offsets = np.empty((len(regions), k), np.int64)
     counts = np.empty((len(regions), k), np.int64)
     for i, r in enumerate(regions):
-        off = np.fromfile(path / f"{r}.offsets", dtype="<u8").reshape(-1, 2).astype(np.int64)
+        d = where[r]
+        off = np.fromfile(d / f"{r}.offsets", dtype="<u8").reshape(-1, 2).astype(np.int64)
         if len(off) != k:
             raise ValueError(f"{r}.offsets lists {len(off)} clusters, expected {k}")
         ends = off[:, 0] + off[:, 1] * ROW_BYTES
-        size = (path / f"{r}.bin").stat().st_size
+        size = (d / f"{r}.bin").stat().st_size
         if off[0, 0] != 0 or (off[1:, 0] != ends[:-1]).any() or ends[-1] != size:
             raise ValueError(f"{r}: offsets do not tile {r}.bin ({size} bytes)")
         offsets[i], counts[i] = off[:, 0], off[:, 1]
@@ -119,6 +153,8 @@ def load_build(path: Path, layer: str) -> Build:
         centroids=np.ascontiguousarray(centroids, dtype=np.float32),
         offsets=offsets,
         counts=counts,
+        files=tuple(str(where[r] / f"{r}.bin") for r in regions),
+        cold=frozenset(cold),
     )
 
 
@@ -179,8 +215,8 @@ def split(work: np.ndarray, parts: int) -> list[np.ndarray]:
 # ---- scan (runs in the worker processes; also callable in-process) ----
 
 _PATH: Path | None = None
-_REGIONS: tuple[str, ...] = ()
-_FILES: dict[tuple[Path, int], tuple[np.memmap, mmap.mmap | None]] = {}  # (build path, region) -> open .bin
+_BINS: tuple[str, ...] = ()  # each region's .bin (Build.files)
+_FILES: dict[str, tuple[np.memmap, mmap.mmap | None]] = {}  # .bin path -> open .bin
 
 
 # BLAS threads per scan process. numpy's wheels use OpenBLAS, which starts one thread per CPU in every process at
@@ -189,18 +225,19 @@ _FILES: dict[tuple[Path, int], tuple[np.memmap, mmap.mmap | None]] = {}  # (buil
 BLAS_ENV = ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS")
 
 
-def init_worker(path: str, regions: tuple[str, ...]) -> None:
-    """Select the build the next scans read. Files stay open per build, so one pool can serve several layers."""
-    global _PATH, _REGIONS
-    _PATH, _REGIONS = Path(path), tuple(regions)
+def init_worker(path: str, files: tuple[str, ...]) -> None:
+    """Select the build the next scans read (its directory and each region's .bin, Build.files). Files stay open, so
+    one pool can serve several layers."""
+    global _PATH, _BINS
+    _PATH, _BINS = Path(path), tuple(files)
 
 
 def _file(r: int) -> tuple[np.memmap, mmap.mmap | None]:
     if _PATH is None:
         raise RuntimeError("init_worker was not called")
-    key = (_PATH, r)
+    key = _BINS[r]
     if key not in _FILES:
-        mm = np.memmap(_PATH / f"{_REGIONS[r]}.bin", dtype=np.uint8, mode="r")
+        mm = np.memmap(key, dtype=np.uint8, mode="r")
         _FILES[key] = (mm, getattr(mm, "_mmap", None))
     return _FILES[key]
 
@@ -311,7 +348,7 @@ class Scanner:
         self.chunk_rows = chunk_rows
         self.pool: ProcessPoolExecutor | None = pool
         self.owns_pool = pool is None
-        self.source = (str(build.path), build.regions)
+        self.source = (str(build.path), tuple(str(build.bin(r)) for r in range(len(build.regions))))
         if pool is None and self.processes > 1:
             for var in BLAS_ENV:  # inherited by the spawned workers (the parent's BLAS is already initialised)
                 os.environ.setdefault(var, "1")

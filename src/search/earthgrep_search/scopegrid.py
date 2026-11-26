@@ -50,7 +50,7 @@ def region_ids(build: Build, r: int, chunk: int = 1 << 24) -> Iterator[np.ndarra
     """The region's cell ids in row order, in chunks of about `chunk` (ids are 8-byte aligned in .bin). A generator:
     one chunk (plus the next cluster's ids) is in memory at a time, not the region's (3.5-7.6 GB of ids for Texas or
     Quebec, which a mask on a remote layer used to hold per request)."""
-    words = np.memmap(build.path / f"{build.regions[r]}.bin", dtype="<u8", mode="r")
+    words = np.memmap(build.bin(r), dtype="<u8", mode="r")
     start, n = (build.offsets[r] + build.counts[r] * 64) // 8, build.counts[r]
     c0 = 0
     cum = np.cumsum(n)
@@ -66,7 +66,7 @@ def region_ids(build: Build, r: int, chunk: int = 1 << 24) -> Iterator[np.ndarra
 
 def ids_at(build: Build, r: int, rows: np.ndarray) -> np.ndarray:
     """Cell ids at the region's row numbers."""
-    words = np.memmap(build.path / f"{build.regions[r]}.bin", dtype="<u8", mode="r")
+    words = np.memmap(build.bin(r), dtype="<u8", mode="r")
     row0 = build.offsets[r] // ROW_BYTES
     c = np.searchsorted(row0, rows, side="right") - 1
     return np.asarray(words[(build.offsets[r, c] + build.counts[r, c] * 64) // 8 + (rows - row0[c])])

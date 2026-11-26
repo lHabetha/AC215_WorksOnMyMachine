@@ -63,7 +63,7 @@ def test_create_and_get_scope(build, tmp_path):
     assert scope.cells == 200
     assert scope.regions == [0]
     assert store.get(build, "sc-nope") is None
-    assert build.build_id in store.quick  # quick extents until warm() has run
+    assert f"{build.layer}/{build.build_id}" in store.quick  # quick extents until warm() has run
     store.warm(build)
     assert (tmp_path / "s" / "l40-2024" / "bounds-test-k16-build.json").is_file()
     assert store.create(build, BOX, None)["cells"] == 200

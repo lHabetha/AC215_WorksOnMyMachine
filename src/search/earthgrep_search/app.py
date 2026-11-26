@@ -27,12 +27,14 @@ answers 503 until it is loaded.
 import asyncio
 import dataclasses
 import hmac
+import json
 import math
 import os
 import threading
 import time
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Annotated, Any, Literal
 
 import numpy as np
@@ -40,7 +42,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from starlette.concurrency import run_in_threadpool
 
-from earthgrep import lr
+from earthgrep import coverage, lr
 from earthgrep.agent_schemas import LR_EXAMPLE_CELLS, MAX_BEST_CELLS, MAX_POTENTIAL
 from earthgrep.runlog import get_logger
 from earthgrep.schemas import SearchRequest, SearchResponse
@@ -61,17 +63,20 @@ from earthgrep_search.cellcache import CellCache, lookup_cells
 from earthgrep_search.change import ChangeResult, Condition, RowIndex, change_search
 from earthgrep_search.history.scope import StoreScopes
 from earthgrep_search.history.store import HistoryStore
-from earthgrep_search.index import Build, Plan, Scanner, load_build, plan, resolve_build_dir
+from earthgrep_search.index import NONE_REGION, Build, Plan, Scanner, load_build, plan, resolve_build_dir
 from earthgrep_search.remote import (
     LAYER_RE,
     CacheFull,
     Lease,
     Mirror,
     MirrorCache,
+    Store,
     TooMuchData,
-    newest_builds,
+    build_prefix,
+    newest_sources,
     open_store,
     prune,
+    split_prefixes,
 )
 from earthgrep_search.scopes import ScopeStore, ScopeTooBig
 from earthgrep_search.settings import SearchSettings
@@ -220,6 +225,9 @@ class ChangeStats(BaseModel):
     build_ids: tuple[str, str]
     processes: int
     scope_id: str | None = None  # the polygon the store's rows were limited to
+    cold_regions: list[str] = []  # regions read from S3 (hot/cold tiers): slower
+    s3_requests: int = 0
+    s3_bytes: int = 0
 
 
 class V1ChangeResponse(BaseModel):
@@ -292,6 +300,10 @@ class State:
         self.scanner: Scanner | None = None
         self.layers: dict[str, tuple[Build, Scanner]] = {}  # every loaded layer, the default one included
         self.remote: dict[str, Mirror] = {}  # layers only in the store, opened on first use
+        self.cold: dict[str, Mirror] = {}  # local layers' cold regions (hot/cold tiers): sparse copies from S3
+        self.hot_countries = frozenset(c.upper() for c in settings.hot_countries)
+        self._store: Store | None = None
+        self._store_opened = False
         # the disk all mirrors share: a cap and a free-space floor, least recently used pages evicted
         self.mirrors = MirrorCache(
             int(settings.mirror_max_gb * 1e9), int(settings.mirror_min_free_gb * 1e9), root=settings.mirror_root
@@ -363,7 +375,7 @@ class State:
             try:
                 path = resolve_build_dir(s.index_root, s.layer, s.index_build)
                 t0 = time.time()
-                build = load_build(path, s.layer)
+                build = self.load_local(path, s.layer)
                 scanner = Scanner(build, s.workers or os.cpu_count() or 1, s.chunk_cells)
                 scanner.warm_up()
                 self.layers[s.layer] = (build, scanner)
@@ -395,7 +407,16 @@ class State:
         s = self.settings
         while s.history_dirs and not self.stop.is_set():
             try:
-                self.history = HistoryStore(s.history_dirs, s.history_threads)
+                self.history = HistoryStore(
+                    s.history_dirs,
+                    s.history_threads,
+                    store=self.store(),
+                    mirror_root=s.mirror_root,
+                    cache=self.mirrors,
+                    force_cold=self.history_force_cold(),
+                    max_fetch_bytes=int(s.max_fetch_gb * 1e9),
+                    key=s.history_store_key,
+                )
                 break
             except FileNotFoundError:
                 pass
@@ -429,22 +450,81 @@ class State:
             if d.name == s.layer or not LAYER_RE.match(d.name):
                 continue
             try:
-                self.layers[d.name] = self._open(load_build(resolve_build_dir(root, d.name), d.name))
+                self.layers[d.name] = self._open(self.load_local(resolve_build_dir(root, d.name), d.name))
                 log.info("layer loaded", extra={"layer": d.name, "build_id": self.layers[d.name][0].build_id})
             except Exception as e:  # one broken layer must not take the others down
                 log.error("layer load failed", extra={"layer": d.name, "error": repr(e)})
         try:
-            store = open_store(s.store)
+            store = self.store()
             if store is not None:
-                remote = {k: v for k, v in newest_builds(store).items() if k not in self.layers}
-                prune(s.mirror_root, remote)  # older builds and layers now on local disk
-                for layer, build_id in remote.items():
+                sources = newest_sources(store, split_prefixes(s.index_prefixes))
+                remote = {k: v for k, v in sources.items() if k not in self.layers}
+                # older builds and layers now on local disk (but not the cold regions' copies of local layers)
+                prune(
+                    s.mirror_root,
+                    {k: b for k, (_, b) in remote.items()} | {k: m.build_id for k, m in self.cold.items()},
+                )
+                for layer, (prefix, build_id) in remote.items():
                     self.remote[layer] = Mirror(
-                        store, s.mirror_root, layer, build_id, threads=s.fetch_threads, cache=self.mirrors
-                    )
+                        store, s.mirror_root, layer, build_id, threads=s.fetch_threads, cache=self.mirrors,
+                        prefix=prefix,
+                    )  # fmt: skip
                 log.info("remote layers", extra={"store": s.store, "layers": sorted(self.remote)})
         except Exception as e:  # searches on local layers still work
             log.error("store listing failed", extra={"store": s.store, "error": repr(e)})
+
+    def store(self) -> Store | None:
+        """The S3 store (EARTHGREP_STORE), opened once; None without one."""
+        if not self._store_opened:
+            self._store = open_store(self.settings.store)
+            self._store_opened = True
+        return self._store
+
+    def force_cold(self, layer: str) -> bool:
+        """EARTHGREP_COLD_FROM_S3: the cold countries' regions of the 40 m layers come from S3 even when on disk."""
+        return self.settings.cold_from_s3 and layer.startswith("l40-")
+
+    def history_force_cold(self) -> list[str]:
+        """EARTHGREP_COLD_FROM_S3: the cold countries' change-store regions come from S3 too."""
+        if not self.settings.cold_from_s3:
+            return []
+        for d in self.settings.history_dirs:
+            f = Path(d) / "manifest.json"
+            if f.is_file():
+                names = json.loads(f.read_text())["regions"]
+                return [r for r in names if coverage.is_cold(r, self.hot_countries)]
+        return []
+
+    def load_local(self, path: Path, layer: str) -> Build:
+        """A layer on local disk. Hot/cold tiers (docs/hot-cold-tiers.md): its regions whose .bin is not on disk (the
+        sync scripts leave the cold countries' 40 m files in S3), or that are forced cold, get a sparse copy in the S3
+        mirror (remote.Mirror with `only`) and are read from S3 on demand. Without a store they are left out."""
+        s = self.settings
+        names = json.loads((path / "manifest.json").read_text())["regions"]
+        force = [r for r in names if self.force_cold(layer) and coverage.is_cold(r, self.hot_countries)]
+        missing = [r for r in names if r != NONE_REGION and (r in force or not (path / f"{r}.bin").is_file())]
+        cold_dir = None
+        if missing:
+            store = self.store()
+            try:
+                if store is None:
+                    raise FileNotFoundError("no S3 store (EARTHGREP_STORE)")
+                prefix = build_prefix(store, split_prefixes(s.index_prefixes), layer, path.name)
+                if prefix is None:
+                    raise FileNotFoundError(f"{layer}/{path.name} under none of {s.index_prefixes!r} in the store")
+                m = Mirror(
+                    store, s.mirror_root, layer, path.name, threads=s.fetch_threads, cache=self.mirrors, only=missing,
+                    prefix=prefix,
+                )  # fmt: skip
+                cold_dir = m.materialize()
+                self.cold[layer] = m
+            except Exception as e:  # the hot regions still work
+                log.error("cold regions unavailable", extra={"layer": layer, "regions": len(missing), "error": repr(e)})
+                force = []
+        build = load_build(path, layer, cold_dir=cold_dir, force_cold=force)
+        if build.cold:
+            log.info("cold regions from S3", extra={"layer": layer, "regions": len(build.cold), "forced": len(force)})
+        return build
 
     def _open(self, build: Build) -> tuple[Build, Scanner]:
         if self.scanner is None:
@@ -455,12 +535,12 @@ class State:
     def get_layer(self, layer: str) -> tuple[Build, Scanner, Mirror | None]:
         """A loaded layer; a remote one is materialized on first use. KeyError if neither exists."""
         if layer in self.layers and layer not in self.remote:
-            return (*self.layers[layer], None)
+            return (*self.layers[layer], self.cold.get(layer))
         mirror = self.remote[layer]
         with self.layer_lock:
             if layer not in self.layers:
                 path = mirror.materialize()
-                self.layers[layer] = self._open(load_build(path, layer))
+                self.layers[layer] = self._open(load_build(path, layer, remote=True))
                 log.info("remote layer opened", extra={"layer": layer, "build_id": mirror.build_id})
         return (*self.layers[layer], mirror)
 
@@ -514,6 +594,9 @@ def health() -> dict:
     out["build_id"] = b.build_id if b else None
     out["layers"] = sorted(k for k in st.layers if k not in st.remote)
     out["remote_layers"] = sorted(st.remote)
+    cold = {k: len(v[0].cold) for k, v in st.layers.items() if k not in st.remote and v[0].cold}
+    if cold:  # hot/cold tiers: regions of local layers read from S3
+        out["cold_regions"] = cold
     h = st.history
     hist: dict[str, Any] | None = None
     if h:
@@ -521,7 +604,9 @@ def health() -> dict:
         if st.store_scopes.progress is not None:  # StoreScopes.warm: built / regions / done
             hist["scope_grids"] = dict(st.store_scopes.progress)
     out["history"] = hist
-    if st.remote:
+    if h and hist is not None and h.cold:
+        hist["cold_regions"] = len(h.cold)
+    if st.remote or st.cold or (h and h.cold):
         out["mirror"] = st.mirrors.stats()
     if st.error and not b:
         out["detail"] = st.error
@@ -603,67 +688,106 @@ def v1_change(req: V1ChangeRequest) -> V1ChangeResponse:
         Condition(np.asarray(c.vector, np.float32) / np.linalg.norm(c.vector), c.layer, c.min, c.max)
         for c in req.conditions
     )
-    s = st.settings
     years = _store_years(st, req)
     res: ChangeResult
     if years is not None and st.history is not None:
-        rows = _store_rows(st, st.history, req.scope_id) if req.scope_id else None
-        try:
-            res = st.history.change(
-                q,
-                *years,
-                req.regions,
-                direction=req.direction,
-                line_from=req.line_from,
-                line_to=req.line_to,
-                max_rows=req.max_rows or s.history_max_rows,
-                top_cells=s.change_top_cells,
-                conditions=conds,
-                rows=rows,
-                rank=req.rank,
-            )
-        except KeyError as e:
-            msg = f"unknown region {e.args[0]!r}; use region ids like US-MA, country codes like US, or ALL"
-            raise HTTPException(422, msg) from e
+        with st.mirrors.lease() as lease:  # pins the cold regions' rows fetched from S3 until they are read
+            res = _store_change(st, st.history, req, q, years, conds, lease)
         build_ids = (st.history.build_id, st.history.build_id)
     else:
-        if not s.change:
-            raise HTTPException(
-                501, "no change store for these layers and exact change queries are off (EARTHGREP_CHANGE=1)"
-            )
-        if req.scope_id:
-            raise HTTPException(422, "scope_id needs the change store (both years in it, at 40 m)")
-        if st.build is None or st.scanner is None:
-            raise HTTPException(503, "index loading")
-        layers = {}
-        for name in (req.layer_from, req.layer_to):
-            if name not in st.layers or name in st.remote:  # remote layers are sparse mirrors: no per-cell join
-                local = sorted(k for k in st.layers if k not in st.remote)
-                raise HTTPException(422, f"layer {name!r} is not on local disk; /v1/change needs: {', '.join(local)}")
-            build, scanner, _ = st.get_layer(name)
-            layers[name] = (build, scanner)
-        other = req.layer_from if req.direction == "gained" else req.layer_to
-        try:
-            res = change_search(
-                layers[anchor],
-                layers[other][0],
-                st.rowidx,
-                q,
-                req.regions,
-                direction=req.direction,
-                line_from=req.line_from,
-                line_to=req.line_to,
-                scan_fraction=req.scan_fraction,
-                min_cells=req.min_cells,
-                max_cells=s.change_max_cells,
-                top_cells=s.change_top_cells,
-                conditions=conds,
-                rank=req.rank,
-            )
-        except KeyError as e:
-            msg = f"unknown region {e.args[0]!r}; use region ids like US-MA, country codes like US, or ALL"
-            raise HTTPException(422, msg) from e
-        build_ids = (layers[req.layer_from][0].build_id, layers[req.layer_to][0].build_id)
+        res, build_ids = _exact_change(st, req, q, conds, anchor)
+    return _change_response(st, req, res, build_ids, anchor, t0)
+
+
+def _store_change(
+    st: State,
+    hist: HistoryStore,
+    req: V1ChangeRequest,
+    q: np.ndarray,
+    years: tuple[int, int],
+    conds: tuple[Condition, ...],
+    lease: Lease,
+) -> ChangeResult:
+    """/v1/change from the change store; its cold regions' rows are fetched from S3 under `lease`."""
+    s = st.settings
+    try:
+        rows = _store_rows(st, hist, req.scope_id, lease) if req.scope_id else None
+        return hist.change(
+            q,
+            *years,
+            req.regions,
+            direction=req.direction,
+            line_from=req.line_from,
+            line_to=req.line_to,
+            max_rows=req.max_rows or s.history_max_rows,
+            top_cells=s.change_top_cells,
+            conditions=conds,
+            rows=rows,
+            rank=req.rank,
+            lease=lease,
+        )
+    except KeyError as e:
+        msg = f"unknown region {e.args[0]!r}; use region ids like US-MA, country codes like US, or ALL"
+        raise HTTPException(422, msg) from e
+    except TooMuchData as e:
+        raise HTTPException(422, f"{e}; name fewer regions or lower max_rows") from e
+    except CacheFull as e:
+        raise _cache_full(e) from e
+
+
+def _exact_change(
+    st: State, req: V1ChangeRequest, q: np.ndarray, conds: tuple[Condition, ...], anchor: str
+) -> tuple[ChangeResult, tuple[str, str]]:
+    """/v1/change by joining two local layers (EARTHGREP_CHANGE=1; off on the box, which has the store)."""
+    s = st.settings
+    if not s.change:
+        raise HTTPException(
+            501, "no change store for these layers and exact change queries are off (EARTHGREP_CHANGE=1)"
+        )
+    if req.scope_id:
+        raise HTTPException(422, "scope_id needs the change store (both years in it, at 40 m)")
+    if st.build is None or st.scanner is None:
+        raise HTTPException(503, "index loading")
+    layers = {}
+    for name in (req.layer_from, req.layer_to):
+        if name not in st.layers or name in st.remote or name in st.cold:  # sparse mirrors: no per-cell join
+            local = sorted(k for k in st.layers if k not in st.remote)
+            raise HTTPException(422, f"layer {name!r} is not on local disk; /v1/change needs: {', '.join(local)}")
+        build, scanner, _ = st.get_layer(name)
+        layers[name] = (build, scanner)
+    other = req.layer_from if req.direction == "gained" else req.layer_to
+    try:
+        res = change_search(
+            layers[anchor],
+            layers[other][0],
+            st.rowidx,
+            q,
+            req.regions,
+            direction=req.direction,
+            line_from=req.line_from,
+            line_to=req.line_to,
+            scan_fraction=req.scan_fraction,
+            min_cells=req.min_cells,
+            max_cells=s.change_max_cells,
+            top_cells=s.change_top_cells,
+            conditions=conds,
+            rank=req.rank,
+        )
+    except KeyError as e:
+        msg = f"unknown region {e.args[0]!r}; use region ids like US-MA, country codes like US, or ALL"
+        raise HTTPException(422, msg) from e
+    build_ids = (layers[req.layer_from][0].build_id, layers[req.layer_to][0].build_id)
+    return res, build_ids
+
+
+def _change_response(
+    st: State,
+    req: V1ChangeRequest,
+    res: ChangeResult,
+    build_ids: tuple[str, str],
+    anchor: str,
+    t0: float,
+) -> V1ChangeResponse:
     gained = req.direction == "gained"
     key = (res.score_to if gained else res.score_from) if req.rank == "thing" else res.change
     sites = make_sites(
@@ -713,13 +837,13 @@ def v1_change(req: V1ChangeRequest) -> V1ChangeResponse:
     return V1ChangeResponse(sites=out, stats=stats)
 
 
-def _store_rows(st: State, hist: HistoryStore, sid: str) -> dict[str, np.ndarray]:
+def _store_rows(st: State, hist: HistoryStore, sid: str, lease: Lease | None = None) -> dict[str, np.ndarray]:
     """The change store's rows inside a stored polygon (made on any layer)."""
     info = _store(st).find(sid)
     if info is None:
         raise HTTPException(422, f"unknown scope_id {sid!r}; POST /v1/scopes again")
     try:
-        return st.store_scopes.rows(hist, info["geometry"], info["regions"])
+        return st.store_scopes.rows(hist, info["geometry"], info["regions"], lease)
     except ScopeTooBig as e:
         raise HTTPException(422, str(e)) from e
 
@@ -789,19 +913,24 @@ def _store(st: State) -> ScopeStore:
 
 
 def _extents(st: State, build: Build) -> Build:
-    """The local layer whose region extents say which regions a polygon touches on a remote layer: one of the same
-    resolution (the default layer first), else the default layer."""
+    """The local layer whose region extents say which of the build's cold regions (all of a remote layer's) a polygon
+    touches: one that holds them on disk, of the same resolution first (the default layer first), else any such
+    layer (the 320 m layers keep every region on disk), else the default layer."""
     level = build.layer.split("-")[0] + "-"
-    local = sorted(k for k in st.layers if k not in st.remote and k.startswith(level))
-    name = st.settings.layer if st.settings.layer in local or not local else local[-1]
-    return st.layers[name][0]
+    hot = sorted(
+        k for k in st.layers if k not in st.remote and k != build.layer and not st.layers[k][0].cold & build.cold
+    )
+    same = [k for k in hot if k.startswith(level)]
+    if same:
+        return st.layers[st.settings.layer if st.settings.layer in same else same[-1]][0]
+    return st.layers[hot[-1] if hot else st.settings.layer][0]
 
 
 def _make_scope(st: State, build: Build, mirror: Mirror | None, geometry: dict, name: str | None, lease: Lease) -> dict:
     """POST /v1/scopes on any layer: a remote one fetches the touched regions' cell ids first."""
     store = _store(st)
     try:
-        if mirror is None:
+        if not build.cold or mirror is None:
             return store.create(build, geometry, name)
         return store.create(
             build, geometry, name, extents=_extents(st, build),
@@ -863,6 +992,7 @@ def _search_v2(
         "build_id": build.build_id,
         "s3_requests": lease.requests,  # every fetch of the request (a new mask's ids too)
         "s3_bytes": lease.bytes,
+        "cold_regions": [build.regions[r] for r in scope.regions if build.regions[r] in build.cold],
     }
     log.info("search v2", extra={k: v for k, v in stats.items() if k != "regions"} | {"sites": len(res.sites)})
     return SearchV2Response.model_validate({"sites": res.sites, "stats": stats})

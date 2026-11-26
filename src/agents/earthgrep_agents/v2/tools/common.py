@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing import TypedDict
 from uuid import UUID
 
+from earthgrep import coverage
 from earthgrep.agent_schemas import (
     Direction,
     Gate,
@@ -110,8 +111,38 @@ def resolve_refs(refs: list[str], examples: dict[UUID, str], rounds: dict[int, d
 
 def scope_line(scope: Scope) -> str:
     """'63 US national parks · 2025 · 40 m', 'Maine · 2020 → 2025 · 40 m': what the final message and the show event
-    repeat."""
-    return f"{scope.label} · {years_text(scope.year, scope.year_from, scope.direction)} · {int(scope.resolution_m)} m"
+    repeat. A scope touching the cold tier (docs/hot-cold-tiers.md) ends in ' · slower: outside the default area'."""
+    line = f"{scope.label} · {years_text(scope.year, scope.year_from, scope.direction)} · {int(scope.resolution_m)} m"
+    return line + COLD_SUFFIX if cold_countries_of(scope.regions) else line
+
+
+COLD_SUFFIX = " · slower: outside the default area"
+
+
+def cold_countries_of(regions: list[str]) -> list[str]:
+    """English names of the cold countries (earthgrep.coverage) among compact region ids ("ALL", "CA", "US-MA"): their
+    data is read from S3 on demand, so a search there takes longer."""
+    from earthgrep_tools import aliases
+    from earthgrep_tools.states import COUNTRY_NAMES
+
+    try:
+        ids = aliases.expand(list(regions))
+    except KeyError:
+        ids = list(regions)
+    codes = dict.fromkeys(coverage.country_of(r) for r in ids if coverage.is_cold(r))
+    return [COUNTRY_NAMES.get(c, c) for c in codes]
+
+
+def cold_warning(regions: list[str]) -> str | None:
+    """The set_scope / set_polygon warning for a scope with cold regions, or None."""
+    names = cold_countries_of(regions)
+    if not names:
+        return None
+    shown = ", ".join(names[:6]) + (f" and {len(names) - 6} more" if len(names) > 6 else "")
+    return (
+        f"{shown}: {coverage.COLD_NOTE}. Tell the user now, in one short sentence, that this search is outside the "
+        "default area and takes longer (then search as usual), and say it again in the final message."
+    )
 
 
 class RoundTime(TypedDict):

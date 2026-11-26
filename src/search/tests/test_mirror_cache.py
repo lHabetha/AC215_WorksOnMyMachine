@@ -64,7 +64,7 @@ def same(a, b):
 
 def open_layer(store, root, layer, cache):
     m = Mirror(store, root, layer, "test-k16-build", threads=4, max_gap=0, cache=cache)
-    return m, load_build(m.materialize(), layer)
+    return m, load_build(m.materialize(), layer, remote=True)
 
 
 def allocated(path):
@@ -84,7 +84,7 @@ def test_eviction_frees_least_recently_used_and_refetches(store, tmp_path):
     assert first["evicted"] == 0
     same(scan(b17, q)[1], want17)
     disk = allocated(m17.path / "US-AA.bin")
-    assert cache.used == sum(st.bytes for st in m17.regions.values()) <= cache.max_bytes
+    assert cache.used == sum(st.bytes for st in m17.files.values()) <= cache.max_bytes
 
     time.sleep(0.01)  # 2018 is used later: 2017's chunks are the least recently used
     p18 = plan(b18, q, b18.region_index(["US"]), 0.3, 0)
@@ -93,7 +93,7 @@ def test_eviction_frees_least_recently_used_and_refetches(store, tmp_path):
     assert cache.used <= cache.max_bytes
     assert cache.evicted == got["evicted"]
     assert allocated(m17.path / "US-AA.bin") < disk  # holes punched
-    assert not any(st.pins.any() for m in (m17, m18) for st in m.regions.values())  # no lease held
+    assert not any(st.pins.any() for m in (m17, m18) for st in m.files.values())  # no lease held
 
     # the evicted pages are fetched again, and the scan is still exact
     again = m17.fetch(b17, plan(b17, q, p17.regions, 0.3, 0))
@@ -111,17 +111,17 @@ def test_pinned_pages_are_never_evicted(store, tmp_path):
     p18 = plan(b18, q, b18.region_index(["US"]), 0.3, 0)
     with cache.lease() as lease:  # a running scan of 2017
         m17.fetch(b17, p17, lease=lease)
-        pinned = {k: st.have.copy() for k, st in m17.regions.items()}
+        pinned = {k: st.have.copy() for k, st in m17.files.items()}
         with pytest.raises(CacheFull) as full:
             m18.fetch(b18, p18)
         assert full.value.reason == "pinned"  # transient: the app sends Retry-After
         assert full.value.retry_after == remote.RETRY_AFTER_S
         assert "pinned by running queries" in str(full.value)
-        assert {k: st.have.copy() for k, st in m17.regions.items()}.keys() == pinned.keys()
-        for k, st in m17.regions.items():
+        assert {k: st.have.copy() for k, st in m17.files.items()}.keys() == pinned.keys()
+        for k, st in m17.files.items():
             np.testing.assert_array_equal(st.have, pinned[k])  # nothing of the pinned scan was touched
         assert cache.reserved == 0
-        assert not any(st.busy.any() for st in m18.regions.values())
+        assert not any(st.busy.any() for st in m18.files.values())
     got = m18.fetch(b18, p18)  # released: 2017 makes room now
     assert got["evicted"] > 0
     assert cache.used <= cache.max_bytes
@@ -204,7 +204,7 @@ def test_concurrent_fetches_of_one_layer_download_once(store, tmp_path):
         th.start()
     for th in ts:
         th.join()
-    total = sum(st.size for st in m17.regions.values())
+    total = sum(st.size for st in m17.files.values())
     assert sum(o["bytes"] for o in out) <= total + 3 * remote.PAGE  # every page downloaded once
     assert m17.fetch(b17, p)["requests"] == 0
 
