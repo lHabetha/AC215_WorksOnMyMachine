@@ -32,6 +32,7 @@ Mac (one paste, 25 Nov 8:24 PM ET)
 | step | runs on | does | waits for | output under `s3://earthgrep-data-094028239533-usw2/history/recluster/` |
 |---|---|---|---|---|
 | 10-index | build VM, 128 vCPU (i4i.32xlarge; fallbacks i7ie.24xlarge, i4i.16xlarge) | regions file; 2025 40 m index (k = 65,536) and 320 m index (k = 4,096) of all regions, straight from the public AEF COGs; verify | | `2025-v1/index/`, `2025-v1/out/` |
+| 12-osm-regions | data box | OSM region outlines for the new regions: union of the live 590 and the new file (631), so the 1 Dec OSM rebuild (with Geofabrik extracts for the 8 new countries added) serves both | 10's regions file | `s3://…/osm/regions.parquet` (old copy kept as `osm/regions-590-20261026.parquet`) |
 | 15-gate | data box | quality gate against the live build (below) | 10 | `2025-v1/gate-l*.md`, `GATE_PASSED` / `GATE_FAILED` |
 | 20-supp | build VM, 32 vCPU (i4i.8xlarge) | 2017–2024 for the 41 added regions, each year assigned to that year's live centroids | 10's regions file | `supp/index/` |
 | 30-store | build VM, 128 vCPU | change store (all 9 years, tau 0.90) over the new layers | 10 and 20 | `store-2025-v1/store/` |

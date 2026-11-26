@@ -243,7 +243,8 @@ check() {   # as the App VMs will connect: osm_reader over TCP
     -c "SELECT (SELECT count(*) FROM regions) || ' regions, '
             || (SELECT count(*) FROM (SELECT 1 FROM osm_polygons LIMIT 1000) s) || ' polygons (of the first 1000)'") || return 1
   log "check: $n"
-  [[ $n == "590 regions, 1000 polygons"* ]]
+  # At least the live index's 590 regions; 631 once osm/regions.parquet also has the 2025 recluster's (recluster step 12).
+  [[ $n =~ ^([0-9]+)\ regions,\ 1000\ polygons ]] && (( BASH_REMATCH[1] >= 590 ))
 }
 
 OLD=$(attached_osm)
