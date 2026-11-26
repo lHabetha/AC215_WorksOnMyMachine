@@ -126,6 +126,9 @@ case ${1:-} in
   status)
     run status 'for s in app dev; do printf "%s %s %s\n" $s "$(cat /opt/earthgrep/$s/DEPLOYED 2>/dev/null || echo placeholder)" \
       "$(curl -fsS --max-time 3 http://127.0.0.1:$([ $s = app ] && echo 9000 || echo 9001)/health || echo DOWN)"; done'
+    # the search box as the apps see it: cold regions, S3 mirror, one cold and one hot test search (read only)
+    echo "== search box"
+    bash infra/aws/app/search-health.sh || echo "search health failed"
     ;;
   refresh)
     # deploy-stack.sh --boot rewrites the stack's .env from Secrets Manager and runs `up` on the commit it already

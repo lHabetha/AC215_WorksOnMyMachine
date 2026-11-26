@@ -1,6 +1,6 @@
 # API keys and the agent API
 
-Since API 1.3.12 (26 Nov 2026); `results=shown|all` since 1.3.13. Code: `src/api/earthgrep_api/agent_api.py` (routes), `apikeys.py` (key store),
+Since API 1.3.12 (26 Nov 2026); `results=shown|all` since 1.3.13; example rows since 1.4.1. Code: `src/api/earthgrep_api/agent_api.py` (routes), `apikeys.py` (key store),
 migration `0013_api_keys.sql`, the per-message cap in `src/agents/earthgrep_agents/v2/meter.py` (`cap_message`).
 Contract: `docs/ms2/api/openapi.yaml` (`/api-key`, `/agent/messages`). Decision D43 in `decisions.md`.
 
@@ -82,7 +82,9 @@ The answer (`AgentReply`):
 
 By default `results` has the places the agent showed on the map (`selection: "shown"`). They are sorted by tier
 (`sure_yes`, `likely_yes`, `unsure`, `unchecked`, `likely_no`), then by rank. Places checked as clearly not the
-thing are left out, as on the map. `total` says how many results the round has. With `results: "all"` you get
+thing are left out, as on the map. After them come the search's example places whose check was unsure: the map
+shows them with every round, and the agent's text counts them. These rows have `example: true`, a ref `e1`, `e2`,
+... and rank numbers after the round's last (since 1.4.1). So `count` is the number of places on the map. `total` says how many results the round has. With `results: "all"` you get
 every result of the round in rank order (`selection: "all"`). The rows are the same as in the JSON export.
 `results` is `null` when the answer has no search, for example a question back to you.
 

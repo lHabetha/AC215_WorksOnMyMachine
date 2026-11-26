@@ -31,6 +31,7 @@ from earthgrep.agent_schemas import (
     new_id,
 )
 from earthgrep.chats import latest_labels
+from earthgrep.showing import LENIENT_REASON as LENIENT_REASON
 from earthgrep_agents.v2.api import CheckItem, CheckRequest, CheckVerdict, ToolContext
 from earthgrep_agents.v2.checker import CENSORED
 
@@ -53,7 +54,6 @@ def coarse_note(verdicts: list[CheckVerdict]) -> str | None:
     )
 
 
-LENIENT_REASON = "lenient: trusted source on coarse imagery"
 LENIENT_CENSORED = "lenient: trusted source, censored imagery"
 TRUSTED_SOURCES = ("osm", "wikidata", "places")
 

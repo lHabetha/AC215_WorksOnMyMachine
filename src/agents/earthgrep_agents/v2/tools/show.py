@@ -23,7 +23,6 @@ from earthgrep.agent_schemas import (
     EventType,
     Label,
     Place,
-    PlaceOrigin,
     Result,
     ResultItem,
     Round,
@@ -38,9 +37,9 @@ from earthgrep.agent_schemas import (
 )
 from earthgrep.chats import ChatStore, latest_labels
 from earthgrep.runlog import get_logger
+from earthgrep.showing import shown_examples
 from earthgrep_agents.v2.api import ToolContext, ToolResult
 from earthgrep_agents.v2.schemas import ShowIn, ShowOut
-from earthgrep_agents.v2.tools.checking import LENIENT_REASON
 from earthgrep_agents.v2.tools.common import (
     ToolFail,
     changed_line,
@@ -82,17 +81,6 @@ def pick_shown(
     return keep[:MAX_SHOWN], "; ".join(notes) or None
 
 
-def unsure_examples(examples: list[Place], labels: dict[UUID, Label]) -> list[Place]:
-    """The examples shown with every round whatever the filter (Linus, 30 Oct): those Haiku scored unsure (0), kept as
-    unsure or raised to likely_yes by the lenient rule for trusted sources on coarse images."""
-    out = []
-    for p in examples:
-        lab = labels.get(p.id)
-        if lab and (lab.label is CheckLabel.unsure or LENIENT_REASON in (lab.cap_reason or "")):
-            out.append(p)
-    return out
-
-
 def example_items(
     examples: list[Place], labels: dict[UUID, Label], refs: dict[UUID, str], rnd: Round, first_rank: int, room: int
 ) -> list[ResultItem]:
@@ -126,11 +114,9 @@ async def shown_round(
     places = {p.id: p for p in await store.get_places(search.id, [r.place_id for r in results])}
     items = [result_item(r, places[r.place_id], labels.get(r.place_id)) for r in results]
     shown, note = pick_shown(items, labels, rnd, filter)
-    in_round = {it.place_id for it in items}
-    all_ex = [p for p in await store.get_places(search.id) if p.origin is PlaceOrigin.example]
-    always = [p for p in unsure_examples(all_ex, labels) if p.id not in in_round]
-    room = min(MAX_SHOWN // 5, MAX_POTENTIAL - len(items))  # examples take at most a fifth of what is shown
-    extra = example_items(always, labels, example_refs(all_ex), rnd, len(items) + 1, room)
+    all_places = await store.get_places(search.id)
+    always = shown_examples(all_places, labels, {it.place_id for it in items}, len(items))
+    extra = example_items(always, labels, example_refs(all_places), rnd, len(items) + 1, len(always))
     if extra:
         shown = shown[: MAX_SHOWN - len(extra)] + extra
         ex_note = f"{len(extra)} unsure examples shown too"

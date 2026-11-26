@@ -21,9 +21,9 @@ from fastapi.responses import JSONResponse
 from redis.asyncio import Redis
 
 from earthgrep import jobs as store
-from earthgrep.agent_schemas import AgentName, Tier
+from earthgrep.agent_schemas import MAX_SHOWN, AgentName, Tier
 from earthgrep.chats import ChatStore
-from earthgrep.results_export import ATTRIBUTION, export_rows
+from earthgrep.results_export import ATTRIBUTION, export_rows, shown_example_rows
 from earthgrep.runlog import get_logger
 from earthgrep_api import apikeys as ak
 from earthgrep_api import chats as ch
@@ -138,7 +138,8 @@ def install(
 
     async def result_rows(search_id: uuid.UUID, which: str) -> AgentResults | None:
         """The results of the search's latest round. `shown`: the places the agent's last `show` put on the map, in
-        tier order (sure_yes first), then rank; nothing shown: all rows. `all`: every row by rank."""
+        tier order (sure_yes first), then rank, then the unsure examples shown with them; nothing shown: all rows.
+        `all`: every row of the round by rank."""
         st = chats()
         rows = await export_rows(st, search_id)
         if not rows:
@@ -159,6 +160,10 @@ def install(
                 rows = sorted(
                     (r for r in every if r["rank"] in keep), key=lambda r: (TIER_ORDER.get(r["tier"], 9), r["rank"])
                 )
+                # The map also shows the search's unsure examples after the round's places (show tool), and the
+                # agent's text counts them: list them too, so the answer has the same places as the map.
+                extra = await shown_example_rows(st, search_id, rnd.n)
+                rows = rows[: MAX_SHOWN - len(extra)] + extra
                 selection, total = "shown", len(every)
         return AgentResults.model_validate({"attribution": ATTRIBUTION, "selection": selection, "count": len(rows),
                                             "total": total, "results": rows})  # fmt: skip

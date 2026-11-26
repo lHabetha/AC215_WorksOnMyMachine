@@ -165,6 +165,28 @@ def test_shown_results_come_yes_first(api):
     assert [(x["rank"], x["tier"]) for x in r["results"]["results"]] == [(3, "likely_yes"), (1, "unsure")]
 
 
+def test_shown_results_list_the_unsure_examples_like_the_map(api):
+    """show puts the search's unsure examples on the map after the round's places, and the agent's text counts them:
+    the answer lists them too (example=True, ref e1), the export of the round (results=all) does not."""
+    client, _, _ = api
+    key = make_key(client)
+    q = ask(client, key).json()
+    _, ps, _ = seed_search(client, uuid.UUID(q["chat_id"]), q["message_id"])  # ps[0] is the example
+    st = client.app.state.v1.state.chats
+    unsure = a.Label(id=a.new_id(), search_id=ps[0].search_id, place_id=ps[0].id, label=a.CheckLabel.unsure, lon=-71,
+                     lat=42, score=0.0, source=a.LabelSource.haiku, created_at=utcnow())  # fmt: skip
+    call(client, st.add_labels, [unsure])
+    finish(client, q["message_id"], search_id=ps[0].search_id)
+    auth = {"Authorization": f"Bearer {key}"}
+    res = client.get(f"{V1}/agent/messages/{q['message_id']}", headers=auth).json()["results"]
+    assert [(x["ref"], x["tier"], x["example"]) for x in res["results"]] == [
+        ("r1.1", "sure_yes", False), ("r1.3", "unchecked", False), ("e1", "unsure", True)
+    ]  # fmt: skip
+    assert (res["count"], res["total"], res["results"][-1]["rank"]) == (3, 3, 4)
+    every = client.get(f"{V1}/agent/messages/{q['message_id']}?results=all", headers=auth).json()["results"]
+    assert [x["ref"] for x in every["results"]] == ["r1.1", "r1.2", "r1.3"]
+
+
 def test_one_message_at_a_time(api):
     client, state, _ = api
     key = make_key(client)
