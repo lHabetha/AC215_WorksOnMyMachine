@@ -17,7 +17,7 @@ REPO=/opt/earthgrep/search/repo
 source <(grep -E '^(EARTHGREP_STORE|EARTHGREP_CURRENT_YEAR)=' /opt/earthgrep/.env)
 EARTHGREP_INDEX_PREFIXES=index
 # shellcheck source=/dev/null
-[ ! -f "$REPO/infra/aws/search/sources.env" ] || source <(grep -E '^EARTHGREP_[A-Z_]+=' "$REPO/infra/aws/search/sources.env")
+[ ! -f "$REPO/infra/aws/search/sources.env" ] || source <(grep -E '^EARTHGREP_[A-Z0-9_]+=' "$REPO/infra/aws/search/sources.env")
 B=${EARTHGREP_STORE%/}
 log() { echo "$(date -u +%FT%TZ) [index-sync] $*"; }
 /opt/earthgrep/mount-nvme.sh

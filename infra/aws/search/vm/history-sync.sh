@@ -25,7 +25,7 @@ H=/mnt/index/history
 REPO=/opt/earthgrep/search/repo
 EARTHGREP_HISTORY_STORE_KEY=
 # shellcheck source=/dev/null
-[ ! -f "$REPO/infra/aws/search/sources.env" ] || source <(grep -E '^EARTHGREP_[A-Z_]+=' "$REPO/infra/aws/search/sources.env")
+[ ! -f "$REPO/infra/aws/search/sources.env" ] || source <(grep -E '^EARTHGREP_[A-Z0-9_]+=' "$REPO/infra/aws/search/sources.env")
 log() { echo "$(date -u +%FT%TZ) [history-sync] $*"; }
 hot=()
 if [ -f "$REPO/src/common/earthgrep/data/hot_countries.txt" ]; then
