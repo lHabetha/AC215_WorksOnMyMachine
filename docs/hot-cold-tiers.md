@@ -31,14 +31,15 @@ All S3 reads share one cache on the NVMe (`EARTHGREP_MIRROR_MAX_GB`, 200 GB, lea
   320 m layers. `vm/history-sync.sh` copies only the hot countries' store files and counts only those in its room
   check. Both are installed from the deployed checkout at every `infra/aws/search/deploy.sh`.
 - **Sources.** `infra/aws/search/sources.env` says where builds come from: `EARTHGREP_INDEX_PREFIXES` (each layer
-  from the first prefix with a finished build) and `EARTHGREP_HISTORY_STORE_KEY` (empty: newest run under
+  from the first prefix with a finished build; see "Supplement builds") and `EARTHGREP_HISTORY_STORE_KEY` (empty: newest run under
   `history/build/`). History-sync writes the key it copied into the copy's `SOURCE` file.
 - **Test switch.** `EARTHGREP_COLD_FROM_S3=1` (search service) reads the cold countries' 40 m regions and change-store
   regions from S3 even while their files are still on the NVMe. Use it to test the slow path before deleting files.
 
 ## Switching to the 2025 recluster (one deploy plus a copy)
 
-1. Put the new prefixes into `sources.env`: `EARTHGREP_INDEX_PREFIXES=history/recluster/2025-v1/index index` and
+1. Put the new prefixes into `sources.env`:
+   `EARTHGREP_INDEX_PREFIXES="history/recluster/2025-v1/index index history/recluster/supp/index"` and
    `EARTHGREP_HISTORY_STORE_KEY=history/recluster/store-2025-v1/store`. Update the agent's region files
    (`src/tools/earthgrep_tools/data/`) for the new countries in the same PR.
 2. `infra/aws/search/deploy.sh` (installs the sync scripts and the settings).
@@ -47,5 +48,19 @@ All S3 reads share one cache on the NVMe (`EARTHGREP_MIRROR_MAX_GB`, 200 GB, lea
 4. Restart search (`docker compose restart search`): it loads the newest build directory of each layer.
 5. Only then delete the old builds' directories from the NVMe.
 
-Open: older years of the new countries live in supplement builds (`history/recluster/supp/index/`); joining them to
-each year's layer is a follow-up.
+## Supplement builds (older years of the new countries)
+
+The recluster's step 20 builds the years 2017–2024 of the countries added on 26 Nov 2026 as separate builds under
+`history/recluster/supp/index/l{40,320}-<year>/<build>/`, each with the same `centroids.f32` as that year's live build.
+One year is the live build plus its supplement:
+
+- **Search service** (`earthgrep_search.remote.layer_sources`): for each layer, the newest build under every prefix of
+  `EARTHGREP_INDEX_PREFIXES`, in order. The first is the layer's own build. A later one with the same centroids
+  (manifest `sha256` of `centroids.f32`, else the file itself) adds the regions the earlier ones lack. A later one
+  with other centroids is left out, so the old 2025 index never mixes into the reclustered one. The S3 mirror of the
+  layer lists all regions, reads each file from the build it came from, and records that in `.sources.json`. A
+  supplement that appears later is joined at the next start; pages already in the mirror stay.
+- **index-sync** (320 m layers and the newest 40 m layer): copies the layer's own build, then the supplement's files
+  into the same directory, and adds its regions to that `manifest.json` (the original stays in S3).
+- Put the supplement prefix **last**, so the live build stays each older year's own build (same mirror directory,
+  so the pages already cached stay).

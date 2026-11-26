@@ -73,7 +73,7 @@ from earthgrep_search.remote import (
     Store,
     TooMuchData,
     build_prefix,
-    newest_sources,
+    layer_sources,
     open_store,
     prune,
     split_prefixes,
@@ -304,6 +304,7 @@ class State:
         self.hot_countries = frozenset(c.upper() for c in settings.hot_countries)
         self._store: Store | None = None
         self._store_opened = False
+        self._sources: dict[str, list[str]] | None = None  # remote.layer_sources, listed once
         # the disk all mirrors share: a cap and a free-space floor, least recently used pages evicted
         self.mirrors = MirrorCache(
             int(settings.mirror_max_gb * 1e9), int(settings.mirror_min_free_gb * 1e9), root=settings.mirror_root
@@ -457,21 +458,29 @@ class State:
         try:
             store = self.store()
             if store is not None:
-                sources = newest_sources(store, split_prefixes(s.index_prefixes))
-                remote = {k: v for k, v in sources.items() if k not in self.layers}
+                remote = {k: v for k, v in self.sources(store).items() if k not in self.layers}
                 # older builds and layers now on local disk (but not the cold regions' copies of local layers)
                 prune(
                     s.mirror_root,
-                    {k: b for k, (_, b) in remote.items()} | {k: m.build_id for k, m in self.cold.items()},
+                    {k: v[0].rsplit("/", 1)[1] for k, v in remote.items()}
+                    | {k: m.build_id for k, m in self.cold.items()},
                 )
-                for layer, (prefix, build_id) in remote.items():
+                for layer, keys in remote.items():
+                    prefix, _, build_id = keys[0].rsplit("/", 2)
                     self.remote[layer] = Mirror(
                         store, s.mirror_root, layer, build_id, threads=s.fetch_threads, cache=self.mirrors,
-                        prefix=prefix,
+                        prefix=prefix, extra=keys[1:],
                     )  # fmt: skip
                 log.info("remote layers", extra={"store": s.store, "layers": sorted(self.remote)})
         except Exception as e:  # searches on local layers still work
             log.error("store listing failed", extra={"store": s.store, "error": repr(e)})
+
+    def sources(self, store: Store) -> dict[str, list[str]]:
+        """{layer: [build key, ...]} under EARTHGREP_INDEX_PREFIXES (remote.layer_sources: a layer's own build, then
+        supplement builds with the same centroids), listed once."""
+        if self._sources is None:
+            self._sources = layer_sources(store, split_prefixes(self.settings.index_prefixes))
+        return self._sources
 
     def store(self) -> Store | None:
         """The S3 store (EARTHGREP_STORE), opened once; None without one."""
@@ -512,9 +521,12 @@ class State:
                 prefix = build_prefix(store, split_prefixes(s.index_prefixes), layer, path.name)
                 if prefix is None:
                     raise FileNotFoundError(f"{layer}/{path.name} under none of {s.index_prefixes!r} in the store")
+                keys = self.sources(store).get(layer, [])
+                # the supplements of this build (index-sync joins them on disk; a missing one is read from S3)
+                extra = keys[1:] if keys and keys[0] == f"{prefix}/{layer}/{path.name}" else []
                 m = Mirror(
                     store, s.mirror_root, layer, path.name, threads=s.fetch_threads, cache=self.mirrors, only=missing,
-                    prefix=prefix,
+                    prefix=prefix, extra=extra,
                 )  # fmt: skip
                 cold_dir = m.materialize()
                 self.cold[layer] = m

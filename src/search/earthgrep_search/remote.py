@@ -44,7 +44,7 @@ import re
 import shutil
 import threading
 import time
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
@@ -53,7 +53,7 @@ import numpy as np
 
 from earthgrep.aef import DIM
 from earthgrep.runlog import get_logger
-from earthgrep_search.index import ROW_BYTES, Build, Plan
+from earthgrep_search.index import NONE_REGION, ROW_BYTES, Build, Plan
 
 if TYPE_CHECKING:
     from earthgrep_search.scanv2 import Scope
@@ -168,6 +168,45 @@ def newest_sources(store: Store, prefixes: list[str]) -> dict[str, tuple[str, st
     for p in prefixes:
         for layer, build_id in newest_builds(store, p).items():
             out.setdefault(layer, (p, build_id))
+    return out
+
+
+def _centroids_tag(store: Store, key: str, manifest: dict) -> str | bytes:
+    """What says two builds share their centroids: the manifest's sha256 of centroids.f32, else the file itself."""
+    sha = (manifest.get("sha256") or {}).get("centroids.f32")
+    return str(sha) if sha else store.get(f"{key}/centroids.f32")
+
+
+def layer_sources(store: Store, prefixes: list[str]) -> dict[str, list[str]]:
+    """{layer: [build key, ...]}: the newest finished build of each layer under every prefix, in prefix order, as
+    "<prefix>/<layer>/<build_id>". One layer can come from several builds (the recluster of 26 Nov 2026: supplement
+    builds add the new countries' older years, history/recluster/supp/index/). The first build is the layer's own
+    (its build id, its centroids); a later one adds the regions the earlier ones lack, and only if it has the same
+    centroids (else its clusters mean something else: e.g. the old 2025 index behind the reclustered one)."""
+    found: dict[str, list[str]] = {}
+    for p in prefixes:
+        for layer, build_id in newest_builds(store, p).items():
+            found.setdefault(layer, []).append(f"{p}/{layer}/{build_id}")
+    tags: dict[str, str | bytes] = {}
+
+    def tag(key: str) -> str | bytes:
+        if key not in tags:
+            tags[key] = _centroids_tag(store, key, json.loads(store.get(f"{key}/manifest.json")))
+        return tags[key]
+
+    out: dict[str, list[str]] = {}
+    for layer, keys in found.items():
+        out[layer] = [keys[0]]
+        for key in keys[1:]:
+            try:
+                same = tag(key) == tag(keys[0])
+            except Exception as e:  # a broken extra build (missing file, bad JSON) must not take the layer down
+                log.error("layer source unreadable", extra={"key": key, "error": repr(e)})
+                continue
+            if same:
+                out[layer].append(key)
+            else:
+                log.info("layer source skipped: other centroids", extra={"layer": layer, "key": key})
     return out
 
 
@@ -571,9 +610,12 @@ class Mirror:
         cache: MirrorCache | None = None,
         only: Collection[str] | None = None,
         prefix: str = "index",
+        extra: Sequence[str] = (),
     ) -> None:
         self.store, self.layer, self.build_id = store, layer, build_id
         self.key = f"{prefix.strip('/')}/{layer}/{build_id}"
+        self.extra = [k.strip("/") for k in extra if k.strip("/") != self.key]
+        self.src: dict[str, str] = {}  # file name -> key of the build it is read from, when not self.key
         self.path = Path(root) / layer / build_id
         self.threads, self.max_gap = threads, max_gap
         self.only = frozenset(only) if only is not None else None
@@ -609,22 +651,47 @@ class Mirror:
                 total += st.bytes
         return total
 
+    def _sources_done(self) -> bool:
+        """.sources.json lists this mirror's extra builds (a supplement that appears later re-materializes)."""
+        f = self.path / ".sources.json"
+        if not f.is_file():
+            return not self.extra
+        try:
+            got = json.loads(f.read_text())
+        except ValueError:
+            return False
+        if got.get("extra") != self.extra:
+            return False
+        self.src = dict(got.get("files") or {})
+        return True
+
     def materialize(self) -> Path:
         """Download the small files and create the sparse .bin files (once; markers .format, .complete). A mirror of
-        `only` some regions creates each of them that is not there yet, also after .complete (the set may grow)."""
+        `only` some regions creates each of them that is not there yet, also after .complete (the set may grow); so
+        does one whose extra builds changed (.sources.json). Files already there keep what they hold."""
         with self.lock:
-            if (self.path / ".complete").is_file() and (
-                self.only is None or all((self.path / f"{r}.bin").is_file() for r in self.only)
+            if (
+                (self.path / ".complete").is_file()
+                and (self.only is None or all((self.path / f"{r}.bin").is_file() for r in self.only))
+                and self._sources_done()
             ):
                 return self.path
+            done = (self.path / ".complete").is_file()  # keep its region files (and what they hold)
             self.path.mkdir(parents=True, exist_ok=True)
-            manifest = self.store.get(f"{self.key}/manifest.json")
-            regions = [r for r in json.loads(manifest)["regions"] if self.covers(r)]
-            regions = [r for r in regions if self.only is None or not (self.path / f"{r}.bin").is_file()]
+            raw = self.store.get(f"{self.key}/manifest.json")
+            manifest = json.loads(raw)
+            src: dict[str, str] = {}
+            if self.extra:
+                manifest = self._merge(manifest, src)
+                raw = json.dumps(manifest).encode()
+            regions = [r for r in manifest["regions"] if self.covers(r)]
+            regions = [
+                r for r in regions if not ((self.only is not None or done) and (self.path / f"{r}.bin").is_file())
+            ]
             names = ["centroids.f32"] + [f"{r}.offsets" for r in regions]
 
             def pull(name: str) -> None:
-                (self.path / name).write_bytes(self.store.get(f"{self.key}/{name}"))
+                (self.path / name).write_bytes(self.store.get(f"{src.get(name, self.key)}/{name}"))
 
             with ThreadPoolExecutor(self.threads) as pool:
                 list(pool.map(pull, names))
@@ -637,10 +704,39 @@ class Mirror:
                 with open(tmp, "ab") as f:
                     f.truncate(size)
                 tmp.replace(self.path / f"{r}.bin")  # last: a region whose .bin exists is complete
-            (self.path / "manifest.json").write_bytes(manifest)  # last but the markers: load_build needs it
+            (self.path / "manifest.json").write_bytes(raw)  # last but the markers: load_build needs it
             (self.path / ".format").write_text(FORMAT)
+            (self.path / ".sources.json").write_text(json.dumps({"extra": self.extra, "files": src}))
             (self.path / ".complete").write_text(time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+            self.src = src
             return self.path
+
+    def _merge(self, manifest: dict, src: dict[str, str]) -> dict:
+        """The build's manifest plus the regions of the extra builds it lacks (first build that has one wins, as
+        history.share.region_keys); `src` gets each added region's file names -> its build key."""
+        m = dict(manifest)
+        listed = m["regions"]
+        regions = dict(listed) if isinstance(listed, dict) else {r: {} for r in listed}
+        served = list(m.get("served_regions") or [r for r in regions if r != NONE_REGION])
+        added: dict[str, list[str]] = {}
+        for key in self.extra:
+            em = json.loads(self.store.get(f"{key}/manifest.json"))
+            elisted = em["regions"]
+            emeta = elisted if isinstance(elisted, dict) else {r: {} for r in elisted}
+            for r, meta in emeta.items():
+                if r in regions:
+                    continue
+                regions[r] = meta
+                src[f"{r}.bin"] = src[f"{r}.offsets"] = key
+                added.setdefault(key, []).append(r)
+            eserved = em.get("served_regions") or [r for r in emeta if r != NONE_REGION]
+            served += [r for r in eserved if r in emeta and src.get(f"{r}.bin") == key]
+        m["regions"] = regions if isinstance(listed, dict) else list(regions)
+        m["served_regions"] = served
+        m["sources"] = {"build": self.key, "added": added}
+        if added:
+            log.info("layer joined", extra={"layer": self.layer, "added": {k: len(v) for k, v in added.items()}})
+        return m
 
     def file(self, name: str) -> Region:
         """Under cache.cond."""
@@ -765,7 +861,7 @@ class Mirror:
 
             def one(job: Job) -> None:
                 st, a, b, p0, p1 = job
-                data = self.store.get_range(f"{self.key}/{st.path.name}", a, b)
+                data = self.store.get_range(f"{self.src.get(st.path.name, self.key)}/{st.path.name}", a, b)
                 if len(data) != b - a:
                     raise OSError(f"{st.path.name}: got {len(data)} of {b - a} bytes at {a}")
                 os.pwrite(fds[id(st)], data, a)
@@ -800,6 +896,7 @@ class StoreMirror(Mirror):
         self.path = Path(root) / "history" / build_id
         self.threads, self.max_gap = threads, max_gap
         self.only = None
+        self.extra, self.src = [], {}
         self.lock = threading.Lock()
         self.files = {}
         self.cache = cache if cache is not None else MirrorCache()
