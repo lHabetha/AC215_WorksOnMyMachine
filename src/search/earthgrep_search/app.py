@@ -301,6 +301,7 @@ class State:
         self.layers: dict[str, tuple[Build, Scanner]] = {}  # every loaded layer, the default one included
         self.remote: dict[str, Mirror] = {}  # layers only in the store, opened on first use
         self.cold: dict[str, Mirror] = {}  # local layers' cold regions (hot/cold tiers): sparse copies from S3
+        self.cold_errors: dict[str, str] = {}  # layer -> why its cold regions could not be opened (GET /health)
         self.hot_countries = frozenset(c.upper() for c in settings.hot_countries)
         self._store: Store | None = None
         self._store_opened = False
@@ -532,6 +533,7 @@ class State:
                 self.cold[layer] = m
             except Exception as e:  # the hot regions still work
                 log.error("cold regions unavailable", extra={"layer": layer, "regions": len(missing), "error": repr(e)})
+                self.cold_errors[layer] = repr(e)[:500]
                 force = []
         build = load_build(path, layer, cold_dir=cold_dir, force_cold=force)
         if build.cold:
@@ -609,6 +611,14 @@ def health() -> dict:
     cold = {k: len(v[0].cold) for k, v in st.layers.items() if k not in st.remote and v[0].cold}
     if cold:  # hot/cold tiers: regions of local layers read from S3
         out["cold_regions"] = cold
+    h0 = st.history
+    hist_err = getattr(h0, "cold_error", None) if h0 else None
+    if st.settings.cold_from_s3 or st.cold_errors or hist_err:  # what the tiers do, and why they do not
+        out["cold"] = {"from_s3": st.settings.cold_from_s3, "hot_countries": len(st.hot_countries)} | (
+            {"errors": dict(st.cold_errors) | ({"history": hist_err} if hist_err else {})}
+            if st.cold_errors or hist_err
+            else {}
+        )
     h = st.history
     hist: dict[str, Any] | None = None
     if h:
