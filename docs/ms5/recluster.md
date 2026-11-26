@@ -1,6 +1,6 @@
 # MS5: the full recluster of November 2026 (retraining run with a quality gate)
 
-Status, 25 Nov 2026, 9 PM ET: steps 10 to 30 are merged, and the runner starts them by itself. No results yet. This
+Status, 26 Nov 2026, 3:30 PM ET: run v1 failed its quality gate (wrong regions file, see the run log). Run v2 is on its way. This
 file gets the measured numbers, logs and screenshots as the steps finish. Nothing below changes the live product
 until the switch (step 40), which needs Linus.
 
@@ -63,6 +63,20 @@ passes:
 
 Recall@50 of the verify regions (US-MA, US-RI, NL, EE, SI) is reported but not gated. Small regions miss on a scan
 fraction by design and pass with the service's cell floor (`docs/ms2/index-build.md`).
+
+## What happened (run log)
+
+All times are Boston time (ET).
+
+| when (26 Nov) | what |
+|---|---|
+| 1:44 AM | Steps 10, 15, 20 and 30 start. Step 10 stops: there is no regions file at the path it expects. |
+| 2:10 AM | Step 11 (step 10 again) starts the build VM with `worldtest/regions.parquet` from the test bucket. |
+| 2:26 AM | The build is finished after 15 minutes. It has 62 regions and 0.76 B cells. The live build has 590 regions and 27.3 B cells. |
+| 2:30 AM | **The quality gate fails** (`cells`: 519 of the 540 kept regions are missing). `worldtest/` was a small test run (21 of the kept regions), not the live world build. The gate does its job: nothing can switch to this build. |
+| 2:15–4:33 AM | Step 20 builds 2017–2024 for the 41 added regions with the live centroids (16 layers, DONE). These builds stay valid. |
+| 4:36–5:30 AM | Step 30 (change store) starts on the v1 index and stops with "not enough free space". Step 13 collects the machine data. |
+| 26 Nov, afternoon | Fix: run v2 (`history/recluster/2025-v2/`) from `osm/regions.parquet`, which has the 590 live regions. `regions.py` now refuses a regions file whose ids differ from the live manifest. Build VMs refuse to run without instance-store NVMe. Steps 16 (index v2) and 17 (gate v2) start by themselves. |
 
 ## Results
 
