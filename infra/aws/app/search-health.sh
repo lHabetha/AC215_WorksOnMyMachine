@@ -34,7 +34,8 @@ h = call("/health")
 print("health:", json.dumps({k: h.get(k) for k in ("status", "build_id", "cold_regions", "remote_layers")}))
 print("mirror:", json.dumps({k: (h.get("mirror") or {}).get(k) for k in ("used_gb", "max_gb", "free_gb")}))
 hist = h.get("history") or {}
-print("history:", json.dumps({k: hist.get(k) for k in ("build_id", "cold_regions", "loaded") if k in hist}))
+print("cold:", json.dumps(h.get("cold")))   # from_s3, and the errors that kept the cold regions on disk (#315)
+print("history:", json.dumps({k: hist.get(k) for k in ("build_id", "regions", "cold_regions") if k in hist}))
 for region in ("CA-QB", "US-RI"):
     v = [random.gauss(0, 1) for _ in range(64)]
     t = time.time()

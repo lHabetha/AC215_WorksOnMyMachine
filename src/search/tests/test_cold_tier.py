@@ -155,3 +155,16 @@ def test_restart_keeps_the_cold_copy(monkeypatch, tmp_path, index_writer, loaded
             used = c.get("/health").json()["mirror"]["used_bytes"]
             search_all(c)
     assert used > 0  # the second start found the first one's pages
+
+
+def test_force_cold_without_a_store_serves_from_disk_and_says_why(monkeypatch, tmp_path, index_writer, loaded):
+    layers(tmp_path, index_writer)
+    with client(monkeypatch, tmp_path, tmp_path / "full", EARTHGREP_COLD_FROM_S3=1) as c:
+        loaded(c)
+        h = c.get("/health").json()
+        assert "cold_regions" not in h
+        assert h["cold"]["from_s3"] is True
+        assert "no S3 store" in h["cold"]["errors"]["l40-2024"]
+        got = c.post("/v1/search", json=body(regions=["CA-BB"])).json()
+    assert got["stats"]["cold_regions"] == []
+    assert got["stats"]["cells_in_scope"] == 1500

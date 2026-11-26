@@ -72,9 +72,12 @@ class HistoryStore:
         self.mirror: StoreMirror | None = None
         self.max_fetch_bytes = max_fetch_bytes
         want = [r for r in regions if r not in local]
+        self.cold_error: str | None = None  # why the cold regions could not be opened (GET /health)
         if want:
             self.mirror = self._open_cold(want, store, mirror_root, cache, key)
             self.cold = frozenset(want) if self.mirror is not None else frozenset()
+            if self.mirror is None:  # forced-cold regions whose files are on disk stay searchable from there
+                local |= {r for r in force if self._find(f"{r}.clusters") is not None}
         self.regions: list[str] = [r for r in regions if r in local or r in self.cold]
         # every (region, cluster) block in cluster order: entry e covers rows [first[e], first[e] + count[e]) of
         # region reg[e]; the blocks of cluster c are entries start[c] .. start[c + 1]
@@ -123,6 +126,7 @@ class HistoryStore:
                 list(pool.map(lambda r: mirror.prepare_region(r, self.rows[r], self.years), regions))
         except Exception as e:  # the hot regions still work
             log.error("history cold regions unavailable", extra={"regions": len(regions), "error": repr(e)})
+            self.cold_error = repr(e)[:500]
             return None
         log.info("history cold regions from S3", extra={"regions": len(regions), "key": key})
         return mirror

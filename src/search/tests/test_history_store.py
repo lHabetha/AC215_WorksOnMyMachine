@@ -426,6 +426,13 @@ def test_store_cold_region_from_s3(store_dir, tmp_path, direction):
     assert again.stats["s3_bytes"] > 0
     assert set(again.ids.tolist()) == {i for i, r in zip(want.ids.tolist(), want.regions, strict=True) if r == "BB-1"}
 
+    # forced cold but no store to read it from: the files on disk still serve it, and the reason is kept for /health
+    fallback = HistoryStore([full], threads=2, force_cold=["BB-1"])
+    assert fallback.regions == ["AA-1", "AA-2", "BB-1"]
+    assert not fallback.cold
+    assert "no S3 store" in (fallback.cold_error or "")
+    assert fallback.change(q, 2018, 2025, ["BB"], **kw).stats["s3_bytes"] == 0
+
 
 def test_store_cold_region_inside_a_polygon(store_dir, tmp_path):
     from earthgrep_search.remote import MirrorCache
