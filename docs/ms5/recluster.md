@@ -131,9 +131,10 @@ instance-hours, list prices).
 | W&B | not logged (`wandb_url` is empty: no W&B key reached the training job); the iterations are in CloudWatch |
 
 Numbers from `infra/aws/pipeline/results.sh qblgrxk63o44` (read only, on the Mac). For comparison: the live world
-build's k-means objective is 0.969 on its own training sample (all cells, all regions). The sample score is higher
-because 10 M cells give each of the 65,536 centroids far fewer points to cover; it shows the workflow, not a better
-index.
+build's k-means objective is 0.969 on its own training sample (all cells, all regions). The sample scores higher
+for two reasons: 10 M cells give each of the 65,536 centroids far fewer points to cover, and the held-out cells come
+from the same 300 tiles as the training cells, so they look much like them. The run shows the managed workflow and its
+gate. It does not show a better index.
 
 ## Results
 
