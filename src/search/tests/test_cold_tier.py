@@ -168,3 +168,25 @@ def test_force_cold_without_a_store_serves_from_disk_and_says_why(monkeypatch, t
         got = c.post("/v1/search", json=body(regions=["CA-BB"])).json()
     assert got["stats"]["cold_regions"] == []
     assert got["stats"]["cells_in_scope"] == 1500
+
+
+def test_a_sample_of_a_cold_region_fetches_only_its_rows(monkeypatch, tmp_path, index_writer, loaded):
+    """LR's background sample touches most clusters of a big region: only the sampled rows' pages are fetched
+    (whole clusters read ~65 GB for Quebec and hit the fetch cap)."""
+    cells = {"US-AA": 3000, "CA-BB": 60_000}
+    index_writer(tmp_path / "store" / "index", cells=cells)
+    index_writer(tmp_path / "full", cells=cells)
+    index_writer(tmp_path / "hot", cells=cells)
+    (tmp_path / "hot" / BUILD / "CA-BB.bin").unlink()
+    req = {"regions": ["CA-BB"], "n": 6, "seed": 5, "return_vectors": True}  # rows > 256 KiB apart (max_gap)
+    with client(monkeypatch, tmp_path, tmp_path / "full") as c:
+        loaded(c)
+        want = c.post("/v1/sample", json=req).json()
+    with client(monkeypatch, tmp_path, tmp_path / "hot", EARTHGREP_STORE=tmp_path / "store") as c:
+        loaded(c)
+        got = c.post("/v1/sample", json=req)
+        assert got.status_code == 200, got.text
+        used = c.get("/health").json()["mirror"]["used_bytes"]
+    assert got.json()["cells"] == want["cells"]
+    size = (tmp_path / "store" / "index" / BUILD / "CA-BB.bin").stat().st_size
+    assert 0 < used < size / 3

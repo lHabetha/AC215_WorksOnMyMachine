@@ -913,6 +913,17 @@ def _fetch(
         raise _cache_full(e) from e
 
 
+def _fetch_pages(st: State, mirror: Mirror, build: Build, pages: dict[int, np.ndarray], lease: Lease) -> dict:
+    """Download these pages ({region index: page numbers}, e.g. a sample's rows) of a layer read from S3, like
+    _fetch."""
+    try:
+        return mirror.fetch_pages(build, pages, max_bytes=int(st.settings.max_fetch_gb * 1e9), lease=lease)
+    except TooMuchData as e:
+        raise HTTPException(422, f"{e}; name fewer regions or a smaller sample") from e
+    except CacheFull as e:
+        raise _cache_full(e) from e
+
+
 def _fetch_ids(st: State, mirror: Mirror, build: Build, regions: list[int], lease: Lease) -> dict:
     """The cell ids of a remote layer's regions, to make a polygon mask there."""
     try:
@@ -1064,7 +1075,7 @@ def v1_sample(req: SampleRequest) -> SampleResponse:
     with st.mirrors.lease() as lease:
         scope = _scope(st, build, mirror, req, lease)
         if mirror:
-            _fetch(st, mirror, build, sample.sample_plan(scope, req.n, req.seed), scope, lease)
+            _fetch_pages(st, mirror, build, sample.sample_pages(build, scope, req.n, req.seed), lease)
         ids, vecs = sample.read_sample(build, scope, req.n, req.seed, req.exclude, req.exclude_m)
     st.cells.put(build.layer, ids, vecs)
     cells = sample.cell_dicts(ids, vecs, None, with_vectors=req.return_vectors)
@@ -1155,6 +1166,7 @@ def _lr_scan(
         top=v2_top(s, req.k_sites),
         exclude_m=EXCLUDE_M,
         fetch=(lambda p: _fetch(st, mirror, build, p, scope, lease)) if mirror else None,
+        fetch_pages=(lambda pg: _fetch_pages(st, mirror, build, pg, lease)) if mirror else None,
         cache=st.cells,
     )
     try:
