@@ -75,6 +75,7 @@ You need uv 0.12 or newer and Docker.
 make sync      # install the Python 3.14 workspace
 make check     # ruff, ty, lock check
 make test      # unit tests, coverage floor 70 %
+make ci-local  # everything the per-PR CI job runs, before you push (docs/testing.md)
 make up        # the whole stack on a laptop with a fake agent and fake search: http://localhost:9000, password "dev"
 make e2e       # one query through the public API on that stack
 ```
@@ -84,8 +85,10 @@ Deploys need an AWS login and go through [`infra/aws/`](infra/aws/README.md). Th
 
 ## How we work
 
-- Each change is a branch and a pull request into `main`. `make check` and `make test` must pass, and then the PR is
-  squash-merged. GitHub Actions minutes are used up until 1 Dec 2026, so we run both checks locally before each merge.
+- Each change is a branch and a pull request into `main`. `make ci-local` must pass before you push; draft PRs get no
+  CI, and marking a PR ready for review runs GitHub Actions once. Then the PR is squash-merged. Actions runs on a
+  monthly minutes budget (used up until 1 Dec 2026); [`docs/testing.md`](docs/testing.md) has the suites, the
+  workflows and the budget.
 - A `milestoneN` branch is cut from `main` at each submission. Nobody pushes to `main` or a milestone branch directly.
 - Secrets live in AWS Secrets Manager, never in the repo (gitleaks checks it).
 - Decisions are in [`docs/decisions.md`](docs/decisions.md).

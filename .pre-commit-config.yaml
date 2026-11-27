@@ -1,6 +1,6 @@
 # Install once per clone: make hooks   (works with pre-commit or prek)
 # ruff, ty and the lock check run through `uv run`, so they use exactly the versions in uv.lock (same as CI).
-# Run `make sync` first. Tests are not run here (too slow for every commit); CI runs them.
+# Run `make sync` first. Tests are not run here (too slow for every commit): run `make ci-local` before pushing.
 # Secret scanning (gitleaks) runs in CI over the full history instead of here: its hook needs a Go toolchain.
 exclude: ^experiments/   # frozen feasibility code
 
@@ -16,7 +16,7 @@ repos:
         name: ruff format
         entry: uv run ruff format --force-exclude
         language: system
-        types_or: [python, pyi]
+        types_or: [python, pyi, markdown]   # also the Python blocks inside .md files, as docs.yml checks
       - id: ty
         name: ty check
         entry: uv run ty check
