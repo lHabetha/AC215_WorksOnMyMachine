@@ -123,12 +123,18 @@ instance-hours, list prices).
 | result | **Succeeded**, all 6 steps |
 | started / finished (ET) | 27 Nov, 12:52 AM / about 3:12 AM (sum of the step times) |
 | step times | GetData 753 s, ValidateData 152 s, TrainKMeans 7,126 s, Evaluate 303 s, QualityGate 0 s, Publish 1 s |
-| GetData: tiles with cells, cells | |
-| TrainKMeans: iterations, objective, minutes | |
-| Evaluate: held-out mean cosine, 5th percentile, clusters used | |
-| model package version | |
+| GetData | 300 of 300 sampled tiles gave cells (from 11,307 candidates); 27,525,293 cells (26,149,028 train, 1,376,265 held out) |
+| ValidateData | all 9 checks passed (int8 [26,149,028, 64], unit length 1.0, no masked rows, every tile read) |
+| TrainKMeans | k = 65,536 on 10 M sampled cells; stopped after 8 iterations (tolerance 1e-4) at objective 0.9827; 117 min |
+| Evaluate (held-out cells) | mean cosine **0.9822** (gate ≥ 0.95), median 0.9882, 5th percentile 0.9443, 99.4 % above 0.9; 99.96 % of clusters used, largest cluster 0.01 % of cells |
+| model package | version 1 of `earthgrep-kmeans-americas-europe-40m`, Approved, 27 Nov 3:11 AM ET |
+| W&B | not logged (`wandb_url` is empty: no W&B key reached the training job); the iterations are in CloudWatch |
 
-The rest of the table comes from `infra/aws/pipeline/results.sh qblgrxk63o44` (read only, on the Mac).
+Numbers from `infra/aws/pipeline/results.sh qblgrxk63o44` (read only, on the Mac). For comparison: the live world
+build's k-means objective is 0.969 on its own training sample (all cells, all regions). The sample scores higher
+for two reasons: 10 M cells give each of the 65,536 centroids far fewer points to cover, and the held-out cells come
+from the same 300 tiles as the training cells, so they look much like them. The run shows the managed workflow and its
+gate. It does not show a better index.
 
 ## Results
 
