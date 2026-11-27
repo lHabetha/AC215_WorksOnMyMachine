@@ -3,6 +3,8 @@
 # Copies the MassGIS archive s3://<data>/massgis/raw/<set>/ onto the instance-store NVMe at /mnt/index/massgis/raw/,
 # one set at a time, newest year first. It writes only under /mnt/index/massgis and never deletes anything.
 # - Waits (up to 3 days, checking every 10 min) for massgis/raw/DONE, which copy-raw.sh writes at the end.
+# - Waits while the search box switch runs (unit eg-switch, infra/aws/search/vm/switch.sh) or history-sync copies the
+#   change store: both fill the NVMe for hours, and this copy starts only on the free space they leave.
 # - Before each set it checks room: free space after the set must stay above the reserve: the S3 mirror's growth up to
 #   its cap (EARTHGREP_MIRROR_MAX_GB) plus reserve_gb (default 500 GB) for the index, change-store rebuilds and the
 #   recluster. Not enough room: it waits and checks again every 10 min (up to 3 days), so it continues by itself when
@@ -26,6 +28,15 @@ for i in $(seq 432); do   # 432 x 10 min = 3 days
   sleep 600
 done
 [ -n "$done_list" ] || { log "no $B/DONE after 3 days; stopping"; exit 1; }
+busy() { systemctl is-active -q eg-switch 2>/dev/null || systemctl is-active -q history-sync 2>/dev/null ||
+  [ "$(systemctl show -p ActiveState --value history-sync 2>/dev/null)" = activating ]; }
+for i in $(seq 432); do   # the switch copies the new change store (~2 TB) and index; up to 3 days
+  busy || break
+  [ "$i" = 1 ] && log "waiting for the search box switch / history-sync to finish; checking every 10 min"
+  [ "$i" = 432 ] && { log "switch still running after 3 days; stopping"; exit 1; }
+  sleep 600
+done
+[ -f /var/log/eg-switch.log ] && log "switch log: $(tail -n 1 /var/log/eg-switch.log)"
 mirror_gb=$(sed -n 's/.*EARTHGREP_MIRROR_MAX_GB: *"\([0-9]*\)".*/\1/p' \
   /opt/earthgrep/search/repo/infra/compose/aws-search.yml 2>/dev/null | head -1 || true)
 mirror_gb=${mirror_gb:-200}

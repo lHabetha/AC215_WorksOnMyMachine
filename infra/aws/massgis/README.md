@@ -27,7 +27,8 @@ there by hand: `EG_BOX=eg-search infra/aws/ops/run.sh infra/aws/massgis/to-nvme.
 
 1. `copy-raw.sh` on the data box: server-side copy MassGIS -> `massgis/raw/`, newest year first; writes
    `massgis/raw/DONE` (files and bytes per set) at the end.
-2. `to-nvme.sh` on the search box: waits for `DONE`, then copies set by set onto the NVMe. Before each set it checks
+2. `to-nvme.sh` on the search box: waits for `DONE` and for the search box switch (`eg-switch`, history-sync) to
+   finish, then copies set by set onto the NVMe. Before each set it checks
    that the free space left afterwards stays above the S3 mirror's remaining growth plus a reserve (500 GB by
    default) for the index, change-store rebuilds and the recluster. Without room it waits and checks every 10 min
    for up to 3 days, so it goes on by itself when another job frees space. Idle I/O priority, 300 MB/s cap.
