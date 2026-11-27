@@ -89,6 +89,9 @@ All times are Boston time (ET).
 | 10:34 PM | The v3 index is finished (`2025-v3/DONE`): 581 regions, 27.695 B cells at 40 m, k-means objective 0.96915 (live: 0.96896). The 41 added regions have 617 M cells. |
 | after 10:34 PM | **The v3 gate fails** on two checks. `cells`: 25 of the 540 kept regions differ from the live count, most by less than 0.2 %, the largest HU-NO (−1.63 %), HU-GS (−0.76 %) and AT-6 (−0.15 %). They are border regions in Hungary, Austria, Czechia, Germany (DE-RP), France (FR-GES), Belgium, Italy (IT-FVG) and Poland. `regions`: 1 of 116,200 sampled cells lies outside its polygon (FI-11, 61.59851 N 22.69126 E [verify]). Likely cause: the region outlines in `osm/regions.parquet` (27 Oct) are slightly different from the file the live build used, so a few border cells change sides. Step 32 (store) waits for `GATE_PASSED` and has not started. |
 | 27 Nov, 12:00 AM | **Decision (Linus):** accept run v3 with a written tolerance. Step 25 re-runs the same gate with two limits: each kept region may differ from its live cell count by at most 4 %, and at most 1 in 100,000 sampled cells may lie outside its polygon. Everything else stays exact. Reason: a border region that really went wrong would be far more than 4 % off; 0.2–1.6 % is the normal effect of slightly moved outlines. The reports of the exact gate stay next to the new ones (`gate-l40.md`, `gate-l40-tol.md`). A pass writes `GATE_PASSED`, and step 32 (store) starts within 5 minutes. |
+| 26 Nov, 11:54 PM | Step 25 passes (both layers). Step 32 starts the store VM (i4i.32xlarge, RAID0 28 TB mounted). |
+| 27 Nov, 7:27 AM | Store build finished after 474 min: select (581 regions), train, assign, radius. 27.695 B cells, 7.789 B kept rows (28.1 %), k = 262,144 trajectory clusters, PCA explained 0.938. |
+| 27 Nov, 10:20 AM | Upload of the store to S3 finished (4.56 TB, `store-2025-v3/DONE`). |
 
 Log excerpt, step 22 (5:37 PM):
 
