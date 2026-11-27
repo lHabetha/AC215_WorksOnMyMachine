@@ -3,7 +3,7 @@
 How Earthgrep is tested: what each suite covers, how to run it on your own machine, and what GitHub Actions runs and
 when. CI runs on a monthly minutes budget, so **the default place to run checks is your machine** (`make ci-local`),
 and GitHub re-checks a PR once it is ready for review. Decisions: D34 (4 Nov 2026, the minutes budget) and D45
-(27 Nov 2026, no CI on drafts, local mirror of CI, optional self-hosted runner) in [`decisions.md`](decisions.md).
+(27 Nov 2026, no CI on drafts, local mirror of CI) in [`decisions.md`](decisions.md).
 [`ms2/ci.md`](ms2/ci.md) is the MS2 record (18 jobs per run) and is kept as submitted.
 
 ## What to run when
@@ -86,15 +86,5 @@ pushes, 100 docs pushes, 30 frontend, 20 full on PRs, 23 nightly) it would cost 
 before D45 drops the draft runs. Pushing every small commit from an agent session is what spends the budget: push when
 a piece is done, after `make ci-local`.
 
-If the budget is still too small, in order of how much they save:
-
-1. **Make the repository public.** Standard GitHub-hosted runners are free and unmetered for public repositories. The
-   repo has no secrets in it (gitleaks runs on every PR); course PDFs stay out (`CourseMaterials/` is ignored).
-2. **GitHub Pro on the owner's account** (free with the GitHub Student Developer Pack): 3,000 minutes a month.
-3. **A self-hosted runner** (no minutes charged by GitHub; the machine costs whatever it costs). `ci.yml`, `docs.yml`
-   and `frontend.yml` read the repository variable `CI_RUNS_ON` (Settings, Secrets and variables, Actions,
-   Variables); unset, they use `ubuntu-latest`. To switch: register a Linux runner with Docker under Settings,
-   Actions, Runners with a label (e.g. `earthgrep-ci`), then set `CI_RUNS_ON=earthgrep-ci`; delete the variable to go
-   back. `full.yml` and `monitoring.yml` stay on GitHub's runners (`full.yml` deletes preinstalled toolchains to make
-   disk room). A runner executes the code of every PR, so it belongs on a machine with no production credentials, not
-   on an App, search or data VM.
+If the budget is still too small, that is the repo owner's decision. A self-hosted runner was proposed and rejected
+(D45, 28 Nov 2026): the workflows stay on GitHub's `ubuntu-latest` runners.

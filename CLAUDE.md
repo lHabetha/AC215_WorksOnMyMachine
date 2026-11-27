@@ -70,6 +70,6 @@ Build the MS1 PDF (macOS, needs Google Chrome and `pdfinfo`): `docs/milestones/m
 ## Workflow
 
 - `main` is protected: feature branches + PRs. `milestoneN` branches are cut at each submission (MS2 20 Oct, MS3 12 Nov, MS4 1 Dec, MS5 11 Dec 2026).
-- GitHub Actions has 2,000 minutes a month and every push to a ready PR spends some (`docs/testing.md`). Run `make ci-local` (and `make ci-frontend` for frontend changes) before pushing, push when a piece is done rather than every commit, and open PRs as drafts (drafts run no CI) until they are ready for review.
+- GitHub Actions has 2,000 minutes a month and every push to a ready PR spends some (`docs/testing.md`, D45). Open PRs as drafts (drafts run no CI) and push when a piece is done, not every commit. Before merging, run `make ci-local` (or `make check` + `make test`; `make ci-frontend` for frontend changes), then mark the PR ready and squash-merge: one CI run per PR. While Actions has no minutes left, the local run is the check.
 - Feasibility results go in `docs/feasibility.md`; decisions in `docs/CONTEXT.md` / `docs/decisions.md`.
 - `CourseMaterials/` is git-ignored (course PDFs, not ours to redistribute) but may exist locally and is cited by `docs/milestones/ms1/change-notes.md`.
