@@ -30,6 +30,8 @@ services:
       EARTHGREP_INDEX_PREFIXES: "${EARTHGREP_INDEX_PREFIXES:-index}"
       EARTHGREP_HISTORY_STORE_KEY: "${EARTHGREP_HISTORY_STORE_KEY:-}"
       EARTHGREP_COLD_FROM_S3: "${EARTHGREP_COLD_FROM_S3:-0}"
+      # MassGIS aerial photos (infra/aws/massgis/to-nvme.sh) for POST /v1/massgis/chip (the Massachusetts agent)
+      EARTHGREP_MASSGIS_DIR: /mnt/index/massgis/raw
       AWS_REGION: "${AWS_REGION:?}"
     volumes: ["/mnt/index:/mnt/index"]
     ports: !override ["127.0.0.1:9201:9200"]

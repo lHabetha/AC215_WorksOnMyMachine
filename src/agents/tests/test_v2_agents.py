@@ -189,3 +189,38 @@ async def test_parcel_by_address_live() -> None:
     assert found[0]["SITE_ADDR"] == "740 MAIN ST"
     assert abs(found[0]["lon"] + 70.072) < 0.01
     assert not any(k.startswith("OWN") for k in found[0])
+
+
+async def test_massgis_look_reads_the_search_box_first(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The original JP2 from the search box NVMe where it has the year; the web tiles for the rest (2008: MrSID, not
+    on the box; 2019: not copied yet = 404 -> None; 2023: the box failed)."""
+    import base64
+
+    from earthgrep.search_v2 import MassgisChipResponse
+    from earthgrep_agents.backends import SearchError
+
+    asked: list[int] = []
+
+    async def box(req: object) -> MassgisChipResponse | None:
+        year = req.year
+        asked.append(year)
+        if year == 2023:
+            raise SearchError("search service answered 503", 503)
+        if year != 2025:
+            return None
+        return MassgisChipResponse(jpeg_b64=base64.b64encode(b"\xff\xd8\xffjpeg").decode(), year=2025,
+                                   set="coq2025_jp2", crs="EPSG:6348", m_per_px=0.156, native_m_per_px=0.075,
+                                   size_m=120)  # fmt: skip
+
+    async def web(lon: float, lat: float, year: int, **kw: object) -> Chip:
+        return _chip(year, ok=True)
+
+    monkeypatch.setattr(massgis, "massgis_chip", web)
+    ctx = await make_context()
+    monkeypatch.setattr(ctx.search, "massgis_chip", box, raising=False)
+    inp = MassgisLookIn.model_validate({"points": [{"lon": -70.07, "lat": 41.69}], "years": [2025, 2023, 2019, 2008]})
+    out = (await MassgisLookTool().run(ctx, inp)).output
+    assert [(i.year, i.source) for i in out.images] == [(2025, "original"), (2023, "web"), (2019, "web"),
+                                                        (2008, "web")]  # fmt: skip
+    assert out.images[0].m_per_px == 0.156
+    assert sorted(asked) == [2019, 2023, 2025]  # 2008 is never asked: the box cannot read MrSID

@@ -655,3 +655,7 @@ MassGIS aerial years kept in our own S3 (never deleted there).
   the search box NVMe gets a copy only after the recluster frees room (`to-nvme.sh`, not started). A `massgis`
   database on the data box (parcels, assessor, building outlines) is a later step.
 - **Rejected:** a per-message agent switch; copying MassGIS onto the search box now (587 GB free, live index there).
+- **27 Nov (Linus):** all JP2/SID sets go onto the search box NVMe now (`to-nvme.sh`, after the recluster switch).
+  The search service reads the JP2 zips in place (`POST /v1/massgis/chip`, `earthgrep_search.massgis`) and
+  `massgis_look` uses them first, MassGIS's web tiles as the fallback (MrSID years, not copied yet, box down).
+  Rejected for now: unzipping or converting to COG (doubles the disk use; JP2 windows read in under 1 s).

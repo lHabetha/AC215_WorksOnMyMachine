@@ -498,6 +498,7 @@ class MassgisImage(BaseModel):
     flight: str  # "2013/14", "Mar-Apr 2025"
     m_per_px: float | None = None
     size_m: float
+    source: str | None = None  # "original": MassGIS's own file on the search box; "web": MassGIS's web tiles
     error: str | None = None
 
 
