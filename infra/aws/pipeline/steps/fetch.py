@@ -1,5 +1,9 @@
 """Step 1, GetData: pull the newest AEF year for the Netherlands at 40 m from the public Source Cooperative mirror.
 
+Scope `americas-europe` (MS5, 27 Nov 2026) instead takes a random sample of `--tiles` AEF tiles from the two boxes
+that hold the index's 581 regions (the Americas and Europe, SCOPES below) and keeps a random `--cell-frac` of each
+tile's unmasked in-band 40 m cells: the same data the world index is trained on, at a size one job can hold.
+
 1. Read the AEF tile index (every tile x every year) and pick the year: `--year`, or the newest year in the index
    when `--year 0` (the default), so a new AEF release is picked up without a code change.
 2. Every tile of that year whose footprint touches the Netherlands outline (netherlands.geojson, Natural Earth).
@@ -39,6 +43,10 @@ GDAL_ENV = {
     "GDAL_HTTP_RETRY_DELAY": "2",
 }
 HERE = Path(__file__).resolve().parent
+# west, south, east, north (WGS84): boxes around the index's regions (src/tools/earthgrep_tools/data/regions.geojson.gz:
+# the Americas from Alaska to Tierra del Fuego, Europe from Iceland to Ukraine). Boxes, so the sample also holds some
+# tiles outside the regions (Greenland's edge, the Balkans): fine for a training sample.
+SCOPES = {"americas-europe": [(-170.0, -56.0, -34.0, 72.0), (-25.0, 35.0, 41.0, 71.5)]}
 
 
 def outline() -> dict:
@@ -76,14 +84,26 @@ def select_tiles(idx: dict[str, np.ndarray], year: int, box: tuple[float, float,
     ]
 
 
+def select_scope_tiles(idx: dict[str, np.ndarray], year: int, scope: str, n: int, seed: int) -> tuple[list[dict], int]:
+    """A random sample of n tiles of the year inside the scope's boxes, and how many there were to choose from."""
+    seen: dict[str, dict] = {}
+    for box in SCOPES[scope]:
+        for t in select_tiles(idx, year, box):
+            seen[t["path"]] = t
+    paths = sorted(seen)
+    pick = np.random.default_rng(seed).choice(len(paths), min(n, len(paths)), replace=False)
+    return [seen[paths[i]] for i in sorted(pick)], len(paths)
+
+
 def zone_band(zone: str) -> tuple[float, float]:
     """Longitude band of a UTM zone such as '31N'."""
     west = -180.0 + 6.0 * (int(zone[:-1]) - 1)
     return west, west + 6.0
 
 
-def read_tile(tile: dict, geom: dict, level_m: int) -> np.ndarray:
-    """Kept 40 m cells of one tile as int8 [n, 64]."""
+def read_tile(tile: dict, geom: dict | None, level_m: int, frac: float = 1.0, seed: int = 0) -> np.ndarray:
+    """Kept 40 m cells of one tile as int8 [n, 64]: inside geom (None = the whole tile), unmasked, in the tile's UTM
+    band, then a random `frac` of them."""
     import rasterio
     from rasterio.enums import Resampling
     from rasterio.features import geometry_mask
@@ -99,8 +119,9 @@ def read_tile(tile: dict, geom: dict, level_m: int) -> np.ndarray:
         crs = src.crs
     if arr.shape[0] != DIM:
         raise ValueError(f"{tile['path']}: {arr.shape[0]} channels, expected {DIM}")
-    inside = geometry_mask([transform_geom("EPSG:4326", crs, geom)], out_shape=(h, w), transform=tf, invert=True)
-    inside &= arr[0] != MASKED  # masked = all channels -128 (README)
+    inside = arr[0] != MASKED  # masked = all channels -128 (README)
+    if geom is not None:
+        inside &= geometry_mask([transform_geom("EPSG:4326", crs, geom)], out_shape=(h, w), transform=tf, invert=True)
     rows, cols = np.nonzero(inside)
     if len(rows):
         xs = tf.c + (cols + 0.5) * tf.a + (rows + 0.5) * tf.b  # cell centres in the tile's CRS (affine transform)
@@ -109,6 +130,9 @@ def read_tile(tile: dict, geom: dict, level_m: int) -> np.ndarray:
         lo, hi = zone_band(tile["zone"])
         band = (lon >= lo) & (lon < hi)
         rows, cols = rows[band], cols[band]
+    if frac < 1.0 and len(rows):
+        keep = np.random.default_rng(seed).random(len(rows)) < frac
+        rows, cols = rows[keep], cols[keep]
     vec = np.ascontiguousarray(arr[:, rows, cols].T)
     log("tile", path=tile["path"], cells=len(vec), seconds=round(time.time() - t0, 1))
     return vec
@@ -122,23 +146,29 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--workers", type=int, default=8)
     p.add_argument("--max-tiles", type=int, default=0, help="tests only: read at most this many tiles")
+    p.add_argument("--scope", default="nl", choices=["nl", *SCOPES], help="nl, or a sample of a larger area")
+    p.add_argument("--tiles", type=int, default=300, help="scope sample: number of random tiles")
+    p.add_argument("--cell-frac", type=float, default=0.03, help="scope sample: share of each tile's cells kept")
     p.add_argument("--work", type=Path, default=Path("/tmp/aef"))
     p.add_argument("--out", type=Path, default=Path("/opt/ml/processing/output/data"))
     a = p.parse_args(argv)
     t0 = time.time()
     a.work.mkdir(parents=True, exist_ok=True)
-    geom = outline()
+    geom = outline() if a.scope == "nl" else None
     idx = load_index(a.work / "aef_index.parquet")
     years = sorted({int(y) for y in idx["year"]})
     year = a.year or years[-1]
     if year not in years:
         raise SystemExit(f"year {year} is not in the AEF index (has {years[0]}-{years[-1]})")
-    tiles = select_tiles(idx, year, bounds(geom))
+    if geom is not None:
+        tiles, candidates, frac = select_tiles(idx, year, bounds(geom)), None, 1.0
+    else:
+        (tiles, candidates), frac = select_scope_tiles(idx, year, a.scope, a.tiles, a.seed), a.cell_frac
     if a.max_tiles:
         tiles = tiles[: a.max_tiles]
-    log("selected", year=year, newest=years[-1], tiles=len(tiles))
+    log("selected", year=year, newest=years[-1], scope=a.scope, tiles=len(tiles), candidates=candidates)
     with ThreadPoolExecutor(a.workers) as pool:
-        parts = list(pool.map(lambda t: read_tile(t, geom, a.level), tiles))
+        parts = list(pool.map(lambda it: read_tile(it[1], geom, a.level, frac, a.seed + it[0]), enumerate(tiles)))
     vec = np.concatenate(parts) if parts else np.empty((0, DIM), np.int8)
     rng = np.random.default_rng(a.seed)
     vec = vec[rng.permutation(len(vec))]
@@ -147,7 +177,12 @@ def main(argv: list[str] | None = None) -> None:
     np.save(a.out / "holdout.npy", vec[:n_hold])
     np.save(a.out / "train.npy", vec[n_hold:])
     meta = {
-        "region": "NL",
+        "region": "NL" if a.scope == "nl" else f"{a.scope}-sample",
+        "scope": a.scope,
+        "tiles_selected": len(tiles),
+        "tiles_with_cells": sum(len(v) > 0 for v in parts),
+        "tile_candidates": candidates,
+        "cell_frac": frac,
         "year": year,
         "newest_year_in_index": years[-1],
         "level_m": a.level,
@@ -157,7 +192,7 @@ def main(argv: list[str] | None = None) -> None:
         "seed": a.seed,
         "tiles": [{"path": t["path"], "zone": t["zone"], "cells": len(v)} for t, v in zip(tiles, parts)],
         "source": INDEX_URL,
-        "outline": "netherlands.geojson (Natural Earth 1:50m, public domain)",
+        "outline": "netherlands.geojson (Natural Earth 1:50m, public domain)" if geom else f"boxes {SCOPES[a.scope]}",
         "seconds": round(time.time() - t0, 1),
         "attribution": "The AlphaEarth Foundations Satellite Embedding dataset is produced by Google and Google "
         "DeepMind. (CC-BY 4.0)",

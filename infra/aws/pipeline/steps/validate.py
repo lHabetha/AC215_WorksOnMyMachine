@@ -43,10 +43,15 @@ def checks(meta: dict, train: np.ndarray, holdout: np.ndarray, min_cells: int, s
         },
         "no_masked_rows": {"ok": not bool((s == MASKED).any()), "value": int((s == MASKED).any(1).sum())},
         "not_constant": {"ok": len(np.unique(s, axis=0)) >= 0.5 * len(s), "value": len(np.unique(s, axis=0))},
-        # cells x cell area against the outline's land area: catches missing tiles or a wrong level
-        "covers_the_netherlands": {"ok": 0.8 <= coverage <= 1.3, "value": round(coverage, 3), "range": [0.8, 1.3]},
         "year_in_index": {"ok": meta["year"] <= meta["newest_year_in_index"], "value": meta["year"]},
     }
+    if meta.get("scope", "nl") == "nl":
+        # cells x cell area against the outline's land area: catches missing tiles or a wrong level
+        out["covers_the_netherlands"] = {"ok": 0.8 <= coverage <= 1.3, "value": round(coverage, 3), "range": [0.8, 1.3]}
+    else:
+        # a tile sample: most tiles must give cells (tiles over open water or ice give few or none)
+        share = meta["tiles_with_cells"] / max(1, meta["tiles_selected"])
+        out["tiles_read"] = {"ok": share >= 0.6, "value": round(share, 3), "min": 0.6}
     return out
 
 

@@ -45,8 +45,9 @@ stay as they are, and they remain the fallback after the switch.
 
 Why on EC2 and not as SageMaker jobs: one world year is about 2 TB of COGs and 27 billion cells, and assigning every
 cell to its cluster needs one machine with about 1 TB of RAM and fast local disk. SageMaker had a quota of 0 for every
-large instance type on this account. A request for 1 × ml.m5.24xlarge was filed on 25 Nov. The SageMaker pipeline
-stays the place where the training step is shown and gated at toy scale (MS3).
+large instance type on this account, and the largest SageMaker instance (ml.m5.24xlarge, 384 GB, approved 26 Nov)
+is still too small for the full assignment. The SageMaker pipeline is where the training step is shown and gated, on a
+sample at the world index's k (section "SageMaker pipeline at world-index size").
 
 ## Quality gate (step 15)
 
@@ -82,6 +83,9 @@ All times are Boston time (ET).
 | 3:13 PM | **Run v3** (PR #325): the regions file goes down and up again, and the RAID setup waits for the drives and retries. Step 19 = index, 21 = gate, 32 = store (it now waits for `GATE_PASSED`). The VM checks pass: `old file = the live build's 590 region ids`, 581 regions after the change, `/dev/md0 28T` mounted. |
 | 5:37 PM | Step 22 (progress, PR #326): VM running, 5,150 of 9,454 tiles and 15.3 B cells assigned after 1.6 h (about 50 tiles a minute). |
 
+| 10:34 PM | The v3 index is finished (`2025-v3/DONE`): 581 regions, 27.695 B cells at 40 m, k-means objective 0.96915 (live: 0.96896). The 41 added regions have 617 M cells. |
+| after 10:34 PM | **The v3 gate fails** on two checks. `cells`: 25 of the 540 kept regions differ from the live count, most by less than 0.2 %, the largest HU-NO (−1.63 %), HU-GS (−0.76 %) and AT-6 (−0.15 %). They are border regions in Hungary, Austria, Czechia, Germany (DE-RP), France (FR-GES), Belgium, Italy (IT-FVG) and Poland. `regions`: 1 of 116,200 sampled cells lies outside its polygon (FI-11, 61.59851 N 22.69126 E [verify]). Likely cause: the region outlines in `osm/regions.parquet` (27 Oct) are slightly different from the file the live build used, so a few border cells change sides. Step 32 (store) waits for `GATE_PASSED` and has not started. |
+
 Log excerpt, step 22 (5:37 PM):
 
 ```
@@ -95,6 +99,24 @@ old 590 regions, dropped 50 (['GR', 'RO']), added 41
 What the failures show for the presentation: the gate stopped a wrong build before it reached any user, and every
 failure left a log that named its cause. The fixes are checks that make the same mistakes stop at the start (wrong
 regions file, missing fast disk) instead of hours later.
+
+## SageMaker pipeline at world-index size (27 Nov)
+
+The build above runs on one VM because it must assign all 27.7 B cells. To show the same retraining as a managed ML
+workflow, the MS3 SageMaker pipeline got a second scope (`infra/aws/pipeline/README.md`, "World sample scope"):
+pipeline `earthgrep-kmeans-americas-europe-40m`, GetData -> ValidateData -> TrainKMeans (k = 65,536) -> Evaluate ->
+QualityGate (held-out mean cosine ≥ 0.95) -> Publish (model registry). Its data is a random sample of the regions the
+world build covers: 300 random AEF 2025 tiles from the Americas and Europe, 3 % of each tile's cells, 10 M cells for
+training. Every job runs on `ml.m5.24xlarge` (quotas approved 26 Nov). Rough cost per run: about $10.
+
+| | value |
+|---|---|
+| execution | to be filled |
+| started / finished (ET) | |
+| GetData: tiles with cells, cells | |
+| TrainKMeans: iterations, objective, minutes | |
+| Evaluate: held-out mean cosine, 5th percentile, clusters used | |
+| model package version | |
 
 ## Results
 

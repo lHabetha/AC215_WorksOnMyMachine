@@ -10,14 +10,17 @@ channels), de-quantise with ((v / 127.5) ** 2) * sign(v); de-quantised vectors h
 from __future__ import annotations
 
 import json
+import os
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
 
 DIM = 64
 MASKED = -128
-CHUNK = 16_384  # rows per matrix product: 16,384 x 4,096 float32 scores = 268 MB
+CHUNK = 16_384  # rows per matrix product at k = 4,096: 16,384 x 4,096 float32 scores = 268 MB
+SCORES = 2**28  # floats per chunk of scores (1 GB); at k = 65,536 a chunk is 4,096 rows
 
 
 def dequantise(v: np.ndarray) -> np.ndarray:
@@ -38,11 +41,23 @@ def nearest(x: np.ndarray, cents: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     idx = np.empty(len(x), np.int64)
     cos = np.empty(len(x), np.float32)
     ct = np.ascontiguousarray(cents.T, np.float32)
-    for s in range(0, len(x), CHUNK):
-        scores = x[s : s + CHUNK] @ ct
+    rows = max(256, min(CHUNK, SCORES // len(cents)))
+
+    def part(s: int) -> None:
+        scores = x[s : s + rows] @ ct
         i = scores.argmax(1)
-        idx[s : s + CHUNK] = i
-        cos[s : s + CHUNK] = scores[np.arange(len(i)), i]
+        idx[s : s + rows] = i
+        cos[s : s + rows] = scores[np.arange(len(i)), i]
+
+    # argmax is single-threaded in numpy, so chunks run in parallel (matmul and argmax release the GIL). On 96 vCPUs
+    # at k = 65,536 this is what keeps one k-means iteration under a minute.
+    workers = min(os.cpu_count() or 1, 64, max(1, len(x) // rows))
+    if workers == 1:
+        for s in range(0, len(x), rows):
+            part(s)
+    else:
+        with ThreadPoolExecutor(workers) as pool:
+            list(pool.map(part, range(0, len(x), rows)))
     return idx, cos
 
 
