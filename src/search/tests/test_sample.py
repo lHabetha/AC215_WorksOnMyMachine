@@ -42,7 +42,9 @@ def test_sample_is_seeded_distinct_and_in_scope(build):
     assert all(np.array_equal(ref[i], v) for i, v in zip(ids.tolist(), vecs, strict=True))
     all_ids, _ = sample.read_sample(build, scope, 10_000, seed=0, exclude=[], exclude_m=500)
     assert len(all_ids) == 1500  # n > scope: every cell once
-    assert sample.sample_plan(scope, 200, 3).cells == 200
+    pages = sample.sample_pages(build, scope, 200, 3)
+    assert set(pages) <= set(scope.regions)
+    assert 0 < sum(len(v) for v in pages.values()) <= 4 * 200  # a vector and an id per cell, each in <= 2 pages
 
 
 def test_sample_excludes_cells_near_yes_places(build):

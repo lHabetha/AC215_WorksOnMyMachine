@@ -17,7 +17,8 @@ from scipy.spatial import KDTree
 
 from earthgrep.aef import DIM, decode
 from earthgrep.grid import E0, Cell, pack
-from earthgrep_search.index import ROW_BYTES, Build, Plan
+from earthgrep_search.index import ROW_BYTES, Build
+from earthgrep_search.remote import PAGE
 from earthgrep_search.scanv2 import Scope, mask_rows
 from earthgrep_search.sites import cell_albers, cell_centres, to_albers
 from earthgrep_search.vectors import MASKED, VectorReader, locate_cells, sample_polygon
@@ -54,17 +55,9 @@ def pick(scope: Scope, n: int, seed: int) -> tuple[np.ndarray, np.ndarray, np.nd
     return cell // scope.counts.shape[1], cell % scope.counts.shape[1], j
 
 
-def sample_plan(scope: Scope, n: int, seed: int) -> Plan:
-    """The clusters a sample reads, for a remote layer to fetch first (earthgrep_search.remote.Mirror.fetch)."""
-    _, cl, j = pick(scope, n, seed)
-    return Plan(scope.regions, np.unique(cl), len(j), n, scope.cells)
-
-
-def read_sample(
-    build: Build, scope: Scope, n: int, seed: int, exclude: list[tuple[float, float]], exclude_m: float
-) -> tuple[np.ndarray, np.ndarray]:
-    """(cell ids uint64 [m], int8 vectors [m, 64]) of min(n, scope cells) random cells of the scope minus those
-    within exclude_m of an exclude point, read from the build's files (local, or a mirror already fetched)."""
+def sample_rows(build: Build, scope: Scope, n: int, seed: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """(build region index [m], byte offset of each cell's vector, of its id) in the region's .bin, for the
+    min(n, scope cells) seeded random cells of the scope (pick; a masked scope's j-th cell mapped to its row)."""
     pos, cl, j = pick(scope, n, seed)
     regions = np.asarray(scope.regions, np.int64)[pos]
     off, cnt = build.offsets[regions, cl], build.counts[regions, cl]
@@ -74,15 +67,35 @@ def read_sample(
             rows = mask_rows(scope.mask_dir, build.regions[r])
             row0 = off[sel] // ROW_BYTES
             j[sel] = rows[np.searchsorted(rows, row0) + j[sel]].astype(np.int64) - row0
-    ids = np.empty(len(j), np.uint64)
-    vecs = np.empty((len(j), DIM), np.int8)
+    return regions, off + j * DIM, off + cnt * DIM + j * 8
+
+
+def sample_pages(build: Build, scope: Scope, n: int, seed: int) -> dict[int, np.ndarray]:
+    """{build region index: sorted page numbers} a sample reads, for a layer read from S3 to fetch first
+    (earthgrep_search.remote.Mirror.fetch_pages). Only the pages of the sampled rows: a background sample of a large
+    scope touches most clusters, and fetching whole clusters read nearly the whole region (65 GB for Quebec)."""
+    regions, vo, io = sample_rows(build, scope, n, seed)
+    out = {}
+    for r in np.unique(regions).tolist():
+        sel = regions == r
+        v, i = vo[sel], io[sel]
+        out[r] = np.unique(np.concatenate([v // PAGE, (v + DIM - 1) // PAGE, i // PAGE, (i + 7) // PAGE]))
+    return out
+
+
+def read_sample(
+    build: Build, scope: Scope, n: int, seed: int, exclude: list[tuple[float, float]], exclude_m: float
+) -> tuple[np.ndarray, np.ndarray]:
+    """(cell ids uint64 [m], int8 vectors [m, 64]) of min(n, scope cells) random cells of the scope minus those
+    within exclude_m of an exclude point, read from the build's files (local, or a mirror already fetched)."""
+    regions, vo, io = sample_rows(build, scope, n, seed)
+    ids = np.empty(len(regions), np.uint64)
+    vecs = np.empty((len(regions), DIM), np.int8)
     for r in np.unique(regions).tolist():
         sel = np.flatnonzero(regions == r)
         mm = np.memmap(build.bin(r), dtype=np.uint8, mode="r")
-        vo = off[sel] + j[sel] * DIM
-        io = off[sel] + cnt[sel] * DIM + j[sel] * 8
-        vecs[sel] = gather(mm, vo, DIM).view(np.int8)
-        ids[sel] = gather(mm, io, 8).view("<u8").ravel()
+        vecs[sel] = gather(mm, vo[sel], DIM).view(np.int8)
+        ids[sel] = gather(mm, io[sel], 8).view("<u8").ravel()
     if exclude and len(ids):
         near = KDTree(to_albers(*np.asarray(exclude, float).T)).query(cell_albers(ids), distance_upper_bound=exclude_m)
         keep = near[0] > exclude_m

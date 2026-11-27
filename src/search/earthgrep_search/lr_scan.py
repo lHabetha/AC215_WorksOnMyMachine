@@ -255,6 +255,7 @@ class BoxAdapter:
     top: int  # best cells kept (app.v2_top)
     exclude_m: float = 200.0
     fetch: Callable[[Plan], object] | None = None  # a layer read from S3: fetch a plan's clusters first
+    fetch_pages: Callable[[dict[int, np.ndarray]], object] | None = None  # ... and a sample's pages
     cache: scanv2.CellSink | None = None  # result cells go here, for the next round's lookups
 
     @property
@@ -276,8 +277,8 @@ class BoxAdapter:
             if hit is not None:
                 _BACKGROUND.move_to_end(key)
                 return hit
-        if self.fetch is not None:
-            self.fetch(sample.sample_plan(self.scope, n, seed))
+        if self.fetch_pages is not None:
+            self.fetch_pages(sample.sample_pages(self.build, self.scope, n, seed))
         got = sample.read_sample(self.build, self.scope, n, seed, [], 0.0)  # the yes exclusion is earthgrep.lr's
         with _BG_LOCK:
             _BACKGROUND[key] = got
