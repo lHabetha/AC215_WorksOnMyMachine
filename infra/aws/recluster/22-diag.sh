@@ -4,7 +4,7 @@
 # this prints the VM's state and the tail of the build's own output (out/build-l40.out), plus disk and memory.
 set -uo pipefail
 export AWS_REGION=${AWS_REGION:-us-west-2} AWS_PAGER=""
-STEP=22-diag
+STEP=${STEP:-22-diag}
 SRC=${RC_SRC:-$(cd "$(dirname "$0")/../../.." && pwd)}
 # shellcheck source=lib.sh
 source "$SRC/infra/aws/recluster/lib.sh"
