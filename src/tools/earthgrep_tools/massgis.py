@@ -172,7 +172,7 @@ async def parcel_at(lon: float, lat: float, ctx: ToolContext | None = None) -> l
         "spatialRel": "esriSpatialRelIntersects", "outFields": ",".join(PARCEL_FIELDS), "returnGeometry": "false",
         "resultRecordCount": "10", "f": "json",
     }  # fmt: skip
-    r = await ctx.request("massgis", "GET", PARCELS, params=params, timeout_s=ctx.settings.esri_timeout_s)
+    r = await ctx.request("massgis", "GET", PARCELS, params=params, timeout_s=ctx.settings.massgis_parcel_timeout_s)
     data = r.json()
     if "error" in data:
         raise ToolError("massgis", f"parcels: {str(data['error'])[:300]}")
@@ -201,14 +201,14 @@ async def parcel_by_address(street: str, town: str, ctx: ToolContext | None = No
     """The parcels with this street address in this town (PARCEL_FIELDS plus `lon`/`lat`, the parcel's centroid),
     never owner names. Exact SITE_ADDR first, then addresses that start with it; at most 10."""
     ctx = resolve(ctx)
-    addr, city = site_addr(street), " ".join(town.upper().split())
+    addr, city = site_addr(street), " ".join(town.upper().split())  # CITY is stored upper case (UPPER() is slower)
     for where in (f"SITE_ADDR = {_sql(addr)}", f"SITE_ADDR LIKE {_sql(addr.replace('%', '') + '%')}"):
         params = {
-            "where": f"{where} AND UPPER(CITY) = {_sql(city)}", "outFields": ",".join(PARCEL_FIELDS),
+            "where": f"{where} AND CITY = {_sql(city)}", "outFields": ",".join(PARCEL_FIELDS),
             "returnGeometry": "false", "returnCentroid": "true", "outSR": "4326", "resultRecordCount": "10",
             "f": "json",
         }  # fmt: skip
-        r = await ctx.request("massgis", "GET", PARCELS, params=params, timeout_s=ctx.settings.esri_timeout_s)
+        r = await ctx.request("massgis", "GET", PARCELS, params=params, timeout_s=ctx.settings.massgis_parcel_timeout_s)
         data = r.json()
         if "error" in data:
             raise ToolError("massgis", f"parcels: {str(data['error'])[:300]}")
