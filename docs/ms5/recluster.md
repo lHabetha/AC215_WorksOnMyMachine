@@ -111,16 +111,21 @@ workflow, the MS3 SageMaker pipeline got a second scope (`infra/aws/pipeline/REA
 pipeline `earthgrep-kmeans-americas-europe-40m`, GetData -> ValidateData -> TrainKMeans (k = 65,536) -> Evaluate ->
 QualityGate (held-out mean cosine ≥ 0.95) -> Publish (model registry). Its data is a random sample of the regions the
 world build covers: 300 random AEF 2025 tiles from the Americas and Europe, 3 % of each tile's cells, 10 M cells for
-training. Every job runs on `ml.m5.24xlarge` (quotas approved 26 Nov). Rough cost per run: about $10.
+training. Every job runs on `ml.m5.24xlarge` (quotas approved 26 Nov). Rough cost of the run: about $13–15 (2.3
+instance-hours, list prices).
 
 | | value |
 |---|---|
-| execution | to be filled |
-| started / finished (ET) | |
+| execution | `qblgrxk63o44` |
+| result | **Succeeded**, all 6 steps |
+| started / finished (ET) | 27 Nov, 12:52 AM / about 3:12 AM (sum of the step times) |
+| step times | GetData 753 s, ValidateData 152 s, TrainKMeans 7,126 s, Evaluate 303 s, QualityGate 0 s, Publish 1 s |
 | GetData: tiles with cells, cells | |
 | TrainKMeans: iterations, objective, minutes | |
 | Evaluate: held-out mean cosine, 5th percentile, clusters used | |
 | model package version | |
+
+The rest of the table comes from `infra/aws/pipeline/results.sh qblgrxk63o44` (read only, on the Mac).
 
 ## Results
 

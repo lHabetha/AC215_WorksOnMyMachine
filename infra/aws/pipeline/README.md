@@ -55,7 +55,12 @@ for processing and training, approved 26 Nov).
 
 Measured in a 4-vCPU container (27 Nov): 3 of the 11,307 candidate tiles, 196,041 cells (fetch 11 s); one
 assignment pass of 100,000 cells to 65,536 centroids takes 6.5 s, so one k-means iteration over 10 M cells is about
-11 min on 4 vCPU and roughly 1 min on the 96-vCPU job (rough). Rough cost per run: about $10 (list prices).
+11 min on 4 vCPU and roughly 1 min on the 96-vCPU job (rough).
+
+**First run on AWS:** `qblgrxk63o44` (27 Nov 2026, 12:52 AM ET, `ml.m5.24xlarge`), Succeeded, about 2 h 20 min:
+GetData 753 s, ValidateData 152 s, TrainKMeans 7,126 s (slower than the estimate above), Evaluate 303 s, QualityGate
+and Publish under 1 s each. Rough cost: about $13–15 (list prices). `infra/aws/pipeline/results.sh [execution]` prints
+the run's data, checks, model and evaluation numbers (read only).
 
 ```bash
 infra/aws/pipeline/sdk.sh upsert --scope americas-europe
