@@ -268,6 +268,7 @@ class SearchOut(ToolOut):
     cells_in_scope: int | None = None
     cells_scanned: int | None = None
     seconds: float | None = None
+    slow_storage_mb: float | None = None  # read from S3 for a scope outside the default area (hot/cold tiers)
     changed: str | None = None  # "Changed since round 1: LR on 100 labels"
     method: ChangeMethod | None = None  # a change round: the method that ran (SearchIn.method, `auto` resolved)
     rank: Literal["change", "thing"] | None = None  # a change round: the order of the places

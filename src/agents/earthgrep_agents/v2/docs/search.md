@@ -20,6 +20,13 @@ resolution, in the scope's year. The round and every result are saved with the s
   yours to choose (`method`), and so is the order of the places (`rank`) and any second thing (`was`, `was_not`):
   see "Change searches: which way to ask" below. A result's score is how much it changed, not a similarity.
 
+A scope outside the default area (Canada and Latin America; its scope line ends in "slower: outside the default
+area") is searched the same way, but each round first reads the cells it scans from slower storage (S3). Expect a
+round there to take longer than elsewhere: seconds more for a small scope, up to about a minute for a large one or a
+refine round over many cells. `slow_storage_mb` in the output says how much was read. The wait is normal: do not
+retry the round, shrink the scope or change the resolution because of it. Tell the user once that it takes longer
+(set_scope or set_polygon already said so), not again after every round.
+
 ## Inputs
 
 - `search_id`: the search handle, e.g. `s1`.
