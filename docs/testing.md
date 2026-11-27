@@ -27,7 +27,7 @@ marked `network` and deselected by default. No test needs real data or a real mo
   cluster centres, masked cells, and tiles in two UTM zones, one north-up and one south-up (AEF stores them south-up).
 - The agent tests replay recorded Claude turns (`src/agents/tests/fixtures/`) or a scripted model, with fake tools and a
   fake search service, so the loop, the tools and the stop rules are tested without an API key.
-- Coverage floor **70 %** (`[tool.coverage.report]` in `pyproject.toml`, the MS5 target); 88.9 % on 27 Nov 2026.
+- Coverage floor **70 %** (`[tool.coverage.report]` in `pyproject.toml`, the MS5 target); 90.1 % on 27 Nov 2026.
   Raise the floor, never lower it; `pytest --cov` fails under it.
 
 **Markers** (`[tool.pytest.ini_options]` in `pyproject.toml`):

@@ -4,6 +4,7 @@ floor, pins that keep a running scan's pages, polygon masks on remote layers, an
 The synthetic regions are a few hundred KB, so the tests shrink pages to 4 KiB and chunks to 16 KiB."""
 
 import os
+import sys
 import threading
 import time
 
@@ -71,6 +72,11 @@ def allocated(path):
     return os.stat(path).st_blocks * 512
 
 
+# remote.punch_hole frees blocks with Linux fallocate (the search box and CI); macOS has no fallocate, so there the
+# evicted pages keep their blocks and only the disk-usage asserts are skipped (make ci-local on a Mac, D45).
+HOLES = sys.platform == "linux"
+
+
 def test_eviction_frees_least_recently_used_and_refetches(store, tmp_path):
     cache = MirrorCache(max_bytes=1_500_000)
     m17, b17 = open_layer(store, tmp_path / "mirror", "l40-2017", cache)
@@ -92,7 +98,7 @@ def test_eviction_frees_least_recently_used_and_refetches(store, tmp_path):
     assert got["evicted"] > 0
     assert cache.used <= cache.max_bytes
     assert cache.evicted == got["evicted"]
-    assert allocated(m17.path / "US-AA.bin") < disk  # holes punched
+    assert not HOLES or allocated(m17.path / "US-AA.bin") < disk  # holes punched
     assert not any(st.pins.any() for m in (m17, m18) for st in m.files.values())  # no lease held
 
     # the evicted pages are fetched again, and the scan is still exact
@@ -224,7 +230,7 @@ def test_restart_reuses_the_disk_and_prunes_old_mirrors(store, tmp_path):
     with open(m17.path / "US-BB.bin", "r+b") as f:
         f.write(b"\1" * 200_000)
     MirrorCache().register(Mirror(store, tmp_path / "mirror", "l40-2017", "test-k16-build"))
-    assert allocated(m17.path / "US-BB.bin") < 100_000
+    assert not HOLES or allocated(m17.path / "US-BB.bin") < 100_000
 
     # an old-format mirror (cluster bitmaps, no .format) is deleted; so is an older build
     (m17.path / ".format").unlink()
