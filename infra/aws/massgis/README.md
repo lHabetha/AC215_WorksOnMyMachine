@@ -22,8 +22,8 @@ bash infra/aws/massgis/start.sh
 
 `start.sh` applies the three role-policy changes in `infra/aws/iam.py` (targeted Pulumi: the data box may write
 `massgis/` and read MassGIS's bucket; the search box and the App VMs may read `massgis/`), then starts job 1 only.
-Job 2 waits for the new, smaller search box (Linus, 26 Nov: search moves to it after the recluster; it is started
-there by hand: `EG_BOX=eg-search infra/aws/ops/run.sh infra/aws/massgis/to-nvme.sh`).
+Job 2 runs on the current search box (Linus, 27 Nov), started by hand:
+`EG_BOX=eg-search infra/aws/ops/run.sh infra/aws/massgis/to-nvme.sh` (started 27 Nov 5:42 PM ET).
 
 1. `copy-raw.sh` on the data box: server-side copy MassGIS -> `massgis/raw/`, newest year first; writes
    `massgis/raw/DONE` (files and bytes per set) at the end.
@@ -35,6 +35,16 @@ there by hand: `EG_BOX=eg-search infra/aws/ops/run.sh infra/aws/massgis/to-nvme.
 
 Progress (Mac): `infra/aws/ops/run.sh status copy-raw` (later `EG_BOX=eg-search infra/aws/ops/run.sh status to-nvme`).
 Full logs: `s3://earthgrep-ops-094028239533-usw2/logs/{data,search}/jobs/`.
+
+## How the agent reads the NVMe copy
+
+The search service indexes the zips under `/mnt/index/massgis/raw` (`EARTHGREP_MASSGIS_DIR`,
+`infra/compose/aws-search.yml`; `src/search/earthgrep_search/massgis.py`) in a background thread, every 10 min, and
+reads each JP2 in place through GDAL `/vsizip/` (no unzip, under 1 s per image). `POST /v1/massgis/chip` gives a JPEG
+of a square around a point for one year; `GET /v1/massgis` and `/health` (`massgis`) list the sets and their state.
+The agent's `massgis_look` asks it first and falls back to MassGIS's web tiles on a 404 or an error. The box reads
+the JP2 sets (2025, 2023, 2021, 2019, 2013/14, 2005); the MrSID sets (2008/09, 2001, 1990s) have no GDAL driver
+here and always come from the web tiles. The search box needs a deploy (`infra/aws/search/deploy.sh`) for this.
 
 ## Not done yet
 

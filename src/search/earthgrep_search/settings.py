@@ -82,6 +82,8 @@ class SearchSettings(BaseSettings):
     block_cache_other_disk_gb: float = Field(10.0, ge=0)  # disk over all other layers' readers; 0 = off
     read_threads: int = Field(16, ge=1)  # COG blocks read in parallel
     band_threads: int = Field(64, ge=1)  # band requests in flight over all those blocks (64 bands per block)
+    # MassGIS aerial photos copied to the NVMe (infra/aws/massgis/to-nvme.sh); None = POST /v1/massgis/chip off
+    massgis_dir: Path | None = None
     prefetch_tile_index: bool = False  # load the AEF tile index (75 MB download once) at start-up, not on first use
 
     # X-Internal-Token: SEARCH_INTERNAL_TOKEN (the name every VM's .env uses), required unless explicitly disabled

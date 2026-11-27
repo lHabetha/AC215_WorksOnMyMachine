@@ -22,7 +22,8 @@ Flights: 2025, 2023, 2021, 2019 (15 cm, colour), 2013 (the 2013/14 flight, 30 cm
 ## Outputs
 
 `images`: per image its number (`Image 1`, ...), label, lon/lat, `year`, `flight` (with its months), `m_per_px`,
-`size_m`, or `error` when no image came (outside Massachusetts, no photo). `images_left` in this message (shared with
+`size_m`, `source` (`original`: MassGIS's own file, full quality; `web`: MassGIS's web tiles, for the older years
+and where the original is not on our server yet), or `error` when no image came (outside Massachusetts, no photo). `images_left` in this message (shared with
 `look`). Each image follows the result with a caption.
 
 Status: `ok`, `error` (no image at all).
