@@ -62,6 +62,9 @@ passes:
 | cells | every kept old region has **exactly** the live build's cell count (same tiles, same rule) |
 | objective | k-means mean cosine of the training sample to its centroid ≥ 0.95 and ≥ the live value − 0.01 |
 
+From 27 Nov the gate can take two written tolerances (`gate.py --cells-tol`, `--max-outside-frac`; both 0 by
+default). Run v3 passed with 4 % and 1e-5, see the run log.
+
 Recall@50 of the verify regions (US-MA, US-RI, NL, EE, SI) is reported but not gated. Small regions miss on a scan
 fraction by design and pass with the service's cell floor (`docs/ms2/index-build.md`).
 
@@ -85,6 +88,7 @@ All times are Boston time (ET).
 
 | 10:34 PM | The v3 index is finished (`2025-v3/DONE`): 581 regions, 27.695 B cells at 40 m, k-means objective 0.96915 (live: 0.96896). The 41 added regions have 617 M cells. |
 | after 10:34 PM | **The v3 gate fails** on two checks. `cells`: 25 of the 540 kept regions differ from the live count, most by less than 0.2 %, the largest HU-NO (−1.63 %), HU-GS (−0.76 %) and AT-6 (−0.15 %). They are border regions in Hungary, Austria, Czechia, Germany (DE-RP), France (FR-GES), Belgium, Italy (IT-FVG) and Poland. `regions`: 1 of 116,200 sampled cells lies outside its polygon (FI-11, 61.59851 N 22.69126 E [verify]). Likely cause: the region outlines in `osm/regions.parquet` (27 Oct) are slightly different from the file the live build used, so a few border cells change sides. Step 32 (store) waits for `GATE_PASSED` and has not started. |
+| 27 Nov, 12:00 AM | **Decision (Linus):** accept run v3 with a written tolerance. Step 25 re-runs the same gate with two limits: each kept region may differ from its live cell count by at most 4 %, and at most 1 in 100,000 sampled cells may lie outside its polygon. Everything else stays exact. Reason: a border region that really went wrong would be far more than 4 % off; 0.2–1.6 % is the normal effect of slightly moved outlines. The reports of the exact gate stay next to the new ones (`gate-l40.md`, `gate-l40-tol.md`). A pass writes `GATE_PASSED`, and step 32 (store) starts within 5 minutes. |
 
 Log excerpt, step 22 (5:37 PM):
 
