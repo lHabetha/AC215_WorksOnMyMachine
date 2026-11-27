@@ -1,12 +1,17 @@
 """Quality gate of a recluster index build (step 15). Standard library only, so it runs on the data box's python3.
 
     python3 gate.py NEW_MANIFEST NEW_VERIFY LIVE_MANIFEST OUT_DIR [--dropped RO GR] [--min-objective 0.95]
+        [--cells-tol 0.02] [--max-outside-frac 1e-5]
 
 Passes when all of these hold (each check is listed in gate.json with its numbers):
   structure   every region file's offsets tile the .bin (verify), sha256 of every file equals the manifest
   source      the sampled cells are byte-identical to the AEF COGs (verify)
-  regions     the sampled cells lie inside their region polygon (verify)
-  cells       every old region that is kept has exactly as many cells as in the live build (same tiles, same rule)
+  regions     the sampled cells lie inside their region polygon (verify); with --max-outside-frac, at most that
+              share of the sampled cells may lie outside
+  cells       every old region that is kept has exactly as many cells as in the live build (same tiles, same rule);
+              with --cells-tol, each kept region may differ by at most that share of its live count
+Both tolerances default to 0 (exact). They were added on 27 Nov 2026 after run v3 failed on border cells: the region
+outlines in osm/regions.parquet differ slightly from the file the live build used (docs/ms5/recluster.md).
   objective   k-means mean cosine of the sample to its centroid >= --min-objective and >= live objective - 0.01
 Recall@50 of the verify regions is reported, not gated: small regions fail on a scan fraction by design and pass
 with the service's cell floor (docs/ms2/index-build.md).
@@ -32,6 +37,8 @@ def main() -> int:
     ap.add_argument("out", type=Path)
     ap.add_argument("--dropped", nargs="*", default=["RO", "GR"])
     ap.add_argument("--min-objective", type=float, default=0.95)
+    ap.add_argument("--cells-tol", type=float, default=0.0, help="max relative cell difference per kept region")
+    ap.add_argument("--max-outside-frac", type=float, default=0.0, help="max share of sampled cells outside polygon")
     a = ap.parse_args()
     new, ver, live = (json.loads(p.read_text()) for p in (a.new_manifest, a.new_verify, a.live_manifest))
     checks: dict[str, dict] = {}
@@ -49,10 +56,12 @@ def main() -> int:
         "identical": sum(bool(c.get("ok")) for c in src),
     }
     reg = ver.get("region_check", {})
+    outside, checked = reg.get("outside_polygon"), reg.get("checked") or 0
     checks["regions"] = {
-        "ok": bool(reg) and reg.get("outside_polygon", 1) == 0,
-        "checked": reg.get("checked"),
-        "outside_polygon": reg.get("outside_polygon"),
+        "ok": bool(reg) and outside is not None and outside <= a.max_outside_frac * checked,
+        "checked": checked,
+        "outside_polygon": outside,
+        "max_outside_frac": a.max_outside_frac,
     }
 
     kept = {r: e for r, e in live["regions"].items() if r.split("-", 1)[0] not in set(a.dropped)}
@@ -61,10 +70,19 @@ def main() -> int:
         for r, e in kept.items()
         if new["regions"].get(r, {}).get("cells") != e["cells"]
     }
+
+    def rel(live_n: int, new_n: int | None) -> float:
+        return 1.0 if new_n is None else abs(new_n - live_n) / max(live_n, 1)
+
+    beyond = {r: v for r, v in differ.items() if rel(*v) > a.cells_tol}
     added = sorted(set(new["regions"]) - set(live["regions"]))
     checks["cells"] = {
-        "ok": not differ,
+        "ok": not beyond,
         "kept_regions": len(kept),
+        "cells_tol": a.cells_tol,
+        "beyond_tol_count": len(beyond),
+        "beyond_tol": dict(list(beyond.items())[:20]),
+        "max_rel_diff": round(max((rel(*v) for v in differ.values()), default=0.0), 6),
         "differ": dict(list(differ.items())[:20]),
         "differ_count": len(differ),
         "added_regions": len(added),
