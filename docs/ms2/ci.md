@@ -7,6 +7,9 @@ on every pull request and on every push to `main` and `milestone*`. Deploys to t
 
 ## Since 4 Nov 2026: CI on a minutes budget
 
+> **Current state:** [`docs/testing.md`](../testing.md) (since 27 Nov 2026, D45: drafts get no CI, `make ci-local`
+> mirrors the per-PR job). This section and the ones below are the record as of 4 Nov and MS2.
+
 The MS2 layout below cost about 33 billed minutes per run (18 jobs, each rounded up to the minute) and ran twice per
 PR (on the PR and again on the merge to `main`). GitHub Free gives this private repo 2,000 minutes a month, which that
 spent in a few days. CI is now four workflows (decision D34 in `docs/decisions.md`):

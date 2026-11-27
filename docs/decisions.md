@@ -655,3 +655,21 @@ MassGIS aerial years kept in our own S3 (never deleted there).
   the search box NVMe gets a copy only after the recluster frees room (`to-nvme.sh`, not started). A `massgis`
   database on the data box (parcels, assessor, building outlines) is a later step.
 - **Rejected:** a per-message agent switch; copying MassGIS onto the search box now (587 GB free, live index there).
+
+## D45. CI: no runs on draft PRs, a local mirror of CI, an optional self-hosted runner [decision, 27 Nov 2026 (proposed by Anthony after Linus asked for cheap CI; draft PR)]
+
+Amends D34. [fact] From the Actions history: the MS2 layout used ~9,200 billed minutes from 20 Oct to 4 Nov (4,260 on
+30 Oct); 1–4 Nov used 2,097 of the 2,000 free minutes, so every job from 5 Nov on was refused. The D34 layout went
+live on 4 Nov and has not run a month yet; [calc] at the 5–27 Nov push pace it costs ~1,100–1,500 minutes a month.
+Agent sessions push often, and every push to a PR was a run.
+- **Draft PRs run no workflow** (`ci.yml`, `docs.yml`, `frontend.yml`; `full.yml` and `monitoring.yml` already
+  skipped drafts). Marking a PR ready for review runs everything once; later pushes run again.
+- **`make ci-local`** runs what `ci.yml` runs (lock, ruff, ty, API contract, gitleaks over the branch's commits, tests
+  with the coverage floor); `make ci-frontend` what `frontend.yml` runs. Without Docker, oasdiff and gitleaks are
+  skipped with a printed warning. The pre-commit ruff format hook covers Markdown too, as `docs.yml` checks it.
+- **Runner switch, off by default:** `ci.yml`, `docs.yml` and `frontend.yml` run on `vars.CI_RUNS_ON`, unset =
+  `ubuntu-latest`. Setting it to a self-hosted runner's label moves them off GitHub's minutes; no runner exists yet,
+  and where one would run (a machine without production credentials) is Linus's call.
+- [open] Make the repo public (unmetered standard runners) or GitHub Pro via the Student Developer Pack (3,000
+  minutes): both are decisions for the repo owner. Details in [`testing.md`](testing.md).
+- Trade-off: a draft can drift red without anyone seeing it until it is marked ready.
