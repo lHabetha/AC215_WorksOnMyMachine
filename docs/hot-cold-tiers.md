@@ -38,6 +38,10 @@ All S3 reads share one cache on the NVMe (`EARTHGREP_MIRROR_MAX_GB`, 200 GB, lea
 
 ## Switching to the 2025 recluster (one deploy plus a copy)
 
+Since 27 Nov 2026 one command does steps 2–4 below: `infra/aws/search/deploy.sh switch` (deploys origin/main, then
+runs `vm/switch.sh` on the box as the unit `eg-switch` for a few hours; `deploy.sh status` shows its log). The run
+uses `history/recluster/2025-v3/` and `store-2025-v3/` (run v3, `docs/ms5/recluster.md`).
+
 1. Put the new prefixes into `sources.env`:
    `EARTHGREP_INDEX_PREFIXES="history/recluster/2025-v1/index index history/recluster/supp/index"` and
    `EARTHGREP_HISTORY_STORE_KEY=history/recluster/store-2025-v1/store`. Update the agent's region files

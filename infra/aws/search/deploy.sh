@@ -3,6 +3,8 @@
 #   infra/aws/search/deploy.sh [ref]   check out ref (default: origin/main, resolved here) on the box, build, up
 #   infra/aws/search/deploy.sh status  deployed commit, containers, /health through the gate, index state
 #   infra/aws/search/deploy.sh history install/start history-sync.service: the change store S3 -> /mnt/index/history
+#   infra/aws/search/deploy.sh switch  deploy origin/main, then switch to the builds in sources.env (vm/switch.sh, runs
+#                                      on the box for hours as unit eg-switch; `status` shows its log)
 # The on-box script (vm/deploy-search.sh) is sent with the command, so the box needs nothing pre-installed.
 # Needs `aws login --profile earthgrep-mgmt` (or AWS_PROFILE). Never prints secrets.
 set -euo pipefail
@@ -33,11 +35,19 @@ case ${1:-origin/main} in
       ls /mnt/index; cat /mnt/index/READY 2>/dev/null || echo "index: not ready";
       echo "history: $(readlink /mnt/index/history/current 2>/dev/null || echo none) ($(systemctl is-active history-sync 2>/dev/null))";
       journalctl -u history-sync --no-pager -n 3 -o cat 2>/dev/null; df -h /mnt/index | tail -1;
+      [ -f /var/log/eg-switch.log ] && { echo "switch ($(systemctl is-active eg-switch 2>/dev/null)):"; tail -n 8 /var/log/eg-switch.log; };
       set -a; . /opt/earthgrep/search/repo/.env; curl -fsS -H "X-Internal-Token: $SEARCH_INTERNAL_TOKEN" "http://$SEARCH_IP:9200/health"'
     ;;
   history)
     script=$(base64 <vm/history-sync.sh | tr -d '\n')
     run "history sync" "echo $script | base64 -d >/opt/earthgrep/bin/history-sync.sh && chmod 755 /opt/earthgrep/bin/history-sync.sh && /opt/earthgrep/bin/history-sync.sh"
+    ;;
+  switch)
+    ./deploy.sh origin/main   # (cwd is infra/aws/search)
+    script=$(base64 <vm/switch.sh | tr -d '\n')
+    run "search switch" "echo $script | base64 -d >/opt/earthgrep/bin/switch.sh && chmod 755 /opt/earthgrep/bin/switch.sh &&
+      if systemctl is-active -q eg-switch; then echo 'a switch is already running'; else
+      systemd-run --unit=eg-switch --collect /opt/earthgrep/bin/switch.sh && echo 'switch started (unit eg-switch)'; fi"
     ;;
   *)
     git fetch -q origin main
