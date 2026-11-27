@@ -128,7 +128,7 @@ instance-hours, list prices).
 | TrainKMeans | k = 65,536 on 10 M sampled cells; stopped after 8 iterations (tolerance 1e-4) at objective 0.9827; 117 min |
 | Evaluate (held-out cells) | mean cosine **0.9822** (gate ≥ 0.95), median 0.9882, 5th percentile 0.9443, 99.4 % above 0.9; 99.96 % of clusters used, largest cluster 0.01 % of cells |
 | model package | version 1 of `earthgrep-kmeans-americas-europe-40m`, Approved, 27 Nov 3:11 AM ET |
-| W&B | not logged (`wandb_url` is empty: no W&B key reached the training job); the iterations are in CloudWatch |
+| W&B | not used for this run (Linus, 27 Nov: no W&B logging needed); the iterations are in CloudWatch |
 
 Numbers from `infra/aws/pipeline/results.sh qblgrxk63o44` (read only, on the Mac). For comparison: the live world
 build's k-means objective is 0.969 on its own training sample (all cells, all regions). The sample scores higher
@@ -190,9 +190,18 @@ account's credits). The rest of the recluster in November (index v3, store v3, i
 data) is roughly $350, and the normal running cost for the last 4 days is roughly $300, so November ends near
 $3,000–3,150 (rough).
 
-## Screenshots to take
+## Screenshots
 
-`docs/ms5/screenshots/`: EC2 console with the build VMs, the S3 prefixes, CloudWatch CPU of the build VM, the gate
-table, and the search on dev before and after the switch for a new country (for example solar farms in Estonia).
+In `docs/ms5/screenshots/`. They are rendered from the run outputs (step logs, gate.json, results.sh). They are not
+AWS console captures: the cloud threads have no console login.
+
+| file | shows |
+|---|---|
+| `sagemaker-run.png` | the SageMaker run `qblgrxk63o44`: 6 steps with times, the 9 data checks, the evaluation |
+| `quality-gate.png` | the exact gate (failed) next to the gate with the written tolerance (passed), both layers |
+| `timeline.png` | the run from v1 to the switch, with each failure and its fix |
+
+Still to add after the switch: dev with a search in a new country (Estonia) and a change search. Console captures
+(SageMaker pipeline graph, EC2 build VMs, S3 prefixes) need someone with a console login.
 
 The AlphaEarth Foundations Satellite Embedding dataset is produced by Google and Google DeepMind. (CC-BY 4.0)
