@@ -482,6 +482,7 @@ async def change_scan(
     stats = ScanStats(
         layer=st.layer_to, mode="exact" if st.exact else "clusters", regions=st.regions,
         cells_scanned=st.cells_scanned, clusters_probed=0, ms=st.ms, build_id=str(getattr(st, "build_ids", [""])[0]),
+        s3_bytes=int(getattr(st, "s3_bytes", 0) or 0),  # hot/cold tiers: change-store rows read from S3
     )  # fmt: skip
     info = ChangeInfo(
         direction=direction, method=how, rank=use_rank, method_asked=method, rank_asked=rank, line_from=line_from,
@@ -841,12 +842,15 @@ class SearchTool:
         labelled = sum(it.check_score is not None for it in items)
         secs = round(time.monotonic() - t0, 2)
         ch = scan.change
+        # hot/cold tiers: what the search box read from S3 for the scope's cold regions (extra stats fields)
+        s3 = int(getattr(scan.stats, "s3_bytes", 0) or 0)
+        slow_mb = round(s3 / 1e6, 1) if s3 else None
         out = SearchOut(
             status=ToolStatus.ok,
             next=round_next(n, len(items), labelled, search.potential_results, ch),
             budget=await ctx.budget(), warnings=scan.warnings, search_id=search.handle, round=n, type=inp.type,
             results=len(items), already_labelled=labelled, cells_in_scope=scan.stats.cells_in_scope,
-            cells_scanned=scan.stats.cells_scanned, seconds=secs, changed=changed,
+            cells_scanned=scan.stats.cells_scanned, seconds=secs, slow_storage_mb=slow_mb, changed=changed,
             method=ch.method if ch else None, rank=ch.rank if ch else None,
             examples_used=len(used) if ch else None, examples_both_years=ch.examples_both if ch else None,
             top=[
@@ -865,5 +869,6 @@ class SearchTool:
         summary = (
             f"{search.handle} round {n} ({kind}): {len(items)} places, {labelled} already labelled, "
             f"{(scan.stats.cells_scanned or 0) / 1e6:.1f} M cells in {secs:.1f} s"
+            + (f" ({slow_mb:,.0f} MB from slower storage)" if slow_mb else "")
         )
         return ToolResult(output=out, summary=summary, search_id=search.id)

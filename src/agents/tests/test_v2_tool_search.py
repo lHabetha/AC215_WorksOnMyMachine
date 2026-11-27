@@ -628,3 +628,25 @@ async def test_was_not_refusals() -> None:
     assert bad.status is ToolStatus.error  # the same as was
     bad = _out(await SearchTool().run(ctx, SearchIn(search_id="s2", type=SearchType.initial, was_not=["s3"])))
     assert bad.status is ToolStatus.refused
+
+
+async def test_a_round_over_slower_storage_says_how_much_it_read() -> None:
+    """Hot/cold tiers: the search box's s3_bytes (an extra stats field) shows in the output and the summary."""
+
+    class ColdSearch(FakeSearch):
+        async def search(self, req: SearchV2Request) -> SearchV2Response:
+            resp = await super().search(req)
+            return SearchV2Response(sites=resp.sites, stats=resp.stats.model_copy(update={"s3_bytes": 447_414_272}))
+
+    ctx = await make_context()
+    ctx.search = ColdSearch()
+    await seed_search(ctx)
+    res = await SearchTool().run(ctx, SearchIn(search_id="s1", type=SearchType.initial))
+    assert _out(res).slow_storage_mb == 447.4
+    assert res.summary.endswith("(447 MB from slower storage)")
+
+    ctx = await make_context()  # the default area: nothing read from S3, nothing said
+    await seed_search(ctx)
+    res = await SearchTool().run(ctx, SearchIn(search_id="s1", type=SearchType.initial))
+    assert _out(res).slow_storage_mb is None
+    assert "slower storage" not in res.summary
