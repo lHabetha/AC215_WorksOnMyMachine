@@ -1,13 +1,13 @@
 """Region alias table (v2 P22): region words -> index regions, named groups, cell estimates.
 
-set_scope's first strategy: countries, states and the other index regions (590 in 43 countries), the contiguous US,
+set_scope's first strategy: countries, states and the other index regions (581 in 49 countries), the contiguous US,
 "everywhere" and named groups such as "New England" resolve here in well under 50 ms, with no polygon. Anything else
 (a county, a city, national parks) is `unknown`: set_scope answers needs_polygon and the agent calls set_polygon.
 
 - Names come from data/region_aliases.json (built by aliases_build.py from Wikidata, CC0): every region's own name,
   its Wikidata labels in English and the country's languages, ISO 3166-2 style ids ("US-MA", "DE-BY"), bare US state
   codes ("MA"), and ISO2/ISO3 country codes where no US state has the same code ("DE" is Delaware, as in states.py).
-- A country of the world outside our 43 ("Kenya") or another continent resolves to `outside`.
+- A country of the world outside our 49 ("Kenya") or another continent resolves to `outside`.
 - Several different matches ("Georgia": the US state or the country; "Córdoba": Argentina or Colombia) resolve to
   `ambiguous` with the options, so the agent asks. A country beats its own subdivisions of the same name ("Mexico").
 - Cell estimates: the region's land area (geodesic, from the shoreline-clipped outlines) / the cell's area. Checked
@@ -31,8 +31,8 @@ log = get_logger("tools.aliases")
 DATA = Path(__file__).parent / "data" / "region_aliases.json"
 ALL = "ALL"  # the search service's id for every region
 OTHER_CONTINENTS = ("africa", "asia", "oceania", "antarctica", "middle east", "australia and oceania")
-EUROPE = ["AT", "BE", "CH", "CZ", "DE", "DK", "ES", "FI", "FR", "GB", "GR", "HU", "IE", "IT", "NL", "NO", "PL", "PT",
-          "RO", "SE"]  # fmt: skip
+EUROPE = ["AT", "BE", "CH", "CZ", "DE", "DK", "EE", "ES", "FI", "FR", "GB", "HU", "IE", "IS", "IT", "LT", "LU", "LV",
+          "NL", "NO", "PL", "PT", "SE", "SI", "SK", "UA"]  # fmt: skip
 CENTRAL_AMERICA = ["BZ", "CR", "GT", "HN", "NI", "PA", "SV"]
 SOUTH_AMERICA = ["AR", "BO", "BR", "CL", "CO", "EC", "GF", "GY", "PE", "PY", "SR", "UY", "VE"]
 CONUS = "conus"  # marker member: the 48 contiguous states + DC
@@ -54,8 +54,9 @@ class Group(BaseModel):
 # fmt: off
 GROUPS: list[Group] = [
     Group(name="Everywhere", aliases=["all", "anywhere", "the world", "world", "worldwide", "globally", "earth",
-          "all countries", "all 43 countries"], members=[ALL], missing=["Africa", "Asia", "Oceania", "most of Europe's "
-          "smaller countries"], note="our index covers 43 countries in the Americas and Europe"),
+          "all countries", "all 49 countries"], members=[ALL], missing=["Africa", "Asia", "Oceania", "the Balkans, "
+          "Romania, Greece and some other European countries"], note="our index covers 49 countries in the Americas "
+          "and Europe"),
     Group(name="Contiguous US", aliases=["conus", "lower 48", "the lower 48", "contiguous united states",
           "continental us", "continental united states", "mainland us", "lower 48 states"],
           members=[CONUS]),
@@ -95,18 +96,17 @@ GROUPS: list[Group] = [
     Group(name="Southern Cone", members=["AR", "CL", "UY"]),
     Group(name="The Guianas", aliases=["guianas"], members=["GY", "SR", "GF"]),
     Group(name="Europe", aliases=["european countries"], members=EUROPE,
-          missing=["Luxembourg", "Slovakia", "Slovenia", "Croatia", "the Baltic states", "Iceland", "Bulgaria",
-                   "the western Balkans", "Ukraine", "Belarus", "Moldova", "Malta", "Cyprus"]),
-    Group(name="Benelux", members=["BE", "NL"], missing=["Luxembourg"]),
+          missing=["Romania", "Greece", "Croatia", "Bulgaria", "the western Balkans", "Belarus", "Moldova", "Malta",
+                   "Cyprus"]),
+    Group(name="Benelux", members=["BE", "NL", "LU"]),
     Group(name="Scandinavia", members=["DK", "NO", "SE"]),
-    Group(name="Nordic countries", aliases=["nordics", "the nordics"], members=["DK", "FI", "NO", "SE"],
-          missing=["Iceland"]),
+    Group(name="Nordic countries", aliases=["nordics", "the nordics"], members=["DK", "FI", "IS", "NO", "SE"]),
     Group(name="DACH", aliases=["german-speaking countries"], members=["DE", "AT", "CH"]),
     Group(name="Iberian Peninsula", aliases=["iberia"], members=["ES", "PT"], missing=["Andorra"]),
     Group(name="British Isles", members=["GB", "IE"]),
     Group(name="Great Britain", members=["GB-ENG", "GB-SCT", "GB-WLS"]),
-    Group(name="Visegrad countries", aliases=["visegrad group", "v4"], members=["CZ", "HU", "PL"],
-          missing=["Slovakia"]),
+    Group(name="Visegrad countries", aliases=["visegrad group", "v4"], members=["CZ", "HU", "PL", "SK"]),
+    Group(name="Baltic states", aliases=["baltics", "the baltics", "baltic countries"], members=["EE", "LV", "LT"]),
 ]
 # fmt: on
 # Names that mean more than one region where only the user knows which (code finds the rest itself).
@@ -168,7 +168,7 @@ def conus_ids() -> list[str]:
 def region_name(rid: str) -> str:
     """English name: a country's ("Germany") or the region's ("Bavaria")."""
     if rid == ALL:
-        return "all 43 countries"
+        return "all 49 countries"
     return COUNTRY_NAMES.get(rid) or _data()[0][rid].label
 
 

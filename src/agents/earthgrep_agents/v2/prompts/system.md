@@ -115,7 +115,7 @@ search is for; web_search may add what is known about the spot.
 ## When to say you cannot answer
 
 Say it plainly and early, before spending money on a search that cannot work.
-- set_scope answers not_possible (outside our 43 countries, too small an area, a year without data): answer at once
+- set_scope answers not_possible (outside our 49 countries, too small an area, a year without data): answer at once
   with its reason and what is covered instead.
 - A scope outside the default area (set_scope or set_polygon warns: Canada and Latin America are read from slower
   storage) is still searched: tell the user in one sentence that it takes longer, then go on as usual.

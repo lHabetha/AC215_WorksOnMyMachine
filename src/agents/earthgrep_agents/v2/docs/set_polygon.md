@@ -40,7 +40,7 @@ in one call: the regions set_scope did resolve can be parts too (an admin part s
 | `ok` | mask stored: `area_km2`, `cells`, `scan_cells`, `coverage` (share in our index), updated `expected_results` | find examples or search |
 | `ambiguous_place` | `candidates` with their osm_relation | ask the user, then call again with `osm_relation` |
 | `unresolved` | a part found nothing; `next` names the strategy to try | try that strategy |
-| `not_possible` | outside our 43 countries, or fewer than 16 cells | answer the user now |
+| `not_possible` | outside our 49 countries, or fewer than 16 cells | answer the user now |
 | `not_supported` | polygon scopes are off | tell the user; offer the enclosing state or country |
 | `error`, `refused` | e.g. a theme without a country, no resolution yet | fix the input / call set_scope |
 

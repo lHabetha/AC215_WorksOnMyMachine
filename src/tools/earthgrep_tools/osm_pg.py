@@ -4,7 +4,7 @@ Selected with EARTHGREP_OSM_BACKEND=postgis and EARTHGREP_OSM_DSN (role osm_read
 falls back to Overpass on PostgisUnavailable. Same inputs and OsmFindResult as the Overpass backend:
 
 - Tables (infra/geo/earthgrep-osm.lua): osm_polygons (closed ways that are areas, multipolygon/boundary relations;
-  area_m2), osm_lines (other tagged ways), osm_points (tagged nodes); all tags as jsonb; regions (the index's 590
+  area_m2), osm_lines (other tagged ways), osm_points (tagged nodes); all tags as jsonb; regions (the index's 581
   regions, infra/aws/osm/regions.sql; a whole country = any of its regions).
 - Tag filters (osm.parse_conditions) become SQL: k=v -> tags @> '{"k": "v"}' (GIN jsonb_path_ops); k -> tags ? 'k';
   k=a|b -> either containment; k~re -> tags ? 'k' AND tags->>'k' ~ re; k!=v and k!~re also match objects without

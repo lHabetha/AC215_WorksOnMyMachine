@@ -282,7 +282,7 @@ class SetPolygonTool:
                               reply_now=True, search_possible=False, reason_code=CantAnswerReason.too_few_cells,
                               reason=reason, cells=0, area_km2=f.full_area_km2)  # fmt: skip
         if f.area_km2 <= 0:
-            reason = f"{inp.label} lies outside the area I can search (43 countries in the Americas and Europe)."
+            reason = f"{inp.label} lies outside the area I can search (49 countries in the Americas and Europe)."
             await self._save(ctx, search, inp, f, 0, None, CantAnswerReason.outside_coverage, reason)
             return await done(ToolStatus.not_possible, "Answer the user now with the reason; do not search.",
                               reply_now=True, search_possible=False, reason_code=CantAnswerReason.outside_coverage,

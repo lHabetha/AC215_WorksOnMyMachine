@@ -215,7 +215,7 @@ async def test_many_terms_and_big_groups_work() -> None:
     assert out.status is ToolStatus.ok
     assert "US" in out.regions
     assert "DE" in out.regions
-    assert len(out.regions) == 21  # whole countries stay country codes
+    assert len(out.regions) == 27  # US + 26 European countries; whole countries stay country codes
 
 
 async def test_us_and_europe_scope_searches_end_to_end() -> None:
@@ -231,7 +231,7 @@ async def test_us_and_europe_scope_searches_end_to_end() -> None:
     out = await SearchTool().run(ctx, SearchIn(search_id="s1", type=SearchType.initial))
     assert out.output.status is ToolStatus.ok
     req = ctx.search.calls[-1][1]  # type: ignore[attr-defined]
-    assert len(req.regions) == 21
+    assert len(req.regions) == 27
 
 
 async def test_whole_regions_carry_an_outline_for_the_map_only() -> None:

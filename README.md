@@ -37,7 +37,7 @@ to be added. The W&B project is on CoreWeave (Forge); ask us for access. Without
 ### What changed since MS2 (20 Oct 2026)
 
 - Cloud: GCP to AWS (`us-west-2`). All infrastructure is in Pulumi. GCP was deleted on 26 Oct.
-- Coverage: from the contiguous US in 2024 to 43 countries (590 regions) and 9 years (2017 to 2025).
+- Coverage: from the contiguous US in 2024 to 49 countries (581 regions, after the November 2026 recluster) and 9 years (2017 to 2025).
 - Agent v2: a chat with follow-up questions, refinement with logistic regression on checked places, polygon
   scopes, result tiers and file downloads.
 - Years and change: search in older years, and change search ("built since 2018") from a 4.39 TB change store.

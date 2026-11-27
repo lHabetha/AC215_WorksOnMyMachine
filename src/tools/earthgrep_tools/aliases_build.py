@@ -4,7 +4,7 @@
 
 Per index region: Wikidata id, English labels and alt labels, labels in the country's own languages, and the land
 area of its outline (geodesic, from data/regions.geojson.gz), which gives the cell estimates. Per country of the
-world: ISO2/ISO3, Wikidata id and English names, so a country outside our 43 is recognised as outside coverage.
+world: ISO2/ISO3, Wikidata id and English names, so a country outside our 49 is recognised as outside coverage.
 Regions are matched by ISO 3166-2 (P300) first, then by name inside the country; MATCH below fixes the rest.
 Wikidata is CC0. Run once when the regions change; the output is committed.
 """
@@ -27,9 +27,10 @@ OUT = Path(__file__).parent / "data" / "region_aliases.json"
 SPARQL = "https://query.wikidata.org/sparql"
 # Official languages whose labels count as names (Greek script folds to nothing in ASCII, so el is left out).
 LANGS = {"BE": "nl fr de", "BZ": "en es", "CA": "en fr", "CH": "de fr it", "CZ": "cs", "DK": "da", "FI": "fi sv",
-         "GB": "en cy", "HU": "hu", "IE": "en ga", "NL": "nl", "NO": "nb nn no", "PL": "pl", "RO": "ro", "SE": "sv",
+         "GB": "en cy", "HU": "hu", "IE": "en ga", "NL": "nl", "NO": "nb nn no", "PL": "pl", "SE": "sv",
+         "EE": "et", "IS": "is", "LT": "lt", "LU": "lb fr de", "LV": "lv", "SI": "sl", "SK": "sk", "UA": "uk",
          "SR": "nl", "AT": "de", "DE": "de", "FR": "fr", "GF": "fr", "IT": "it", "BR": "pt", "PT": "pt",
-         "ES": "es ca eu gl", "GR": "en", "GY": "en", "US": "en"}  # fmt: skip
+         "ES": "es ca eu gl", "GY": "en", "US": "en"}  # fmt: skip
 # Regions the automatic match misses or gets twice (checked by hand on 29 Oct 2026); None = no Wikidata item.
 MATCH = {"BE-BrusselsHoofdstedelijk": "Q240", "BE-WallonneGewest": "Q231", "BE-VlaamsGewest": "Q9337",
          "CL-Regia3NDeAysanDelGralIba": "Q2181", "CL-Regia3NDeMagallanesYAnta": "Q2189",
@@ -139,6 +140,8 @@ def build(raw: dict[str, list[dict[str, str]]], out: Path = OUT, only: set[str] 
         )  # fmt: skip
     countries: dict[str, dict[str, Any]] = {}
     for row in raw["countries"]:
+        if not (len(row["iso"]) == 2 and row["iso"].isalpha() and row["iso"].isupper()):
+            continue  # Wikidata sometimes carries a subdivision code in P297 (Wales: "GB-WLS", seen 26 Nov 2026)
         c = countries.setdefault(row["iso"], {"iso3": row.get("iso3"), "wikidata": row["c"].rsplit("/", 1)[1],
                                               "label": None, "names": set()})  # fmt: skip
         c["names"].add(row["name"])

@@ -6,8 +6,8 @@ from earthgrep_tools.osm import resolve_area
 
 def test_regions_match_the_index_files():
     rs = regions()
-    assert len(rs) == 590  # the world build: 43 countries (infra data inventory, 27 Oct 2026)
-    assert len({r.country for r in rs}) == 43
+    assert len(rs) == 581  # the 2025 recluster (Nov 2026): 49 countries, Romania and Greece dropped, 8 added
+    assert len({r.country for r in rs}) == 49
     assert all(r.searchable for r in rs)
     conus = [r.id for r in rs if r.conus]
     assert len(conus) == 49  # 48 contiguous + DC

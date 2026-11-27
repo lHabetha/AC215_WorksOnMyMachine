@@ -167,7 +167,7 @@ class FinalKind(StrEnum):
 
 
 class CantAnswerReason(StrEnum):
-    outside_coverage = "outside_coverage"  # outside our 43 countries / index regions
+    outside_coverage = "outside_coverage"  # outside our 49 countries / index regions
     too_few_cells = "too_few_cells"  # scope < MIN_SCOPE_CELLS
     not_visible = "not_visible"  # cannot be seen in yearly 10 m embeddings
     change_over_time = "change_over_time"  # no longer answered (change scopes exist); kept for old rows
