@@ -127,3 +127,47 @@ def test_train_then_evaluate(tmp_path):
     ev = json.loads((tmp_path / "e" / "evaluation.json").read_text())
     assert ev["mean_cosine"] > 0.9
     assert ev["holdout_cells"] == 5_000
+
+
+def test_scope_sample_picks_tiles_inside_the_boxes():
+    idx = {
+        "path": np.array([f"{fetch.MIRROR}tge-labs/aef/v1/annual/2025/x/{i}.tiff" for i in range(4)]),
+        "year": np.array([2025, 2025, 2025, 2024]),
+        "utm_zone": np.array(["18N", "32N", "50N", "18N"]),
+        "wgs84_west": np.array([-75.0, 9.0, 116.0, -75.0]),  # New York, Germany, China (outside), New York 2024
+        "wgs84_south": np.array([40.0, 50.0, 39.0, 40.0]),
+        "wgs84_east": np.array([-74.0, 10.0, 117.0, -74.0]),
+        "wgs84_north": np.array([41.0, 51.0, 40.0, 41.0]),
+    }
+    tiles, candidates = fetch.select_scope_tiles(idx, 2025, "americas-europe", 10, seed=0)
+    assert candidates == 2
+    assert sorted(t["zone"] for t in tiles) == ["18N", "32N"]
+    one, _ = fetch.select_scope_tiles(idx, 2025, "americas-europe", 1, seed=0)
+    assert len(one) == 1
+
+
+def test_validate_sample_checks_tiles_not_coverage(tmp_path):
+    d = tmp_path / "data"
+    write_data(d, 20_000, 10_000)
+    meta = json.loads((d / "meta.json").read_text())
+    meta |= {"scope": "americas-europe", "region": "americas-europe-sample"}
+    meta |= {"tiles_selected": 10, "tiles_with_cells": 9}
+    (d / "meta.json").write_text(json.dumps(meta))
+    validate.main(["--data", str(d), "--out", str(tmp_path / "v"), "--min-cells", "10000"])
+    report = json.loads((tmp_path / "v" / "validation.json").read_text())
+    assert report["passed"]
+    assert "covers_the_netherlands" not in report["checks"]
+    meta["tiles_with_cells"] = 3
+    (d / "meta.json").write_text(json.dumps(meta))
+    with pytest.raises(SystemExit):
+        validate.main(["--data", str(d), "--out", str(tmp_path / "v"), "--min-cells", "10000"])
+
+
+def test_nearest_in_parallel_chunks_matches_brute_force(monkeypatch):
+    monkeypatch.setattr(aefio, "SCORES", 300 * 37)  # 300-row chunks: many chunks, run on a thread pool
+    x = aefio.unit_rows(fake_cells(5000))
+    c = x[:37]
+    idx, cos = aefio.nearest(x, c)
+    full = x @ c.T
+    assert np.array_equal(idx, full.argmax(1))
+    assert np.allclose(cos, full.max(1), atol=1e-6)

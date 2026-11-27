@@ -42,6 +42,30 @@ run data under `earthgrep-kmeans-nl-40m/<run>/`, deleted after 30 days); logs in
 `/aws/sagemaker/ProcessingJobs` and `/aws/sagemaker/TrainingJobs`; W&B project `earthgrep-kmeans` (in the org of the stored API key).
 Rough cost per run: under $1 (about 40 instance-minutes, list prices).
 
+## World sample scope (MS5, 27 Nov 2026)
+
+`--scope americas-europe` builds a second pipeline, `earthgrep-kmeans-americas-europe-40m`, with the same six steps
+at world-index size: k = 65,536 (as the live index), trained on a random sample of the data the world index is built
+from. GetData picks `Tiles` (300) random AEF tiles of the year from two boxes around the index's 581 regions (the
+Americas, Europe; `steps/fetch.py` `SCOPES`), and keeps a random `CellFrac` (3 %) of each tile's unmasked in-band
+40 m cells, so the sample comes from every part of the area. ValidateData skips the Netherlands coverage check and
+instead checks that at least 60 % of the picked tiles gave cells (ocean tiles give none). SampleSize is 10,000,000,
+MinMeanCosine 0.95 (the world build's own gate), every job on one `ml.m5.24xlarge` (96 vCPU, 384 GB, quota 1 each
+for processing and training, approved 26 Nov).
+
+Measured in a 4-vCPU container (27 Nov): 3 of the 11,307 candidate tiles, 196,041 cells (fetch 11 s); one
+assignment pass of 100,000 cells to 65,536 centroids takes 6.5 s, so one k-means iteration over 10 M cells is about
+11 min on 4 vCPU and roughly 1 min on the 96-vCPU job (rough). Rough cost per run: about $10 (list prices).
+
+```bash
+infra/aws/pipeline/sdk.sh upsert --scope americas-europe
+infra/aws/pipeline/sdk.sh start --scope americas-europe
+infra/aws/pipeline/sdk.sh status --scope americas-europe
+```
+
+This is still not the production build (that is `infra/aws/recluster/`, one VM over all 27.7 B cells,
+`docs/ms5/recluster.md`): it is the same retraining workflow on a sample, with a registered model as the output.
+
 ## Runbook (Mac, Earthgrep admin login)
 
 Run from the repo checkout. The SageMaker SDK v2 does not install on the workspace's Python 3.14, so pipeline.py runs

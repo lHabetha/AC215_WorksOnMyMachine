@@ -15,6 +15,14 @@ Run on the Mac with an Earthgrep admin login. sdk.sh runs this under Python 3.12
     infra/aws/pipeline/sdk.sh start           # one run (newest year); --year 2024 for another
     infra/aws/pipeline/sdk.sh status          # steps of the latest run
     infra/aws/pipeline/sdk.sh definition      # print the pipeline JSON without a login (moto fakes S3)
+
+MS5 (27 Nov 2026): `--scope americas-europe` builds a second pipeline, earthgrep-kmeans-americas-europe-40m, with
+the same steps at the production k = 65,536: GetData samples random AEF tiles of the Americas and Europe, and every
+job runs on ml.m5.24xlarge (96 vCPU, 384 GB). Its own model package group; the NL pipeline and schedule are unchanged.
+
+    infra/aws/pipeline/sdk.sh upsert --scope americas-europe
+    infra/aws/pipeline/sdk.sh start --scope americas-europe
+    infra/aws/pipeline/sdk.sh status --scope americas-europe
 """
 
 from __future__ import annotations
@@ -41,6 +49,16 @@ os.environ.setdefault("SAGEMAKER_USER_CONFIG_OVERRIDE", str(Path(__file__).resol
 ACCOUNT = "094028239533"  # Earthgrep Management Account; never Linus's personal account (5085...)
 REGION = "us-west-2"
 NAME = "earthgrep-kmeans-nl-40m"  # pipeline and model package group (stack/__main__.py)
+# Per scope: pipeline/group name and the defaults of its parameters. The sample scope runs at the index's k on the one
+# ml.m5.24xlarge the quota allows (processing 1, training 1; approved 26 Nov 2026), so its steps run one at a time.
+SCOPES = {
+    "nl": {"name": NAME, "k": 4096, "sample": 2_000_000, "min_cos": 0.9, "instance": "ml.m5.xlarge", "volume": 30,
+           "runtime": 3600, "workers": 6, "tiles": 0, "cell_frac": 1.0, "what": "the Netherlands"},
+    "americas-europe": {"name": "earthgrep-kmeans-americas-europe-40m", "k": 65536, "sample": 10_000_000,
+                        "min_cos": 0.95, "instance": "ml.m5.24xlarge", "volume": 100, "runtime": 4 * 3600,
+                        "workers": 32, "tiles": 300, "cell_frac": 0.03,
+                        "what": "a random sample of AEF tiles of the Americas and Europe"},
+}  # fmt: skip
 BUCKET = f"earthgrep-pipeline-{ACCOUNT}-usw2"  # stack/__main__.py
 ROLE_ARN = f"arn:aws:iam::{ACCOUNT}:role/eg-pipeline"  # stack/__main__.py
 WANDB_SECRET = "earthgrep/pipeline/WANDB_API_KEY"
@@ -87,8 +105,10 @@ def session(offline: bool = False):  # noqa: ANN201
     return PipelineSession(boto_session=boto, default_bucket=BUCKET)
 
 
-def build(sess, offline: bool = False):  # noqa: ANN001, ANN201
+def build(sess, offline: bool = False, scope: str = "nl"):  # noqa: ANN001, ANN201
     """The pipeline object. Every step runs in AWS's scikit-learn container with steps/ as its code."""
+    sc = SCOPES[scope]
+    name = sc["name"]
     from sagemaker import image_uris
     from sagemaker.inputs import TrainingInput
     from sagemaker.model import Model
@@ -107,10 +127,12 @@ def build(sess, offline: bool = False):  # noqa: ANN001, ANN201
     from sagemaker.workflow.steps import CacheConfig, ProcessingStep, TrainingStep
 
     year = ParameterInteger(name="Year", default_value=0)  # 0 = the newest year in the AEF index
-    k = ParameterInteger(name="K", default_value=4096)
-    sample = ParameterInteger(name="SampleSize", default_value=2_000_000)
-    min_cos = ParameterFloat(name="MinMeanCosine", default_value=0.9)
-    instance = ParameterString(name="InstanceType", default_value=INSTANCE)  # every job
+    k = ParameterInteger(name="K", default_value=sc["k"])
+    sample = ParameterInteger(name="SampleSize", default_value=sc["sample"])
+    min_cos = ParameterFloat(name="MinMeanCosine", default_value=sc["min_cos"])
+    instance = ParameterString(name="InstanceType", default_value=sc["instance"])  # every job
+    tiles = ParameterInteger(name="Tiles", default_value=sc["tiles"])  # sample scopes only
+    cell_frac = ParameterFloat(name="CellFrac", default_value=sc["cell_frac"])  # sample scopes only
     sha = "offline" if offline else git_sha()
     env = {"EARTHGREP_GIT_SHA": sha}
     no_cache = CacheConfig(enable_caching=False)
@@ -123,8 +145,8 @@ def build(sess, offline: bool = False):  # noqa: ANN001, ANN201
             role=ROLE_ARN,
             instance_type=instance,
             instance_count=1,
-            volume_size_in_gb=30,
-            max_runtime_in_seconds=3600,
+            volume_size_in_gb=sc["volume"],
+            max_runtime_in_seconds=sc["runtime"],
             base_job_name=base,
             env=env,
             sagemaker_session=sess,
@@ -133,12 +155,13 @@ def build(sess, offline: bool = False):  # noqa: ANN001, ANN201
 
     get_data = ProcessingStep(
         name="GetData",
-        description="Newest AEF year, Netherlands, 40 m cells from the Source Cooperative mirror; 5 % held out",
+        description=f"Newest AEF year, {sc['what']}, 40 m cells from the Source Cooperative mirror; 5 % held out",
         step_args=processor("eg-kmeans-getdata").run(
             code="fetch.py",
             source_dir=str(STEPS),
             outputs=[ProcessingOutput(output_name="data", source="/opt/ml/processing/output/data")],
-            arguments=["--year", year.to_string(), "--workers", "6"],
+            arguments=["--year", year.to_string(), "--workers", str(sc["workers"]), "--scope", scope]
+            + ([] if scope == "nl" else ["--tiles", tiles.to_string(), "--cell-frac", cell_frac.to_string()]),
         ),
         cache_config=no_cache,
     )
@@ -146,7 +169,7 @@ def build(sess, offline: bool = False):  # noqa: ANN001, ANN201
 
     validate = ProcessingStep(
         name="ValidateData",
-        description="Shape, masked rows, unit length, coverage of the Netherlands; fails the run on a bad check",
+        description="Shape, masked rows, unit length, coverage or tiles read; fails the run on a bad check",
         step_args=processor("eg-kmeans-validate").run(
             code="validate.py",
             source_dir=str(STEPS),
@@ -164,10 +187,10 @@ def build(sess, offline: bool = False):  # noqa: ANN001, ANN201
         role=ROLE_ARN,
         instance_type=instance,
         instance_count=1,
-        volume_size_in_gb=30,
-        max_run=3600,
+        volume_size_in_gb=sc["volume"],
+        max_run=sc["runtime"],
         base_job_name="eg-kmeans-train",
-        output_path=f"s3://{BUCKET}/models/{NAME}",
+        output_path=f"s3://{BUCKET}/models/{name}",
         code_location=f"s3://{BUCKET}/code",
         hyperparameters={"k": k, "sample-size": sample, "seed": 0, "wandb-secret": WANDB_SECRET},
         environment=env,
@@ -175,7 +198,7 @@ def build(sess, offline: bool = False):  # noqa: ANN001, ANN201
     )
     train = TrainingStep(
         name="TrainKMeans",
-        description="Spherical k-means (k = 4,096) on 2 M training cells, tracked in W&B",
+        description=f"Spherical k-means (k = {sc['k']:,}) on {sc['sample'] // 1_000_000} M cells, tracked in W&B",
         step_args=estimator.fit({"train": TrainingInput(s3_data=data_uri)}),
         depends_on=[validate],
         cache_config=no_cache,
@@ -214,9 +237,9 @@ def build(sess, offline: bool = False):  # noqa: ANN001, ANN201
             response_types=["application/json"],
             inference_instances=[INSTANCE],
             transform_instances=[INSTANCE],
-            model_package_group_name=NAME,
+            model_package_group_name=name,
             approval_status="Approved",
-            description="k-means centroids of the Netherlands' 40 m AEF cells (scaled-down yearly retraining)",
+            description=f"k-means centroids of 40 m AEF cells of {sc['what']} (yearly retraining)",
             model_metrics=ModelMetrics(
                 model_statistics=MetricsSource(
                     s3_uri=Join(on="/", values=[eval_uri, "evaluation.json"]), content_type="application/json"
@@ -247,17 +270,17 @@ def build(sess, offline: bool = False):  # noqa: ANN001, ANN201
         else_steps=[below],
     )
     return Pipeline(
-        name=NAME,
-        parameters=[year, k, sample, min_cos, instance],
+        name=name,
+        parameters=[year, k, sample, min_cos, instance] + ([] if scope == "nl" else [tiles, cell_frac]),
         steps=[get_data, validate, train, evaluate, gate],
         sagemaker_session=sess,
         pipeline_definition_config=PipelineDefinitionConfig(use_custom_job_prefix=True),
     )
 
 
-def status(sess) -> None:  # noqa: ANN001
+def status(sess, name: str = NAME) -> None:  # noqa: ANN001
     sm = sess.sagemaker_client
-    execs = sm.list_pipeline_executions(PipelineName=NAME, SortBy="CreationTime", SortOrder="Descending")
+    execs = sm.list_pipeline_executions(PipelineName=name, SortBy="CreationTime", SortOrder="Descending")
     if not execs["PipelineExecutionSummaries"]:
         print("no runs yet")
         return
@@ -299,22 +322,25 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("cmd", choices=["definition", "upsert", "start", "status", "quotas"])
     p.add_argument("--year", type=int, default=0, help="start: AEF year (0 = newest)")
     p.add_argument("--wait", action="store_true", help="start: poll until the run ends")
-    p.add_argument("--instance", default=INSTANCE, help="start: SageMaker instance type for every job")
+    p.add_argument("--instance", default="", help="start: SageMaker instance type for every job (default: the scope's)")
+    p.add_argument("--scope", default="nl", choices=sorted(SCOPES), help="which pipeline (default nl, the MS3 one)")
     a = p.parse_args(argv)
+    sc = SCOPES[a.scope]
+    a.instance = a.instance or sc["instance"]
     ipv4_only()
     offline = a.cmd == "definition"
     sess = session(offline)
     if a.cmd == "status":
-        status(sess)
+        status(sess, sc["name"])
         return
     if a.cmd == "quotas":
         print_quotas(quotas(sess))
         return
-    pipe = build(sess, offline)
+    pipe = build(sess, offline, a.scope)
     if a.cmd == "definition":
         print(json.dumps(json.loads(pipe.definition()), indent=2))
     elif a.cmd == "upsert":
-        r = pipe.upsert(role_arn=ROLE_ARN, description="Yearly k-means retraining, Netherlands 40 m (AC215 MS3)")
+        r = pipe.upsert(role_arn=ROLE_ARN, description=f"Yearly k-means retraining, {sc['what']}, 40 m (AC215)")
         print(f"pipeline {r['PipelineArn']}")
     elif a.cmd == "start":
         q = quotas(sess).get(a.instance, {})
@@ -334,7 +360,7 @@ def main(argv: list[str] | None = None) -> None:
                 print(time.strftime("%H:%M"), d["PipelineExecutionStatus"], flush=True)
                 if d["PipelineExecutionStatus"] not in ("Executing", "Stopping"):
                     break
-            status(sess)
+            status(sess, sc["name"])
 
 
 if __name__ == "__main__":
