@@ -3,6 +3,8 @@
 #   infra/aws/search/deploy.sh [ref]   check out ref (default: origin/main, resolved here) on the box, build, up
 #   infra/aws/search/deploy.sh status  deployed commit, containers, /health through the gate, index state
 #   infra/aws/search/deploy.sh history install/start history-sync.service: the change store S3 -> /mnt/index/history
+#   infra/aws/search/deploy.sh prune [--dry-run]  remove the index builds on the NVMe that search no longer serves
+#                                      (vm/prune-builds.sh; they stay in S3)
 #   infra/aws/search/deploy.sh switch  deploy origin/main, then switch to the builds in sources.env (vm/switch.sh, runs
 #                                      on the box for hours as unit eg-switch; `status` shows its log). A switch
 #                                      that is still running is stopped and started again: every step resumes.
@@ -42,6 +44,10 @@ case ${1:-origin/main} in
   history)
     script=$(base64 <vm/history-sync.sh | tr -d '\n')
     run "history sync" "echo $script | base64 -d >/opt/earthgrep/bin/history-sync.sh && chmod 755 /opt/earthgrep/bin/history-sync.sh && /opt/earthgrep/bin/history-sync.sh"
+    ;;
+  prune)
+    script=$(base64 <vm/prune-builds.sh | tr -d '\n')
+    run "search prune" "echo $script | base64 -d >/opt/earthgrep/bin/prune-builds.sh && chmod 755 /opt/earthgrep/bin/prune-builds.sh && /opt/earthgrep/bin/prune-builds.sh /mnt/index ${2:-}"
     ;;
   switch)
     ./deploy.sh origin/main   # (cwd is infra/aws/search)

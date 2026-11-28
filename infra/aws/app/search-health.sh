@@ -36,6 +36,10 @@ print("mirror:", json.dumps({k: (h.get("mirror") or {}).get(k) for k in ("used_g
 hist = h.get("history") or {}
 print("cold:", json.dumps(h.get("cold")))   # from_s3, and the errors that kept the cold regions on disk (#315)
 print("history:", json.dumps({k: hist.get(k) for k in ("build_id", "regions", "cold_regions") if k in hist}))
+mem = h.get("memory") or {}  # RAM and load (earthgrep_search.memload): would a 64 GB box do?
+print("memory host:", json.dumps(mem.get("host")))
+print("memory container:", json.dumps(mem.get("container")), "fit_64gb:", json.dumps(mem.get("fit_64gb")))
+print("load:", json.dumps(mem.get("load")))
 for region in ("CA-QB", "US-RI"):
     v = [random.gauss(0, 1) for _ in range(64)]
     t = time.time()
