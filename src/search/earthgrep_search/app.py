@@ -691,13 +691,22 @@ def _search_v1(
     return V1SearchResponse(sites=[Site(**s) for s in sites], stats=stats)
 
 
+def _store_source_keys(manifest: dict) -> list[str]:
+    """The layer builds a change store was made from. A store over one build per year lists {year: key}; one over
+    several index roots (the 2025 recluster, history/build.py --layer-roots) lists {"roots": [...], "builds": [...]}.
+    27 Nov 2026: reading the roots as keys made every change query miss the recluster store."""
+    src = manifest.get("sources") or {}
+    keys = src["builds"] if isinstance(src.get("builds"), list) else list(src.values())
+    return [k for k in keys if isinstance(k, str)] or ["?"]
+
+
 def _store_years(st: State, req: V1ChangeRequest) -> tuple[int, int] | None:
     """The two years when the change store can answer: same resolution as its source layers, both years in it."""
     h = st.history
     if h is None:
         return None
     (lf, yf), (lt, yt) = (n.split("-") for n in (req.layer_from, req.layer_to))
-    if lf != lt or not all(f"/{lf}-" in f"/{v}" for v in h.manifest["sources"].values()):
+    if lf != lt or not all(f"/{lf}-" in f"/{k}" for k in _store_source_keys(h.manifest)):
         return None
     if int(yf) in h.years and int(yt) in h.years:
         return int(yf), int(yt)
