@@ -34,6 +34,7 @@ make sync                                    # uv sync --all-packages (workspace
 make check                                   # ruff lint + format check, ty, uv lock --check (as in CI)
 make test                                    # pytest with coverage floor (70 %); network tests skipped
 make test-network                            # tests marked @pytest.mark.network (real Source Cooperative reads)
+make ci-local / make ci-frontend             # what the per-PR GitHub jobs run, locally (docs/testing.md)
 uv run pytest src/search                     # one component
 make up / make e2e / make smoke              # laptop stack with a fake agent (:9000, password "dev") / one query / CI smoke test
 docker build -f src/api/Dockerfile .         # images build from the repo root
@@ -69,5 +70,6 @@ Build the MS1 PDF (macOS, needs Google Chrome and `pdfinfo`): `docs/milestones/m
 ## Workflow
 
 - `main` is protected: feature branches + PRs. `milestoneN` branches are cut at each submission (MS2 20 Oct, MS3 12 Nov, MS4 1 Dec, MS5 11 Dec 2026).
+- GitHub Actions has 2,000 minutes a month and every push to a ready PR spends some (`docs/testing.md`, D45). Open PRs as drafts (drafts run no CI) and push when a piece is done, not every commit. Before merging, run `make ci-local` (or `make check` + `make test`; `make ci-frontend` for frontend changes), then mark the PR ready and squash-merge: one CI run per PR. While Actions has no minutes left, the local run is the check.
 - Feasibility results go in `docs/feasibility.md`; decisions in `docs/CONTEXT.md` / `docs/decisions.md`.
 - `CourseMaterials/` is git-ignored (course PDFs, not ours to redistribute) but may exist locally and is cited by `docs/milestones/ms1/change-notes.md`.

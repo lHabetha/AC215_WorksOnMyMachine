@@ -2,7 +2,7 @@ name: Frontend
 
 # The per-PR check for src/frontend: one job (about 2 billed minutes). Runs only when the frontend, the API contract
 # it generates its types from, or this workflow changed; ci.yml skips frontend-only PRs, so the secret scan over the
-# PR's commits runs here too. Draft PRs get schema, types and lint; tests and the build run once the PR is ready.
+# PR's commits runs here too. Draft PRs run nothing (D45; `make ci-frontend` locally); marking one ready runs it all.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -19,12 +19,12 @@ concurrency:
 jobs:
   frontend:
     name: frontend (schema, types, lint, tests, build) + secrets
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
       BASE_SHA: ${{ github.event.pull_request.base.sha }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-      DRAFT: ${{ github.event.pull_request.draft == true }}
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -40,9 +40,7 @@ jobs:
         working-directory: src/frontend
       - run: npm run lint
         working-directory: src/frontend
-      - if: env.DRAFT != 'true'
-        run: npm test
+      - run: npm test
         working-directory: src/frontend
-      - if: env.DRAFT != 'true'
-        run: npm run build
+      - run: npm run build
         working-directory: src/frontend

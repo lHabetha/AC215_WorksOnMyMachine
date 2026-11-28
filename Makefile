@@ -27,6 +27,27 @@ test:            ## unit tests with coverage (fails under the floor in pyproject
 test-network:    ## tests that read real public data (Source Cooperative, ...); downloads to data/cache
 	uv run pytest -m network
 
+# What GitHub's per-PR jobs run, on this machine and for free (docs/testing.md). Run before pushing, and before marking
+# a draft PR ready: drafts get no CI at all (D45). BASE is what the branch will merge into.
+BASE ?= origin/main
+.PHONY: ci-local ci-frontend
+ci-local:        ## ci.yml locally: lock, ruff, ty, API contract, gitleaks over the branch's commits, tests + coverage
+	uv lock --check
+	uv sync --all-packages --frozen
+	uv run ruff check .
+	uv run ruff format --check .
+	uv run ty check
+	@# oasdiff and gitleaks run as containers: without Docker both are skipped, loudly (CI still runs them)
+	@if docker info >/dev/null 2>&1; then \
+		scripts/check_openapi.sh && \
+		BASE_SHA=$$(git merge-base $(BASE) HEAD) HEAD_SHA=$$(git rev-parse HEAD) scripts/ci/gitleaks.sh; \
+	else echo "*** API contract (oasdiff) and gitleaks SKIPPED: Docker is not running ***"; fi
+	uv run pytest --cov
+
+ci-frontend:     ## frontend.yml locally: schema diff, types, lint, Vitest, build
+	cd src/frontend && npm ci && npm run gen:api && git diff --exit-code src/api/schema.d.ts && \
+		npm run typecheck && npm run lint && npm test && npm run build
+
 LAPTOP := docker compose -f docker-compose.yml -f infra/compose/laptop.yml --profile data --profile worker
 
 up:              ## whole stack on one machine with data/sample (all profiles but the tunnel): map :3000, API :9000

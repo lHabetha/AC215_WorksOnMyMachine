@@ -659,3 +659,20 @@ MassGIS aerial years kept in our own S3 (never deleted there).
   The search service reads the JP2 zips in place (`POST /v1/massgis/chip`, `earthgrep_search.massgis`) and
   `massgis_look` uses them first, MassGIS's web tiles as the fallback (MrSID years, not copied yet, box down).
   Rejected for now: unzipping or converting to COG (doubles the disk use; JP2 windows read in under 1 s).
+
+## D45. CI: no runs on draft PRs, a local mirror of CI [decision, 27 Nov 2026 (Anthony, PR #337; adapted 28 Nov: no self-hosted runner)]
+
+Amends D34. [fact] From the Actions history: the MS2 layout used ~9,200 billed minutes from 20 Oct to 4 Nov (4,260 on
+30 Oct); 1–4 Nov used 2,097 of the 2,000 free minutes, so every job from 5 Nov on was refused. The D34 layout went
+live on 4 Nov and has not run a month yet; [calc] at the 5–27 Nov push pace it costs ~1,100–1,500 minutes a month.
+Agent sessions push often, and every push to a PR was a run.
+- **Draft PRs run no workflow** (`ci.yml`, `docs.yml`, `frontend.yml`; `full.yml` and `monitoring.yml` already
+  skipped drafts). Marking a PR ready for review runs everything once; later pushes run again.
+- **`make ci-local`** runs what `ci.yml` runs (lock, ruff, ty, API contract, gitleaks over the branch's commits, tests
+  with the coverage floor); `make ci-frontend` what `frontend.yml` runs. Without Docker, oasdiff and gitleaks are
+  skipped with a printed warning. The pre-commit ruff format hook covers Markdown too, as `docs.yml` checks it.
+- **Sessions** (CLAUDE.md): open the PR as a draft, push when a piece is done, run `make ci-local` (or `make check` +
+  `make test`), then mark it ready and squash-merge. That is one CI run per PR.
+- **Rejected:** a self-hosted runner switch (`vars.CI_RUNS_ON`) in the workflows. Linus, 28 Nov: no self-hosted
+  runner; a runner runs every PR's code and would need its own machine. The workflows stay on `ubuntu-latest`.
+- Trade-off: a draft can drift red without anyone seeing it until it is marked ready.
