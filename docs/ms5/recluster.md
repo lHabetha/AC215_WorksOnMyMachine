@@ -164,6 +164,16 @@ Order: merge, deploy dev (`infra/aws/app/deploy.sh dev`) and the search box (`in
 search in a new country on dev, then release the app. Fallback: revert the PR and deploy again. The old builds under
 `index/` and `history/build/` are unchanged.
 
+**First try, 27 Nov 5:13 PM ET: stalled.** `deploy.sh switch` started, but after hours the box still served the old
+builds and no disk space had moved. The data box cannot reach the search box, so step `28-switch-diag` replayed
+history-sync's checks against S3: the new store's manifest and build_id were fine (2,221 GB of hot regions to copy,
+of 4,565 GB). The cause was in the box's sync scripts: `index-sync.sh` and `history-sync.sh` read `sources.env` with
+`source`, and the new `EARTHGREP_INDEX_PREFIXES=history/recluster/2025-v3/index index ...` has spaces, so bash ran
+`index` as a command. Under `set -e` history-sync stopped before it removed anything and retried every 10 minutes;
+`switch.sh` waited for it. Searches kept working on the old builds the whole time. The fix reads the file as text
+(`while IFS='=' read`), a test runs that block on the real file, and `deploy.sh switch` now restarts a switch that is
+still running (every step resumes).
+
 The OSM database got the new countries before the switch (step 12 and the 1 Dec rebuild), so OSM lookups work in the
 new countries from the first day.
 

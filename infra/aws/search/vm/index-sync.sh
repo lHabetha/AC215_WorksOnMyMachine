@@ -16,8 +16,11 @@ REPO=/opt/earthgrep/search/repo
 # shellcheck source=/dev/null
 source <(grep -E '^(EARTHGREP_STORE|EARTHGREP_CURRENT_YEAR)=' /opt/earthgrep/.env)
 EARTHGREP_INDEX_PREFIXES=index
-# shellcheck source=/dev/null
-[ ! -f "$REPO/infra/aws/search/sources.env" ] || source <(grep -E '^EARTHGREP_[A-Z0-9_]+=' "$REPO/infra/aws/search/sources.env")
+# KEY=VALUE lines read as text: a value may hold spaces (EARTHGREP_INDEX_PREFIXES), and `source` would run its second
+# word as a command (27 Nov 2026: "index: command not found" stopped the switch before it began)
+if [ -f "$REPO/infra/aws/search/sources.env" ]; then
+  while IFS='=' read -r k v; do printf -v "$k" '%s' "$v"; done < <(grep -E '^EARTHGREP_[A-Z0-9_]+=' "$REPO/infra/aws/search/sources.env")
+fi
 B=${EARTHGREP_STORE%/}
 log() { echo "$(date -u +%FT%TZ) [index-sync] $*"; }
 /opt/earthgrep/mount-nvme.sh
