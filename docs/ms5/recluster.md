@@ -174,6 +174,15 @@ of 4,565 GB). The cause was in the box's sync scripts: `index-sync.sh` and `hist
 (`while IFS='=' read`), a test runs that block on the real file, and `deploy.sh switch` now restarts a switch that is
 still running (every step resumes).
 
+**Second try, 27 Nov 9:50 PM ET: done.** With the fix deployed, the old store was removed, the new store's hot
+regions copied (2,221 GB) and the new 40 m and 320 m builds loaded. By 10:59 PM ET the box served
+`aef-v1-2025-l40-k65536-rc-20261126T201436Z` and `history-tau0.90-k262144-20261127T124911Z` (581 regions, 275 cold),
+with 2.2 TB free. Quebec read from S3 (87 requests, 444 MB, 3.1 s), Rhode Island from the NVMe (0 S3 requests).
+A dev test right after: "solar farms in Estonia" found 75 (a new country). Change searches failed with "no change
+store": the new store's manifest lists its sources as `{"roots": [...], "builds": [...]}` (a store over several
+index roots), and the search service read the roots as layer keys, so it never used the store. Fixed in the search
+service (`_store_source_keys`, with a test).
+
 The OSM database got the new countries before the switch (step 12 and the 1 Dec rebuild), so OSM lookups work in the
 new countries from the first day.
 
