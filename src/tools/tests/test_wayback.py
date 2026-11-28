@@ -111,9 +111,10 @@ def config() -> dict:
 class FakeEsri:
     """Config, metadata (Worcester's photos; `fail` decides which answer an error) and tiles; counts what was asked."""
 
-    def __init__(self, fail=None, delay_s: float = 0.0):
+    def __init__(self, fail=None, delay_s: float = 0.0, photo=None):
         self.fail = fail or (lambda num: None)
         self.delay_s = delay_s
+        self.photo = photo or photo_on  # release day -> the photo's capture day
         self.meta: list[httpx.Request] = []
         self.tiles = 0
         self.in_flight = self.max_in_flight = 0
@@ -134,7 +135,7 @@ class FakeEsri:
                 if bad is not None:
                     return httpx.Response(bad, text="Too Many Requests")
                 rel = next(r for r in RELS if r.num == int(m[1]))
-                day = int(photo_on(rel.day).strftime("%Y%m%d"))
+                day = int(self.photo(rel.day).strftime("%Y%m%d"))
                 return httpx.Response(200, json={"features": [{"attributes": {"SRC_DATE": day}}]})
             finally:
                 self.in_flight -= 1
@@ -255,3 +256,117 @@ def test_no_photo_among_the_answers_is_a_failure_not_a_cached_none(mock_ctx):
             await ctx.aclose()
 
     assert asyncio.run(go()) is None
+
+
+# ---- faster Wayback (off by default): a few releases first, and the Sentinel-2 race ----------------------------------
+
+
+def test_first_round_is_the_newest_and_those_about_a_year_later():
+    days = [str(r.day) for r in esri.first_round(esri.candidates(RELS, 2017), 2017, 3)]
+    assert days == ["2018-04-11", "2018-07-25", "2019-07-17"]  # 1 Jul 2018 +- the nearest two, and the newest
+    assert esri.first_round(esri.candidates(RELS, 2017), 2017, 0) == esri.candidates(RELS, 2017)  # off: all
+
+
+def test_first_releases_finds_the_same_photo_with_three_lookups(mock_ctx):
+    fake = FakeEsri()
+    (c,) = chip_of(mock_ctx, fake, SPOT, wayback_first_releases=3)
+    assert c.ok
+    assert c.captured == date(2017, 5, 4)  # the photo the frontend's rule picks, from an earlier release
+    assert c.items[0].startswith("Wayback 2018-07-25 ")
+    assert len(fake.meta) == 3
+
+
+def test_first_releases_stops_when_the_newest_photo_is_too_old(mock_ctx):
+    fake = FakeEsri(photo=lambda day: date(2010, 6, 1))
+    (e,) = chip_of(mock_ctx, fake, SPOT, wayback_first_releases=3)
+    assert isinstance(e, esri.WaybackUnavailable)  # the router falls back; nothing cached
+    assert "2010-06-01" in str(e)
+    assert len(fake.meta) == 3  # the older releases are not asked
+    assert not esri.BREAKER.failed  # an answer, not a failure
+
+
+def test_first_releases_asks_the_rest_when_needed(mock_ctx):
+    photos = {date(2019, 7, 17): date(2019, 3, 1), date(2017, 10, 4): date(2017, 6, 1)}  # newest: too new, not old
+    fake = FakeEsri(photo=lambda day: photos.get(day, date(2014, 1, 1)))
+    (c,) = chip_of(mock_ctx, fake, SPOT, wayback_first_releases=3)
+    assert c.ok
+    assert c.captured == date(2017, 6, 1)
+    assert len(fake.meta) == 10
+
+
+def race(monkeypatch, mock_ctx, esri_fetch, race_s=0.05):
+    """imagery_chip for 2017 with fakes for both sources' year fetches; returns (chip, call counts)."""
+    calls = {"s2": 0, "s2_done": 0, "esri_cancelled": 0}
+
+    async def s2(ctx, lon, lat, size_m, px, year):
+        calls["s2"] += 1
+        await asyncio.sleep(0.01)
+        calls["s2_done"] += 1
+        return Chip(chip_id="s2", lon=lon, lat=lat, size_m=size_m, px=px, gsd_m=size_m / px, source="sentinel2",
+                    png_bytes=b"x", coverage=1.0, captured=date(year, 7, 1))  # fmt: skip
+
+    async def wb(ctx, lon, lat, size_m, px, year):
+        try:
+            return await esri_fetch(lon, lat, size_m, px, year)
+        except asyncio.CancelledError:
+            calls["esri_cancelled"] += 1
+            raise
+
+    for name, fn in (("sentinel2", s2), ("esri", wb)):
+        s = sources.SOURCES[name]
+        monkeypatch.setitem(sources.SOURCES, name, sources.Source(name, s.areas, s.gsd_m, s.fetch, fn))
+
+    async def go():
+        ctx = mock_ctx(FakeEsri(), imagery_sources="esri,sentinel2", check_esri=True, imagery_year_race_s=race_s)
+        try:
+            c = await imagery_chip(*SPOT, size_m=400, px=64, ctx=ctx, year=2017)
+            await asyncio.sleep(0.05)  # let a cancelled fetch finish cancelling
+            return c
+        finally:
+            await ctx.aclose()
+
+    return asyncio.run(go()), calls
+
+
+def wayback_chip(lon, lat, size_m, px, year):
+    return Chip(chip_id="wb", lon=lon, lat=lat, size_m=size_m, px=px, gsd_m=size_m / px, source="esri",
+                png_bytes=b"x", coverage=1.0, captured=date(year, 5, 4))  # fmt: skip
+
+
+def test_race_slow_wayback_gives_the_sentinel2_chip_already_under_way(monkeypatch, mock_ctx):
+    async def slow(*a):
+        await asyncio.sleep(5)
+        return wayback_chip(*a)
+
+    c, calls = race(monkeypatch, mock_ctx, slow)
+    assert c.source == "sentinel2"
+    assert calls["s2"] == 1  # started with Wayback, not again on its own turn
+    assert calls["esri_cancelled"] == 1
+
+
+def test_race_fast_wayback_wins_and_sentinel2_is_cancelled(monkeypatch, mock_ctx):
+    async def fast(*a):
+        return wayback_chip(*a)
+
+    c, calls = race(monkeypatch, mock_ctx, fast)
+    assert c.source == "esri"
+    assert calls["s2_done"] == 0
+
+
+def test_race_wayback_failing_fast_uses_the_raced_chip(monkeypatch, mock_ctx):
+    async def fails(*a):
+        raise esri.WaybackUnavailable("none of the 10 releases' metadata answered")
+
+    c, calls = race(monkeypatch, mock_ctx, fails)
+    assert c.source == "sentinel2"
+    assert calls["s2"] == 1
+
+
+def test_race_off_by_default(monkeypatch, mock_ctx):
+    async def slowish(*a):
+        await asyncio.sleep(0.2)
+        return wayback_chip(*a)
+
+    c, calls = race(monkeypatch, mock_ctx, slowish, race_s=0)
+    assert c.source == "esri"  # waited for, as before
+    assert calls["s2"] == 0
