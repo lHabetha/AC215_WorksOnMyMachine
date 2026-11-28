@@ -7,6 +7,12 @@ person's access touches nothing else (delete the entry below and apply).
 
 Nic Bohm (nicbohm@g.harvard.edu): full admin, approved by Linus on 1 Nov 2026, to build the monitoring dashboard.
 Sign-in as in research/README.md §1-2, with role eg-admin-nic.
+
+Guard (Linus, 28 Nov 2026: Nic builds the Massachusetts agent with him; "never delete from S3"): every admin role also
+gets eg-admin-<name>-guard, an explicit Deny that wins over AdministratorAccess. It blocks deleting S3 objects or
+buckets in the earthgrep-* buckets, lifecycle rules that would expire them, terminating the Pulumi-managed boxes, and
+changing the guard itself. It is a seat belt against mistakes, not a wall: an admin could still remove it on purpose.
+Pulumi's own lock files (.pulumi/locks/) stay deletable, or `pulumi up` would hang on its lock.
 """
 
 import json
@@ -25,6 +31,53 @@ ADMINS = {
 sso = aws.ssoadmin.get_instances(region=SSO_REGION)
 SSO_ARN, IDENTITY_STORE = sso.arns[0], sso.identity_store_ids[0]
 access_app = aws.accountaccess.get_application(identity_center_instance_arn=SSO_ARN, region=SSO_REGION)
+
+# Buckets whose data no person deletes (Linus's rule: never delete from S3).
+_GUARD_BUCKETS = ["earthgrep-data-*", "earthgrep-ops-*", "earthgrep-audit-*", "earthgrep-pulumi-*"]
+
+
+def guard_policy(role_name: str) -> str:
+    """Explicit Deny statements for an admin role (see the module docstring)."""
+    objects = [f"arn:aws:s3:::{b}/*" for b in _GUARD_BUCKETS if not b.startswith("earthgrep-pulumi")]
+    # Pulumi state: stack files and history, but not .pulumi/locks/ (Pulumi deletes its lock after every run).
+    objects += [f"arn:aws:s3:::earthgrep-pulumi-*/.pulumi/{p}" for p in ("stacks/*", "history/*", "backups/*")]
+    buckets = [f"arn:aws:s3:::{b}" for b in _GUARD_BUCKETS]
+    return json.dumps(
+        {
+            "Version": "2012-10-17",
+            "Statement": [
+                {
+                    "Sid": "NoS3ObjectDeletes",
+                    "Effect": "Deny",
+                    "Action": ["s3:DeleteObject", "s3:DeleteObjectVersion"],
+                    "Resource": objects,
+                },
+                {"Sid": "NoS3BucketDeletes", "Effect": "Deny", "Action": "s3:DeleteBucket", "Resource": buckets},
+                {
+                    "Sid": "NoS3Expiry",
+                    "Effect": "Deny",
+                    # The audit bucket's 90-day rule belongs to the monitoring stack, which Nic runs: only the data,
+                    # ops and Pulumi buckets are locked against lifecycle rules that would expire objects.
+                    "Action": "s3:PutLifecycleConfiguration",
+                    "Resource": [b for b in buckets if "audit" not in b],
+                },
+                {
+                    "Sid": "NoTerminatingCoreBoxes",
+                    "Effect": "Deny",
+                    "Action": "ec2:TerminateInstances",
+                    "Resource": "arn:aws:ec2:*:*:instance/*",
+                    "Condition": {"StringEquals": {"aws:ResourceTag/ManagedBy": "pulumi"}},
+                },
+                {
+                    "Sid": "GuardStays",
+                    "Effect": "Deny",
+                    "Action": ["iam:DeleteRolePolicy", "iam:PutRolePolicy", "iam:DeleteRole"],
+                    "Resource": f"arn:aws:iam::*:role/{role_name}",
+                },
+            ],
+        }
+    )
+
 
 # sts:TagSession is required, or credential retrieval for the entitlement fails (pulumi-aws accountaccess docs).
 _TRUST = json.dumps(
@@ -53,6 +106,7 @@ for key, (given, family, email) in ADMINS.items():
     aws.iam.RolePolicyAttachment(
         f"{role_name}-admin", role=role.name, policy_arn="arn:aws:iam::aws:policy/AdministratorAccess"
     )
+    aws.iam.RolePolicy(f"{role_name}-guard", name=f"{role_name}-guard", role=role.name, policy=guard_policy(role_name))
     user = aws.identitystore.User(
         key,
         identity_store_id=IDENTITY_STORE,
