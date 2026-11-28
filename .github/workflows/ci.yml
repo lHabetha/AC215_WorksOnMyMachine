@@ -5,7 +5,8 @@ name: CI
 # month and bills every job rounded up to the whole minute, so the slow suites (PostGIS, compose e2e + smoke, the 10
 # image builds) live in full.yml: nightly on whatever main changed, on PRs that touch build or stack files, and on
 # demand. Merges to main do not re-run CI (the PR run checked the same code; full.yml re-checks main every night).
-# Draft PRs get lint only; marking one ready for review runs the tests. See docs/ms2/ci.md.
+# Draft PRs run nothing (since 27 Nov 2026, D45: `make ci-local` is the check while drafting); marking one ready for
+# review runs the whole job. See docs/testing.md.
 # Skipped entirely: docs-only PRs (docs.yml) and frontend-only PRs (frontend.yml). The API contract under docs/ is
 # code, so changes to it always run CI.
 on:
@@ -24,6 +25,7 @@ concurrency:
 jobs:
   python:
     name: lint, types, contract, secrets, unit tests
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # Plain postgres:16 for migrations 0001-0007 and the chat store suite (earthgrep.testing.postgres_server; without
@@ -51,12 +53,11 @@ jobs:
       - run: uv run ty check
       - run: scripts/check_openapi.sh
       - run: scripts/ci/gitleaks.sh
-      # Tests only when code they cover changed (not for an experiments/ or infra/ only PR), and not on drafts.
+      # Tests only when code they cover changed (not for an experiments/ or infra/ only PR).
       - id: scope
         run: |
           tests=false
           if scripts/ci/changed.sh | grep -qE '^(ALL$|src/|scripts/|pyproject\.toml$|uv\.lock$|\.github/)'; then tests=true; fi
-          if [ "${{ github.event.pull_request.draft }}" = true ]; then tests=false; fi
           echo "tests=$tests" | tee -a "$GITHUB_OUTPUT"
       # Network tests are deselected by default (pyproject.toml); the coverage floor is [tool.coverage.report].
       - if: steps.scope.outputs.tests == 'true'

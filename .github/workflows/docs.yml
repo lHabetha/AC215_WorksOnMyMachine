@@ -2,8 +2,10 @@ name: Docs
 
 # The light check for docs-only changes, which skip ci.yml: ruff formats the code blocks in .md files, and a secret
 # pasted into a doc is still a leaked secret (gitleaks over the PR's own commits). One job, about 1 billed minute.
+# Drafts run nothing (D45); the pre-commit hook formats Markdown too.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths: ["docs/**", "**/*.md"]
   push:
     branches: ["milestone*"]
@@ -16,6 +18,7 @@ concurrency:
 jobs:
   docs:
     name: ruff format (markdown) + secrets
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
