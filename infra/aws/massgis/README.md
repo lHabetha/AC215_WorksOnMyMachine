@@ -25,8 +25,12 @@ bash infra/aws/massgis/start.sh
 Job 2 runs on the current search box (Linus, 27 Nov), started by hand:
 `EG_BOX=eg-search infra/aws/ops/run.sh infra/aws/massgis/to-nvme.sh` (started 27 Nov 5:42 PM ET).
 
-1. `copy-raw.sh` on the data box: server-side copy MassGIS -> `massgis/raw/`, newest year first; writes
-   `massgis/raw/DONE` (files and bytes per set) at the end.
+1. `copy-raw.sh` on the data box: copies MassGIS -> `massgis/raw/`, newest year first, each file through the box
+   (16 at a time); writes `massgis/raw/DONE` (files and bytes per set) at the end. A server-side copy fails here
+   ("VPC endpoints do not support cross-region requests": the box reaches S3 through the VPC's S3 endpoint, MassGIS's
+   bucket is in us-east-1), so the first run (26 Nov) wrote no DONE and to-nvme.sh waited. Found and rerun with the
+   fix on 28 Nov (recluster runner steps `35-massgis-raw`, `36-massgis-raw`). Data through the box costs at most
+   about $45 (rough, NAT processing at $0.045/GB if the box goes out through a NAT gateway).
 2. `to-nvme.sh` on the search box: waits for `DONE` and for the search box switch (`eg-switch`, history-sync) to
    finish, then copies set by set onto the NVMe. Before each set it checks
    that the free space left afterwards stays above the S3 mirror's remaining growth plus a reserve (500 GB by
