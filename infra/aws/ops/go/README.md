@@ -15,7 +15,15 @@ Allowed first lines (anything else is refused):
 | `deploy to-k8s dev` / `deploy to-compose dev` | move dev between compose and Kubernetes |
 | `deploy k8s-scale api <1-8>` / `deploy k8s-scale agents <1-8 or auto>` | scale by hand |
 | `confirm-email <dev or app> <name>-probe@earthgrep.local` | mark a probe test account's email as confirmed |
+| `auto-dev off` / `auto-dev on` | pause / resume the automatic dev deploy (below); `on` deploys what changed meanwhile |
 | `search-health` | `infra/aws/app/search-health.sh`: the search box's /health (cold regions, S3 mirror) and two small test searches (cold CA-QB, hot US-RI) with their S3 stats; read only |
+
+**Automatic dev deploy (since 28 Nov 2026):** after the steps, the runner deploys the newest `main` to dev
+(`deploy.sh dev <sha>`, step `auto-dev-<UTC time>-<sha>`) whenever `main` changed a file the dev stack is built from
+(`DEV_PATHS` in `../ops-runner.sh`: `src`, `infra/compose`, `infra/k8s`, `infra/aws/app`, `pyproject.toml`,
+`uv.lock`). So a plain `deploy dev` step is rarely needed now. A `deploy dev <sha>` step for a branch commit holds
+only until the next merge: pause with `auto-dev off` first. Changes to `ops-runner.sh` itself load by themselves
+(the runner replaces itself between steps if the new file passes `bash -n`). Local test: `bash ../test-ops-runner.sh`.
 
 Not allowed here: `deploy.sh release` / `rollback` (app.earthgrep.com, and release pushes a git tag), Pulumi, IAM,
 anything that deletes data. Those stay with Linus.

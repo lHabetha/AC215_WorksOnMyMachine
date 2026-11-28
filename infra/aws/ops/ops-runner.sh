@@ -6,6 +6,12 @@
 # (its first line), run ONCE, in name order, one at a time, from a checkout of that main commit. Only commands on the
 # allowlist below run, with checked arguments; anything else is marked "refused". Everything else (release to app,
 # Pulumi, IAM, deletes) stays with Linus.
+# Auto-deploy (Linus, 28 Nov 2026: he and Nic build the Massachusetts agent by merging to main): after the go-steps,
+# when main has changed files that the dev stack is built from (DEV_PATHS) since the last dev deploy, it runs
+# `deploy.sh dev <that main commit>` as step auto-dev-<UTC time>-<sha>. Many merges during one deploy give one deploy
+# of the newest main. Pause with a go-step `auto-dev off`, resume with `auto-dev on`.
+# Self-update: when ops-runner.sh on main differs from the running copy (and passes `bash -n`), the runner replaces
+# itself between steps and keeps its end date, so a change to this file needs no restart from the Mac.
 # Status: s3://<ops>/status/ops/<step>.json (state, times, command, exit code, last 40 log lines, redacted), written at
 # the start, every 30 s while it runs and at the end. dev.earthgrep.com/api/v1/ops/status shows it (ops token or admin).
 # The full log of each step: s3://<ops>/logs/data/jobs/ops-<step>-<UTC time>.log. The scripts run with the box's role:
@@ -18,6 +24,9 @@ WORK=${EG_OPS_WORK:-/opt/earthgrep/ops}
 REPO_URL=${EG_REPO_URL:-git@github.com:lHabetha/AC215_WorksOnMyMachine.git}
 OPS=${EG_OPS_BUCKET:-s3://earthgrep-ops-094028239533-usw2}
 POLL_S=${EG_OPS_POLL_S:-120}
+# What the dev stack is built from (infra/aws/app/vm/deploy-stack.sh, infra/compose, infra/k8s): a merge that touches
+# none of these (docs, recluster, search box scripts) does not redeploy dev.
+DEV_PATHS=(src infra/compose infra/k8s infra/aws/app pyproject.toml uv.lock)
 log() { echo "$(date -u +%FT%TZ) [ops-runner] $*"; }
 
 if [ -z "${EG_REPO_URL:-}" ]; then   # on the box: git + the read-only deploy key (as recluster/runner.sh)
@@ -46,7 +55,7 @@ allowed() {
   local n='^[1-8]$'
   case "$*" in
     "deploy dev" | "deploy status" | "deploy refresh" | "deploy keycheck" | "deploy k8s-install" | "deploy k8s-status" | \
-      "deploy to-k8s dev" | "deploy to-compose dev" | "search-health") return 0 ;;
+      "deploy to-k8s dev" | "deploy to-compose dev" | "search-health" | "auto-dev off" | "auto-dev on") return 0 ;;
   esac
   [ "$1 ${2:-}" = "deploy dev" ] && [ $# = 3 ] && [[ $3 =~ ^[0-9a-f]{40}$ ]] && return 0
   [ "$1 ${2:-} ${3:-}" = "deploy k8s-scale api" ] && [ $# = 4 ] && [[ $4 =~ $n ]] && return 0
@@ -89,11 +98,16 @@ print(json.dumps({
 PY
 }
 
-run_step() {   # run_step <step> <commit>
-  local step=$1 commit=$2 words cmd script out rc=0 started bg
+run_step() {   # run_step <step> <commit>: the first line of go/<step> at <commit>
+  local words
+  words=$(git -C "$R" show "$2:infra/aws/ops/go/$1" | head -n 1 | tr -s ' \t' '  ' | sed 's/^ //; s/ $//')
+  echo "$2 $words" >"$WORK/done/$1"
+  run_words "$1" "$2" "$words"
+}
+
+run_words() {   # run_words <step> <commit> <command words>: check the allowlist, run, write status
+  local step=$1 commit=$2 words=$3 cmd script out rc=0 started bg
   started=$(date -u +%FT%TZ)
-  words=$(git -C "$R" show "$commit:infra/aws/ops/go/$step" | head -n 1 | tr -s ' \t' '  ' | sed 's/^ //; s/ $//')
-  echo "$commit $words" >"$WORK/done/$step"
   # shellcheck disable=SC2086 # word splitting is the point: the allowlist checks each word
   if ! allowed $words; then
     log "refused $step: '$words' is not on the allowlist"
@@ -101,6 +115,12 @@ run_step() {   # run_step <step> <commit>
     return 0
   fi
   read -r cmd _ <<<"$words"
+  if [ "$cmd" = auto-dev ]; then   # the pause switch: no script, only a file
+    if [ "$words" = "auto-dev off" ]; then touch "$WORK/auto-dev-off"; else rm -f "$WORK/auto-dev-off"; fi
+    log "$step: $words"
+    status "$step" "done" "$commit" "$words" 0 "$started"
+    return 0
+  fi
   script=$(script_for "$cmd")
   out=$WORK/logs/$step.log
   git -C "$R" checkout -q --detach "$commit"
@@ -115,11 +135,44 @@ run_step() {   # run_step <step> <commit>
   status "$step" "$([ "$rc" = 0 ] && echo "done" || echo failed)" "$commit" "$words" "$rc" "$started" "$out"
   aws s3 cp --quiet "$out" "$OPS/logs/data/jobs/ops-$step-$(date -u +%Y%m%dT%H%M%SZ).log" || true
   log "$step finished: exit $rc"
+  # A go-step that deployed dev counts as the last dev deploy, so auto-dev does not deploy the same code again.
+  case $words in "deploy dev") echo "$commit" >"$WORK/auto-dev-last" ;; "deploy dev "*) echo "${words##* }" >"$WORK/auto-dev-last" ;; esac
 }
 
-log "watching main for infra/aws/ops/go/<step> for $DAYS days"
-end=$((SECONDS + DAYS * 86400))
-while [ $SECONDS -lt $end ]; do
+auto_dev() {   # auto_dev <main commit>: deploy dev when the files dev is built from changed since the last dev deploy
+  local commit=$1 last=""
+  [ -e "$WORK/auto-dev-off" ] && return 0
+  last=$(cat "$WORK/auto-dev-last" 2>/dev/null || true)
+  [ "$last" = "$commit" ] && return 0
+  if [ -n "$last" ] && git -C "$R" cat-file -e "$last^{commit}" 2>/dev/null &&
+    git -C "$R" diff --quiet "$last" "$commit" -- "${DEV_PATHS[@]}"; then
+    echo "$commit" >"$WORK/auto-dev-last"   # nothing dev runs changed (docs, recluster, ...): no deploy
+    return 0
+  fi
+  # Written before the deploy: a failed deploy is not retried in a loop; the next merge to main tries again.
+  echo "$commit" >"$WORK/auto-dev-last"
+  run_words "auto-dev-$(date -u +%Y%m%dT%H%M%SZ)-${commit:0:7}" "$commit" "deploy dev $commit"
+}
+
+self_update() {   # self_update <main commit>: run the newest ops-runner.sh from main, same end date
+  local new=$0.new
+  git -C "$R" show "$1:infra/aws/ops/ops-runner.sh" >"$new" 2>/dev/null || { rm -f "$new"; return 0; }
+  if cmp -s "$new" "$0"; then rm -f "$new"; return 0; fi
+  if ! bash -n "$new" 2>/dev/null; then
+    log "ops-runner.sh on main ${1:0:7} has a syntax error: keeping the running copy"
+    rm -f "$new"
+    return 0
+  fi
+  chmod 700 "$new"
+  mv "$new" "$0"
+  log "ops-runner.sh changed on main (${1:0:7}): restarting with the new copy"
+  exec bash "$0" "$DAYS"
+}
+
+# EG_OPS_END: the end time (epoch s), kept across self-updates. EG_OPS_SELF_UPDATE=0 turns self-update off (tests).
+export EG_OPS_END=${EG_OPS_END:-$(($(date +%s) + DAYS * 86400))}
+log "watching main for infra/aws/ops/go/<step> until $(date -u -d "@$EG_OPS_END" +%FT%TZ 2>/dev/null || echo "$EG_OPS_END")"
+while [ "$(date +%s)" -lt "$EG_OPS_END" ]; do
   if git -C "$R" fetch -q origin main 2>/dev/null; then
     commit=$(git -C "$R" rev-parse FETCH_HEAD)
     for step in $(git -C "$R" ls-tree --name-only "$commit" infra/aws/ops/go/ 2>/dev/null | xargs -rn1 basename | sort); do
@@ -127,6 +180,8 @@ while [ $SECONDS -lt $end ]; do
       [ -e "$WORK/done/$step" ] && continue
       run_step "$step" "$commit"
     done
+    auto_dev "$commit"
+    [ "${EG_OPS_SELF_UPDATE:-1}" = 0 ] || self_update "$commit"
   else
     log "fetch failed; retrying"
   fi

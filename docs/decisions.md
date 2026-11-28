@@ -676,3 +676,20 @@ Agent sessions push often, and every push to a PR was a run.
 - **Rejected:** a self-hosted runner switch (`vars.CI_RUNS_ON`) in the workflows. Linus, 28 Nov: no self-hosted
   runner; a runner runs every PR's code and would need its own machine. The workflows stay on `ubuntu-latest`.
 - Trade-off: a draft can drift red without anyone seeing it until it is marked ready.
+
+## D46. dev follows main; admin roles get a delete guard [decision, 28 Nov 2026 (Linus)]
+
+Linus and Nic build the Massachusetts agent together by merging to `main` (Linus: "the easiest solution just may be
+actually deploying on main"). Guide: [`agent/massachusetts-dev.md`](agent/massachusetts-dev.md).
+- **Auto-dev:** the ops runner (`infra/aws/ops/ops-runner.sh`) deploys the newest `main` to dev.earthgrep.com when a
+  merge changes a file dev is built from (`DEV_PATHS`). Pause/resume with go-steps `auto-dev off|on`. The runner
+  updates itself from `main` (only if the new file passes `bash -n`), so later runner changes need no paste.
+  `deploy.sh release` still releases exactly the commit dev runs, which is now `main`.
+- **Guard:** every admin in `infra/aws/team.py` (now Nic) gets `eg-admin-<name>-guard`, an explicit Deny on S3
+  object and bucket deletes in `earthgrep-*`, new lifecycle expiry rules on the data, ops and Pulumi buckets,
+  terminating Pulumi-managed instances, and changing the guard. Pulumi lock files stay deletable. A seat belt
+  against mistakes, not a wall against an admin.
+- **Rejected:** a separate lab site for Nic like Luka's (Linus wants to work on the same dev with him); merging only
+  through PR branches deployed by hand (every try needs a deploy, and threads' main deploys overwrite it).
+- **Not done:** search box deploys stay manual (`infra/aws/search/deploy.sh`), because that box also serves app.
+
