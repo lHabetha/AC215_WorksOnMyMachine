@@ -85,7 +85,6 @@ All times are Boston time (ET).
 | 3:10 PM | Run v2 does not start: the data box may not copy an S3 object to S3 (it reads tags). Nothing launched. |
 | 3:13 PM | **Run v3** (PR #325): the regions file goes down and up again, and the RAID setup waits for the drives and retries. Step 19 = index, 21 = gate, 32 = store (it now waits for `GATE_PASSED`). The VM checks pass: `old file = the live build's 590 region ids`, 581 regions after the change, `/dev/md0 28T` mounted. |
 | 5:37 PM | Step 22 (progress, PR #326): VM running, 5,150 of 9,454 tiles and 15.3 B cells assigned after 1.6 h (about 50 tiles a minute). |
-
 | 10:34 PM | The v3 index is finished (`2025-v3/DONE`): 581 regions, 27.695 B cells at 40 m, k-means objective 0.96915 (live: 0.96896). The 41 added regions have 617 M cells. |
 | after 10:34 PM | **The v3 gate fails** on two checks. `cells`: 25 of the 540 kept regions differ from the live count, most by less than 0.2 %, the largest HU-NO (−1.63 %), HU-GS (−0.76 %) and AT-6 (−0.15 %). They are border regions in Hungary, Austria, Czechia, Germany (DE-RP), France (FR-GES), Belgium, Italy (IT-FVG) and Poland. `regions`: 1 of 116,200 sampled cells lies outside its polygon (FI-11, 61.59851 N 22.69126 E [verify]). Likely cause: the region outlines in `osm/regions.parquet` (27 Oct) are slightly different from the file the live build used, so a few border cells change sides. Step 32 (store) waits for `GATE_PASSED` and has not started. |
 | 27 Nov, 12:00 AM | **Decision (Linus):** accept run v3 with a written tolerance. Step 25 re-runs the same gate with two limits: each kept region may differ from its live cell count by at most 4 %, and at most 1 in 100,000 sampled cells may lie outside its polygon. Everything else stays exact. Reason: a border region that really went wrong would be far more than 4 % off; 0.2–1.6 % is the normal effect of slightly moved outlines. The reports of the exact gate stay next to the new ones (`gate-l40.md`, `gate-l40-tol.md`). A pass writes `GATE_PASSED`, and step 32 (store) starts within 5 minutes. |
@@ -138,14 +137,18 @@ gate. It does not show a better index.
 
 ## Results
 
-To be filled from `2025-v3/out/` (run.log, verify-l40.json, manifest-l40.json, sar.json) and `gate-l40.md`.
+From the run log above, `gate-l40-tol.md`, the store's `manifest.json` and the search box after the switch.
 
-| | live (26 Oct) | new |
+| | live (26 Oct build) | new (run v3) |
 |---|---|---|
-| regions | 590 | |
-| cells (40 m) | | |
-| k-means objective | | |
-| build time | | |
+| regions | 590 (incl. Romania, Greece) | 581 in 49 countries (Romania, Greece out; 8 countries in) |
+| cells (40 m, 2025) | 27.3 B | 27.695 B |
+| k-means objective, 40 m | 0.96896 | 0.96915 |
+| k-means objective, 320 m | 0.95874 | 0.95882 |
+| index build time | (not logged) | about 7 h 20 min (VM start 3:13 PM to `DONE` 10:34 PM ET, 26 Nov) |
+| change store | `history-tau0.90-k262144-20261105T182442Z` | `history-tau0.90-k262144-20261127T124911Z`: 7.789 B rows, 4.56 TB, build 474 min |
+| on the search box NVMe | everything (index 1.8 TB, store 4.0 TB) | hot regions only (store 2.2 TB); 275 cold regions read from S3 |
+| free space on the NVMe | about 0.6 TB | 2.2 TB (before the MassGIS copy) |
 
 ## The switch (step 40)
 
