@@ -24,8 +24,11 @@ B=${EARTHGREP_STORE%/}
 H=/mnt/index/history
 REPO=/opt/earthgrep/search/repo
 EARTHGREP_HISTORY_STORE_KEY=
-# shellcheck source=/dev/null
-[ ! -f "$REPO/infra/aws/search/sources.env" ] || source <(grep -E '^EARTHGREP_[A-Z0-9_]+=' "$REPO/infra/aws/search/sources.env")
+# KEY=VALUE lines read as text: a value may hold spaces (EARTHGREP_INDEX_PREFIXES), and `source` would run its second
+# word as a command (27 Nov 2026: "index: command not found" stopped the switch before it began)
+if [ -f "$REPO/infra/aws/search/sources.env" ]; then
+  while IFS='=' read -r k v; do printf -v "$k" '%s' "$v"; done < <(grep -E '^EARTHGREP_[A-Z0-9_]+=' "$REPO/infra/aws/search/sources.env")
+fi
 log() { echo "$(date -u +%FT%TZ) [history-sync] $*"; }
 hot=()
 if [ -f "$REPO/src/common/earthgrep/data/hot_countries.txt" ]; then

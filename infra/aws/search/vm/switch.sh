@@ -18,7 +18,7 @@ df -h /mnt/index | tail -1
 
 since=$(date '+%F %T')
 systemctl start --no-block history-sync
-for _ in $(seq 1 60); do   # up to 10 min for the removal of the old store
+for _ in $(seq 1 120); do   # up to 20 min for the removal (history-sync may wait out its 10 min retry delay)
   journalctl -u history-sync --since "$since" -o cat --no-pager | grep -qE 'old store files removed|copying|already' && break
   sleep 10
 done

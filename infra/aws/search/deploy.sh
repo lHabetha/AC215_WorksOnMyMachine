@@ -4,7 +4,8 @@
 #   infra/aws/search/deploy.sh status  deployed commit, containers, /health through the gate, index state
 #   infra/aws/search/deploy.sh history install/start history-sync.service: the change store S3 -> /mnt/index/history
 #   infra/aws/search/deploy.sh switch  deploy origin/main, then switch to the builds in sources.env (vm/switch.sh, runs
-#                                      on the box for hours as unit eg-switch; `status` shows its log)
+#                                      on the box for hours as unit eg-switch; `status` shows its log). A switch
+#                                      that is still running is stopped and started again: every step resumes.
 # The on-box script (vm/deploy-search.sh) is sent with the command, so the box needs nothing pre-installed.
 # Needs `aws login --profile earthgrep-mgmt` (or AWS_PROFILE). Never prints secrets.
 set -euo pipefail
@@ -46,8 +47,8 @@ case ${1:-origin/main} in
     ./deploy.sh origin/main   # (cwd is infra/aws/search)
     script=$(base64 <vm/switch.sh | tr -d '\n')
     run "search switch" "echo $script | base64 -d >/opt/earthgrep/bin/switch.sh && chmod 755 /opt/earthgrep/bin/switch.sh &&
-      if systemctl is-active -q eg-switch; then echo 'a switch is already running'; else
-      systemd-run --unit=eg-switch --collect /opt/earthgrep/bin/switch.sh && echo 'switch started (unit eg-switch)'; fi"
+      if systemctl is-active -q eg-switch; then systemctl stop eg-switch; echo 'stopped the running switch'; fi &&
+      systemd-run --unit=eg-switch --collect /opt/earthgrep/bin/switch.sh && echo 'switch started (unit eg-switch)'"
     ;;
   *)
     git fetch -q origin main
