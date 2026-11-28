@@ -219,8 +219,10 @@ AWS console captures: the cloud threads have no console login.
 | `sagemaker-run.png` | the SageMaker run `qblgrxk63o44`: 6 steps with times, the 9 data checks, the evaluation |
 | `quality-gate.png` | the exact gate (failed) next to the gate with the written tolerance (passed), both layers |
 | `timeline.png` | the run from v1 to the switch, with each failure and its fix |
+| `dev-estonia-solar.jpg` | dev after the switch (27 Nov, about 11:05 PM ET): "solar farms in Estonia", a new country: 75 found (73 sure, 2 probable) |
+| `dev-lithuania-change.jpg` | dev after the change-store fix (#356, 27 Nov, about 11:50 PM ET): "new solar farms built in Lithuania since 2019", a change search over the new store: 16 confirmed |
 
-Still to add after the switch: dev with a search in a new country (Estonia) and a change search. Console captures
+The two dev pictures are real app screenshots (test account recluster-probe@earthgrep.local). Console captures
 (SageMaker pipeline graph, EC2 build VMs, S3 prefixes) need someone with a console login.
 
 The AlphaEarth Foundations Satellite Embedding dataset is produced by Google and Google DeepMind. (CC-BY 4.0)
