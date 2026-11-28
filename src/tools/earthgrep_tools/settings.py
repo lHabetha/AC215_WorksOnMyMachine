@@ -122,6 +122,14 @@ class ToolSettings(BaseSettings):
     wayback_metadata_concurrency: int = Field(10, ge=1)
     wayback_breaker_failures: int = Field(5, ge=1)
     wayback_breaker_s: float = Field(90, ge=0)
+    # Faster Wayback (off by default; both measured on 130 Ontario places, experiments/imagery-year-speed): ask only
+    # this many releases first (esri.first_round: the newest candidate and those released ~1 year after the year),
+    # the rest only when needed; 0 asks all candidates at once, as the frontend does.
+    wayback_first_releases: int = Field(0, ge=0, le=10)
+    # Race for an older year's image (sources.routed_chip): Sentinel-2 starts together with Esri Wayback, and Wayback
+    # is used only if it answers within this many seconds, else the Sentinel-2 image; 0 = off (Wayback, then
+    # Sentinel-2 after it).
+    imagery_year_race_s: float = Field(0, ge=0)
 
     # Sentinel-2 L2A (sentinel2.py): Element 84 Earth Search STAC, scenes of the last s2_lookback_days with at most
     # s2_max_cloud % cloud over the whole 110 km tile.

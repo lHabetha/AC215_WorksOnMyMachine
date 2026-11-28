@@ -29,7 +29,7 @@ import math
 import re
 import time
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 import numpy as np
@@ -341,21 +341,63 @@ def closest(year: int, probes: list[tuple[Release, date | None]]) -> tuple[Relea
     return max(ok, key=lambda p: (-abs((p[1] - mid).days), p[0].day, p[0].num))
 
 
-async def pick_release(
-    ctx: ToolContext, rels: list[Release], z: int, lon: float, lat: float, year: int
-) -> tuple[tuple[Release, date] | None, int]:
-    """(The release the rule picks with its photo's date, or None; how many candidates did not answer). All
-    candidates are asked at once (bounded by the metadata semaphore); one that does not answer is left out, as in the
-    frontend. Raises WaybackUnavailable when none answered."""
-    cands = candidates(rels, year)
-    got = await asyncio.gather(*(captured_at(ctx, r, z, lon, lat) for r in cands), return_exceptions=True)
+FIRST_ROUND_LAG_DAYS = 365  # photos usually reach a release about a year after they are taken (Worcester: 9-20 mo)
+
+
+def first_round(cands: list[Release], year: int, n: int) -> list[Release]:
+    """The candidates asked first when wayback_first_releases = n > 0: the newest candidate (it tells whether any
+    newer photo exists at all), then the n - 1 released closest to FIRST_ROUND_LAG_DAYS after 1 July of the year.
+    n = 0, or n >= the number of candidates: all of them, as the frontend asks."""
+    if n <= 0 or n >= len(cands):
+        return cands
+    target = date(year, 7, 1) + timedelta(days=FIRST_ROUND_LAG_DAYS)
+    newest, rest = cands[-1], cands[:-1]
+    near = sorted(rest, key=lambda r: (abs((r.day - target).days), -r.day.toordinal()))[: n - 1]
+    return [r for r in cands if r is newest or r in near]  # in release order
+
+
+async def _probe(
+    ctx: ToolContext, rels: list[Release], z: int, lon: float, lat: float
+) -> list[tuple[Release, date | None]]:
+    """(release, its photo's date) for each release whose metadata answered, all asked at once."""
+    got = await asyncio.gather(*(captured_at(ctx, r, z, lon, lat) for r in rels), return_exceptions=True)
     probes: list[tuple[Release, date | None]] = []
-    for r, d in zip(cands, got, strict=True):
+    for r, d in zip(rels, got, strict=True):
         if isinstance(d, WaybackUnavailable):
             continue
         if isinstance(d, BaseException):
             raise d
         probes.append((r, d))
+    return probes
+
+
+async def pick_release(
+    ctx: ToolContext, rels: list[Release], z: int, lon: float, lat: float, year: int
+) -> tuple[tuple[Release, date] | None, int]:
+    """(The release the rule picks with its photo's date, or None; how many candidates did not answer). By default
+    all candidates are asked at once (bounded by the metadata semaphore); one that does not answer is left out, as in
+    the frontend. Raises WaybackUnavailable when none answered.
+
+    With wayback_first_releases = n (off: 0), only first_round's n candidates are asked first: a photo within the
+    year's window among them is taken (the closest to 1 July among those asked, so it can be another release, or
+    another photo, than the frontend's pick); if the newest candidate's photo is older than the window, older releases
+    are not asked (WaybackUnavailable: the router falls back and nothing is cached, since an older release could in
+    rare cases show a newer photo); otherwise the other candidates are asked and the rule runs on all answers."""
+    cands = candidates(rels, year)
+    first = first_round(cands, year, ctx.settings.wayback_first_releases)
+    probes = await _probe(ctx, first, z, lon, lat)
+    if len(first) < len(cands):
+        pick = closest(year, probes)
+        if pick is not None:
+            return pick, len(first) - len(probes)
+        lo, hi = year_window(year)
+        newest = next((d for r, d in probes if r is cands[-1]), None)
+        if newest is not None and newest < lo:
+            raise WaybackUnavailable(
+                f"the newest release has a photo of {newest} here, none from {lo.year}-{hi.year} expected in older "
+                f"ones (asked {len(first)} of {len(cands)} releases)"
+            )
+        probes += await _probe(ctx, [r for r in cands if r not in first], z, lon, lat)
     if cands and not probes:
         raise WaybackUnavailable(f"none of the {len(cands)} releases' metadata answered")
     return closest(year, probes), len(cands) - len(probes)

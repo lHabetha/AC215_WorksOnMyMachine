@@ -17,6 +17,7 @@ use, keeping chips and sending them to an LLM, except `esri`: non-commercial AC2
 runs after NAIP, orthophotos and CBERS and before Sentinel-2; revisit before billing).
 """
 
+import asyncio
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -133,6 +134,9 @@ async def best_gsd_m(lon: float, lat: float, ctx: ToolContext | None = None) -> 
     return sentinel2.RES
 
 
+RACE_SOURCE, RACE_BACKUP = "esri", "sentinel2"  # imagery_year_race_s: Wayback raced by Sentinel-2
+
+
 async def routed_chip(
     ctx: ToolContext, lon: float, lat: float, size_m: float, px: int, year: int | None = None
 ) -> Chip:
@@ -144,42 +148,61 @@ async def routed_chip(
     date lookup that Sentinel-2 can stand in for. If every source failed, the first error is raised. A chip from a later
     source than the sharpest is logged ("imagery fallback"), so a broken sharp source shows up in the logs.
     With `year`, only the sources that can pick an image by its capture date (fetch_year: NAIP, Esri Wayback,
-    Sentinel-2) are tried, and a chip whose `captured` is not within models.year_window(year) counts as no imagery."""
+    Sentinel-2) are tried, and a chip whose `captured` is not within models.year_window(year) counts as no imagery.
+
+    The race (imagery_year_race_s > 0, a year, both Wayback and Sentinel-2 in the list): when Wayback's turn comes,
+    the Sentinel-2 chip is started too; Wayback counts only if it answers within the race time (else it is cancelled
+    and counts as a failed source, "imagery race lost" in the logs), and Sentinel-2's turn then takes the chip already
+    under way. A Sentinel-2 chip nobody needed is cancelled."""
     sources = [s for s in route(lon, lat, active_names(ctx)) if year is None or s.fetch_year is not None]
+    race_s = ctx.settings.imagery_year_race_s if year is not None else 0.0
+    backup_src = next((s for s in sources if s.name == RACE_BACKUP), None) if race_s > 0 else None
+    backup: asyncio.Task[Chip] | None = None
     best: Chip | None = None
     last: Chip | None = None
     reasons: list[str] = []
     errors: list[ToolError] = []
-    for src in sources:
-        try:
-            if year is None:
-                c = await src.fetch(ctx, lon, lat, size_m, px)
+    try:
+        for src in sources:
+            try:
+                if year is None:
+                    c = await src.fetch(ctx, lon, lat, size_m, px)
+                else:
+                    assert src.fetch_year is not None
+                    if src is backup_src and backup is not None:
+                        c, backup = await backup, None
+                    elif src.name == RACE_SOURCE and backup_src is not None:
+                        backup = asyncio.ensure_future(_fetch_year(ctx, backup_src, lon, lat, size_m, px, year))
+                        c = await _within(src.fetch_year(ctx, lon, lat, size_m, px, year), race_s, src.name)
+                    else:
+                        c = await src.fetch_year(ctx, lon, lat, size_m, px, year)
+                    if c.ok and not in_year_window(c.captured, year):  # each source checks it; this is the backstop
+                        c = c.model_copy(update={"png_bytes": None, "reason": f"{src.name}: photo of {c.captured}"})
+            except ToolError as e:
+                log.warning("imagery source failed", extra={"source": src.name, "error": str(e)[:300]})
+                if e.status == 429 or (e.status == 403 and src is sources[0]) or _RATE_LIMITED.search(str(e)):
+                    raise
+                errors.append(e)
+                reasons.append(f"{src.name}: {e}")
+                continue
+            if c.ok and c.coverage >= ctx.settings.imagery_min_coverage:
+                if src is not sources[0]:
+                    log.warning(
+                        "imagery fallback",
+                        extra={"source": src.name, "wanted": sources[0].name, "lon": lon, "lat": lat,
+                               "why": reasons[:3]},
+                    )  # fmt: skip
+                return c
+            if c.ok:
+                if best is None or c.coverage > best.coverage:
+                    best = c
+                reasons.append(f"{src.name}: only {c.coverage:.0%} of the square")
             else:
-                assert src.fetch_year is not None
-                c = await src.fetch_year(ctx, lon, lat, size_m, px, year)
-                if c.ok and not in_year_window(c.captured, year):  # each source checks it; this is the backstop
-                    c = c.model_copy(update={"png_bytes": None, "reason": f"{src.name}: photo of {c.captured}"})
-        except ToolError as e:
-            log.warning("imagery source failed", extra={"source": src.name, "error": str(e)[:300]})
-            if e.status == 429 or (e.status == 403 and src is sources[0]) or _RATE_LIMITED.search(str(e)):
-                raise
-            errors.append(e)
-            reasons.append(f"{src.name}: {e}")
-            continue
-        if c.ok and c.coverage >= ctx.settings.imagery_min_coverage:
-            if src is not sources[0]:
-                log.warning(
-                    "imagery fallback",
-                    extra={"source": src.name, "wanted": sources[0].name, "lon": lon, "lat": lat, "why": reasons[:3]},
-                )
-            return c
-        if c.ok:
-            if best is None or c.coverage > best.coverage:
-                best = c
-            reasons.append(f"{src.name}: only {c.coverage:.0%} of the square")
-        else:
-            last = c
-            reasons.append(c.reason or f"{src.name}: no imagery")
+                last = c
+                reasons.append(c.reason or f"{src.name}: no imagery")
+    finally:
+        if backup is not None:
+            _drop(backup)
     if best is not None:
         return best
     if last is None:
@@ -205,3 +228,28 @@ async def routed_chip(
             reason=f"no imagery here: {why}",
         )
     return last.model_copy(update={"reason": "; ".join(reasons)})
+
+
+async def _fetch_year(ctx: ToolContext, src: Source, lon: float, lat: float, size_m: float, px: int, year: int) -> Chip:
+    assert src.fetch_year is not None
+    return await src.fetch_year(ctx, lon, lat, size_m, px, year)
+
+
+async def _within(aw: Awaitable[Chip], race_s: float, name: str) -> Chip:
+    """The chip if it comes within race_s; else the fetch is cancelled and the source counts as failed."""
+    task = asyncio.ensure_future(aw)
+    done, _ = await asyncio.wait({task}, timeout=race_s)
+    if not done:
+        _drop(task)
+        log.info("imagery race lost", extra={"source": name, "race_s": race_s})
+        raise ToolError("imagery", f"{name}: no image within {race_s:g} s, Sentinel-2 raced it")
+    return task.result()
+
+
+def _drop(task: asyncio.Future[Chip]) -> None:
+    """Cancel a fetch nobody waits for any more; an error it already raised is read, so asyncio does not log it."""
+    if task.done():
+        if not task.cancelled():
+            task.exception()
+    else:
+        task.cancel()

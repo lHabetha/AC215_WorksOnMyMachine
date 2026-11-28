@@ -67,6 +67,21 @@ Wayback is skipped for `wayback_breaker_s` (90 s). A failed lookup (also a 429) 
 limit the agent waits for; when releases did not answer and none of the others has a photo, the chip is not cached as
 "no photo". The map keeps the release it showed at a spot when a lookup there times out.
 
+**Faster older-year chips (backend only, both off by default; dev and app run `wayback_first_releases=3` since 28 Nov
+2026, `infra/aws/app/dev.env`, the race stays off).** Measured 25 Nov 2026 on the research VM with the 130
+places of one Ontario query ("deforested areas in Ontario since 2020": 30 OSM examples checked on 2020 images, 100
+change results checked on 2020/newest pairs, 16 fetches at a time as the checker does): Wayback took 6-10 s per chip
+(median), mostly queueing ~1,330 metadata lookups through the semaphore of 10, and found a 2020 photo at only 44 % of the
+places; Sentinel-2 alone took ~0.5 s per chip. The source changed ~1 in 6 change labels, but against Hansen forest loss
+2021-2025 the difference in accuracy (0.65-0.67 with Esri, 0.61-0.63 without) is within noise at 100 places
+(`experiments/imagery-year-speed/README.md`). Two flags cut Wayback's wait and keep part of the sharp images:
+- `wayback_first_releases` (`EARTHGREP_TOOLS_WAYBACK_FIRST_RELEASES`, 0 = off; 3 suggested): ask the newest candidate
+  and the two released closest to a year after 1 July of the year first (`esri.first_round`). A photo within the window
+  among them is taken (it can be another release, rarely another photo, than the map's pick); if the newest candidate's
+  photo is older than the window, the older releases are not asked (no chip cached); otherwise the rest are asked.
+- `imagery_year_race_s` (`EARTHGREP_TOOLS_IMAGERY_YEAR_RACE_S`, 0 = off): when Wayback's turn comes, the Sentinel-2 chip
+  starts too, and Wayback counts only if it answers within that many seconds ("imagery race lost" in the logs).
+
 How the map's year slider switches years (`src/frontend/src/lib/wayback.ts`, `src/frontend/src/app2/yearImagery.ts`;
 Linus, 18 Nov: switching between older years was buggy where one photo serves several years):
 
