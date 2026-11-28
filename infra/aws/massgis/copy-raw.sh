@@ -20,7 +20,7 @@ summary=$(mktemp)
 export LC_ALL=C   # one sort order for sort and join
 listing() {   # listing <bucket>/<prefix> <set> <region>: "<size> <path below the set>" per file, sorted by path
   aws s3 ls --recursive --region "$3" "$1/$2/" | awk -v d="/$2/" '{k = $0; sub(/^[^ ]+ +[^ ]+ +[^ ]+ +/, "", k)
-    i = index(k, d); if (i) print $3, substr(k, i + length(d))}' | sort -k2
+    i = index(k, d); r = substr(k, i + length(d)); if (i && r != "") print $3, r}' | sort -k2   # r = "": a folder key
 }
 copy_one() {   # copy_one <set> <name>: MassGIS -> temp file -> archive
   local f
