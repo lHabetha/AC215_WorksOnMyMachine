@@ -68,3 +68,14 @@ One year is the live build plus its supplement:
   into the same directory, and adds its regions to that `manifest.json` (the original stays in S3).
 - Put the supplement prefix **last**, so the live build stays each older year's own build (same mirror directory,
   so the pages already cached stay).
+
+## NVMe cleanup and the RAM question (28 Nov 2026)
+
+- `infra/aws/search/deploy.sh prune [--dry-run]` removes the index builds on the NVMe that search no longer serves
+  (`vm/prune-builds.sh`: per layer it keeps the build `resolve_build_dir` picks). They stay in S3. After the recluster
+  switch this frees the old 2025 40 m build (about 2 TB). S3 is not touched.
+- GET /health has `memory` (`earthgrep_search.memload`): the box's RAM and page cache (the active part is the hot
+  working set), the search container's process memory, and per /v1/ request the time, disk reads, major page faults
+  and how many requests ran at once. `fit_64gb` adds process memory, hot page cache and 8 GB for the OS, against the
+  64 GB of an i7ie.2xlarge. `infra/aws/app/search-health.sh` (ops step `deploy status`) prints it. Linus, 28 Nov: no
+  smaller box for now; decide later from these numbers.

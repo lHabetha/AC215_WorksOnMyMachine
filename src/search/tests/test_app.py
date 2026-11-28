@@ -32,6 +32,9 @@ def query(**kw):
 
 def test_health_loaded(client):
     h = client.get("/health").json()
+    mem = h.pop("memory")  # earthgrep_search.memload: RAM and load, for the box-size decision
+    assert set(mem) == {"host", "container", "load", "fit_64gb"}
+    assert mem["load"]["in_flight"] == 0
     assert h == {
         "status": "ok",
         "component": "search",

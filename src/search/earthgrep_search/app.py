@@ -33,13 +33,13 @@ import math
 import os
 import threading
 import time
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
 import numpy as np
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from starlette.concurrency import run_in_threadpool
 
@@ -61,7 +61,7 @@ from earthgrep.search_v2 import (
     SearchV2Response,
     Where,
 )
-from earthgrep_search import lr_scan, sample, scanv2
+from earthgrep_search import lr_scan, memload, sample, scanv2
 from earthgrep_search.cellcache import CellCache, lookup_cells
 from earthgrep_search.change import ChangeResult, Condition, RowIndex, change_search
 from earthgrep_search.history.scope import StoreScopes
@@ -596,6 +596,19 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
 
 
 app = FastAPI(title="earthgrep-search", version="0.2.0", lifespan=lifespan)
+LOAD = memload.Load()
+
+
+@app.middleware("http")
+async def track_load(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
+    """Each /v1/ request's time, disk reads and overlap (memload; GET /health "memory")."""
+    if not request.url.path.startswith("/v1/"):
+        return await call_next(request)
+    token = LOAD.begin()
+    try:
+        return await call_next(request)
+    finally:
+        log.info("request load", extra={"path": request.url.path} | LOAD.end(token, request.url.path))
 
 
 def require_token(x_internal_token: Annotated[str | None, Header()] = None) -> None:
@@ -639,6 +652,8 @@ def health() -> dict:
         out["mirror"] = st.mirrors.stats()
     if st.massgis is not None:
         out["massgis"] = dict(st.massgis.status)
+    host, cont = memload.host_memory(), memload.container_memory()
+    out["memory"] = {"host": host, "container": cont, "load": LOAD.summary(), "fit_64gb": memload.fit_small(host, cont)}
     if st.error and not b:
         out["detail"] = st.error
     return out
