@@ -67,7 +67,8 @@ Wayback is skipped for `wayback_breaker_s` (90 s). A failed lookup (also a 429) 
 limit the agent waits for; when releases did not answer and none of the others has a photo, the chip is not cached as
 "no photo". The map keeps the release it showed at a spot when a lookup there times out.
 
-**Faster older-year chips (backend only, both off by default).** Measured 25 Nov 2026 on the research VM with the 130
+**Faster older-year chips (backend only, both off by default; dev and app run `wayback_first_releases=3` since 28 Nov
+2026, `infra/aws/app/dev.env`, the race stays off).** Measured 25 Nov 2026 on the research VM with the 130
 places of one Ontario query ("deforested areas in Ontario since 2020": 30 OSM examples checked on 2020 images, 100
 change results checked on 2020/newest pairs, 16 fetches at a time as the checker does): Wayback took 6-10 s per chip
 (median), mostly queueing ~1,330 metadata lookups through the semaphore of 10, and found a 2020 photo at only 44 % of the
