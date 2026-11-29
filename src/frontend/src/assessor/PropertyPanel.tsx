@@ -5,6 +5,7 @@
 import { useState, type Ref } from "react";
 import type { Finding, Meta, Property, Review, ReviewStatus } from "./api";
 import {
+  checkedHow,
   dollars,
   findingSize,
   flights,
@@ -186,6 +187,7 @@ interface Props {
 
 export default function PropertyPanel({ p, meta, view, active, onActive, onLook, mapOnly }: Props) {
   const names = flights(meta);
+  const how = checkedHow(p);
   const t = tone(p.status);
   const sure = sureness(p);
   const lot = lotSize(p.area_lot_sqft);
@@ -215,6 +217,11 @@ export default function PropertyPanel({ p, meta, view, active, onActive, onLook,
         )}
         {t === "unsure" && <p className="verdict-hint">The tool is not sure. Look at the photos before you decide.</p>}
         {(t === "changed" || t === "unsure") && <p className="verdict-hint">{ON_SITE}</p>}
+        {how && (
+          <p className="verdict-how" data-partial={how.partial || undefined}>
+            {how.partial ? how.text : `Checked: ${how.text}`}
+          </p>
+        )}
         {mapOnly && (
           <p className="verdict-hint">
             There are no comparison photos of this property yet. On the map, switch between {names.beforeYear} and{" "}

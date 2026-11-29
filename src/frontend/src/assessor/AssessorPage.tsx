@@ -46,11 +46,17 @@ function useMedia(query: string): boolean {
   return on;
 }
 
-/** A small choice kept in this browser (how to compare, outlines on or off). Nothing personal, nothing surprising. */
-function useKept<T extends string>(key: string, start: T, allowed: readonly T[]): [T, (v: T) => void] {
+/** A small choice kept in this browser (outlines on or off), or for this visit only (how to compare: the next
+ * property opens the way the last one was looked at). Nothing personal, nothing surprising. */
+function useKept<T extends string>(
+  key: string,
+  start: T,
+  allowed: readonly T[],
+  visitOnly = false,
+): [T, (v: T) => void] {
   const [value, setValue] = useState<T>(() => {
     try {
-      const v = localStorage.getItem(key) as T | null;
+      const v = (visitOnly ? sessionStorage : localStorage).getItem(key) as T | null;
       return v && allowed.includes(v) ? v : start;
     } catch {
       return start;
@@ -60,12 +66,12 @@ function useKept<T extends string>(key: string, start: T, allowed: readonly T[])
     (v: T) => {
       setValue(v);
       try {
-        localStorage.setItem(key, v);
+        (visitOnly ? sessionStorage : localStorage).setItem(key, v);
       } catch {
         // private windows: the choice lasts until the page closes
       }
     },
-    [key],
+    [key, visitOnly],
   );
   return [value, keep];
 }
@@ -131,7 +137,14 @@ export default function AssessorPage() {
   const inForce: Filters | null = list ? list.filters : NO_FILTERS;
   const points = usePoints(metaState.problem ? null : inForce, metaTry);
   const prop = useProperty(id);
-  const property = prop?.property ?? null;
+  // Opened from a list of one kind (pools): that finding comes first and is number 1, as the list's card said.
+  const listKinds = list?.filters?.kinds;
+  const property = useMemo(() => {
+    const p = prop?.property ?? null;
+    if (!p || !listKinds?.length || !p.findings?.length) return p;
+    const hit = (f: Finding) => (listKinds.includes(f.kind) ? 0 : 1);
+    return { ...p, findings: [...p.findings].sort((a, b) => hit(a) - hit(b)) };
+  }, [prop?.property, listKinds]);
 
   const problems = [metaState.problem, list?.problem, prop?.problem];
   if (!expired && problems.includes("expired")) setExpired(true);
@@ -163,7 +176,9 @@ export default function AssessorPage() {
   );
 
   // ---- the open property: which picture, how to compare ----
-  const [mode, setMode] = useKept<Mode>("eg.assessor.compare", "slider", ["slider", "side", "flip"]);
+  // A wide window opens with the two photos side by side, so a change is seen at once, before and after; a
+  // phone opens with the divider, which runs through the finding. The assessor's own choice then stays.
+  const [mode, setMode] = useKept<Mode>("eg.assessor.mode", wide ? "side" : "slider", ["slider", "side", "flip"], true);
   const [outlines, setOutlines] = useKept<"on" | "off">("eg.assessor.outlines", "on", ["on", "off"]);
   const [shown, setShown] = useState<{ id: string; view: number; startAt: Rect | null } | null>(null);
   const [active, setActive] = useState<string | null>(null);
@@ -176,7 +191,16 @@ export default function AssessorPage() {
   const firstView = property?.findings?.[0]?.view ?? views[0]?.view ?? 0;
   const viewNo = shown && shown.id === id ? shown.view : firstView;
   const photo = views.find((v) => v.view === viewNo) ?? views[0] ?? null;
-  const startAt = shown && shown.id === id ? shown.startAt : null;
+  // A property with findings opens on them: all the outlines in this picture, with ground around them (the
+  // whole property is one click away). Without an outline the card's `focus` is the place to look.
+  const openAt = useMemo(() => {
+    if (!property || !photo) return null;
+    const rings = (property.findings ?? []).filter((f) => f.view === photo.view && f.shape && f.shape.length >= 3);
+    if (rings.length) return bboxOfRings(rings.map((f) => f.shape!));
+    const first = property.findings?.[0];
+    return first && first.view === photo.view && property.focus ? property.focus : null;
+  }, [property, photo]);
+  const startAt = (shown && shown.id === id ? shown.startAt : null) ?? openAt;
   // A property without photos (not checked yet): the map takes the photos' place, with both flights to switch.
   const mapOnly = !!id && !!property && !photo;
   const unchecked = !!property && tone(property.status) === "unchecked";

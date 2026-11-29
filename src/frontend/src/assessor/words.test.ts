@@ -70,7 +70,8 @@ describe("numbers and names", () => {
     expect(place({ village: null, town: "Barnstable" })).toBe("Barnstable");
     expect(place({ village: "Barnstable", town: "Barnstable" })).toBe("Barnstable");
     expect(title(NO_FILTERS, meta)).toBe("All changes");
-    expect(title({ ...NO_FILTERS, kinds: ["pool"], village: "Hyannis", town_id: 20 }, meta)).toBe("Pool in Hyannis");
+    expect(title({ ...NO_FILTERS, kinds: ["pool"], village: "Hyannis", town_id: 20 }, meta)).toBe("Pools in Hyannis");
+    expect(title({ ...NO_FILTERS, kinds: ["pool", "deck"] }, meta)).toBe("Pools; decks, porches and patios");
     expect(title({ ...NO_FILTERS, town_id: 20 }, meta)).toBe("All changes in Barnstable");
   });
   it("counts results, with the uncertain ones named", () => {

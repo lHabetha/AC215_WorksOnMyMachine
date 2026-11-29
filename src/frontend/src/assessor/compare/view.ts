@@ -163,9 +163,11 @@ export function scaleBar(widthFt: number, k: number, maxPx = 120): { ft: number;
 }
 
 /** The square part of a picture a small list picture shows: the place to look, with some ground around it. */
-export function thumbCrop(focus: Rect | null, pad = 0.9): Rect {
+export function thumbCrop(focus: Rect | null, pad = 0.8): Rect {
   if (!focus || !(focus.w > 0) || !(focus.h > 0)) return { x: 0, y: 0, w: 1, h: 1 };
-  const side = clamp(Math.max(focus.w, focus.h) * (1 + 2 * pad), 0.3, 1);
+  // The change takes well over a third of the small picture, so a pool reads as a pool; never closer than an
+  // eighth of the photo, which would be a handful of pixels.
+  const side = clamp(Math.max(focus.w, focus.h) * (1 + 2 * pad), 0.125, 1);
   const x = clamp(focus.x + focus.w / 2 - side / 2, 0, 1 - side);
   const y = clamp(focus.y + focus.h / 2 - side / 2, 0, 1 - side);
   return { x, y, w: side, h: side };

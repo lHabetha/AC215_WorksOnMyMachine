@@ -106,6 +106,7 @@ export default function Compare(props: Props) {
     nat: { before: 0, after: 0 } as Record<Year, number>,
     split: 0.5,
     touched: false,
+    whole: false, // "whole property" was asked for: a resize keeps it, it does not go back to the finding
     frame: 0,
     anim: 0,
     zoom: { min: true, max: false },
@@ -129,7 +130,7 @@ export default function Compare(props: Props) {
   const lim = useCallback(() => limits(state.current.box, state.current.aspect, state.current.native), []);
   const start = useCallback(
     () =>
-      startAt
+      startAt && !state.current.whole
         ? focusView(startAt, state.current.box, state.current.aspect, lim(), state.current.native)
         : homeView(state.current.box, state.current.aspect, lim(), parcel),
     [lim, startAt, parcel],
@@ -215,6 +216,7 @@ export default function Compare(props: Props) {
       lookAt: (rect) => glide(focusView(rect, state.current.box, state.current.aspect, lim(), state.current.native)),
       home: () => {
         state.current.touched = false;
+        state.current.whole = true;
         glide(homeView(state.current.box, state.current.aspect, lim(), parcel), false);
       },
     }),
@@ -426,6 +428,7 @@ export default function Compare(props: Props) {
   };
   const home = () => {
     state.current.touched = false;
+    state.current.whole = true;
     glide(homeView(state.current.box, state.current.aspect, lim(), parcel), false);
   };
 
