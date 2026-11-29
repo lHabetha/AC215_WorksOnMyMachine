@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { NO_FILTERS } from "../../assessor/api";
-import { atOf, cardOf, csvOf, listOf, matching, metaOf, pointsOf, searchOf, suggestOf, understand, world } from "./data";
+import {
+  atOf,
+  cardOf,
+  csvOf,
+  listOf,
+  matching,
+  metaOf,
+  pointsOf,
+  searchOf,
+  suggestOf,
+  understand,
+  world,
+} from "./data";
 
 const w = world();
 const all = w.samples.map((s) => s.property);
@@ -10,7 +22,19 @@ describe("assessor sample data", () => {
     expect(all.length).toBeGreaterThanOrEqual(40);
     expect(new Set(all.map((p) => p.status))).toEqual(new Set(["changed", "unsure", "none", "not_checked"]));
     const kinds = new Set(all.flatMap((p) => p.kinds));
-    for (const k of ["new_building", "addition", "outbuilding", "pool", "deck", "solar", "paving", "dock", "demolition", "site_work", "other"])
+    for (const k of [
+      "new_building",
+      "addition",
+      "outbuilding",
+      "pool",
+      "deck",
+      "solar",
+      "paving",
+      "dock",
+      "demolition",
+      "site_work",
+      "other",
+    ])
       expect(kinds.has(k)).toBe(true);
     expect(kinds.has("seawall")).toBe(true);
     expect(new Set(all.map((p) => p.id)).size).toBe(all.length);
@@ -127,7 +151,7 @@ describe("the mock's answers", () => {
     expect(meta.towns.map((t) => t.name)).toEqual(["Barnstable", "Yarmouth"]);
     expect(meta.towns[0].villages).toContain("Hyannis");
     expect(meta.kinds.find((k) => k.kind === "pool")!.count).toBeGreaterThan(3);
-    expect(meta.before.label).toBe("spring 2023");
+    expect(meta.before.label).toBe("Spring 2023");
     expect(meta.attribution).toBe("MassGIS (Bureau of Geographic Information), Commonwealth of Massachusetts");
   });
   it("can be empty, hold one change, or hold 5,000", () => {

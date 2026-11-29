@@ -14,7 +14,8 @@ export const dollars = (n: number | null | undefined) =>
 export function lotSize(n: number | null | undefined): string | null {
   if (n === null || n === undefined) return null;
   const acres = n / 43_560;
-  return acres >= 1 ? `${acres.toFixed(acres >= 10 ? 0 : 1)} acres` : `${int.format(n)} sq ft`;
+  if (acres < 1) return `${int.format(n)} sq ft`;
+  return `${acres >= 10 ? int.format(acres) : acres.toFixed(1)} acres`;
 }
 /** "about 450 sq ft (400 to 500)" when the tool measured it. */
 export function findingSize(f: Pick<Finding, "area_sqft" | "area_low" | "area_high">): string | null {

@@ -64,6 +64,7 @@ interface Spec {
   records?: number;
   bare?: boolean; // a thin record: most values null
   views?: boolean; // a second, closer picture
+  noPhotos?: boolean; // as the API answers before the comparison has run: no pictures at all
 }
 
 const S = (
@@ -125,7 +126,7 @@ const SPECS: Spec[] = [
   S("37", "Marsh Elder Lane", "South Yarmouth", "none"),
   S("8", "Kettle Pond Way", "West Yarmouth", "none"),
   S("11", "Windlass Way", "Osterville", "not_checked", "", { bare: true }),
-  S("59", "Scrub Oak Path", "West Barnstable", "not_checked"),
+  S("59", "Scrub Oak Path", "West Barnstable", "not_checked", "", { noPhotos: true }),
   S("244", "Captain Nye's Road", "Yarmouth Port", "not_checked", "", { bare: true }),
   S("2", "Fiddler Crab Court", "Hyannis", "not_checked", "", { lot: [30, 46] }),
 ];
@@ -331,7 +332,9 @@ function build(spec: Spec, index: number): Sample {
     spec.status === "none"
       ? "No visible change."
       : spec.status === "not_checked"
-        ? "Not checked. The spring 2023 photo is missing here."
+        ? spec.noPhotos
+          ? "Not checked yet."
+          : "Not checked. The spring 2023 photo is missing here."
         : findings.map((f) => f.summary).join(" ");
   let focus: Card["focus"] = null;
   if (top?.shape) {
@@ -360,14 +363,14 @@ function build(spec: Spec, index: number): Sample {
     confidence_label: confidenceLabel(confidence),
     kinds: [...new Set(findings.map((f) => f.kind))],
     area_sqft: areas.length ? areas.reduce((a, b) => a + b, 0) : null,
-    before_url: photoUrl(id, findingView, "before"),
-    after_url: photoUrl(id, findingView, "after"),
+    before_url: spec.noPhotos ? "" : photoUrl(id, findingView, "before"),
+    after_url: spec.noPhotos ? "" : photoUrl(id, findingView, "after"),
     focus,
     review: null,
     bbox: [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)],
     geometry: { type: "Polygon", coordinates: [ring] },
     area_lot_sqft: bare ? null : width * depth,
-    views: scenes.map((s, v) => ({
+    views: (spec.noPhotos ? [] : scenes).map((s, v) => ({
       view: v,
       label: v === 0 ? "Whole lot" : "Closer",
       before_url: photoUrl(id, v, "before"),
@@ -378,7 +381,7 @@ function build(spec: Spec, index: number): Sample {
     })),
     findings,
     record,
-    checked: { method: "sample", before: "spring 2023", after: "spring 2025" },
+    checked: { method: spec.noPhotos ? "not checked" : "sample", before: "Spring 2023", after: "Spring 2025" },
   };
   const streetKey = normalise(spec.street);
   return {
@@ -452,11 +455,15 @@ export function matching(w: World, f: Filters, reviews: Reviews): Property[] {
     .filter((p) => f.min_area === null || (p.area_sqft ?? 0) >= f.min_area)
     .filter((p) => f.max_area === null || (p.area_sqft !== null && p.area_sqft <= f.max_area))
     .filter((p) => f.level !== "likely" || p.status === "changed")
-    .filter((p) => !f.review || (f.review === "none"
+    .filter(
+      (p) =>
+        !f.review ||
+        (f.review === "none"
           ? !reviews[p.id]
           : f.review === "reviewed"
             ? !!reviews[p.id]
-            : reviews[p.id]?.status === f.review));
+            : reviews[p.id]?.status === f.review),
+    );
   const rank = (p: Property) => (p.status === "changed" ? 1 : 0);
   if (f.sort === "address") out.sort((a, b) => a.address.localeCompare(b.address, "en", { numeric: true }));
   else if (f.sort === "size") out.sort((a, b) => (b.area_sqft ?? -1) - (a.area_sqft ?? -1));
@@ -631,8 +638,8 @@ export function metaOf(w: World): Meta {
   for (const p of props.filter(listed)) for (const k of p.kinds) counts.set(k, (counts.get(k) ?? 0) + 1);
   return {
     release: RELEASE,
-    before: { year: 2023, label: "spring 2023" },
-    after: { year: 2025, label: "spring 2025" },
+    before: { year: 2023, label: "Spring 2023" },
+    after: { year: 2025, label: "Spring 2025" },
     attribution: ATTRIBUTION,
     towns: TOWNS.map((t, i) => {
       const mine = props.filter((p) => p.town === t.name);

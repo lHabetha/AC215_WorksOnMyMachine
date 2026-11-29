@@ -445,33 +445,44 @@ function KindPicker(props: { filters: Filters; meta: Meta | null; onKinds: (k: s
 }
 
 export function HomePanel({ meta, flightsLine }: { meta: Meta; flightsLine: string }) {
-  const kinds = [...meta.kinds].sort((a, b) => b.count - a.count);
+  const kinds = meta.kinds.filter((k) => k.count > 0).sort((a, b) => b.count - a.count);
   const total = meta.towns.reduce((n, t) => n + t.changed + t.unsure, 0);
   const parcels = meta.towns.reduce((n, t) => n + t.parcels, 0);
   const checked = meta.towns.reduce((n, t) => n + t.checked, 0);
+  // Towns with results first, in the release's order; a town the comparison has not reached is said so, not "0".
+  const towns = [...meta.towns].sort((a, b) => Number(b.checked > 0) - Number(a.checked > 0));
   return (
     <div className="home">
       <h1>Property changes</h1>
       <p className="home-lead">{flightsLine}</p>
       {parcels > 0 && (
         <p className="home-cover">
-          {count(checked)} of {count(parcels)} parcels checked.
+          {checked > 0
+            ? `${count(checked)} of ${count(parcels)} parcels checked.`
+            : `The comparison has not run yet. Every one of the ${count(parcels)} parcels can be looked up by address or on the map.`}
         </p>
       )}
       <section aria-labelledby="home-towns">
         <h2 id="home-towns">Towns</h2>
         <ul className="ways">
-          {meta.towns.map((t) => (
+          {towns.map((t) => (
             <li key={t.id}>
-              <Link to={listPath(filtersQuery({ town_id: t.id }))}>
-                <span>{t.name}</span>
-                <span className="n">
-                  {count(t.changed)} likely{t.unsure > 0 ? `, ${count(t.unsure)} uncertain` : ""}
-                </span>
-              </Link>
+              {t.checked > 0 ? (
+                <Link to={listPath(filtersQuery({ town_id: t.id }))}>
+                  <span>{t.name}</span>
+                  <span className="n">
+                    {count(t.changed)} likely{t.unsure > 0 ? `, ${count(t.unsure)} uncertain` : ""}
+                  </span>
+                </Link>
+              ) : (
+                <div className="way-off">
+                  <span>{t.name}</span>
+                  <span className="n">Not checked yet</span>
+                </div>
+              )}
             </li>
           ))}
-          {meta.towns.length > 1 && (
+          {meta.towns.length > 1 && total > 0 && (
             <li>
               <Link to={listPath(filtersQuery({}))}>
                 <span>All towns</span>

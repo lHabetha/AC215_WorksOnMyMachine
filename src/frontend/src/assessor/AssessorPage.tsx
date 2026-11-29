@@ -174,6 +174,11 @@ export default function AssessorPage() {
   const viewNo = shown && shown.id === id ? shown.view : firstView;
   const photo = views.find((v) => v.view === viewNo) ?? views[0] ?? null;
   const startAt = shown && shown.id === id ? shown.startAt : null;
+  // A property without photos (not checked yet): the map takes the photos' place, with both flights to switch.
+  const mapOnly = !!id && !!property && !photo;
+  const unchecked = !!property && tone(property.status) === "unchecked";
+  // The small map beside a property: on where the window is tall enough for the facts and the map together.
+  const [locator, setLocator] = useState(() => window.innerHeight >= 960);
   // The numbers on the photo are the numbers in the list of findings.
   const numbered = useMemo(() => {
     const all = property?.findings ?? [];
@@ -234,8 +239,11 @@ export default function AssessorPage() {
       } else if (k === "j") next();
       else if (k === "k") previous();
       else if (k === "o") setOutlines(outlines === "on" ? "off" : "on");
+      else if (k === "m" && id && wide && !mapOnly) setLocator((on) => !on);
       else if (id && property && ["1", "2", "3"].includes(k)) {
         const status = REVIEW_ORDER[Number(k) - 1];
+        // Nothing was found on a property that was not checked: there is nothing to confirm or dismiss.
+        if (unchecked && status !== "follow_up") return;
         mark(id, review, review?.status === status ? null : status, review?.note ?? "");
       } else if (k === "n" && review) {
         e.preventDefault();
@@ -272,7 +280,14 @@ export default function AssessorPage() {
   const problemHere = prop?.problem && prop.problem !== "expired" ? prop.problem : null;
 
   return (
-    <div className="asr" data-view={view} data-list={list ? "yes" : "no"} data-pane={pane}>
+    <div
+      className="asr"
+      data-view={view}
+      data-list={list ? "yes" : "no"}
+      data-pane={pane}
+      data-photos={mapOnly ? "no" : undefined}
+      data-locator={locator ? "on" : "off"}
+    >
       <header className="top">
         <Link to={ROOT} className="brand" aria-label="Earthgrep Assessor, first view">
           <svg viewBox="34 36 344 152" aria-hidden="true">
@@ -350,7 +365,7 @@ export default function AssessorPage() {
             )}
           </aside>
 
-          {id && (
+          {id && !mapOnly && (
             <main className="col-compare" aria-label="Photos">
               {photo && property ? (
                 <Compare
@@ -373,11 +388,7 @@ export default function AssessorPage() {
                 <div className="cmp cmp-empty">
                   <div className="cmp-tools" />
                   <div className="cmp-stage">
-                    {problemHere ? (
-                      <ProblemNote problem={problemHere} onRetry={prop?.retry} />
-                    ) : (
-                      property && <p className="quiet">No photos for this property.</p>
-                    )}
+                    {problemHere && <ProblemNote problem={problemHere} onRetry={prop?.retry} />}
                   </div>
                 </div>
               )}
@@ -413,7 +424,23 @@ export default function AssessorPage() {
                     {position && <span className="facts-pos">{position}</span>}
                   </>
                 )}
-                <button type="button" className="btn small end" onClick={() => window.print()} disabled={!property}>
+                {!mapOnly && (
+                  <button
+                    type="button"
+                    className="btn small end locator-toggle"
+                    aria-pressed={locator}
+                    title="Small map (M)"
+                    onClick={() => setLocator((on) => !on)}
+                  >
+                    Map
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={mapOnly ? "btn small end" : "btn small"}
+                  onClick={() => window.print()}
+                  disabled={!property}
+                >
                   {TEXT.print}
                 </button>
               </div>
@@ -426,9 +453,11 @@ export default function AssessorPage() {
                     active={active}
                     onActive={setActive}
                     onLook={look}
+                    mapOnly={mapOnly}
                   />
                   <ReviewBar
                     key={property.id}
+                    only={unchecked ? "follow_up" : undefined}
                     review={review}
                     saving={saving?.id === property.id ? saving.state : "idle"}
                     onReview={(status, text) => mark(property.id, review, status, text)}
@@ -468,7 +497,7 @@ export default function AssessorPage() {
               property={id ? property : null}
               selected={id}
               hovered={hovered}
-              small={!!id && wide}
+              small={!!id && wide && !mapOnly}
               names={names}
               onOpen={(to) => open(to)}
               onHover={setHovered}

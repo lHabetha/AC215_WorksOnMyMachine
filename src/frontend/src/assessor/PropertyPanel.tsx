@@ -1,11 +1,13 @@
 // Everything about one property beside its photos: the address, the one or two sentences about what changed, how
 // sure the tool is, each finding with a "Look here" button, what the town's record says (with the record's year),
-// and the three review marks with an optional note. A missing value is shown as a dash, never as a guess.
+// and the three review marks with an optional note. A value the record does not have is left out or shown as a
+// dash, never guessed.
 import { useState, type Ref } from "react";
 import type { Finding, Meta, Property, Review, ReviewStatus } from "./api";
 import {
   dollars,
   findingSize,
+  flights,
   LEVEL_WORD,
   lotSize,
   ON_SITE,
@@ -29,14 +31,15 @@ export function ReviewBar(props: {
   saving: Saving;
   onReview: (status: ReviewStatus | null, note: string) => void;
   noteRef?: Ref<HTMLTextAreaElement>;
+  only?: ReviewStatus; // a property that was not checked has nothing to confirm or dismiss
 }) {
-  const { review, saving, onReview, noteRef } = props;
+  const { review, saving, onReview, noteRef, only } = props;
   const [draft, setDraft] = useState(review?.note ?? "");
   const dirty = !!review && draft !== review.note;
   return (
     <div className="review" role="group" aria-label="Your review">
       <div className="review-marks">
-        {REVIEW_ORDER.map((status) => (
+        {REVIEW_ORDER.filter((s) => !only || s === only || review?.status === s).map((status) => (
           <button
             key={status}
             type="button"
@@ -99,22 +102,26 @@ const DASH = (
 
 export function RecordTable({ p }: { p: Property }) {
   const r = p.record;
-  const rows: [string, string | number | null][] = [
-    ["Use", r.use],
-    ["Year built", r.year_built],
-    ["Building area", sqft(r.bld_area)],
-    ["Living area", sqft(r.res_area)],
-    ["Stories", r.stories],
-    ["Style", r.style],
-    ["Units", r.units],
+  // A description the record does not have (empty, or 0 for vacant land) is left out; money stays, $0 included,
+  // because "no value for other structures" is exactly what an assessor compares a new pool or shed with.
+  const some = <T extends number>(n: T | null | undefined) => (n ? n : null);
+  const all: [string, string | number | null][] = [
+    ["Use", r.use || null],
+    ["Year built", some(r.year_built)],
+    ["Building area", sqft(some(r.bld_area))],
+    ["Living area", sqft(some(r.res_area))],
+    ["Stories", some(r.stories)],
+    ["Style", r.style || null],
+    ["Units", some(r.units)],
   ];
+  const rows = all.filter(([, v]) => v !== null && v !== undefined);
   const values: [string, string | null][] = [
     ["Building", dollars(r.bldg_val)],
     ["Land", dollars(r.land_val)],
     ["Other structures", dollars(r.other_val)],
     ["Total", dollars(r.total_val)],
   ];
-  const bare = [...rows, ...values].every(([, v]) => v === null || v === undefined);
+  const bare = rows.length === 0 && values.every(([, v]) => v === null || v === undefined);
   if (bare)
     return (
       <section className="record" aria-labelledby="record-title">
@@ -128,14 +135,16 @@ export function RecordTable({ p }: { p: Property }) {
         Town record <span>{r.fy ? `fiscal year ${r.fy}` : "year not given"}</span>
       </h2>
       {r.records > 1 && <p className="record-sum">Sums of {r.records} records on this parcel.</p>}
-      <dl>
-        {rows.map(([k, v]) => (
-          <div key={k}>
-            <dt>{k}</dt>
-            <dd>{v ?? DASH}</dd>
-          </div>
-        ))}
-      </dl>
+      {rows.length > 0 && (
+        <dl>
+          {rows.map(([k, v]) => (
+            <div key={k}>
+              <dt>{k}</dt>
+              <dd>{v}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
       <dl className="values">
         {values.map(([k, v]) => (
           <div key={k} data-total={k === "Total" || undefined}>
@@ -172,9 +181,11 @@ interface Props {
   active: string | null;
   onActive: (id: string | null) => void;
   onLook: (f: Finding) => void;
+  mapOnly?: boolean; // no photos of this property: the map beside this panel shows both flights
 }
 
-export default function PropertyPanel({ p, view, active, onActive, onLook }: Props) {
+export default function PropertyPanel({ p, meta, view, active, onActive, onLook, mapOnly }: Props) {
+  const names = flights(meta);
   const t = tone(p.status);
   const sure = sureness(p);
   const lot = lotSize(p.area_lot_sqft);
@@ -204,6 +215,12 @@ export default function PropertyPanel({ p, view, active, onActive, onLook }: Pro
         )}
         {t === "unsure" && <p className="verdict-hint">The tool is not sure. Look at the photos before you decide.</p>}
         {(t === "changed" || t === "unsure") && <p className="verdict-hint">{ON_SITE}</p>}
+        {mapOnly && (
+          <p className="verdict-hint">
+            There are no comparison photos of this property yet. On the map, switch between {names.beforeYear} and{" "}
+            {names.afterYear} to compare the two flights yourself.
+          </p>
+        )}
       </section>
 
       {findings.length > 0 && (

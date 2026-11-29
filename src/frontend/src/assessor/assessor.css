@@ -247,13 +247,10 @@
   gap: 14px;
   flex: none;
   padding: 10px 16px;
-  background: #fff;
-  color: var(--bg);
+  border-bottom: 1px solid var(--change);
+  background: var(--deep);
+  color: #fff;
   font-weight: 500;
-}
-.asr .banner .btn {
-  border-color: var(--bg);
-  color: var(--bg);
 }
 .asr .credit {
   flex: none;
@@ -467,7 +464,45 @@
 }
 @media (max-height: 760px) {
   .asr[data-view="property"] .body {
-    grid-template-rows: minmax(0, 1fr) 140px;
+    grid-template-rows: minmax(0, 1fr) 150px;
+  }
+}
+/* The small map can be put away (the Map button, or M): the facts get its room. */
+@media (min-width: 1000px) {
+  .asr[data-view="property"][data-locator="off"]:not([data-photos="no"]) .body {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .asr[data-view="property"][data-locator="off"]:not([data-photos="no"]) .col-map {
+    display: none;
+  }
+  /* No photos of this property: the map is the large pane, in the photos' place. */
+  .asr[data-view="property"][data-photos="no"] .body {
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-areas: "list map facts";
+  }
+  .asr[data-view="property"][data-photos="no"][data-list="no"] .body {
+    grid-template-areas: "map facts";
+  }
+  .asr[data-view="property"][data-photos="no"] .col-map {
+    border-top: 0;
+    border-left: 0;
+  }
+}
+@media (min-width: 1000px) and (max-width: 1199px) {
+  .asr[data-view="property"][data-photos="no"] .body {
+    grid-template-areas: "map facts";
+  }
+}
+.asr .locator-toggle[aria-pressed="true"] {
+  border-color: #fff;
+  color: #fff;
+}
+@media (max-width: 999px) {
+  .asr .locator-toggle {
+    display: none;
+  }
+  .asr .locator-toggle + .btn {
+    margin-left: auto;
   }
 }
 
@@ -518,6 +553,14 @@
 .asr .ways .n {
   font-size: 14px;
   text-align: right;
+}
+.asr .ways .way-off {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 9px 2px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-2);
 }
 @media (hover: hover) {
   .asr .ways a:hover {
@@ -584,6 +627,22 @@
 .asr .filters-end .btn {
   height: 32px;
   font-size: 13px;
+}
+/* Beside the map the list is narrow: two filters to a row, so "Any place" and "Any review" are never cut. */
+@media (min-width: 1000px) {
+  .asr .filters {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .asr .filters > select,
+  .asr .filters > .pick {
+    grid-column: span 3;
+  }
+  .asr .filters > .check {
+    grid-column: 1 / span 2;
+  }
+  .asr .filters-end {
+    grid-column: 3 / span 4;
+  }
 }
 .asr .pick {
   position: relative;
@@ -1584,8 +1643,13 @@
   .asr[data-view="property"] .col-list {
     display: none;
   }
-  .asr .col-compare {
+  .asr .col-compare,
+  .asr[data-view="property"][data-photos="no"] .col-map {
     flex: 0 0 56%;
+  }
+  .asr[data-view="property"][data-photos="no"] .col-map {
+    display: block;
+    order: 0;
   }
   .asr .col-facts {
     flex: 1;
@@ -1667,6 +1731,12 @@
   .asr[data-pane="list"] .col-map,
   .asr[data-pane="map"] .col-list {
     display: none;
+  }
+  .asr[data-view="property"][data-photos="no"] .col-map {
+    display: block;
+    order: 1;
+    flex: 0 0 auto;
+    height: min(48vh, 100vw + 52px);
   }
   .asr .tabs {
     display: grid;

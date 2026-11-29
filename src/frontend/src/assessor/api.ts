@@ -250,7 +250,11 @@ export function assessorClient(fetchFn: typeof fetch = (...a) => fetch(...a)) {
     if (!json) {
       // An HTML page with status 200 is a login redirect; a bare 502/503 from a proxy is the server being away.
       if (r.ok || r.status === 401) throw new SessionExpired();
-      throw new ApiError(r.status, r.status === 503 ? "assessor_unavailable" : "internal", `The server answered ${r.status}.`);
+      throw new ApiError(
+        r.status,
+        r.status === 503 ? "assessor_unavailable" : "internal",
+        `The server answered ${r.status}.`,
+      );
     }
     const body = (await r.json().catch(() => null)) as unknown;
     if (r.ok) return body as T;
