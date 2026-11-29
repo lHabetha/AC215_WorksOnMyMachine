@@ -22,7 +22,8 @@ export interface Town {
   name: string;
   fy: number | null;
   parcels: number;
-  checked: number;
+  checked: number; // properties looked at as a whole
+  spot_checked: number; // properties where only new building outlines were looked at
   changed: number;
   unsure: number;
   bbox: [number, number, number, number]; // min_lon, min_lat, max_lon, max_lat
@@ -119,6 +120,7 @@ export interface Card {
 /** How much of the list's town or village (all towns when none) the comparison has reached. */
 export interface Coverage {
   checked: number;
+  spot_checked?: number;
   parcels: number;
 }
 export interface List {
@@ -183,7 +185,8 @@ export interface Property extends Card {
   views: PhotoView[];
   findings: Finding[];
   record: TownRecord;
-  checked: { method: string; before: string; after: string };
+  /** `whole: false`: only new building outlines were looked at; nobody looked for pools, decks or anything else. */
+  checked: { method: string; whole?: boolean; before: string; after: string };
 }
 
 /** What a point of /changes.geojson carries. Only `id` is needed; the rest draws and names the dot. */

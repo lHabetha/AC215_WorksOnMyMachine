@@ -64,6 +64,7 @@ interface Spec {
   records?: number;
   bare?: boolean; // a thin record: most values null
   views?: boolean; // a second, closer picture
+  spot?: boolean; // only the new building outline was checked here (checked.whole = false)
   noPhotos?: boolean; // as the API answers before the comparison has run: no pictures at all
 }
 
@@ -91,6 +92,8 @@ const SPECS: Spec[] = [
   S("64", "Herring Run Drive", "Osterville", "changed", "dock", { lot: [110, 190] }),
   S("70", "Herring Run Drive", "Osterville", "changed", "pool:big+outbuilding", { lot: [130, 170], views: true }),
   S("9", "Windlass Way", "Osterville", "changed", "new_building"),
+  // a village where only new building outlines were checked: one finding, nothing else looked for
+  S("250", "Captain Nye's Road", "Yarmouth Port", "changed", "new_building", { spot: true }),
   S("15", "Windlass Way", "Osterville", "changed", "site_work"),
   S("410", "Sandplain Road", "Marstons Mills", "changed", "demolition"),
   S("418", "Sandplain Road", "Marstons Mills", "changed", "addition"),
@@ -389,9 +392,10 @@ function build(spec: Spec, index: number): Sample {
     checked: {
       method: spec.noPhotos
         ? "not checked"
-        : spec.changes === "new_building"
+        : spec.spot
           ? "Only new building outlines were checked here, not the whole property"
           : "Sample data: first look, then a close-up check",
+      whole: !spec.spot,
       before: "Spring 2023",
       after: "Spring 2025",
     },
@@ -509,14 +513,15 @@ export function matching(w: World, f: Filters, reviews: Reviews): Property[] {
 }
 
 /** How much of the list's place is checked. Yarmouth Port has one sample, not checked: a place not reached yet. */
-export function coverageOf(w: World, f: Filters): { checked: number; parcels: number } {
+export function coverageOf(w: World, f: Filters): { checked: number; spot_checked: number; parcels: number } {
   const townName = f.town_id === null ? null : (TOWNS.find((t) => t.id === f.town_id)?.name ?? "?");
   const there = w.samples
     .map((s) => s.property)
     .filter((p) => (townName === null || p.town === townName) && (!f.village || p.village === f.village));
   // as if the release held many more parcels than the sample shows, a part of them checked
-  const checked = there.filter((p) => p.status !== "not_checked").length;
-  return { checked: checked * 163, parcels: Math.max(there.length, 1) * 571 };
+  const spot = there.filter((p) => p.checked.whole === false).length;
+  const checked = there.filter((p) => p.status !== "not_checked").length - spot;
+  return { checked: checked * 163, spot_checked: spot * 46, parcels: Math.max(there.length, 1) * 571 };
 }
 
 export function listOf(w: World, f: Filters, reviews: Reviews, offset = 0, limit = 50): List {
@@ -698,7 +703,8 @@ export function metaOf(w: World): Meta {
         name: t.name,
         fy: t.fy,
         parcels: mine.length,
-        checked: mine.filter((p) => p.status !== "not_checked").length,
+        checked: mine.filter((p) => p.status !== "not_checked" && p.checked.whole !== false).length,
+        spot_checked: mine.filter((p) => p.checked.whole === false).length,
         changed: mine.filter((p) => p.status === "changed").length,
         unsure: mine.filter((p) => p.status === "unsure").length,
         bbox: [

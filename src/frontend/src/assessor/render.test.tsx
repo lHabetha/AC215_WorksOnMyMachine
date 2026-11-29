@@ -182,7 +182,20 @@ describe("the work list", () => {
     expect(unreached).toContain("has not been checked yet");
     expect(unreached).toContain("Every address can be looked up");
     expect(unreached).not.toContain("Nothing found");
-    expect(list(listState({ coverage: { checked: 7576, parcels: 26873 } }))).toContain(
+    // only new building outlines were checked there: pools have not been looked for, which is not "none"
+    const spot = { checked: 0, spot_checked: 46, parcels: 7571 };
+    const chatham = { ...NO_FILTERS, town_id: meta.towns[0].id };
+    const pools = list(listState({ ...none, coverage: spot, filters: { ...chatham, kinds: ["pool"] } }));
+    expect(pools).toContain(`Pools have not been looked for in ${meta.towns[0].name} yet`);
+    expect(pools).toContain("Only new building outlines checked so far");
+    expect(pools).not.toMatch(/None among|Nothing found|not been checked/);
+    const all = list(listState({ ...none, coverage: spot, filters: chatham }));
+    expect(all).toContain(`No new buildings found in ${meta.towns[0].name} so far`);
+    expect(all).toContain("Pools, decks and other changes have not been looked for yet");
+    expect(list(listState({ coverage: spot, filters: chatham }))).toContain(
+      "Only new building outlines checked so far",
+    );
+    expect(list(listState({ coverage: { checked: 7576, spot_checked: 300, parcels: 26873 } }))).toContain(
       "7,576 of 26,873 properties checked so far",
     );
     expect(list(listState({ loading: true, items: [] }))).toContain("Searching");
@@ -262,12 +275,15 @@ describe("a property the comparison has not reached (the API's answer without ph
 
 describe("how a property was checked", () => {
   const p = byStatus("changed");
-  const with_ = (method: string, status = p.status) => panel({ ...p, status, checked: { ...p.checked, method } });
+  const with_ = (method: string, status = p.status, whole = true) =>
+    panel({ ...p, status, checked: { ...p.checked, method, whole } });
   it("is one quiet line, and stands out when only a part was checked", () => {
     expect(with_("Claude first look, then a close-up check")).toContain(
       '<p class="verdict-how">Checked: Claude first look, then a close-up check.</p>',
     );
-    expect(with_("Only new building outlines were checked here, not the whole property")).toContain(
+    // the API's flag decides, not the wording
+    expect(with_("Only new building outlines were checked here, not the whole property")).not.toContain("data-partial");
+    expect(with_("Only new building outlines were checked here, not the whole property", p.status, false)).toContain(
       '<p class="verdict-how" data-partial="true">Only new building outlines were checked here, not the whole property.</p>',
     );
   });
@@ -293,7 +309,7 @@ describe("first view and trouble", () => {
   it("says which towns the comparison has not reached, and offers no empty lists", () => {
     const real = {
       ...meta,
-      towns: meta.towns.map((t) => ({ ...t, checked: 0, changed: 0, unsure: 0 })),
+      towns: meta.towns.map((t) => ({ ...t, checked: 0, spot_checked: 0, changed: 0, unsure: 0 })),
       kinds: meta.kinds.map((k) => ({ ...k, count: 0 })),
     };
     const h = html(<HomePanel meta={real} flightsLine="" />);
@@ -302,6 +318,17 @@ describe("first view and trouble", () => {
     expect(h).not.toContain("0 likely");
     expect(h).not.toContain("href=");
     expect(h).not.toContain("Kinds of change");
+  });
+  it("a town with only spot checks shows its changes, says so, and is a link", () => {
+    const real = {
+      ...meta,
+      towns: meta.towns.map((t, i) => (i ? { ...t, checked: 0, spot_checked: 46, changed: 3, unsure: 1 } : t)),
+    };
+    const h = html(<HomePanel meta={real} flightsLine="" />);
+    expect(h).toMatch(
+      /href="\/assessor\?town=\d+"[^>]*><span>[^<]+<\/span><span class="n">3 likely, 1 uncertain<span class="way-spot">New buildings only/,
+    );
+    expect(h).not.toContain("Not checked yet");
   });
   it("names each kind of trouble; a missing release and an ended session have no dead Retry", () => {
     expect(html(<ProblemNote problem="norelease" onRetry={noop} />)).toContain("not loaded yet");
