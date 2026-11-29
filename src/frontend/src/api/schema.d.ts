@@ -456,6 +456,176 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/assessor/meta": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Meta */
+        get: operations["getAssessorMeta"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assessor/suggest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Suggest */
+        get: operations["suggestAssessorAddress"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assessor/properties/{parcel_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Property */
+        get: operations["getAssessorProperty"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assessor/at": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** At */
+        get: operations["getAssessorAt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assessor/photos/{parcel_id}/{view}/{which}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Photo */
+        get: operations["getAssessorPhoto"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assessor/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Changes */
+        get: operations["listAssessorChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assessor/changes.geojson": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Change Points */
+        get: operations["getAssessorChangePoints"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assessor/changes.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Changes Csv */
+        get: operations["getAssessorChangesCsv"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assessor/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search */
+        get: operations["searchAssessorChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assessor/properties/{parcel_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Put Review */
+        put: operations["putAssessorReview"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -529,6 +699,11 @@ export interface components {
              * @default true
              */
             lr: boolean;
+            /**
+             * @description An assessor release is configured: the app offers the assessor mode
+             * @default false
+             */
+            assessor: boolean;
         };
         SessionCreate: {
             email?: string | null;
@@ -1554,6 +1729,441 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** AssessorAt */
+        AssessorAt: {
+            /** Items */
+            items: components["schemas"]["AssessorCard"][];
+        };
+        /** AssessorCard */
+        AssessorCard: {
+            /** Id */
+            id: string;
+            /** Address */
+            address: string;
+            /** Village */
+            village: string | null;
+            /** Town */
+            town: string;
+            /** Lon */
+            lon: number;
+            /** Lat */
+            lat: number;
+            /**
+             * Status
+             * @description changed | unsure | none | not_checked (clients accept unknown values)
+             */
+            status: string;
+            /** Summary */
+            summary: string;
+            /** Confidence */
+            confidence: number;
+            /**
+             * Confidence Label
+             * @enum {string}
+             */
+            confidence_label: "High" | "Medium" | "Low";
+            /** Kinds */
+            kinds: string[];
+            /** Area Sqft */
+            area_sqft: number | null;
+            /**
+             * Before Url
+             * @description Empty when the property has no photo
+             */
+            before_url: string;
+            /** After Url */
+            after_url: string;
+            focus: components["schemas"]["AssessorFocus"] | null;
+            review: components["schemas"]["AssessorReview"] | null;
+        };
+        /** AssessorChecked */
+        AssessorChecked: {
+            /** Method */
+            method: string;
+            /** Before */
+            before: string;
+            /** After */
+            after: string;
+        };
+        /** AssessorFilters */
+        AssessorFilters: {
+            /** Kinds */
+            kinds: string[];
+            /** Town Id */
+            town_id: number | null;
+            /** Village */
+            village: string | null;
+            /** Min Area */
+            min_area: number | null;
+            /** Max Area */
+            max_area: number | null;
+            /**
+             * Level
+             * @constant
+             */
+            level: "likely";
+            /** Review */
+            review: string | null;
+            /**
+             * Sort
+             * @enum {string}
+             */
+            sort: "best" | "size" | "address";
+        };
+        /** AssessorFinding */
+        AssessorFinding: {
+            /** Id */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Label */
+            label: string;
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "likely" | "possible";
+            /** Summary */
+            summary: string;
+            /** Confidence */
+            confidence: number;
+            /** Confidence Label */
+            confidence_label: string;
+            /** Area Sqft */
+            area_sqft: number | null;
+            /** Area Low */
+            area_low: number | null;
+            /** Area High */
+            area_high: number | null;
+            /** View */
+            view: number;
+            /** Shape */
+            shape: number[][] | null;
+            /**
+             * Record Check
+             * @enum {string}
+             */
+            record_check: "maybe_recorded" | "maybe_missing" | "unknown";
+            /** Record Text */
+            record_text: string | null;
+        };
+        /** AssessorFocus */
+        AssessorFocus: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** W */
+            w: number;
+            /** H */
+            h: number;
+        };
+        /** AssessorKind */
+        AssessorKind: {
+            /** Kind */
+            kind: string;
+            /** Label */
+            label: string;
+            /**
+             * Count
+             * @description Properties with at least one finding of this kind
+             */
+            count: number;
+        };
+        /** AssessorList */
+        AssessorList: {
+            /** Total */
+            total: number;
+            /** Likely */
+            likely: number;
+            /** Items */
+            items: components["schemas"]["AssessorCard"][];
+            /** Next Offset */
+            next_offset: number | null;
+        };
+        /** AssessorMeta */
+        AssessorMeta: {
+            /** Release */
+            release: string;
+            before: components["schemas"]["AssessorYear"];
+            after: components["schemas"]["AssessorYear"];
+            /** Attribution */
+            attribution: string;
+            /** Towns */
+            towns: components["schemas"]["AssessorTown"][];
+            /** Kinds */
+            kinds: components["schemas"]["AssessorKind"][];
+        };
+        /** AssessorPoint */
+        AssessorPoint: {
+            /**
+             * Type
+             * @default Feature
+             * @constant
+             */
+            type: "Feature";
+            geometry: components["schemas"]["AssessorPointGeometry"];
+            properties: components["schemas"]["AssessorPointProps"];
+        };
+        /** AssessorPointGeometry */
+        AssessorPointGeometry: {
+            /**
+             * Type
+             * @default Point
+             * @constant
+             */
+            type: "Point";
+            /** Coordinates */
+            coordinates: number[];
+        };
+        /** AssessorPointProps */
+        AssessorPointProps: {
+            /** Id */
+            id: string;
+            /** Address */
+            address: string;
+            /** Status */
+            status: string;
+            /** Kinds */
+            kinds: string[];
+            /** Confidence */
+            confidence: number;
+            /** Area Sqft */
+            area_sqft: number | null;
+            /** Review */
+            review: string | null;
+        };
+        /** AssessorPoints */
+        AssessorPoints: {
+            /**
+             * Type
+             * @default FeatureCollection
+             * @constant
+             */
+            type: "FeatureCollection";
+            /** Features */
+            features: components["schemas"]["AssessorPoint"][];
+        };
+        /** AssessorProperty */
+        AssessorProperty: {
+            /** Id */
+            id: string;
+            /** Address */
+            address: string;
+            /** Village */
+            village: string | null;
+            /** Town */
+            town: string;
+            /** Lon */
+            lon: number;
+            /** Lat */
+            lat: number;
+            /**
+             * Status
+             * @description changed | unsure | none | not_checked (clients accept unknown values)
+             */
+            status: string;
+            /** Summary */
+            summary: string;
+            /** Confidence */
+            confidence: number;
+            /**
+             * Confidence Label
+             * @enum {string}
+             */
+            confidence_label: "High" | "Medium" | "Low";
+            /** Kinds */
+            kinds: string[];
+            /** Area Sqft */
+            area_sqft: number | null;
+            /**
+             * Before Url
+             * @description Empty when the property has no photo
+             */
+            before_url: string;
+            /** After Url */
+            after_url: string;
+            focus: components["schemas"]["AssessorFocus"] | null;
+            review: components["schemas"]["AssessorReview"] | null;
+            /** Bbox */
+            bbox: number[];
+            /**
+             * Geometry
+             * @description GeoJSON Polygon or MultiPolygon, WGS84
+             */
+            geometry: {
+                [key: string]: unknown;
+            };
+            /** Area Lot Sqft */
+            area_lot_sqft: number;
+            /** Views */
+            views: components["schemas"]["AssessorView"][];
+            /** Findings */
+            findings: components["schemas"]["AssessorFinding"][];
+            record: components["schemas"]["AssessorRecord"];
+            checked: components["schemas"]["AssessorChecked"];
+        };
+        /** AssessorRecord */
+        AssessorRecord: {
+            /** Fy */
+            fy: number | null;
+            /** Records */
+            records: number;
+            /** Use */
+            use: string | null;
+            /** Year Built */
+            year_built: number | null;
+            /** Bld Area */
+            bld_area: number | null;
+            /** Res Area */
+            res_area: number | null;
+            /** Stories */
+            stories: number | null;
+            /** Style */
+            style: string | null;
+            /** Units */
+            units: number | null;
+            /** Bldg Val */
+            bldg_val: number | null;
+            /** Land Val */
+            land_val: number | null;
+            /** Other Val */
+            other_val: number | null;
+            /** Total Val */
+            total_val: number | null;
+        };
+        /** AssessorReview */
+        AssessorReview: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "confirmed" | "dismissed" | "follow_up";
+            /** Note */
+            note: string;
+            /** By */
+            by: string;
+            /**
+             * At
+             * @description ISO 8601 time of the last change
+             */
+            at: string;
+        };
+        /** AssessorReviewPut */
+        AssessorReviewPut: {
+            /**
+             * Status
+             * @description null clears the review
+             * @enum {string|null}
+             */
+            status: "confirmed" | "dismissed" | "follow_up" | null;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
+        /** AssessorSearch */
+        AssessorSearch: {
+            /** Total */
+            total: number;
+            /** Likely */
+            likely: number;
+            /** Items */
+            items: components["schemas"]["AssessorCard"][];
+            /** Next Offset */
+            next_offset: number | null;
+            query: components["schemas"]["AssessorFilters"];
+            /**
+             * Words
+             * @description The filters in words, e.g. 'Pool in Hyannis'
+             */
+            words: string;
+            /** Understood */
+            understood: boolean;
+            /**
+             * Source
+             * @description Who read the question
+             * @enum {string}
+             */
+            source: "claude" | "rules" | "none";
+        };
+        /** AssessorSuggestion */
+        AssessorSuggestion: {
+            /** Id */
+            id: string;
+            /** Address */
+            address: string;
+            /** Village */
+            village: string | null;
+            /** Town */
+            town: string;
+            /** Lon */
+            lon: number;
+            /** Lat */
+            lat: number;
+            /**
+             * Match
+             * @enum {string}
+             */
+            match: "exact" | "close" | "nearby";
+        };
+        /** AssessorSuggestions */
+        AssessorSuggestions: {
+            /** Items */
+            items: components["schemas"]["AssessorSuggestion"][];
+        };
+        /** AssessorTown */
+        AssessorTown: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Fy */
+            fy: number | null;
+            /** Parcels */
+            parcels: number;
+            /** Checked */
+            checked: number;
+            /** Changed */
+            changed: number;
+            /** Unsure */
+            unsure: number;
+            /**
+             * Bbox
+             * @description [west, south, east, north], WGS84
+             */
+            bbox: number[];
+            /** Villages */
+            villages: string[];
+        };
+        /** AssessorView */
+        AssessorView: {
+            /** View */
+            view: number;
+            /** Label */
+            label: string;
+            /** Before Url */
+            before_url: string;
+            /** After Url */
+            after_url: string;
+            /** Width Ft */
+            width_ft: number;
+            /** M Per Px */
+            m_per_px: number;
+            /**
+             * Outline
+             * @description Parcel rings in picture fractions 0..1
+             */
+            outline: number[][][];
+        };
+        /** AssessorYear */
+        AssessorYear: {
+            /** Year */
+            year: number;
+            /** Label */
+            label: string;
+        };
     };
     responses: {
         /** @description Error */
@@ -2455,6 +3065,315 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    getAssessorMeta: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssessorMeta"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    suggestAssessorAddress: {
+        parameters: {
+            query?: {
+                q?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssessorSuggestions"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    getAssessorProperty: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                parcel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssessorProperty"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    getAssessorAt: {
+        parameters: {
+            query: {
+                lon: number;
+                lat: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssessorAt"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    getAssessorPhoto: {
+        parameters: {
+            query?: {
+                /** @description Release (cache key) */
+                r?: string | null;
+            };
+            header?: never;
+            path: {
+                parcel_id: string;
+                view: number;
+                which: "before" | "after";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description JPEG */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    listAssessorChanges: {
+        parameters: {
+            query?: {
+                /** @description Comma separated kinds */
+                kinds?: string | null;
+                town_id?: number | null;
+                village?: string | null;
+                min_area?: number | null;
+                max_area?: number | null;
+                level?: "likely";
+                review?: "confirmed" | "dismissed" | "follow_up" | "none" | "reviewed" | null;
+                sort?: "best" | "size" | "address";
+                /** @description west,south,east,north */
+                bbox?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssessorList"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    getAssessorChangePoints: {
+        parameters: {
+            query?: {
+                /** @description Comma separated kinds */
+                kinds?: string | null;
+                town_id?: number | null;
+                village?: string | null;
+                min_area?: number | null;
+                max_area?: number | null;
+                level?: "likely";
+                review?: "confirmed" | "dismissed" | "follow_up" | "none" | "reviewed" | null;
+                sort?: "best" | "size" | "address";
+                /** @description west,south,east,north */
+                bbox?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssessorPoints"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    getAssessorChangesCsv: {
+        parameters: {
+            query?: {
+                /** @description Comma separated kinds */
+                kinds?: string | null;
+                town_id?: number | null;
+                village?: string | null;
+                min_area?: number | null;
+                max_area?: number | null;
+                level?: "likely";
+                review?: "confirmed" | "dismissed" | "follow_up" | "none" | "reviewed" | null;
+                sort?: "best" | "size" | "address";
+                /** @description west,south,east,north */
+                bbox?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": unknown;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    searchAssessorChanges: {
+        parameters: {
+            query?: {
+                /** @description An area question in words */
+                q?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssessorSearch"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    putAssessorReview: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Earthgrep-Client": components["parameters"]["ClientHeader"];
+            };
+            path: {
+                parcel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssessorReviewPut"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssessorReview"] | null;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
         };
     };
 }

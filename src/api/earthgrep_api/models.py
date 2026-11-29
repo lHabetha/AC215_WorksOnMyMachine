@@ -95,6 +95,7 @@ class SessionFeatures(_Open):
     thinking_display: Literal["summarized", "omitted"] = "summarized"  # AGENT_THINKING_DISPLAY
     polygons: bool = False  # AGENT_POLYGONS: polygon scopes (set_polygon) on
     lr: bool = True  # AGENT_LR: refine rounds (LR) on
+    assessor: bool = False  # EARTHGREP_ASSESSOR_S3 or _DIR is set: the app offers the assessor mode
 
 
 class Session(_Open):

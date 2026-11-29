@@ -10,6 +10,7 @@ export const DEFAULT_FEATURES: SessionFeatures = {
   thinking_display: "summarized",
   polygons: false,
   lr: true,
+  assessor: false,
 };
 
 export const useFeatures = (): SessionFeatures => useApp2((s) => s.features) ?? DEFAULT_FEATURES;

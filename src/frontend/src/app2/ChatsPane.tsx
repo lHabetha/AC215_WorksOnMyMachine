@@ -6,6 +6,7 @@ import { useNavigate, useParams } from "react-router";
 import { deleteChat, listChats, renameChat, SessionExpired, type ChatSummary } from "../api/client";
 import { PANE_WORDS, AGENT_WORDS } from "../lib/words";
 import { cleanTitle, groupChats } from "./chats";
+import ModeSwitch from "../components/ModeSwitch";
 import { AccountWheel } from "./AccountMenu";
 import { IconNew } from "./icons";
 import { setApp2, useApp2 } from "./store";
@@ -17,6 +18,7 @@ export default function ChatsPane({ onPick }: { onPick?: () => void }) {
   const navigate = useNavigate();
   const { chatId } = useParams();
   const version = useApp2((s) => s.chatsVersion);
+  const assessor = useApp2((s) => s.features?.assessor === true);
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [tries, setTries] = useState(0);
 
@@ -80,6 +82,7 @@ export default function ChatsPane({ onPick }: { onPick?: () => void }) {
           </section>
         ))}
       <div className="account">
+        {assessor && <ModeSwitch mode="search" />}
         <AccountWheel />
       </div>
     </div>

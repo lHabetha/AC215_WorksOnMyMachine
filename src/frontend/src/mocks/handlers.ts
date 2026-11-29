@@ -4,6 +4,7 @@ import { http, HttpResponse, type HttpResponseResolver } from "msw";
 import concepts from "./fixtures/concepts.json";
 import health from "./fixtures/health.json";
 import regions from "./fixtures/regions.json";
+import { assessorHandlers } from "./assessor/handlers";
 import { outcome, type Outcome } from "./scenarios";
 import {
   cancel,
@@ -149,6 +150,7 @@ const DEV_USER = {
 } as const;
 
 export const handlers = [
+  ...assessorHandlers(guard), // assessor mode: docs/assessor/CONTRACT.md
   http.get(
     `${API}/health`,
     guard(() => HttpResponse.json(health), true),
@@ -162,7 +164,14 @@ export const handlers = [
           expires_at: signedIn() ? iso(Date.now() + 7 * 86_400_000) : null,
           user: signedIn() ? DEV_USER : null,
           setup_required: false,
-          features: signedIn() ? { ...FEATURES, harness: v2Harness.get() ? "v2" : "ms2" } : null,
+          features: signedIn()
+            ? {
+                ...FEATURES,
+                harness: v2Harness.get() ? "v2" : "ms2",
+                // sessionStorage "eg.mock.assessor" = "off": a server without an assessor release
+                assessor: sessionStorage.getItem("eg.mock.assessor") !== "off",
+              }
+            : null,
         }),
       true,
     ),
