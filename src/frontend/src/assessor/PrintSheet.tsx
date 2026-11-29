@@ -6,6 +6,7 @@ import { ringPath } from "./compare/view";
 import { FindingText, RecordTable } from "./PropertyPanel";
 import {
   ATTRIBUTION,
+  checkedHow,
   lotSize,
   ON_SITE,
   place,
@@ -31,6 +32,7 @@ export default function PrintSheet({ p, meta, view, review, names }: Props) {
   const here = findings.map((f, i) => ({ f, n: i + 1 })).filter(({ f }) => f.view === photo?.view && f.shape);
   const t = tone(p.status);
   const sure = sureness(p);
+  const how = checkedHow(p);
   const lot = lotSize(p.area_lot_sqft);
   const today = new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
   return (
@@ -72,6 +74,7 @@ export default function PrintSheet({ p, meta, view, review, names }: Props) {
           {sure ? ` · ${sure}` : ""}
         </h2>
         {t !== "none" && !verdict(p).toLowerCase().startsWith(STATUS_WORD[t].toLowerCase()) && <p>{verdict(p)}</p>}
+        {how && <p className="sheet-how">{how.partial ? how.text : `Checked: ${how.text}`}</p>}
         {findings.length > 0 && (
           <ol>
             {findings.map((f) => (

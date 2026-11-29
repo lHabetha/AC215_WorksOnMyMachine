@@ -106,6 +106,37 @@ def test_change_filters(store, f, want):
     assert {r["parcel_id"] for r in rows} == want
 
 
+def test_a_list_of_one_kind_is_about_that_kind_only(store):
+    """P_2 has a likely new building and a shed that is only possible: in a list of sheds it is an uncertain shed, with
+    the shed's size and confidence."""
+    shed = next(f for f in store.findings("P_2") if f["kind"] == "outbuilding")
+    total, likely, rows = store.changes(Filters(kinds=["outbuilding"]))
+    assert (total, likely) == (1, 0)
+    assert rows[0]["status"] == "unsure"
+    assert rows[0]["area_sqft"] == shed["area_sqft"]
+    assert rows[0]["confidence"] == shed["confidence"]
+    _, likely, rows = store.changes(Filters(kinds=["new_building"]))
+    assert likely == 1
+    house = next(f for f in store.findings("P_2") if f["kind"] == "new_building")
+    assert rows[0]["area_sqft"] == house["area_sqft"]
+    # size filters are about the asked kind as well
+    assert store.changes(Filters(kinds=["outbuilding"], min_area=shed["area_sqft"] + 1))[0] == 0
+    # without a kind: the likely findings count, not the possible shed
+    row = next(r for r in store.changes(Filters())[2] if r["parcel_id"] == "P_2")
+    assert row["area_sqft"] == house["area_sqft"]
+    assert [f["kind"] for f in store.matching_findings(["P_2"], ["outbuilding"])["P_2"]] == ["outbuilding"]
+
+
+def test_coverage(store):
+    checked, parcels = store.coverage(Filters())
+    assert parcels == store.query("SELECT count(*) FROM parcel")[0][0]
+    assert checked == store.query("SELECT count(*) FROM result WHERE status != 'not_checked'")[0][0]
+    assert 0 < checked < parcels
+    assert store.coverage(Filters(town_id=1))[1] + store.coverage(Filters(town_id=2))[1] == parcels
+    assert store.coverage(Filters(village="Nowhere")) == (0, 0)
+    assert store.coverage(Filters(town_id=1, kinds=["pool"])) == store.coverage(Filters(town_id=1))
+
+
 def test_bbox_sort_and_paging(store):
     p = store.parcel("P_1")
     _, _, rows = store.changes(Filters(bbox=(p["min_lon"], p["min_lat"], p["max_lon"], p["max_lat"])))

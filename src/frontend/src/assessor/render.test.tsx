@@ -24,6 +24,7 @@ function panel(p: Property) {
 }
 function listState(over: Partial<ListState> = {}): ListState {
   const l = listOf(w, NO_FILTERS, {}, 0, 50);
+  const coverage = l.coverage ?? null;
   return {
     key: "?all=1",
     problem: null,
@@ -32,6 +33,7 @@ function listState(over: Partial<ListState> = {}): ListState {
     filters: NO_FILTERS,
     total: l.total,
     likely: l.likely,
+    coverage,
     items: l.items,
     next: l.next_offset,
     more: "idle",
@@ -170,7 +172,19 @@ describe("the work list", () => {
     expect(list({ ...state, items })).toContain('data-review="confirmed">Confirmed<');
   });
   it("nothing found, loading, and trouble each say so in a few words", () => {
-    expect(list(listState({ total: 0, likely: 0, items: [], next: null }))).toContain("Nothing found");
+    const none = { total: 0, likely: 0, items: [], next: null };
+    expect(list(listState({ ...none, coverage: null }))).toContain("Nothing found");
+    // an area the comparison has not reached, or only partly, is never "nothing found"
+    const part = list(listState({ ...none, coverage: { checked: 7576, parcels: 26873 } }));
+    expect(part).toContain("None among the 7,576 properties checked so far");
+    expect(part).not.toContain("Nothing found");
+    const unreached = list(listState({ ...none, coverage: { checked: 0, parcels: 7571 } }));
+    expect(unreached).toContain("has not been checked yet");
+    expect(unreached).toContain("Every address can be looked up");
+    expect(unreached).not.toContain("Nothing found");
+    expect(list(listState({ coverage: { checked: 7576, parcels: 26873 } }))).toContain(
+      "7,576 of 26,873 properties checked so far",
+    );
     expect(list(listState({ loading: true, items: [] }))).toContain("Searching");
     const off = list(listState({ problem: "offline", items: [], total: 0 }));
     expect(off).toContain("Cannot reach Earthgrep");
@@ -243,6 +257,23 @@ describe("a property the comparison has not reached (the API's answer without ph
     expect(h).toContain("Follow up");
     expect(h).not.toContain("Confirmed");
     expect(h).not.toContain("Not a change");
+  });
+});
+
+describe("how a property was checked", () => {
+  const p = byStatus("changed");
+  const with_ = (method: string, status = p.status) => panel({ ...p, status, checked: { ...p.checked, method } });
+  it("is one quiet line, and stands out when only a part was checked", () => {
+    expect(with_("Claude first look, then a close-up check")).toContain(
+      '<p class="verdict-how">Checked: Claude first look, then a close-up check.</p>',
+    );
+    expect(with_("Only new building outlines were checked here, not the whole property")).toContain(
+      '<p class="verdict-how" data-partial="true">Only new building outlines were checked here, not the whole property.</p>',
+    );
+  });
+  it("is not shown for a property that was not checked", () => {
+    expect(with_("not checked", "not_checked")).not.toContain("verdict-how");
+    expect(with_("anything", "not_checked")).not.toContain("verdict-how");
   });
 });
 

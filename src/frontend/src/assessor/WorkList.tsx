@@ -19,7 +19,10 @@ import { filtersQuery, listPath, propertyPath, type ListQuery } from "./route";
 import type { ListState, Problem } from "./useData";
 import {
   count,
+  coverageLine,
   describe,
+  emptyWords,
+  placeOf,
   kindLabel,
   place,
   resultCount,
@@ -154,6 +157,9 @@ export default function WorkList({
   };
 
   const firstUnsure = filters.sort === "best" ? list.items.findIndex((c) => tone(c.status) !== "changed") : -1;
+  const covered = coverageLine(list.coverage);
+  const empty = emptyWords(list.coverage, placeOf(filters, meta));
+  const unreached = !!list.coverage && list.coverage.parcels > 0 && list.coverage.checked <= 0;
   const filtered = listPath({ kind: "filters", filters }) !== listPath(filtersQuery({}));
 
   return (
@@ -161,7 +167,10 @@ export default function WorkList({
       <header className="wl-head">
         <h1 title={title}>{title}</h1>
         <p className="wl-count" role="status">
-          {list.loading ? "Searching" : list.problem ? "" : resultCount(list.total, list.likely)}
+          {list.loading ? "Searching" : list.problem ? "" : list.total > 0 ? resultCount(list.total, list.likely) : ""}
+          {!list.loading && !list.problem && covered && (
+            <span className="wl-cover">{list.total > 0 ? ` · ${covered}` : covered}</span>
+          )}
         </p>
         {!list.loading && !list.problem && !list.understood && <p className="wl-hint">{TEXT.notUnderstood}</p>}
         <FilterBar filters={filters} meta={meta} onFilters={onFilters} disabled={list.loading && !list.filters} />
@@ -188,9 +197,9 @@ export default function WorkList({
         {list.problem && <ProblemNote problem={list.problem} onRetry={list.retry} />}
         {!list.loading && !list.problem && list.total === 0 && (
           <div className="empty">
-            <p className="empty-title">{TEXT.nothing}</p>
-            <p>{TEXT.nothingHint}</p>
-            {filtered && (
+            <p className="empty-title">{empty.title}</p>
+            <p>{empty.text}</p>
+            {filtered && !unreached && (
               <Link className="btn" to={listPath(filtersQuery({}))}>
                 Show all changes
               </Link>

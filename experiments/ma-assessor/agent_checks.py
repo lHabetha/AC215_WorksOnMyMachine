@@ -40,6 +40,8 @@ def main(root: str, out: str, *sets: str) -> int:
                 if (r.get("sheet"), int(r.get("row", 0))) != (it["sheet"], it["row"]):
                     bad.append(f"{w}: {r['id']} is on {it['sheet']} row {it['row']}, not {r.get('sheet')} {r.get('row')}")
                 c, o = r.get("certainty"), r.get("outline") or []
+                if not r.get("kind") and r.get("verdict") in WHY_NOT and r["verdict"] != "real_change":
+                    r["kind"] = "other"  # a rejected row needs no kind; a confirmed one does
                 if r.get("verdict") not in WHY_NOT or r.get("kind") not in KINDS:
                     bad.append(f"{w}: verdict/kind {r.get('verdict')} {r.get('kind')}")
                     continue
