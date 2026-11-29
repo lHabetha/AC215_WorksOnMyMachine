@@ -699,6 +699,11 @@ export interface components {
              * @default true
              */
             lr: boolean;
+            /**
+             * @description An assessor release is configured: the app offers the assessor mode
+             * @default false
+             */
+            assessor: boolean;
         };
         SessionCreate: {
             email?: string | null;

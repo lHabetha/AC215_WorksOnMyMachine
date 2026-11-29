@@ -97,7 +97,7 @@ def test_session_flow(env):
     assert "password_hash" not in s["user"]
     assert s["features"] == {
         "harness": "ms2", "show_cost": True, "process_detail": "full", "thinking_display": "summarized",
-        "polygons": False, "lr": True,
+        "polygons": False, "lr": True, "assessor": False,
     }  # fmt: skip
     assert client.delete("/api/v1/session", headers=H).status_code == 204
     assert client.get("/api/v1/session").json()["authenticated"] is False

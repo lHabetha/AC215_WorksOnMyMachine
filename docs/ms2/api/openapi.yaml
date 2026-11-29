@@ -1437,6 +1437,7 @@ components:
         thinking_display: { type: string, enum: [summarized, omitted], default: summarized, description: AGENT_THINKING_DISPLAY }
         polygons: { type: boolean, default: false, description: "AGENT_POLYGONS: polygon scopes (set_polygon) on" }
         lr: { type: boolean, default: true, description: "AGENT_LR: refine rounds (LR) on" }
+        assessor: { type: boolean, default: false, description: "An assessor release is configured: the app offers the assessor mode" }
     SessionCreate:
       type: object
       required: [password]
