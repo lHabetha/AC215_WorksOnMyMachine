@@ -1780,6 +1780,12 @@ export interface components {
         AssessorChecked: {
             /** Method */
             method: string;
+            /**
+             * Whole
+             * @description False: only single spots of the property were looked at
+             * @default true
+             */
+            whole: boolean;
             /** Before */
             before: string;
             /** After */
@@ -1792,6 +1798,12 @@ export interface components {
         AssessorCoverage: {
             /** Checked */
             checked: number;
+            /**
+             * Spot Checked
+             * @description Only new building outlines were checked there
+             * @default 0
+             */
+            spot_checked: number;
             /** Parcels */
             parcels: number;
         };
@@ -2139,6 +2151,12 @@ export interface components {
             parcels: number;
             /** Checked */
             checked: number;
+            /**
+             * Spot Checked
+             * @description Only new building outlines were checked there
+             * @default 0
+             */
+            spot_checked: number;
             /** Changed */
             changed: number;
             /** Unsure */

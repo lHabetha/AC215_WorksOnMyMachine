@@ -56,7 +56,8 @@ class AssessorTown(BaseModel):
     name: str
     fy: int | None
     parcels: int
-    checked: int
+    checked: int = Field(description="Properties that were checked as a whole")
+    spot_checked: int = Field(default=0, description="Only new building outlines were checked there")
     changed: int
     unsure: int
     bbox: list[float] = Field(description="[west, south, east, north], WGS84")
@@ -133,7 +134,8 @@ class AssessorCard(BaseModel):
 class AssessorCoverage(BaseModel):
     """How much of the list's place has been checked: an empty list says nothing about unchecked properties."""
 
-    checked: int
+    checked: int = Field(description="Properties that were checked as a whole")
+    spot_checked: int = Field(default=0, description="Only new building outlines were checked there")
     parcels: int
 
 
@@ -208,6 +210,7 @@ class AssessorRecord(BaseModel):
 
 class AssessorChecked(BaseModel):
     method: str
+    whole: bool = Field(default=True, description="False: only single spots of the property were looked at")
     before: str
     after: str
 
@@ -417,8 +420,8 @@ async def _list(
                 card.summary = _match_summary(fs)
             items.append(card)
         nxt = offset + len(rows) if offset + len(rows) < total else None
-        checked, parcels = st.coverage(f)
-        cover = AssessorCoverage(checked=checked, parcels=parcels)
+        checked, spot, parcels = st.coverage(f)
+        cover = AssessorCoverage(checked=checked, spot_checked=spot, parcels=parcels)
         return AssessorList(total=total, likely=likely, coverage=cover, items=items, next_offset=nxt)
 
     return await run_in_threadpool(work)
@@ -455,6 +458,7 @@ def install(
                     fy=t["fy"],
                     parcels=t["parcels"],
                     checked=t["checked"],
+                    spot_checked=t["spot_checked"],
                     changed=t["changed"],
                     unsure=t["unsure"],
                     bbox=[t["min_lon"], t["min_lat"], t["max_lon"], t["max_lat"]],
@@ -570,7 +574,9 @@ def install(
                 views=view_models,
                 findings=findings,
                 record=record,
-                checked=AssessorChecked(method=method, before=_year_label(b), after=_year_label(a)),
+                checked=AssessorChecked(
+                    method=method, whole=method == st.method, before=_year_label(b), after=_year_label(a)
+                ),
             )
 
         return await run_in_threadpool(work)

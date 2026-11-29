@@ -180,7 +180,7 @@ def test_property(api):
     assert p["views"][0]["outline"][0][0] == [0.1, 0.1]
     assert p["record"]["fy"] == 2027
     assert p["record"]["use"] == "Single Family"
-    assert p["checked"] == {"method": "synthetic-1", "before": "Spring 2023", "after": "Spring 2025"}
+    assert p["checked"] == {"method": "synthetic-1", "whole": True, "before": "Spring 2023", "after": "Spring 2025"}
     assert p["review"] is None
 
 

@@ -200,6 +200,8 @@ def addresses_of(
             for pa, _ in parsed
         )
         display = sorted(base.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]
+    # Records write 0 or 9999 when a lot has no house number: nobody calls it "0 Colonial Dr"
+    display = re.sub(r"^(?:0+|9999)\s+(?=\S)(.*)$", r"\1 (no number)", display)
     return display, village, sorted(rows, key=lambda t: (t[4], t[1] if t[1] is not None else -1, t[7] or ""))
 
 
