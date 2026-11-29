@@ -1,5 +1,5 @@
 #!/bin/sh
-# Everything before the labels, in one command:  ./run_models.sh
+# Train and run every method, in one command:  ./run_models.sh
 # Needs the view folder (common.VIEWS) and the weights in $MA_WORK/weights (see README.md). About one hour on an M5 Pro.
 set -eu
 cd "$(dirname "$0")"
@@ -17,13 +17,11 @@ for fold in 0 1; do "$PY" b_seg.py train "$fold" --epochs "${B_EPOCHS:-6}"; done
 for fold in 0 1; do "$PY" d_pool.py train "$fold" --round 1 --epochs 3; done
 "$PY" d_pool.py predict --round 1
 "$PY" d_pool.py change "$OUT/d_round1.jsonl"
-"$PY" d_pool.py pseudo
-for fold in 0 1; do "$PY" d_pool.py train "$fold" --round 2 --epochs 4; done
-"$PY" d_pool.py predict --round 2
-"$PY" d_pool.py change "$OUT/d.jsonl"
-"$PY" c_deep.py stats
-"$PY" c_deep.py synth --n 900
-"$PY" c_deep.py fit
-"$PY" c_deep.py run "$OUT/c0.jsonl" "$OUT/c.jsonl"
+cp "$OUT/d_round1.jsonl" "$OUT/d.jsonl"   # D stops here: round 1 failed on real pools (README)
+# E learns from dev labels (cross-fitted). The reported weights used labels/prelim_dev.jsonl.
+LABELS="${LABELS:-$HOME/earthgrep-work/ma-data/labels/prelim_dev.jsonl}"
+for fold in 0 1; do "$PY" e_pair.py train "$fold" --labels "$LABELS"; done
+"$PY" e_pair.py predict
+"$PY" e_pair.py change "$OUT/e.jsonl"
 wait
 cat "$OUT/a.log"

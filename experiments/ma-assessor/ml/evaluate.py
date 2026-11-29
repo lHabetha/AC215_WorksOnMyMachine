@@ -46,6 +46,15 @@ SIZE_OK = {  # candidate kinds whose area may be compared with a labelled kind
 }
 
 
+GROUPS = {
+    "building": {"new_building", "addition", "outbuilding"},
+    "pool": {"pool"},
+    "deck": {"deck"},
+    "deck or paving": {"deck", "paving"},
+    "solar": {"solar"},
+}
+
+
 def poly(pts: list[list[float]]) -> Polygon | None:
     if not pts or len(pts) < 3:
         return None
@@ -240,6 +249,17 @@ def report(labels: str, frozen: str, result: str, outs: dict[str, str], split: s
                 "precision_ci": boot(lambda i, yk=yk, sk=sk, tk=tk: prf(yk[i], sk[i], w[i], tk)["precision"], n),
                 "recall_ci": boot(lambda i, yk=yk, sk=sk, tk=tk: prf(yk[i], sk[i], w[i], tk)["recall"], n),
             }
+        m["groups"] = {}
+        for g, ks in GROUPS.items():  # the right place with a neighbouring kind (shed or addition) counts here
+            if not ks & attempted:
+                continue
+            yg = np.any([truth(rows, k) for k in sorted(ks)], axis=0)
+            sg = np.max([view_scores(rows, out, k) for k in sorted(ks)], axis=0)
+            m["groups"][g] = {
+                "positives": int(yg.sum()),
+                "ap": r4(wap(yg, sg, w)),
+                "ap_ci": boot(lambda i, yg=yg, sg=sg: wap(yg[i], sg[i], w[i]), n),
+            }
         ratio, rw = sizes(rows, out, mpk)
         if len(ratio):
             err = np.abs(ratio - 1)
@@ -316,6 +336,11 @@ def markdown(result: str, out: str) -> None:
                 else f"not attempted ({q['positives']})"
             )
         t.append(f"| {n} | " + " | ".join(cells) + " |")
+    t += ["", "## Average precision by group (view level)", "", "| Method | " + " | ".join(GROUPS) + " |"]
+    t.append("|---" * (len(GROUPS) + 1) + "|")
+    for n, m in ms.items():
+        cells = [m["groups"].get(g) for g in GROUPS]
+        t.append(f"| {n} | " + " | ".join(ci(q["ap"], q["ap_ci"]) if q else "not attempted" for q in cells) + " |")
     t += [
         "",
         "## Size of a located change (detector area against the labelled outline)",

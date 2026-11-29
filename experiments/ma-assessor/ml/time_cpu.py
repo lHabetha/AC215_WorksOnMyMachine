@@ -25,9 +25,9 @@ import torch
 
 import a_classic
 import b_change
-import c_deep
-import common
 import d_pool
+import e_pair
+import m_record
 from b_seg import CACHE, MEAN, STD, build_model, predict_img
 from common import load_views, read_pair
 from sun import load_sun
@@ -51,8 +51,9 @@ def main(n: int) -> None:
     vs = load_views()
     vs = [vs[i] for i in np.random.default_rng(5).choice(len(vs), n, replace=False)]
     sun = load_sun()
+    pairs = {v.key: read_pair(v) for v in vs}
     unet, pool = build_model(quiet=True).eval(), d_pool.pool_model(None).eval()
-    mu = dict(np.load(common.WORK / "c_stats.npz"))
+    pair = e_pair.pair_model(None).eval()
 
     def both(model: Any, v: Any, four: bool) -> None:
         d = np.load(CACHE / f"{v.key}.npz")
@@ -62,16 +63,19 @@ def main(n: int) -> None:
             else:
                 predict_img(model, d[k][..., :3], cpu, MEAN, STD)
 
-    def deep(v: Any) -> None:
-        c_deep.pair_feats(*read_pair(v), mu)
+    def network(v: Any) -> None:
+        d = np.load(CACHE / f"{v.key}.npz")
+        e_pair.predict_pair(pair, d["a"], d["b"], cpu)
 
     s = {
-        "A": timed(lambda v: a_classic.detect(v, sun), vs),
+        "read photos": timed(read_pair, vs),
+        "M": timed(m_record.detect, vs),
+        "A": timed(lambda v: a_classic.detect(v, sun, pairs[v.key]), vs),
         "B": timed(lambda v: both(unet, v, False), vs) + timed(b_change.detect, vs),
-        "C": timed(deep, vs),
         "D": timed(lambda v: both(pool, v, True), vs) + timed(d_pool.detect, vs),
+        "E": timed(network, vs) + timed(e_pair.detect, vs),
     }
-    s["fused (A to D)"] = sum(s.values())
+    s["fused (M, A, B, E and reading)"] = sum(s[k] for k in ("read photos", "M", "A", "B", "E"))
     out = {}
     for k, sec in s.items():
         hours = {f"hours_{p}": round(p * VIEWS_PER_PARCEL * sec * SLOW / 64 / 3600, 2) for p in (27000, 161000)}

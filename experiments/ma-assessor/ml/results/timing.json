@@ -1,0 +1,41 @@
+{
+ "views": 12,
+ "slow_factor_assumed": 2.0,
+ "methods": {
+  "read photos": {
+   "cpu_s_per_view_1_thread": 0.006,
+   "hours_27000": 0.0,
+   "hours_161000": 0.01
+  },
+  "M": {
+   "cpu_s_per_view_1_thread": 0.0,
+   "hours_27000": 0.0,
+   "hours_161000": 0.0
+  },
+  "A": {
+   "cpu_s_per_view_1_thread": 0.13,
+   "hours_27000": 0.03,
+   "hours_161000": 0.18
+  },
+  "B": {
+   "cpu_s_per_view_1_thread": 0.301,
+   "hours_27000": 0.07,
+   "hours_161000": 0.43
+  },
+  "D": {
+   "cpu_s_per_view_1_thread": 0.298,
+   "hours_27000": 0.07,
+   "hours_161000": 0.42
+  },
+  "E": {
+   "cpu_s_per_view_1_thread": 0.123,
+   "hours_27000": 0.03,
+   "hours_161000": 0.17
+  },
+  "fused (M, A, B, E and reading)": {
+   "cpu_s_per_view_1_thread": 0.56,
+   "hours_27000": 0.13,
+   "hours_161000": 0.79
+  }
+ }
+}

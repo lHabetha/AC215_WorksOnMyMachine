@@ -10,7 +10,7 @@ fit; all other views get the model fitted on all of dev. Test labels are never r
 
     python fuse.py <labels.jsonl> <out.jsonl> A=a.jsonl [B=b.jsonl ...]
 
-Next to <out.jsonl> it saves <out>.model.json (the model fitted on all of dev), which `batch.py` applies.
+Next to <out.jsonl> it saves <out>.model.json (the model fitted on all of dev).
 """
 
 from __future__ import annotations
