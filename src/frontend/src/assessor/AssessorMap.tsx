@@ -245,7 +245,7 @@ export default function AssessorMap(props: Props) {
     if (propertyId && propertyBox) {
       const [w, s, e, n] = propertyBox;
       map.resize();
-      map.fitBounds([w, s, e, n], { ...quick, padding: small ? 44 : 120, maxZoom: 19 });
+      map.fitBounds([w, s, e, n], { ...quick, padding: small ? 44 : 120, maxZoom: 20 });
       fitted.current = null; // back at the list, show its dots again
       return;
     }
@@ -254,7 +254,8 @@ export default function AssessorMap(props: Props) {
     if (points ? fitted.current === points : fitted.current !== null || !towns.length) return;
     fitted.current = points ?? "towns";
     const b = points ? boundsOf(points) : null;
-    if (b) map.fitBounds(b, { ...quick, padding: 56, maxZoom: 16 });
+    // room for the year switch above and the legend below, so no dot starts under a control
+    if (b) map.fitBounds(b, { ...quick, padding: { top: 72, bottom: 72, left: 56, right: 56 }, maxZoom: 16 });
     else if (towns.length)
       map.fitBounds(
         [
