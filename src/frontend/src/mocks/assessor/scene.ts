@@ -33,6 +33,7 @@ export interface ChangeSpec {
   level: "likely" | "possible";
   round?: boolean; // an above-ground pool
   big?: boolean;
+  around?: boolean; // a patio that surrounds the pool before it
   noShape?: boolean; // the finding has no outline (shape: null)
 }
 export interface Change extends ChangeSpec {
@@ -113,6 +114,11 @@ export function buildScene(spec: LotSpec): Scene {
         break;
       }
       case "deck": {
+        const pool = changes.findLast((x) => x.kind === "pool");
+        if (c.around && pool) {
+          box = { x: pool.box.x - 7, y: pool.box.y - 7, w: pool.box.w + 14, h: pool.box.h + 14 };
+          break;
+        }
         const w = between(16, 24);
         const h = between(10, 14);
         box = { x: base.x + between(2, base.w - w - 2), y: base.y - h, w, h };

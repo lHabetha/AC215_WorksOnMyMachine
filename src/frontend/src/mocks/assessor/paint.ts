@@ -75,6 +75,10 @@ function change(g: Ctx, s: Scene, c: Change, sun: [number, number]) {
       break;
     }
     case "deck": {
+      if (c.around) {
+        rect(g, b, "#c2bcae"); // pavers; the pool is painted over it
+        break;
+      }
       rect(g, b, "#9c8263");
       g.strokeStyle = "rgba(60,44,30,0.35)";
       g.lineWidth = 0.3;

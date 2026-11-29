@@ -79,6 +79,9 @@ const S = (
 const SPECS: Spec[] = [
   S("12", "Quahog Hollow Road", "Hyannis", "changed", "pool"),
   S("48", "Quahog Hollow Road", "Hyannis", "changed", "pool+deck"),
+  // as in the real release: a pool and the patio around it (1 and 2), and a property with three findings
+  S("49", "Brant Way", "Hyannis", "changed", "pool+deck:around", { lot: [95, 150] }),
+  S("51", "Brant Way", "Hyannis", "changed", "pool+deck:around+outbuilding", { lot: [110, 160] }),
   S("7", "Saltmeadow Lane", "Hyannis", "changed", "deck"),
   S("131", "Saltmeadow Lane", "Hyannis", "changed", "addition:big"),
   S("5", "Fiddler Crab Court", "Hyannis", "changed", "deck", { lot: [30, 46] }),
@@ -156,6 +159,7 @@ function parseChanges(text: string): ChangeSpec[] {
       level: possible ? "possible" : "likely",
       round: flags.includes("round"),
       big: flags.includes("big"),
+      around: flags.includes("around"),
       noShape: flags.includes("noshape"),
     };
   });
@@ -173,6 +177,7 @@ function sentence(c: ChangeSpec, area: number): string {
       if (maybe) return `Possibly a new ${c.round ? "above-ground " : ""}pool. A tree hides part of it.`;
       return c.round ? `Added an above-ground pool, ${about}.` : `Built an in-ground pool, ${about}.`;
     case "deck":
+      if (c.around) return `Laid a patio around the pool, ${about}.`;
       return maybe ? "Possibly a new deck behind the house." : `Added a deck behind the house, ${about}.`;
     case "addition":
       return maybe ? "The house may have grown on one side." : `The house grew on one side, ${about}.`;

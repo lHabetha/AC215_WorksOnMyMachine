@@ -11,6 +11,7 @@ import {
   search,
   type Card,
   type ChangePoints,
+  type Coverage,
   type Filters,
   type Property,
 } from "./api";
@@ -34,6 +35,7 @@ export interface ListData {
   filters: Filters | null; // the filters in force (a question's come from the API)
   total: number;
   likely: number;
+  coverage: Coverage | null;
   items: Card[];
   next: number | null;
   more: "idle" | "loading" | "failed";
@@ -51,6 +53,7 @@ const EMPTY: Omit<ListData, "key"> = {
   filters: null,
   total: 0,
   likely: 0,
+  coverage: null,
   items: [],
   next: null,
   more: "idle",
@@ -79,6 +82,7 @@ export function useList(query: ListQuery): ListState | null {
               filters: asFilters(r.query),
               total: r.total,
               likely: r.likely,
+              coverage: r.coverage ?? null,
               items: r.items ?? [],
               next: r.next_offset,
             }),
@@ -89,6 +93,7 @@ export function useList(query: ListQuery): ListState | null {
               filters: query.filters,
               total: r.total,
               likely: r.likely,
+              coverage: r.coverage ?? null,
               items: r.items ?? [],
               next: r.next_offset,
             }),

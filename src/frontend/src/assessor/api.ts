@@ -116,7 +116,13 @@ export interface Card {
   focus: Rect | null;
   review: Review | null;
 }
+/** How much of the list's town or village (all towns when none) the comparison has reached. */
+export interface Coverage {
+  checked: number;
+  parcels: number;
+}
 export interface List {
+  coverage?: Coverage | null; // newer API only
   total: number;
   likely: number;
   items: Card[];

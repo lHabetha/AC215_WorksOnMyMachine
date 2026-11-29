@@ -162,11 +162,55 @@ export const TEXT = {
   zoomToClick: "Zoom in to open a parcel.",
 } as const;
 
-/** What the filters say, as the list's title: "Pools in Hyannis", "All changes". */
+/** How a list of one kind is called, the API's own words for /search ("Pools in Hyannis"); a kind that is not here
+ * keeps its label. */
+export const KIND_PLURAL: Record<string, string> = {
+  new_building: "New buildings",
+  addition: "Additions",
+  outbuilding: "Garages and outbuildings",
+  pool: "Pools",
+  deck: "Decks, porches and patios",
+  paving: "Driveways and paving",
+  dock: "Docks and piers",
+  demolition: "Buildings removed",
+  other: "Other changes",
+};
+
+/** The place a list is about: the village, else the town, else nothing (all towns). */
+export function placeOf(f: Pick<Filters, "village" | "town_id">, meta: Meta | null): string | null {
+  return f.village ?? meta?.towns.find((t) => t.id === f.town_id)?.name ?? null;
+}
+
+/** What the filters say, as the list's title, in the words the API uses: "Pools in Hyannis", "All changes". */
 export function describe(f: Filters, meta: Meta | null): string {
-  const kinds = f.kinds.map((k) => kindLabel(meta, k));
-  const town = meta?.towns.find((t) => t.id === f.town_id)?.name ?? null;
-  const where = f.village ?? town;
-  const what = kinds.length ? kinds.join(", ") : "All changes";
+  const kinds = f.kinds.map((k) => KIND_PLURAL[k] ?? kindLabel(meta, k));
+  const where = placeOf(f, meta);
+  const joined = [kinds[0], ...kinds.slice(1).map((k) => k.toLowerCase())].join("; ");
+  const what = kinds.length ? joined : "All changes";
   return where ? `${what} in ${where}` : what;
+}
+
+/** "7,576 of 26,873 properties checked so far"; nothing when the API does not say or everything is checked. */
+export function coverageLine(c: { checked: number; parcels: number } | null | undefined): string | null {
+  if (!c || !(c.parcels > 0) || c.checked >= c.parcels) return null;
+  if (c.checked <= 0) return "Not checked yet";
+  return `${count(c.checked)} of ${count(c.parcels)} properties checked so far`;
+}
+
+/** An empty list, said truthfully: a place the comparison has not reached is not a place without changes. */
+export function emptyWords(
+  c: { checked: number; parcels: number } | null | undefined,
+  where: string | null,
+): { title: string; text: string } {
+  if (c && c.parcels > 0 && c.checked <= 0)
+    return {
+      title: `${where ?? "This area"} has not been checked yet`,
+      text: "Its photos are there. Every address can be looked up.",
+    };
+  if (c && c.parcels > 0 && c.checked < c.parcels)
+    return {
+      title: `None among the ${count(c.checked)} properties checked so far`,
+      text: "Remove a filter, or look up an address.",
+    };
+  return { title: TEXT.nothing, text: TEXT.nothingHint };
 }
