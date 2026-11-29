@@ -3,7 +3,7 @@
 A normal parcel has one view. A large one (over 150 m) has up to MAX_VIEWS views of 120 m around its buildings, the
 largest first; a large lot without any building gets one view of its middle.
 
-    python export_views.py <ids.txt> <out dir> [--outline] [--px 896]
+    python export_views.py <ids.txt> <out dir> [--outline] [--px 896] [--fine]   (--fine: 2025 from its 7.5 cm photo)
 
 Writes <out>/<LOC_ID>_<view>_{a,b}.jpg (a = 2023, b = 2025; --outline draws the parcel line) and <out>/views.jsonl.
 Without --px the pictures stay at the photos' 15 cm, and <LOC_ID>_<view>_{a,b}n.png hold the near infrared band.
@@ -67,7 +67,7 @@ def rings(geom, bounds) -> list[list[list[float]]]:
 
 
 def one(job) -> list[dict]:
-    loc, out, outline, px = job
+    loc, out, outline, px, fine = job
     rows = []
     for v, w in enumerate(views(loc)):
         w = photos.snap(w)
@@ -75,6 +75,9 @@ def one(job) -> list[dict]:
         if not old[..., :3].any() or not new[..., :3].any():
             rows.append({"parcel_id": loc, "view": v, "error": "no photo"})
             continue
+        blank = float(max((old[..., :3].max(-1) == 0).mean(), (new[..., :3].max(-1) == 0).mean()))
+        if fine:
+            old, new, sh = photos.pair_rgb(w, px)
         for tag, a in (("a", old), ("b", new)):
             img = np.ascontiguousarray(a[..., :3])
             if px:
@@ -85,7 +88,6 @@ def one(job) -> list[dict]:
                         [cv2.IMWRITE_JPEG_QUALITY, 86 if px else 95])  # fmt: skip
             if not px:
                 cv2.imwrite(f"{out}/{loc}_{v}_{tag}n.png", a[..., 3])
-        blank = float(max((old[..., :3].max(-1) == 0).mean(), (new[..., :3].max(-1) == 0).mean()))
         rows.append({"parcel_id": loc, "view": v, "bounds": [round(x, 2) for x in w], "px": px or old.shape[0],
                      "m_per_px": round((w[2] - w[0]) / (px or old.shape[0]), 4), "blank": round(blank, 4),
                      "shift_m": [round(float(x), 3) for x in sh],
@@ -99,13 +101,16 @@ def main() -> None:
     ap.add_argument("out")
     ap.add_argument("--outline", action="store_true")
     ap.add_argument("--px", type=int, default=0)
+    ap.add_argument("--fine", action="store_true")
     a = ap.parse_args()
+    if a.fine and not a.px:
+        ap.error("--fine needs --px")
     Path(a.out).mkdir(parents=True, exist_ok=True)
     locs = Path(a.ids).read_text().split()
     parcels(), structures()  # loaded once, shared by the forked workers
     n = bad = 0
     with ProcessPoolExecutor(60) as ex, open(f"{a.out}/views.jsonl", "w") as f:
-        for rows in ex.map(one, [(x, a.out, a.outline, a.px) for x in locs], chunksize=8):
+        for rows in ex.map(one, [(x, a.out, a.outline, a.px, a.fine) for x in locs], chunksize=8):
             for r in rows:
                 n, bad = n + 1, bad + ("error" in r)
                 f.write(json.dumps(r) + "\n")
