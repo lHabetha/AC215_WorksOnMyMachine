@@ -1,0 +1,111 @@
+# Assessor mode: data and API contract
+
+One page that the pipeline (`experiments/ma-assessor`), the API (`src/api/earthgrep_api/assessor.py`) and the UI
+(`src/frontend/src/assessor`) share. Change it here first.
+
+## Words
+
+- **Flight**: `before` = spring 2023, `after` = spring 2025. MassGIS's photo index has no flight day, so no day is shown.
+- **Property**: one tax parcel, id = MassGIS `LOC_ID` (`F_977391_2719529`). A parcel can have several assessor records
+  (condominiums): the values shown are the sums, with the number of records.
+- **Finding**: one visible change on one property. **Result**: the verdict for a property.
+- **Never** in any file, table, response, log or prompt: owner names or owner addresses. They are never read.
+
+`kind` of a finding (clients must accept unknown values and show `label`):
+
+| kind | Label | Meaning |
+|---|---|---|
+| `new_building` | New building | a main building on a lot that had none, or a full rebuild |
+| `addition` | Addition | the footprint of an existing building grew |
+| `outbuilding` | Garage or outbuilding | a new garage, barn, shed, cottage, pool house |
+| `pool` | Pool | a new pool, in-ground or above-ground (`label` says which when visible) |
+| `deck` | Deck, porch or patio | new or bigger deck, porch, veranda, patio |
+| `solar` | Solar panels | new panels on a roof or the ground |
+| `paving` | Driveway or paving | a clearly new or bigger paved area |
+| `dock` | Dock or pier | new or longer |
+| `demolition` | Building removed | a building is gone (can lower the value) |
+| `site_work` | Construction under way | cleared ground or a foundation, the building is not there yet |
+| `other` | Other change | anything else visible that can change the value |
+
+`status` of a result: `changed` (at least one likely finding), `unsure` (only possible findings: shown, ranked lower,
+marked), `none` ("No visible change."), `not_checked` (no photo in one flight, or no check has run: never shown as
+"no change").
+
+`level` of a finding: `likely`, `possible`. `confidence` is 0 to 1, calibrated on the evaluation set. Words for people:
+`High` / `Medium` / `Low`.
+
+## Release (read only, versioned, never overwritten)
+
+`s3://earthgrep-data-094028239533-usw2/massgis/assessor/<release>/`:
+`assessor.sqlite` (tables below), `photos-*.pack` (JPEGs back to back, read by byte range), `manifest.json` (file
+names, sizes, SHA-256; the API checks the SQLite file before it serves it).
+
+```sql
+meta(key TEXT PRIMARY KEY, value TEXT)          -- JSON values: release, before_year, after_year, method, built_at
+town(id INTEGER PRIMARY KEY, name, fy INTEGER, parcels INTEGER, checked INTEGER, changed INTEGER, unsure INTEGER,
+     min_lon, min_lat, max_lon, max_lat)
+parcel(id TEXT PRIMARY KEY, town_id, town, village, address, lon, lat, min_lon, min_lat, max_lon, max_lat,
+       area_sqft, geometry,                     -- GeoJSON, WGS84
+       use_code, use_desc, fy, year_built, bld_area, res_area, stories, style, units,
+       bldg_val, land_val, other_val, total_val, records INTEGER)
+address(parcel_id, number INTEGER, number_text, street, street_key, street_core, place_key, unit, display)
+photo(parcel_id, view INTEGER, label, west, south, east, north,   -- EPSG:6348 metres of the picture
+      px INTEGER, m_per_px, outline,            -- outline: parcel rings in picture fractions 0..1 [[[x,y],...],...]
+      before_pack, before_off, before_len, after_pack, after_off, after_len, shift_m)
+result(parcel_id TEXT PRIMARY KEY, status, summary, confidence, score, area_sqft, kinds, n_findings, method)
+finding(id TEXT PRIMARY KEY, parcel_id, kind, label, level, summary, confidence,
+        area_sqft, area_low, area_high,         -- NULL when it cannot be measured
+        lon, lat, view INTEGER, shape,          -- shape: polygon in picture fractions 0..1, or NULL
+        record_check, record_text)
+```
+
+`record_check` compares a finding with the assessor's record: `maybe_recorded`, `maybe_missing`, `unknown`.
+The public record has no list of pools, decks or sheds, only totals (`OTHER_VAL`, `BLD_AREA`, `YEAR_BUILT`), and each
+town's record year (`fy`) differs. So the words stay careful, and the year is always shown.
+
+## API (all under `/api/v1/assessor`, signed-in users only)
+
+- `GET /meta` -> `{release, before: {year, label}, after: {year, label}, attribution, towns: [{id, name, fy, parcels,
+  checked, changed, unsure, bbox, villages: [..]}], kinds: [{kind, label, count}]}`
+- `GET /suggest?q=&limit=8` -> `{items: [{id, address, village, town, lon, lat, match}]}`; `match` = `exact`, `close`
+  (another spelling or place) or `nearby` (same street, nearest numbers). Never empty when the street exists.
+- `GET /properties/{id}` -> `Property` (below)
+- `GET /at?lon=&lat=` -> `{items: [{id, address, ...}]}`, the parcel under a map click
+- `GET /photos/{id}/{view}/{before|after}` -> JPEG (`Cache-Control: private, max-age=31536000, immutable`; the URL
+  carries `?r=<release>`)
+- `GET /search?q=` -> an area question in words: `{query: Filters, words: "Pools in Hyannis", understood: true, ...List}`
+- `GET /changes?kinds=&town_id=&village=&min_area=&max_area=&level=&review=&sort=&bbox=&limit=&offset=` -> `List`
+  (`sort` = `best` (likely first, then confidence and size), `size`, `address`)
+- `GET /changes.geojson?...same filters` -> all matching points for the map
+- `GET /changes.csv?...same filters` -> the same list as a file (addresses, findings, record values, the user's review)
+- `PUT /properties/{id}/review` `{status: "confirmed" | "dismissed" | "follow_up" | null, note}` -> `Review`
+  (kept per account in Postgres, across releases)
+
+```ts
+type Filters = { kinds: string[]; town_id: number | null; village: string | null; min_area: number | null;
+                 max_area: number | null; level: "likely" | null; review: string | null;
+                 sort: "best" | "size" | "address" };
+type List = { total: number; likely: number; items: Card[]; next_offset: number | null };
+type Card = { id: string; address: string; village: string | null; town: string; lon: number; lat: number;
+              status: string; summary: string; confidence: number; confidence_label: "High" | "Medium" | "Low";
+              kinds: string[]; area_sqft: number | null; before_url: string; after_url: string;
+              focus: { x: number; y: number; w: number; h: number } | null;  // where to look, picture fractions
+              review: Review | null };
+type Property = Card & {
+  bbox: [number, number, number, number]; geometry: GeoJSON.Geometry; area_lot_sqft: number;
+  views: { view: number; label: string; before_url: string; after_url: string; width_ft: number;
+           m_per_px: number; outline: [number, number][][] }[];
+  findings: { id: string; kind: string; label: string; level: "likely" | "possible"; summary: string;
+              confidence: number; confidence_label: string; area_sqft: number | null; area_low: number | null;
+              area_high: number | null; view: number; shape: [number, number][] | null;
+              record_check: "maybe_recorded" | "maybe_missing" | "unknown"; record_text: string | null }[];
+  record: { fy: number | null; records: number; use: string | null; year_built: number | null;
+            bld_area: number | null; res_area: number | null; stories: number | null; style: string | null;
+            units: number | null; bldg_val: number | null; land_val: number | null; other_val: number | null;
+            total_val: number | null };
+  checked: { method: string; before: string; after: string } };
+type Review = { status: "confirmed" | "dismissed" | "follow_up"; note: string; by: string; at: string };
+```
+
+Attribution, wherever photos or parcels show: "MassGIS (Bureau of Geographic Information), Commonwealth of
+Massachusetts".
