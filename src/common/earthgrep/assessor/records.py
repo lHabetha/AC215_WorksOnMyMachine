@@ -45,7 +45,7 @@ def _money(v: int) -> str:
 
 def record_check(
     kind: str, record: Record | None, before_year: int = BEFORE_YEAR, after_year: int = AFTER_YEAR
-) -> tuple[str, str | None]:
+) -> tuple[str, str]:
     """(record_check, record_text) of one finding of `kind` on a parcel with `record` (None = no record)."""
     if record is None or record.records == 0 or record.fy is None:
         return "unknown", "There is no assessor record for this parcel in the public data."

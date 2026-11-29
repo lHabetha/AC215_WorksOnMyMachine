@@ -190,11 +190,15 @@ class AreaReader:
         low = " " + re.sub(r"\s+", " ", text.lower().replace("’", "'")) + " "  # noqa: RUF001
         stem = self._stem(low)
         taken = stem
+        found: list[tuple[int, str]] = []  # (position in the text, kind): kinds in the order they were asked
         for w, kind in self.kind_words:
-            if w in taken:
-                if kind not in f.kinds:
-                    f.kinds.append(kind)
-                taken = taken.replace(w, " # ")
+            at = taken.find(w)
+            if at >= 0:
+                found.append((at, kind))
+                taken = taken.replace(w, " " + "#" * (len(w) - 2) + " ")
+        for _, kind in sorted(found):
+            if kind not in f.kinds:
+                f.kinds.append(kind)
         p = self.place(text)
         if p:
             f.town_id, f.village = p.town_id, p.village

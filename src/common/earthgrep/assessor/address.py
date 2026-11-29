@@ -472,7 +472,7 @@ def _match_place(words: list[str], place_keys: dict[str, object], max_len: int =
         k = " ".join(loose(t) for t in canonical_tokens(words[:n]))
         if k in place_keys:
             return n
-        if len(k) >= 6 and any(_near_place(k, p) for p in place_keys):
+        if len(k) >= 5 and any(_near_place(k, p) for p in place_keys):
             return n
     return 0
 
