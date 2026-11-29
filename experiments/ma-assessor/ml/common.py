@@ -182,4 +182,5 @@ def read_jsonl(path: Path) -> list[dict[str, Any]]:
 def device() -> Any:
     import torch
 
-    return torch.device("mps" if torch.backends.mps.is_available() else "cpu")
+    best = "mps" if torch.backends.mps.is_available() else "cpu"
+    return torch.device(os.environ.get("MA_DEVICE", best))
