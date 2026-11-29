@@ -109,3 +109,28 @@ type Review = { status: "confirmed" | "dismissed" | "follow_up"; note: string; b
 
 Attribution, wherever photos or parcels show: "MassGIS (Bureau of Geographic Information), Commonwealth of
 Massachusetts".
+
+## As built (API 1.5.0, 29 Nov 2026)
+
+What the first implementation fixes where the lines above leave room. Additive; nothing above changes.
+
+- **Release extras.** `parcel_rtree` (R*Tree over parcel boxes, for `/at`); `meta` also holds `schema_version`,
+  `attribution` and `place_aliases` (`{name: {town_id, village}}`: village names the records do not use, the Dennis
+  village codes, and ZIP codes that the records tie to one place). `result` has a row for every parcel (`not_checked`
+  when the pipeline gave none). `address` has one row per street name and per number (`1090 MAIN ST./RTE 6A` = two
+  rows; a range `1936-1942` = two numbers). `manifest.json` = `{release, built_at, schema_version, files: [{name,
+  size, sha256}]}`. Built by `experiments/ma-assessor/build_release.py`; it documents how villages and summed
+  condominium values are chosen.
+- **Errors.** The one error shape of the API. `503 assessor_unavailable` when no release is configured, and with
+  `Retry-After` while it loads; `404 not_found` for an unknown property, view or photo; `422 validation_error`.
+- **Cards.** `before_url` / `after_url` are `""` when the property has no photo; `address` is
+  `"No address on record"` for the parcels without an assessor record. `/changes`, `.geojson`, `.csv` and `/search`
+  list only `changed` and `unsure` properties. `kinds[].count` = properties with at least one finding of the kind.
+- **Review filter.** `review` = `confirmed`, `dismissed`, `follow_up`, `none` (not reviewed by me) or `reviewed`
+  (any review of mine). Reviews are the caller's own.
+- **PUT review** needs the `X-Earthgrep-Client` header, like every write. `status: null` clears the review and
+  answers `null`. `note` is at most 2,000 characters.
+- **Photos.** `ETag` per picture; `If-None-Match` gives 304. A URL whose `?r=` is not the current release still gets
+  the current picture, with `Cache-Control: private, no-cache`.
+- **Search.** The answer also has `source`: `claude`, `rules` (the deterministic reader) or `none` (nothing
+  understood: every change, ranked `best`). `words` is made from the filters, not by the model.
