@@ -328,6 +328,7 @@ def test_reviews_join_filter_clear(api):
     assert r.json() is None
     assert c.get(f"{A}/changes", params={"review": "reviewed"}).json()["total"] == 0
     err(c.put(f"{A}/properties/NOPE/review", json={"status": "confirmed"}, headers=H), 404, "not_found")
+    err(c.put(f"{A}/properties/P_2/review", json={"status": "confirmed"}), 422, "validation_error")  # no client header
     err(c.put(f"{A}/properties/P_2/review", json={"status": "maybe"}, headers=H), 422, "validation_error")
     err(c.put(f"{A}/properties/P_2/review", json={"status": "confirmed", "note": "x" * 2001}, headers=H), 422,
         "validation_error")  # fmt: skip

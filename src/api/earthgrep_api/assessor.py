@@ -15,7 +15,7 @@ from collections.abc import Callable, Iterator
 from enum import Enum
 from typing import Annotated, Any, Literal
 
-from fastapi import Depends, FastAPI, Path, Query, Request, Response
+from fastapi import Depends, FastAPI, Header, Path, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
@@ -34,11 +34,12 @@ from earthgrep_api.session import Caller, require_session
 log = get_logger("api.assessor")
 PREFIX = "/assessor"
 ERR = {"model": ErrorResponse, "description": "Error"}
-COMMON_ERR: dict[int | str, dict[str, Any]] = {401: ERR, 403: ERR, 503: ERR}
+COMMON_ERR: dict[int | str, dict[str, Any]] = {401: ERR, 403: ERR, 422: ERR, 503: ERR}
 FT_PER_M = 3.280839895013123
 _ID_RX = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 _CSV_RISK = ("=", "+", "-", "@", "\t", "\r")
 LoggedIn = Annotated[Caller, Depends(require_session)]
+ClientHeader = Annotated[str, Header(alias="X-Earthgrep-Client", examples=["web/1"])]
 ParcelId = Annotated[str, Path(min_length=1, max_length=64, examples=["F_977391_2719529"])]
 
 
@@ -774,7 +775,9 @@ def install(
         tags=tags,
         responses={**COMMON_ERR, 404: ERR, 422: ERR},
     )
-    async def put_review(parcel_id: ParcelId, body: AssessorReviewPut, caller: LoggedIn) -> AssessorReview | None:
+    async def put_review(
+        parcel_id: ParcelId, body: AssessorReviewPut, caller: LoggedIn, x_earthgrep_client: ClientHeader
+    ) -> AssessorReview | None:
         st = svc.store()
         pid = pid_ok(parcel_id)
         if await run_in_threadpool(st.parcel, pid) is None:
