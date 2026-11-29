@@ -108,6 +108,29 @@ Docks, site work and "other" have 10 true properties on TEST together; they are 
 - E's networks learned from unlabelled pictures of both halves, also TEST, as "no change" (see [`ml/README.md`](ml/README.md)).
 - The weights stand for the 4,000-parcel frame of Barnstable parcels of at least 200 m2.
 
+## After the TEST run: more spot checks (release `ma-20261129g`)
+
+The Anthropic API was at its usage limit, so two thirds of Barnstable had no first look. The model mix (M + A + B + E,
+no API) now points at places there too ([`ml/batch.py`](ml/batch.py), [`fused_pointers.py`](fused_pointers.py)). The
+same close-up check decides. **The scored method did not change:** the calibration is identical, and all 700 evaluated
+properties are the same as in release f, so the TEST numbers above still hold for them. They say nothing about how
+complete these spot checks are.
+
+- **Pointers:** on the DEV half, 49 % of the model mix's candidates at 0.20 or more are real (308 per 1,000 views), and
+  64 % at 0.30 or more (175 per 1,000 views). The fusion was fitted on DEV, with cross-fitting (no view is scored by a
+  model that learned from its label).
+- **Check on DEV:** 47 of those pointers (0.20 or more) were at places that nothing had checked yet. Agents checked them without seeing labels, and
+  the release's calibration scored them. 13 scored as likely: 12 right, 0 wrong, 1 unclear. The one "possible" one was wrong.
+  Of the 33 others, none was at a labelled change (5 unclear). This is a small test, Claude made both the labels and the
+  checks, and these 47 checks are in no release.
+- **In Barnstable:** 18,228 views in 27 minutes on 64 vCPU, 0 failures (about 5.9 CPU seconds per view, not the 0.56 s
+  from the Mac that the old estimate used). 2,769 new pointers at 0.20 or more, all checked: 871 real, 779 of them "likely". The
+  share of "likely" falls with the score: 48 % at 0.50 or more, 18 % at 0.20 to 0.25.
+- **These properties are "spot checked".** The app says "Only likely spots were checked here, not the whole property". They
+  never count as checked, and never get "No visible change".
+- **This puts a trained model into the live pipeline** (it picks places to look, never the answer). Its networks started from ImageNet-trained
+  weights. Legal should look at this before a paid launch ([`ml/README.md`](ml/README.md), Licences).
+
 ## What fools the methods, and what helps
 
 - **Shadows:** the sun stood on opposite sides in the two flights. An offset measured per property is fooled by this (46 % of

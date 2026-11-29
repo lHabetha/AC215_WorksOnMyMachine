@@ -476,7 +476,7 @@ export function HomePanel({ meta, flightsLine }: { meta: Meta; flightsLine: stri
           {checked > 0
             ? `${count(checked)} of ${count(parcels)} parcels checked.`
             : spot
-              ? "Only new building outlines checked so far. Every address can be looked up."
+              ? "Only likely spots checked so far. Every address can be looked up."
               : `The comparison has not run yet. Every one of the ${count(parcels)} parcels can be looked up by address or on the map.`}
         </p>
       )}
@@ -490,8 +490,8 @@ export function HomePanel({ meta, flightsLine }: { meta: Meta; flightsLine: stri
                   <span>{t.name}</span>
                   <span className="n">
                     {count(t.changed)} likely{t.unsure > 0 ? `, ${count(t.unsure)} uncertain` : ""}
-                    {/* only the building outlines new in the 2025 map were looked at here */}
-                    {reach(t) === 1 && <span className="way-spot">New buildings only</span>}
+                    {/* only single spots were looked at here, not whole properties */}
+                    {reach(t) === 1 && <span className="way-spot">Likely spots only</span>}
                   </span>
                 </Link>
               ) : (

@@ -723,7 +723,11 @@ all in Barnstable) was scored once, after that.
   thirds of the changed views when 10 % were kept; TEST gave about the same, 32 % kept); asking the parcel service per
   request (30-60 s); MassGIS's `parcel_backup/` folder (internal database backups, not a published product; never
   opened).
+- **Added later the same day (release `ma-20261129g`):** where no first look ran, the model mix points at places and the same close-up
+  check decides. Only spot checks: never "checked", never "No visible change". The calibration and all 700 evaluated
+  properties are unchanged. This puts a trained model (ImageNet-started weights) into the pipeline as a pointer, so legal should look
+  at it before a paid launch.
 - **Open:** a first look for two thirds of Barnstable and the other 14 towns (the Anthropic workspace is at its usage limit until
   1 Dec); more recall; a close-up check that can be priced and run unattended; and a check by people who know the
-  properties. An untested idea for more recall: use the model mix, whose errors may differ, as extra pointers. It would need new
-  labels, because TEST has been used.
+  properties. Using the
+  model mix as extra pointers where a first look did run is untested. It needs new labels, because TEST has been used.

@@ -163,8 +163,8 @@ export const TEXT = {
 } as const;
 
 /** How the property was checked, as the release says it (plain English). Nothing for a property that was not
- * checked. `partial` (the API's `whole: false`): only new building outlines were looked at, so other changes on the
- * property have not been looked for. */
+ * checked. `partial` (the API's `whole: false`): only likely spots were looked at, so other changes on the
+ * property can be missing. */
 export function checkedHow(p: Pick<Property, "status" | "checked">): { text: string; partial: boolean } | null {
   const text = (p.checked?.method ?? "").trim();
   if (!text || tone(p.status) === "unchecked" || /^not checked/i.test(text)) return null;
@@ -200,9 +200,8 @@ export function describe(f: Filters, meta: Meta | null): string {
 }
 
 type Reach = { checked: number; spot_checked?: number; parcels: number } | null | undefined;
-/** Kinds the spot checks can find: they looked only at building outlines new in the 2025 map. */
-const BUILDING_KINDS = ["new_building", "addition", "outbuilding"];
-export const SPOT_ONLY = "Only new building outlines checked so far";
+/** Spot checks look at single places: new building outlines in the 2025 map, and places where a model saw a change. */
+export const SPOT_ONLY = "Only likely spots checked so far";
 
 /** "7,576 of 26,873 properties checked so far"; nothing when the API does not say or everything is checked. */
 export function coverageLine(c: Reach): string | null {
@@ -212,7 +211,7 @@ export function coverageLine(c: Reach): string | null {
 }
 
 /** An empty list, said truthfully: a place the comparison has not reached is not a place without changes, and a
- * place where only new buildings were checked has not been searched for pools. */
+ * place where only likely spots were checked has not been searched as a whole. */
 export function emptyWords(c: Reach, where: string | null, kinds: string[] = []): { title: string; text: string } {
   const there = where ? ` in ${where}` : "";
   if (c && c.parcels > 0 && c.checked <= 0) {
@@ -221,17 +220,10 @@ export function emptyWords(c: Reach, where: string | null, kinds: string[] = [])
         title: `${where ?? "This area"} has not been checked yet`,
         text: "Its photos are there. Every address can be looked up.",
       };
-    const other = kinds.filter((k) => !BUILDING_KINDS.includes(k));
-    if (other.length) {
-      const names = other.map((k) => KIND_PLURAL[k] ?? k.replace(/_/g, " ")).map((n, i) => (i ? n.toLowerCase() : n));
-      return {
-        title: `${names.join(" and ")} have not been looked for${there} yet`,
-        text: "Only new building outlines were checked there. Every address can be looked up.",
-      };
-    }
+    const names = kinds.map((k) => (KIND_PLURAL[k] ?? k.replace(/_/g, " ")).toLowerCase());
     return {
-      title: `No new buildings found${there} so far`,
-      text: "Only new building outlines were checked. Pools, decks and other changes have not been looked for yet.",
+      title: `No ${names.length ? names.join(" or ") : "changes"} found${there} so far`,
+      text: "Only likely spots were checked, not whole properties. Every address can be looked up.",
     };
   }
   if (c && c.parcels > 0 && c.checked < c.parcels)

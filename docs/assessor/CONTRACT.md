@@ -132,10 +132,11 @@ filters and order) are about the matching findings only: a possible pool next to
 When one of the matching findings is likely, only the likely ones count for size and confidence. An empty list is
 "none among the checked properties", and with `coverage.checked` 0 "not checked yet", never "nothing changed".
 
-**Checked** means that the whole property was looked at (the release's main method). Where only the building outlines
-that MassGIS drew from its 2025 photo were looked at, the property is **spot checked** (`spot_checked` in towns and
-coverage, `checked.whole` false on a property): its building changes are listed, but nobody has looked for pools,
-decks or anything else there, so it never counts as checked and an empty list must not say that it was.
+**Checked** means that the whole property was looked at (the release's main method). Where only single
+spots were looked at, the property is **spot checked** (`spot_checked` in towns and coverage, `checked.whole` false on
+a property). The spots are the building outlines that MassGIS drew from its 2025 photo, and places that a model
+picked. What was confirmed there is listed, but other changes can be missing. So it never counts as checked, it is
+never "no visible change", and an empty list must not say that it was checked.
 
 Attribution, wherever photos or parcels show: "MassGIS (Bureau of Geographic Information), Commonwealth of
 Massachusetts".

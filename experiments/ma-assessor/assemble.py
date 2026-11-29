@@ -57,7 +57,7 @@ def main() -> None:
     ap.add_argument("--model", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--method", required=True)
-    ap.add_argument("--method-spot", default="Only new building outlines were checked here, not the whole property")
+    ap.add_argument("--method-spot", default="Only likely spots were checked here, not the whole property")
     ap.add_argument("--likely", type=float, default=0.6)
     ap.add_argument("--possible", type=float, default=0.2)
     a = ap.parse_args()
@@ -179,7 +179,7 @@ def main() -> None:
                 conf = round(float(np.clip(model.get("none_right", 0.9) - worst * 0.5, 0.5, 0.99)), 3)
             else:
                 status, text, conf = "not_checked", "Not checked yet.", 0.0
-            # What was looked at: the whole property, or only the spot of a building that MassGIS drew from its 2025 photo
+            # What was looked at: the whole property, or only spots: MassGIS outlines, the model mix
             whole = all((pid, v) in answered for v in vs)
             method = a.method if whole or status == "not_checked" else a.method_spot
             stats["found on a spot check only"] += status in ("changed", "unsure") and not whole

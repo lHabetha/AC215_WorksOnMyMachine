@@ -23,7 +23,7 @@ export interface Town {
   fy: number | null;
   parcels: number;
   checked: number; // properties looked at as a whole
-  spot_checked: number; // properties where only new building outlines were looked at
+  spot_checked: number; // properties where only single spots were looked at
   changed: number;
   unsure: number;
   bbox: [number, number, number, number]; // min_lon, min_lat, max_lon, max_lat
@@ -185,7 +185,7 @@ export interface Property extends Card {
   views: PhotoView[];
   findings: Finding[];
   record: TownRecord;
-  /** `whole: false`: only new building outlines were looked at; nobody looked for pools, decks or anything else. */
+  /** `whole: false`: only single spots were looked at, so other changes can be missing. */
   checked: { method: string; whole?: boolean; before: string; after: string };
 }
 
