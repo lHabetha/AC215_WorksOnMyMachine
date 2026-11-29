@@ -41,7 +41,7 @@ def main() -> None:
     for f in [] if a.done == "-" else a.done.split(","):
         for c in lines(f):
             if (c["parcel_id"], c["view"]) in ext:
-                seen[c["parcel_id"]].append(ground(c, c["box"]))
+                seen[c["parcel_id"]].append((c["kind"], ground(c, c["box"])))
     stats: Counter = Counter()
     n: Counter = Counter()
     rows = []
@@ -65,10 +65,12 @@ def main() -> None:
                     stats["too small"] += 1
                     continue
                 g = ground({"parcel_id": pid, "view": view}, bx)
-                if any(q.intersection(g).area > 0.3 * min(q.area, g.area) for q in seen[pid]):
+                # A terrace almost always overlaps its pool, so only another pool pointer hides a pool pointer.
+                same = [q for k, q in seen[pid] if c["kind"] != "pool" or k == "pool"]
+                if any(q.intersection(g).area > 0.3 * min(q.area, g.area) for q in same):
                     stats["already pointed at"] += 1
                     continue
-                seen[pid].append(g)
+                seen[pid].append((c["kind"], g))
                 rows.append({"id": f"x-{pid}-{view}-{n[pid]}", "parcel_id": pid, "view": view, "kind": c["kind"],
                              "box": bx, "first": 70, "votes": 1, "source": "model mix",
                              "score": round(c["score"], 4)})  # fmt: skip
