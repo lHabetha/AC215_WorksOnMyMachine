@@ -57,7 +57,7 @@ class AssessorTown(BaseModel):
     fy: int | None
     parcels: int
     checked: int = Field(description="Properties that were checked as a whole")
-    spot_checked: int = Field(default=0, description="Only new building outlines were checked there")
+    spot_checked: int = Field(default=0, description="Only single spots were checked there, not whole properties")
     changed: int
     unsure: int
     bbox: list[float] = Field(description="[west, south, east, north], WGS84")
@@ -135,7 +135,7 @@ class AssessorCoverage(BaseModel):
     """How much of the list's place has been checked: an empty list says nothing about unchecked properties."""
 
     checked: int = Field(description="Properties that were checked as a whole")
-    spot_checked: int = Field(default=0, description="Only new building outlines were checked there")
+    spot_checked: int = Field(default=0, description="Only single spots were checked there, not whole properties")
     parcels: int
 
 

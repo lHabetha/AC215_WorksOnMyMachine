@@ -92,7 +92,7 @@ const SPECS: Spec[] = [
   S("64", "Herring Run Drive", "Osterville", "changed", "dock", { lot: [110, 190] }),
   S("70", "Herring Run Drive", "Osterville", "changed", "pool:big+outbuilding", { lot: [130, 170], views: true }),
   S("9", "Windlass Way", "Osterville", "changed", "new_building"),
-  // a village where only new building outlines were checked: one finding, nothing else looked for
+  // a village where only likely spots were checked: one finding, the rest not looked at
   S("250", "Captain Nye's Road", "Yarmouth Port", "changed", "new_building", { spot: true }),
   S("15", "Windlass Way", "Osterville", "changed", "site_work"),
   S("410", "Sandplain Road", "Marstons Mills", "changed", "demolition"),
@@ -393,7 +393,7 @@ function build(spec: Spec, index: number): Sample {
       method: spec.noPhotos
         ? "not checked"
         : spec.spot
-          ? "Only new building outlines were checked here, not the whole property"
+          ? "Only likely spots were checked here, not the whole property"
           : "Sample data: first look, then a close-up check",
       whole: !spec.spot,
       before: "Spring 2023",

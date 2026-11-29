@@ -182,19 +182,17 @@ describe("the work list", () => {
     expect(unreached).toContain("has not been checked yet");
     expect(unreached).toContain("Every address can be looked up");
     expect(unreached).not.toContain("Nothing found");
-    // only new building outlines were checked there: pools have not been looked for, which is not "none"
+    // only likely spots were checked there, which is not "none"
     const spot = { checked: 0, spot_checked: 46, parcels: 7571 };
     const chatham = { ...NO_FILTERS, town_id: meta.towns[0].id };
     const pools = list(listState({ ...none, coverage: spot, filters: { ...chatham, kinds: ["pool"] } }));
-    expect(pools).toContain(`Pools have not been looked for in ${meta.towns[0].name} yet`);
-    expect(pools).toContain("Only new building outlines checked so far");
+    expect(pools).toContain(`No pools found in ${meta.towns[0].name} so far`);
+    expect(pools).toContain("Only likely spots checked so far");
     expect(pools).not.toMatch(/None among|Nothing found|not been checked/);
     const all = list(listState({ ...none, coverage: spot, filters: chatham }));
-    expect(all).toContain(`No new buildings found in ${meta.towns[0].name} so far`);
-    expect(all).toContain("Pools, decks and other changes have not been looked for yet");
-    expect(list(listState({ coverage: spot, filters: chatham }))).toContain(
-      "Only new building outlines checked so far",
-    );
+    expect(all).toContain(`No changes found in ${meta.towns[0].name} so far`);
+    expect(all).toContain("Only likely spots were checked, not whole properties");
+    expect(list(listState({ coverage: spot, filters: chatham }))).toContain("Only likely spots checked so far");
     expect(list(listState({ coverage: { checked: 7576, spot_checked: 300, parcels: 26873 } }))).toContain(
       "7,576 of 26,873 properties checked so far",
     );
@@ -282,9 +280,9 @@ describe("how a property was checked", () => {
       '<p class="verdict-how">Checked: Claude first look, then a close-up check.</p>',
     );
     // the API's flag decides, not the wording
-    expect(with_("Only new building outlines were checked here, not the whole property")).not.toContain("data-partial");
-    expect(with_("Only new building outlines were checked here, not the whole property", p.status, false)).toContain(
-      '<p class="verdict-how" data-partial="true">Only new building outlines were checked here, not the whole property.</p>',
+    expect(with_("Only likely spots were checked here, not the whole property")).not.toContain("data-partial");
+    expect(with_("Only likely spots were checked here, not the whole property", p.status, false)).toContain(
+      '<p class="verdict-how" data-partial="true">Only likely spots were checked here, not the whole property.</p>',
     );
   });
   it("is not shown for a property that was not checked", () => {
@@ -326,7 +324,7 @@ describe("first view and trouble", () => {
     };
     const h = html(<HomePanel meta={real} flightsLine="" />);
     expect(h).toMatch(
-      /href="\/assessor\?town=\d+"[^>]*><span>[^<]+<\/span><span class="n">3 likely, 1 uncertain<span class="way-spot">New buildings only/,
+      /href="\/assessor\?town=\d+"[^>]*><span>[^<]+<\/span><span class="n">3 likely, 1 uncertain<span class="way-spot">Likely spots only/,
     );
     expect(h).not.toContain("Not checked yet");
   });

@@ -3651,7 +3651,7 @@ components:
         spot_checked:
           type: integer
           title: Spot Checked
-          description: Only new building outlines were checked there
+          description: Only single spots were checked there, not whole properties
           default: 0
         parcels:
           type: integer
@@ -4355,7 +4355,7 @@ components:
         spot_checked:
           type: integer
           title: Spot Checked
-          description: Only new building outlines were checked there
+          description: Only single spots were checked there, not whole properties
           default: 0
         changed:
           type: integer

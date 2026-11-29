@@ -1800,7 +1800,7 @@ export interface components {
             checked: number;
             /**
              * Spot Checked
-             * @description Only new building outlines were checked there
+             * @description Only single spots were checked there, not whole properties
              * @default 0
              */
             spot_checked: number;
@@ -2153,7 +2153,7 @@ export interface components {
             checked: number;
             /**
              * Spot Checked
-             * @description Only new building outlines were checked there
+             * @description Only single spots were checked there, not whole properties
              * @default 0
              */
             spot_checked: number;
