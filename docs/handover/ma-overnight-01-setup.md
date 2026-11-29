@@ -220,8 +220,8 @@ Dev and the app already have the key on the App VMs. You need it locally only fo
 
 ### Step 3: check the live state
 
-1. `git fetch origin && git log --oneline -5 origin/main`. Check `git remote -v`: work goes to
-   `lHabetha/WorksOnMyMachine`. Linus's checkout may have local changes, so work in your own git worktree from
+1. `git fetch origin && git log --oneline -5 origin/main`. Check `git remote -v`: the repo is
+   `lHabetha/AC215_WorksOnMyMachine` (the old name `lHabetha/WorksOnMyMachine` redirects to it). Linus's checkout may have local changes, so work in your own git worktree from
    `origin/main` and leave his working tree alone.
 2. `bash infra/aws/app/deploy.sh status`: dev should run the newest `main` (0c549d5 or later).
 3. `bash infra/aws/search/deploy.sh status`: which commit the search box runs. **Possible pending deploy:** PR #376
