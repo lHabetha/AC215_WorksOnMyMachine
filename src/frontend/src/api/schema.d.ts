@@ -1785,6 +1785,16 @@ export interface components {
             /** After */
             after: string;
         };
+        /**
+         * AssessorCoverage
+         * @description How much of the list's place has been checked: an empty list says nothing about unchecked properties.
+         */
+        AssessorCoverage: {
+            /** Checked */
+            checked: number;
+            /** Parcels */
+            parcels: number;
+        };
         /** AssessorFilters */
         AssessorFilters: {
             /** Kinds */
@@ -1876,6 +1886,8 @@ export interface components {
             total: number;
             /** Likely */
             likely: number;
+            /** @description For the list's town or village, else all */
+            coverage?: components["schemas"]["AssessorCoverage"] | null;
             /** Items */
             items: components["schemas"]["AssessorCard"][];
             /** Next Offset */
@@ -2069,6 +2081,8 @@ export interface components {
             total: number;
             /** Likely */
             likely: number;
+            /** @description For the list's town or village, else all */
+            coverage?: components["schemas"]["AssessorCoverage"] | null;
             /** Items */
             items: components["schemas"]["AssessorCard"][];
             /** Next Offset */

@@ -11,7 +11,7 @@ import hashlib
 import io
 import json
 import re
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from enum import Enum
 from typing import Annotated, Any, Literal
 
@@ -130,9 +130,17 @@ class AssessorCard(BaseModel):
     review: AssessorReview | None
 
 
+class AssessorCoverage(BaseModel):
+    """How much of the list's place has been checked: an empty list says nothing about unchecked properties."""
+
+    checked: int
+    parcels: int
+
+
 class AssessorList(BaseModel):
     total: int
     likely: int
+    coverage: AssessorCoverage | None = Field(default=None, description="For the list's town or village, else all")
     items: list[AssessorCard]
     next_offset: int | None
 
@@ -346,6 +354,17 @@ def _card(
     )
 
 
+def _match_summary(findings: Sequence[Any]) -> str:
+    """The text of a card in a list of some kinds: up to two of the matching findings, the likely ones if there are
+    any; possible ones say that they are not certain (the words of the property's own summary)."""
+    likely = [x for x in findings if x["level"] == "likely"]
+    if likely:
+        more = f" And {len(likely) - 2} more." if len(likely) > 2 else ""
+        return " ".join(x["summary"] for x in likely[:2]) + more
+    text = findings[0]["summary"]
+    return f"Possible change, not certain: {text[:1].lower()}{text[1:]}"
+
+
 def _filters(
     kinds: str | None,
     town_id: int | None,
@@ -389,10 +408,18 @@ async def _list(
 ) -> AssessorList:
     def work() -> AssessorList:
         total, likely, rows = st.changes(f, limit, offset)
-        best = st.best_findings([r["parcel_id"] for r in rows])
-        items = [_card(svc, st, r, best.get(r["parcel_id"]), None, mine.get(r["parcel_id"])) for r in rows]
+        found = st.matching_findings([r["parcel_id"] for r in rows], f.kinds)
+        items = []
+        for r in rows:
+            fs = found.get(r["parcel_id"], [])
+            card = _card(svc, st, r, fs[0] if fs else None, None, mine.get(r["parcel_id"]))
+            if f.kinds and fs:  # the card is about what was asked for
+                card.summary = _match_summary(fs)
+            items.append(card)
         nxt = offset + len(rows) if offset + len(rows) < total else None
-        return AssessorList(total=total, likely=likely, items=items, next_offset=nxt)
+        checked, parcels = st.coverage(f)
+        cover = AssessorCoverage(checked=checked, parcels=parcels)
+        return AssessorList(total=total, likely=likely, coverage=cover, items=items, next_offset=nxt)
 
     return await run_in_threadpool(work)
 

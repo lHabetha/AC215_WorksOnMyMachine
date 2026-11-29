@@ -263,6 +263,13 @@ def test_changes(api):
     assert len(page["items"]) == 2
     assert page["next_offset"] == 2
     assert c.get(f"{A}/changes", params={"sort": "size"}).json()["items"][0]["id"] == "P_2"
+    assert 0 < lst["coverage"]["checked"] < lst["coverage"]["parcels"]
+    sheds = c.get(f"{A}/changes", params={"kinds": "outbuilding"}).json()
+    assert (sheds["total"], sheds["likely"]) == (1, 0)
+    card = sheds["items"][0]
+    assert card["status"] == "unsure"
+    assert card["summary"].startswith("Possible change, not certain: ")
+    assert "house" not in card["summary"].lower()  # P_2's likely new building is not what was asked for
     err(c.get(f"{A}/changes", params={"sort": "random"}), 422, "validation_error")
     err(c.get(f"{A}/changes", params={"min_area": 5, "max_area": 1}), 422, "validation_error")
     err(c.get(f"{A}/changes", params={"kinds": "Pool;drop"}), 422, "validation_error")

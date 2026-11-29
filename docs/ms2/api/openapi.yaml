@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Earthgrep API
-  version: 1.5.0
+  version: 1.5.1
   description: >
     Contract between the Earthgrep frontend and the API (MS2). Additive changes only within v1.
     Clients must ignore unknown fields, event types and enum values.
@@ -47,6 +47,8 @@ info:
     1.5.0: assessor mode (docs/assessor/CONTRACT.md): /assessor/meta, suggest, properties/{parcel_id} (+ review),
     at, photos/{parcel_id}/{view}/{which}, changes (+ .geojson, .csv), search. 503 assessor_unavailable while no
     release is loaded.
+    1.5.1: AssessorList.coverage (checked and all properties of the list's place); in a list of some kinds, a card's
+    status, confidence, size and summary are about the matching findings only. SessionFeatures.assessor.
 servers:
   - url: /api/v1
 security:
@@ -3634,6 +3636,20 @@ components:
       - before
       - after
       title: AssessorChecked
+    AssessorCoverage:
+      properties:
+        checked:
+          type: integer
+          title: Checked
+        parcels:
+          type: integer
+          title: Parcels
+      type: object
+      required:
+      - checked
+      - parcels
+      title: AssessorCoverage
+      description: 'How much of the list''s place has been checked: an empty list says nothing about unchecked properties.'
     AssessorFilters:
       properties:
         kinds:
@@ -3819,6 +3835,11 @@ components:
         likely:
           type: integer
           title: Likely
+        coverage:
+          anyOf:
+          - $ref: '#/components/schemas/AssessorCoverage'
+          - type: 'null'
+          description: For the list's town or village, else all
         items:
           items:
             $ref: '#/components/schemas/AssessorCard'
@@ -4207,6 +4228,11 @@ components:
         likely:
           type: integer
           title: Likely
+        coverage:
+          anyOf:
+          - $ref: '#/components/schemas/AssessorCoverage'
+          - type: 'null'
+          description: For the list's town or village, else all
         items:
           items:
             $ref: '#/components/schemas/AssessorCard'
