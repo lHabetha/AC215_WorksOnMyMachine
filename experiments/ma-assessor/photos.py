@@ -1,21 +1,25 @@
 """Aligned 2023/2025 photo windows from the common 15 cm grid that prep_tiles.py wrote (EPSG:6348, RGBN uint8).
 
-read(year, bounds) mosaics the 1,500 m tiles. shift() measures the rest offset between the two flights around one
-parcel (both are orthophotos, but off by a few pixels, and roofs lean differently): phase correlation on gradient
-images, so brightness does not matter. pair() returns both years on the 2025 grid with that offset removed.
+read(year, bounds) mosaics the 1,500 m tiles. shift() gives the small offset between the two flights at a point, from
+the smooth map of shift_field.py (an offset measured per property is wrong: the shadows fool it). pair() returns both
+years on the 2025 grid with that offset removed. Roofs still lean differently: that is not an offset.
 """
 
 import os
-from functools import lru_cache
+
+os.environ.setdefault("GDAL_CACHEMAX", "128")  # MB per process: the default is 5 % of the RAM, times 60 workers
+from functools import lru_cache  # noqa: E402
 
 import cv2
 import numpy as np
 import rasterio
 from rasterio.windows import Window
 
+cv2.setNumThreads(1)  # every job runs one process per core
 PAIR = os.environ.get("MA_PAIR", "/nvme/pair")
 RES, T, N = 0.15, 1500, 10000
-MAX_SHIFT_M = 2.0  # a larger measured offset is a failed match, not a real one
+FINE = os.environ.get("MA_FINE", "/nvme/fine")
+FIELD = os.environ.get("MA_FIELD", "/nvme/base/shift_field.npz")
 
 
 def tile_name(x0: int, y0: int) -> str:
@@ -72,26 +76,68 @@ def _grad(a: np.ndarray) -> np.ndarray:
     return np.minimum(m, np.percentile(m, 98))
 
 
-def shift(old: np.ndarray, new: np.ndarray) -> tuple[float, float, float]:
-    """(dx, dy) pixels that move `old` onto `new`, and the match strength; (0, 0, strength) if it is not credible."""
-    a, b = _grad(old), _grad(new)
-    win = cv2.createHanningWindow((a.shape[1], a.shape[0]), cv2.CV_32F)
-    (dx, dy), resp = cv2.phaseCorrelate(a, b, win)
-    if resp < 0.03 or np.hypot(dx, dy) * RES > MAX_SHIFT_M:
-        return 0.0, 0.0, float(resp)
-    return float(dx), float(dy), float(resp)
+@lru_cache(maxsize=1)
+def _field():
+    """(tree, offsets in metres) of shift_field.py."""
+    from scipy.spatial import cKDTree
+
+    f = np.load(FIELD)
+    return cKDTree(np.stack([f["x"], f["y"]], 1)), np.stack([f["dx"], f["dy"]], 1)
+
+
+def shift(x: float, y: float) -> tuple[float, float]:
+    """(dx, dy) in metres (y up) that move the 2023 photo onto the 2025 one around this point: the distance weighted
+    mean of the four nearest points of the offset map."""
+    tree, off = _field()
+    d, i = tree.query((x, y), k=4)
+    w = 1.0 / (d + 50.0)
+    dx, dy = (off[i] * w[:, None]).sum(0) / w.sum()
+    return float(dx), float(dy)
 
 
 def pair(bounds: tuple[float, float, float, float], align: bool = True):
-    """(2023 moved onto 2025, 2025, (dx_m, dy_m, strength)) as RGBN arrays of the same shape."""
+    """(2023 moved onto 2025, 2025, (dx_m, dy_m)) as RGBN arrays of the same shape."""
     pad = 4.0
     l, b, r, t = snap(bounds)
     L, B, R, TT = snap((l - pad, b - pad, r + pad, t + pad))
     o, n = read(2023, (L, B, R, TT)), read(2025, (L, B, R, TT))
-    dx, dy, s = shift(o, n) if align and o.any() and n.any() else (0.0, 0.0, 0.0)
-    if dx or dy:
-        m = np.float32([[1, 0, dx], [0, 1, dy]])
+    sx, sy = shift((l + r) / 2, (b + t) / 2) if align else (0.0, 0.0)
+    if sx or sy:
+        m = np.float32([[1, 0, sx / RES], [0, 1, -sy / RES]])
         o = cv2.warpAffine(o, m, (o.shape[1], o.shape[0]), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
     c, rr = round((l - L) / RES), round((TT - t) / RES)
     w, h = round((r - l) / RES), round((t - b) / RES)
-    return o[rr : rr + h, c : c + w], n[rr : rr + h, c : c + w], (dx * RES, -dy * RES, s)
+    return o[rr : rr + h, c : c + w], n[rr : rr + h, c : c + w], (sx, sy)
+
+
+def read_fine(bounds: tuple[float, float, float, float]) -> np.ndarray | None:
+    """(2h, 2w, 3) uint8 RGB of the 2025 photo at 7.5 cm for the snapped bounds; None where a tile is missing."""
+    l, b, r, t = snap(bounds)
+    res, n = RES / 2, 2 * N
+    w, h = round((r - l) / res), round((t - b) / res)
+    out = np.zeros((h, w, 3), np.uint8)
+    ox, oy = _origin()
+    for x0 in range(int((l - ox) // T) * T + ox, int(np.ceil(r)), T):
+        for y0 in range(int((b - oy) // T) * T + oy, int(np.ceil(t)), T):
+            d = _open(f"{FINE}/{tile_name(x0, y0)}.tif")
+            if d is None:
+                return None
+            c0, r0 = round((l - x0) / res), round((y0 + T - t) / res)
+            cs, rs, ce, re_ = max(0, c0), max(0, r0), min(n, c0 + w), min(n, r0 + h)
+            if ce > cs and re_ > rs:
+                a = d.read(window=Window(cs, rs, ce - cs, re_ - rs))
+                out[rs - r0 : re_ - r0, cs - c0 : ce - c0] = np.moveaxis(a, 0, -1)
+    return out
+
+
+def pair_rgb(bounds: tuple[float, float, float, float], px: int) -> tuple[np.ndarray, np.ndarray, tuple[float, float]]:
+    """(2023, 2025, shift) as RGB pictures of px pixels: 2023 from its 15 cm, 2025 from its 7.5 cm where there is."""
+    o, n, sh = pair(bounds)
+    f = read_fine(bounds)
+    new = f if f is not None and f.any() else n[..., :3]
+
+    def fit(a: np.ndarray) -> np.ndarray:
+        a = np.ascontiguousarray(a)
+        return cv2.resize(a, (px, px), interpolation=cv2.INTER_AREA if a.shape[0] > px else cv2.INTER_LANCZOS4)
+
+    return fit(o[..., :3]), fit(new), sh
