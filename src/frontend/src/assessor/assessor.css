@@ -142,6 +142,18 @@
   white-space: nowrap;
   cursor: pointer;
 }
+.asr .seg.step {
+  align-items: center;
+}
+.asr .seg.step span {
+  padding: 0 8px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.asr .seg.step button:disabled {
+  color: var(--ink-3);
+  cursor: default;
+}
 .asr .seg button[aria-pressed="true"] {
   background: rgb(255 255 255 / 0.16);
   color: #fff;

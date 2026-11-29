@@ -164,7 +164,14 @@ export const handlers = [
           expires_at: signedIn() ? iso(Date.now() + 7 * 86_400_000) : null,
           user: signedIn() ? DEV_USER : null,
           setup_required: false,
-          features: signedIn() ? { ...FEATURES, harness: v2Harness.get() ? "v2" : "ms2" } : null,
+          features: signedIn()
+            ? {
+                ...FEATURES,
+                harness: v2Harness.get() ? "v2" : "ms2",
+                // sessionStorage "eg.mock.assessor" = "off": a server without an assessor release
+                assessor: sessionStorage.getItem("eg.mock.assessor") !== "off",
+              }
+            : null,
         }),
       true,
     ),

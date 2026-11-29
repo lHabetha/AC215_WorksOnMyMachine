@@ -150,6 +150,7 @@ export const TEXT = {
   retry: "Try again",
   offline: "Cannot reach Earthgrep. Check the connection.",
   failed: "Something went wrong on our side.",
+  notHere: "Assessor mode is not available on this server.",
   noRelease: "The photo comparison is not loaded yet. Try again in a few minutes.",
   expired: "Your session has ended.",
   signIn: "Sign in",

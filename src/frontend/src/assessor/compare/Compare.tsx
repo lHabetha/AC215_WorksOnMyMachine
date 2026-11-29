@@ -6,6 +6,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useImperativeHandle,
   useLayoutEffect,
   useMemo,
@@ -78,6 +79,7 @@ export default function Compare(props: Props) {
   const { ref, photo, findings, names, mode, onMode, outlines, onOutlines, active, startAt, views, onView, gaps } =
     props;
   const stage = useRef<HTMLDivElement>(null);
+  const clipId = useId();
   const layerBefore = useRef<HTMLDivElement>(null);
   const layerAfter = useRef<HTMLDivElement>(null);
   const clip = useRef<HTMLDivElement>(null);
@@ -518,6 +520,7 @@ export default function Compare(props: Props) {
     else if (e.key === "0") home();
   };
 
+  const viewAt = views ? views.findIndex((v) => v.view === photo.view) : -1;
   const showing: Year = mode === "flip" && flipped ? "before" : "after";
   const failed = YEARS.filter((y) => load[y] === "error");
   const hold = {
@@ -553,19 +556,26 @@ export default function Compare(props: Props) {
             />
           )}
           <svg className="cmp-over" aria-hidden="true" focusable="false">
+            {/* A lot line may run far outside the picture (large lots): it is drawn as it is and cut at the
+                picture's edge, never pulled inside. */}
+            <clipPath id={`${clipId}-${year}`} clipPathUnits="userSpaceOnUse">
+              <rect x="0" y="0" width="1" height="1" />
+            </clipPath>
             <g className="shapes">
-              {parcelPath && (
-                <>
-                  <path className="parcel-case" d={parcelPath} />
-                  <path className="parcel" d={parcelPath} />
-                </>
-              )}
-              {shapes.map((sh) => (
-                <g key={sh.id} data-active={sh.id === active || undefined} data-possible={sh.possible || undefined}>
-                  <path className="find-case" d={sh.d} />
-                  <path className="find" d={sh.d} />
-                </g>
-              ))}
+              <g clipPath={`url(#${clipId}-${year})`}>
+                {parcelPath && (
+                  <>
+                    <path className="parcel-case" d={parcelPath} />
+                    <path className="parcel" d={parcelPath} />
+                  </>
+                )}
+                {shapes.map((sh) => (
+                  <g key={sh.id} data-active={sh.id === active || undefined} data-possible={sh.possible || undefined}>
+                    <path className="find-case" d={sh.d} />
+                    <path className="find" d={sh.d} />
+                  </g>
+                ))}
+              </g>
             </g>
             {shapes.map((sh) => (
               <g
@@ -603,13 +613,35 @@ export default function Compare(props: Props) {
             </button>
           ))}
         </div>
-        {views && views.length > 1 && (
+        {views && views.length === 2 && (
           <div className="seg" role="group" aria-label="Picture">
             {views.map((v) => (
               <button key={v.view} type="button" aria-pressed={v.view === photo.view} onClick={() => onView?.(v.view)}>
                 {v.label || `Picture ${v.view + 1}`}
               </button>
             ))}
+          </div>
+        )}
+        {views && views.length > 2 && (
+          // A large lot has several pictures: step through them; the label says which one is on screen.
+          <div className="seg step" role="group" aria-label="Picture">
+            <button
+              type="button"
+              aria-label="Previous picture"
+              disabled={viewAt <= 0}
+              onClick={() => onView?.(views[viewAt - 1].view)}
+            >
+              ‹
+            </button>
+            <span aria-live="polite">{photo.label || `Picture ${viewAt + 1} of ${views.length}`}</span>
+            <button
+              type="button"
+              aria-label="Next picture"
+              disabled={viewAt >= views.length - 1}
+              onClick={() => onView?.(views[viewAt + 1].view)}
+            >
+              ›
+            </button>
           </div>
         )}
         <label className="check">

@@ -82,6 +82,7 @@ export default function AssessorPage() {
   const [user, setUser] = useState<UserInfo | null>(null);
   const [searchPath, setSearchPath] = useState("/app");
   const [expired, setExpired] = useState(false);
+  const [off, setOff] = useState(false);
   const go = useRef(navigate);
   useEffect(() => {
     go.current = navigate;
@@ -100,6 +101,8 @@ export default function AssessorPage() {
         if (!s.authenticated || s.user?.email_verified === false) return toSignIn();
         setUser(s.user ?? null);
         if (s.features?.harness === "v2") setSearchPath("/app2");
+        // This server has no assessor release: say so, and make no further calls.
+        if (s.features && s.features.assessor === false) setOff(true);
       })
       .catch((e: unknown) => live && e instanceof SessionExpired && toSignIn());
     return () => {
@@ -334,7 +337,16 @@ export default function AssessorPage() {
         </div>
       )}
 
-      {metaState.problem && metaState.problem !== "expired" ? (
+      {off ? (
+        <main className="wall">
+          <div className="problem" role="alert">
+            <p>{TEXT.notHere}</p>
+            <Link className="btn" to={searchPath}>
+              Go to Search
+            </Link>
+          </div>
+        </main>
+      ) : metaState.problem && metaState.problem !== "expired" ? (
         <main className="wall">
           <ProblemNote problem={metaState.problem} onRetry={() => setMetaTry((n) => n + 1)} />
         </main>

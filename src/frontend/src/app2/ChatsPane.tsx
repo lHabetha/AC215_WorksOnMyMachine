@@ -18,6 +18,7 @@ export default function ChatsPane({ onPick }: { onPick?: () => void }) {
   const navigate = useNavigate();
   const { chatId } = useParams();
   const version = useApp2((s) => s.chatsVersion);
+  const assessor = useApp2((s) => s.features?.assessor === true);
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [tries, setTries] = useState(0);
 
@@ -81,7 +82,7 @@ export default function ChatsPane({ onPick }: { onPick?: () => void }) {
           </section>
         ))}
       <div className="account">
-        <ModeSwitch mode="search" />
+        {assessor && <ModeSwitch mode="search" />}
         <AccountWheel />
       </div>
     </div>
