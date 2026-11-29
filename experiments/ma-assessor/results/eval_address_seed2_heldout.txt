@@ -1,0 +1,93 @@
+seed 2: 3000 sampled addresses (200 per town), 39899 queries
+
+rewrite                                 cases    top1    top5
+apostrophe                                451   97.1%   99.8%
+as_is                                    3000   94.7%   99.5%
+cape_cod                                 3000   98.3%   99.8%
+direction                                  30  100.0%  100.0%
+lower                                    3000   94.7%   99.5%
+no_comma                                 3000   98.5%   99.8%
+no_suffix                                2590   97.2%   99.7%
+ordinal                                     3   66.7%  100.0%
+place_first                              3000   98.5%   99.8%
+prefix                                   2982   67.4%   89.6%
+route                                     116   86.2%   98.3%
+saint                                       2  100.0%  100.0%
+spaces                                   3000   98.5%   99.8%
+suffix_long                              1875   92.7%   99.4%
+suffix_short                              715   91.3%   99.0%
+town                                     3000   98.3%   99.8%
+town_not_village                          711   99.0%   99.9%
+typo                                     2914   96.6%   98.6%
+unit_style                                510   95.7%   99.6%
+village                                  3000   98.5%   99.8%
+zip_state                                3000   98.5%   99.8%
+
+group                                   cases    top1    top5
+[ambiguous: >5 parcels share number and street]   1592   82.4%   90.8%
+[exact]                                 32655   97.6%  100.0%
+[prefix]                                 2858   68.4%   90.9%
+[typo]                                   2794   97.2%   98.9%
+
+town [group]                            cases    top1    top5
+Barnstable [ambiguous: >5 parcels share number and street]     40   85.0%   85.0%
+Barnstable [exact]                       2334   98.7%  100.0%
+Barnstable [prefix]                       197   73.1%   91.4%
+Barnstable [typo]                         181   99.4%  100.0%
+Bourne [ambiguous: >5 parcels share number and street]    143   89.5%   90.9%
+Bourne [exact]                           2115   99.5%  100.0%
+Bourne [prefix]                           189   77.8%   95.2%
+Bourne [typo]                             183   98.9%   99.5%
+Brewster [ambiguous: >5 parcels share number and street]    128   79.7%   92.2%
+Brewster [exact]                         2096   98.3%  100.0%
+Brewster [prefix]                         190   75.3%   92.1%
+Brewster [typo]                           187   97.3%   97.9%
+Chatham [ambiguous: >5 parcels share number and street]    247   93.5%   96.0%
+Chatham [exact]                          1984   98.8%  100.0%
+Chatham [prefix]                          181   69.6%   89.0%
+Chatham [typo]                            179  100.0%  100.0%
+Dennis [ambiguous: >5 parcels share number and street]     33   90.9%   90.9%
+Dennis [exact]                           2379   98.8%  100.0%
+Dennis [prefix]                           197   64.0%   89.3%
+Dennis [typo]                             189   98.9%   98.9%
+Eastham [ambiguous: >5 parcels share number and street]     48   77.1%   91.7%
+Eastham [exact]                          2136   98.2%  100.0%
+Eastham [prefix]                          196   83.7%   94.9%
+Eastham [typo]                            191   96.3%   97.9%
+Falmouth [ambiguous: >5 parcels share number and street]    133   94.7%   97.7%
+Falmouth [exact]                         2239   99.4%  100.0%
+Falmouth [prefix]                         190   75.8%   93.7%
+Falmouth [typo]                           184   99.5%   99.5%
+Harwich [ambiguous: >5 parcels share number and street]     78   92.3%   97.4%
+Harwich [exact]                          2152   97.4%   99.9%
+Harwich [prefix]                          194   64.4%   88.1%
+Harwich [typo]                            191   97.4%   97.9%
+Mashpee [ambiguous: >5 parcels share number and street]    148   45.9%   69.6%
+Mashpee [exact]                          2101   98.3%   99.9%
+Mashpee [prefix]                          190   67.9%   94.2%
+Mashpee [typo]                            188   98.9%   99.5%
+Orleans [exact]                          2243   96.5%  100.0%
+Orleans [prefix]                          191   60.2%   85.3%
+Orleans [typo]                            190   97.9%   99.5%
+Provincetown [ambiguous: >5 parcels share number and street]     15   26.7%  100.0%
+Provincetown [exact]                     2470   92.4%   99.9%
+Provincetown [prefix]                     199   58.3%   93.5%
+Provincetown [typo]                       194   90.2%   99.5%
+Sandwich [ambiguous: >5 parcels share number and street]    118   58.5%   82.2%
+Sandwich [exact]                         2097   96.3%   99.9%
+Sandwich [prefix]                         191   56.0%   84.8%
+Sandwich [typo]                           190   97.4%   98.4%
+Truro [ambiguous: >5 parcels share number and street]     62   74.2%   74.2%
+Truro [exact]                            2144   95.1%  100.0%
+Truro [prefix]                            191   57.1%   93.7%
+Truro [typo]                              191   95.3%  100.0%
+Wellfleet [ambiguous: >5 parcels share number and street]    385   91.2%   96.4%
+Wellfleet [exact]                        1799   97.3%   99.7%
+Wellfleet [prefix]                        163   72.4%   90.2%
+Wellfleet [typo]                          159   98.1%   99.4%
+Yarmouth [ambiguous: >5 parcels share number and street]     14  100.0%  100.0%
+Yarmouth [exact]                         2366   98.9%  100.0%
+Yarmouth [prefix]                         199   71.9%   87.9%
+Yarmouth [typo]                           197   93.9%   95.4%
+
+latency ms: p50 0.61  p90 3.52  p99 9.57  max 49.77
