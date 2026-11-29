@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { MapLibreMap, Marker, setWorkerUrl, type GeoJSONSource, type LngLatBoundsLike } from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { at, type ChangePoints, type Meta, type Property } from "./api";
-import { TEXT } from "./words";
+import { kindLabel, STATUS_WORD, TEXT } from "./words";
 
 setWorkerUrl(workerUrl);
 
@@ -155,7 +155,7 @@ export default function AssessorMap(props: Props) {
     m.on("mousemove", "dots", (e) => {
       m.getCanvas().style.cursor = "pointer";
       const f = e.features?.[0];
-      const p = f?.properties as { id?: string; address?: string; summary?: string } | undefined;
+      const p = f?.properties as { id?: string; address?: string; status?: string; kinds?: string } | undefined;
       calls.current.onHover(p?.id ?? null);
       const el = tip.current;
       if (!el || !f || f.geometry.type !== "Point" || !p?.address) return;
@@ -164,7 +164,17 @@ export default function AssessorMap(props: Props) {
       const strong = document.createElement("strong");
       strong.textContent = p.address;
       el.append(strong);
-      if (p.summary) el.append(p.summary);
+      // The points carry kinds, not sentences. MapLibre hands the array back as JSON text.
+      let kinds: string[] = [];
+      try {
+        const k: unknown = JSON.parse(p.kinds ?? "[]");
+        if (Array.isArray(k)) kinds = k.map(String);
+      } catch {
+        // an unknown shape: the address alone
+      }
+      const words = kinds.map((k) => kindLabel(calls.current.meta, k)).join(", ");
+      const line = [words, p.status === "unsure" ? STATUS_WORD.unsure : ""].filter(Boolean).join(" · ");
+      if (line) el.append(line);
       el.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`;
       el.dataset.side = at.x > m.getContainer().clientWidth - 300 ? "left" : "right";
       el.hidden = false;

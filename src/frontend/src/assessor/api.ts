@@ -1,5 +1,6 @@
-// Assessor mode's API client: /api/v1/assessor, as docs/assessor/CONTRACT.md says. The types are written by hand
-// from that page (the routes are not in docs/ms2/api/openapi.yaml). Same rules as ../api/client.ts: relative URLs on
+// Assessor mode's API client: /api/v1/assessor, as docs/assessor/CONTRACT.md says ("As built (API 1.5.0)" included).
+// The types are written by hand from that page; api.contract.ts checks them against the generated schema.d.ts at
+// compile time. Same rules as ../api/client.ts: relative URLs on
 // the page's own origin, the session cookie rides along, a reply that is not JSON means the session has ended.
 // Unknown `kind` and `status` values and null fields are expected everywhere.
 import type { Feature, FeatureCollection, Geometry, Point } from "geojson";
@@ -8,8 +9,8 @@ import { ApiError, NetworkError, SessionExpired } from "../api/client";
 export type Level = "likely" | "possible";
 export type ReviewStatus = "confirmed" | "dismissed" | "follow_up";
 export type Sort = "best" | "size" | "address";
-/** `todo`: not reviewed yet by this account (CONTRACT.md, "review"). */
-export type ReviewFilter = ReviewStatus | "todo";
+/** `none`: not reviewed by this account; `reviewed`: any review of this account. */
+export type ReviewFilter = ReviewStatus | "none" | "reviewed";
 export type RecordCheck = "maybe_recorded" | "maybe_missing" | "unknown";
 
 export interface Flight {
@@ -68,6 +69,15 @@ export interface Filters {
   review: ReviewFilter | null;
   sort: Sort;
 }
+/** The filters as /search read them. `review` is a plain string there; unknown values are dropped on use. */
+export type ReadFilters = Omit<Filters, "review"> & { review: string | null };
+const REVIEW_FILTERS: readonly string[] = ["confirmed", "dismissed", "follow_up", "none", "reviewed"];
+/** What /search read, as filters the list calls accept. */
+export const asFilters = (f: ReadFilters): Filters => ({
+  ...f,
+  kinds: f.kinds ?? [],
+  review: f.review !== null && REVIEW_FILTERS.includes(f.review) ? (f.review as ReviewFilter) : null,
+});
 export const NO_FILTERS: Filters = {
   kinds: [],
   town_id: null,
@@ -101,7 +111,7 @@ export interface Card {
   confidence_label: "High" | "Medium" | "Low" | string;
   kinds: string[];
   area_sqft: number | null;
-  before_url: string;
+  before_url: string; // "" when the property has no photo
   after_url: string;
   focus: Rect | null;
   review: Review | null;
@@ -113,9 +123,11 @@ export interface List {
   next_offset: number | null;
 }
 export interface SearchResult extends List {
-  query: Filters;
+  query: ReadFilters;
   words: string;
   understood: boolean;
+  /** Who read the question: the model, the fixed rules, or nobody (then the list is every change). */
+  source?: "claude" | "rules" | "none" | string;
 }
 
 export interface PhotoView {
@@ -173,9 +185,10 @@ export interface ChangePoint {
   id: string;
   status?: string;
   address?: string;
-  summary?: string;
-  kinds?: string[] | string;
-  review?: ReviewStatus | null;
+  kinds?: string[] | string; // MapLibre hands arrays back as JSON text
+  confidence?: number;
+  area_sqft?: number | null;
+  review?: ReviewStatus | string | null;
 }
 export type ChangePoints = FeatureCollection<Point, ChangePoint>;
 export type ChangeFeature = Feature<Point, ChangePoint>;
@@ -194,7 +207,17 @@ function withQuery(path: string, query: Query = {}): string {
 }
 
 /** The filters as query parameters, the same for the list, the map points and the CSV file. */
-export function filterQuery(f: Filters): Query {
+export type FilterParams = {
+  kinds: string | null;
+  town_id: number | null;
+  village: string | null;
+  min_area: number | null;
+  max_area: number | null;
+  level: "likely" | null;
+  review: ReviewFilter | null;
+  sort: Sort | null;
+};
+export function filterQuery(f: Filters): FilterParams {
   return {
     kinds: f.kinds.length ? f.kinds.join(",") : null,
     town_id: f.town_id,
@@ -227,7 +250,7 @@ export function assessorClient(fetchFn: typeof fetch = (...a) => fetch(...a)) {
     if (!json) {
       // An HTML page with status 200 is a login redirect; a bare 502/503 from a proxy is the server being away.
       if (r.ok || r.status === 401) throw new SessionExpired();
-      throw new ApiError(r.status, r.status === 503 ? "unavailable" : "internal", `The server answered ${r.status}.`);
+      throw new ApiError(r.status, r.status === 503 ? "assessor_unavailable" : "internal", `The server answered ${r.status}.`);
     }
     const body = (await r.json().catch(() => null)) as unknown;
     if (r.ok) return body as T;
@@ -236,7 +259,7 @@ export function assessorClient(fetchFn: typeof fetch = (...a) => fetch(...a)) {
     if (r.status === 401) throw new SessionExpired(error?.message);
     throw new ApiError(
       r.status,
-      error?.code ?? (r.status === 503 ? "unavailable" : "internal"),
+      error?.code ?? (r.status === 503 ? "assessor_unavailable" : "internal"),
       error?.message ?? `The server answered ${r.status}.`,
       error?.retry_after_s ?? null,
     );
@@ -249,7 +272,7 @@ export function assessorClient(fetchFn: typeof fetch = (...a) => fetch(...a)) {
     getProperty: (id: string, signal?: AbortSignal) =>
       request<Property>(`${BASE}/properties/${encodeURIComponent(id)}`, { signal }),
     at: (lon: number, lat: number, signal?: AbortSignal) =>
-      request<{ items: Suggestion[] }>(withQuery(`${BASE}/at`, { lon: lon.toFixed(7), lat: lat.toFixed(7) }), {
+      request<{ items: Card[] }>(withQuery(`${BASE}/at`, { lon: lon.toFixed(7), lat: lat.toFixed(7) }), {
         signal,
       }),
     search: (q: string, signal?: AbortSignal) => request<SearchResult>(withQuery(`${BASE}/search`, { q }), { signal }),

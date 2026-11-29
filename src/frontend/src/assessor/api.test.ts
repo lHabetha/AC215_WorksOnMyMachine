@@ -28,7 +28,7 @@ describe("assessor API client", () => {
         village: "Hyannis",
         min_area: 200,
         level: "likely",
-        review: "todo",
+        review: "none",
         sort: "size",
       },
       50,
@@ -38,7 +38,7 @@ describe("assessor API client", () => {
       "/api/v1/assessor/suggest?q=12+main+st&limit=8",
       "/api/v1/assessor/at?lon=-70.2962000&lat=41.6525000",
       "/api/v1/assessor/search?q=pools+in+hyannis",
-      "/api/v1/assessor/changes?kinds=pool%2Cdeck&town_id=20&village=Hyannis&min_area=200&level=likely&review=todo&sort=size&limit=50&offset=50",
+      "/api/v1/assessor/changes?kinds=pool%2Cdeck&town_id=20&village=Hyannis&min_area=200&level=likely&review=none&sort=size&limit=50&offset=50",
       "/api/v1/assessor/properties/F_977391_2719529",
     ]);
     expect(calls.every((c) => c.url.startsWith("/api/v1/assessor/"))).toBe(true);
@@ -57,6 +57,9 @@ describe("assessor API client", () => {
     await api.putReview("F_1_2", null, "");
     expect(calls[0].init.method).toBe("PUT");
     expect(calls[0].init.body).toBe('{"status":null,"note":""}');
+    // every write needs this header (CONTRACT.md, "As built"); without it the API answers 422
+    expect((calls[0].init.headers as Record<string, string>)["X-Earthgrep-Client"]).toBe("web/1");
+    expect((calls[0].init.headers as Record<string, string>)["Content-Type"]).toBe("application/json");
   });
   it("an HTML page or a 401 is an ended session", async () => {
     const html = client(() => new Response("<!doctype html>", { headers: { "Content-Type": "text/html" } }));
@@ -65,7 +68,7 @@ describe("assessor API client", () => {
     await expect(unauth.api.getMeta()).rejects.toBeInstanceOf(SessionExpired);
   });
   it("503 is the release not being there, with or without a JSON body", async () => {
-    const a = client(() => json({ error: { code: "unavailable", message: "No release." } }, 503));
+    const a = client(() => json({ error: { code: "assessor_unavailable", message: "No release." } }, 503));
     await expect(a.api.getMeta()).rejects.toMatchObject({ status: 503, message: "No release." });
     const b = client(
       () => new Response("Service Unavailable", { status: 503, headers: { "Content-Type": "text/plain" } }),

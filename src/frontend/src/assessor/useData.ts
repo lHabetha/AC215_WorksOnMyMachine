@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, NetworkError, SessionExpired } from "../api/client";
 import {
+  asFilters,
   changePoints,
   changes,
   getProperty,
@@ -75,7 +76,7 @@ export function useList(query: ListQuery): ListState | null {
               ...EMPTY,
               words: r.words,
               understood: r.understood !== false,
-              filters: r.query,
+              filters: asFilters(r.query),
               total: r.total,
               likely: r.likely,
               items: r.items ?? [],

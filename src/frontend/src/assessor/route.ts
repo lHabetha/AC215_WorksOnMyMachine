@@ -10,7 +10,7 @@ export const ROOT = "/assessor";
 export type ListQuery = { kind: "none" } | { kind: "question"; q: string } | { kind: "filters"; filters: Filters };
 
 const SORTS: Sort[] = ["best", "size", "address"];
-const REVIEWS: ReviewFilter[] = ["todo", "confirmed", "dismissed", "follow_up"];
+const REVIEWS: ReviewFilter[] = ["none", "reviewed", "confirmed", "dismissed", "follow_up"];
 const FILTER_KEYS = ["all", "kinds", "town", "village", "min", "max", "level", "review", "sort"];
 
 const number = (v: string | null): number | null => {

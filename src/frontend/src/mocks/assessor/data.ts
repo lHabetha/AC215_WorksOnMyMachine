@@ -452,7 +452,11 @@ export function matching(w: World, f: Filters, reviews: Reviews): Property[] {
     .filter((p) => f.min_area === null || (p.area_sqft ?? 0) >= f.min_area)
     .filter((p) => f.max_area === null || (p.area_sqft !== null && p.area_sqft <= f.max_area))
     .filter((p) => f.level !== "likely" || p.status === "changed")
-    .filter((p) => !f.review || (f.review === "todo" ? !reviews[p.id] : reviews[p.id]?.status === f.review));
+    .filter((p) => !f.review || (f.review === "none"
+          ? !reviews[p.id]
+          : f.review === "reviewed"
+            ? !!reviews[p.id]
+            : reviews[p.id]?.status === f.review));
   const rank = (p: Property) => (p.status === "changed" ? 1 : 0);
   if (f.sort === "address") out.sort((a, b) => a.address.localeCompare(b.address, "en", { numeric: true }));
   else if (f.sort === "size") out.sort((a, b) => (b.area_sqft ?? -1) - (a.area_sqft ?? -1));
@@ -481,8 +485,9 @@ export function pointsOf(w: World, f: Filters, reviews: Reviews): ChangePoints {
         id: p.id,
         status: p.status,
         address: p.address,
-        summary: p.summary,
         kinds: p.kinds,
+        confidence: p.confidence,
+        area_sqft: p.area_sqft,
         review: reviews[p.id]?.status ?? null,
       },
     })),
@@ -549,7 +554,7 @@ export function understand(q: string): { query: Filters; words: string; understo
 
 export function searchOf(w: World, q: string, reviews: Reviews): SearchResult {
   const u = understand(q);
-  return { ...u, ...listOf(w, u.query, reviews) };
+  return { ...u, source: u.understood ? "rules" : "none", ...listOf(w, u.query, reviews) };
 }
 
 function near(a: string, b: string): boolean {
@@ -604,7 +609,7 @@ export function suggestOf(w: World, q: string, limit = 8): Suggestion[] {
   }));
 }
 
-export function atOf(w: World, lon: number, lat: number): Suggestion[] {
+export function atOf(w: World, lon: number, lat: number, reviews: Reviews = {}): Card[] {
   let best: Sample | null = null;
   let bestD = Infinity;
   for (const s of w.samples) {
@@ -617,8 +622,7 @@ export function atOf(w: World, lon: number, lat: number): Suggestion[] {
     }
   }
   if (!best || bestD > 60) return [];
-  const p = best.property;
-  return [{ id: p.id, address: p.address, village: p.village, town: p.town, lon: p.lon, lat: p.lat }];
+  return [cardOf(best.property, reviews)];
 }
 
 export function metaOf(w: World): Meta {

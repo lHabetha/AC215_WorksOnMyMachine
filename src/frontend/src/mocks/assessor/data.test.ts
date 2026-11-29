@@ -73,7 +73,7 @@ describe("the mock's answers", () => {
     const id = pools[0].id;
     const reviews = { [id]: { status: "confirmed" as const, note: "", by: "Dev", at: "2026-11-28T00:00:00Z" } };
     expect(matching(w, { ...NO_FILTERS, review: "confirmed" }, reviews).map((p) => p.id)).toEqual([id]);
-    expect(matching(w, { ...NO_FILTERS, review: "todo" }, reviews).some((p) => p.id === id)).toBe(false);
+    expect(matching(w, { ...NO_FILTERS, review: "none" }, reviews).some((p) => p.id === id)).toBe(false);
     expect(cardOf(pools[0], reviews).review?.status).toBe("confirmed");
   });
   it("sorts by size and by address", () => {

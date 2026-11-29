@@ -98,7 +98,7 @@ export function assessorHandlers(guard: Guard): HttpHandler[] {
     guard(async (info) => {
       const s = scenario();
       if (s === "offline") return HttpResponse.error();
-      if (s === "norelease") return fail(503, "unavailable", "The assessor release is not loaded.");
+      if (s === "norelease") return fail(503, "assessor_unavailable", "Assessor mode is not set up on this server.");
       if (s === "error" && !info.request.url.includes("/meta")) return fail(500, "internal", "Something broke.");
       await delay(s === "slow" ? 900 : 90);
       return resolver(info);
@@ -150,7 +150,7 @@ export function assessorHandlers(guard: Guard): HttpHandler[] {
       `${BASE}/at`,
       api(({ request }) => {
         const p = new URL(request.url).searchParams;
-        return HttpResponse.json({ items: atOf(world(size()), Number(p.get("lon")), Number(p.get("lat"))) });
+        return HttpResponse.json({ items: atOf(world(size()), Number(p.get("lon")), Number(p.get("lat")), reviews()) });
       }),
     ),
     http.get(

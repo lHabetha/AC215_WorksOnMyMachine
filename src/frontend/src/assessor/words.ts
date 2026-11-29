@@ -91,7 +91,8 @@ export const REVIEW_ORDER: ReviewStatus[] = ["confirmed", "dismissed", "follow_u
 
 export const REVIEW_FILTERS: { value: ReviewFilter | ""; label: string }[] = [
   { value: "", label: "Any review" },
-  { value: "todo", label: "Not reviewed" },
+  { value: "none", label: "Not reviewed" },
+  { value: "reviewed", label: "Reviewed" },
   { value: "confirmed", label: "Confirmed" },
   { value: "dismissed", label: "Not a change" },
   { value: "follow_up", label: "Follow up" },

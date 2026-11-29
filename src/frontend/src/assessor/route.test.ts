@@ -21,7 +21,7 @@ describe("the address bar", () => {
       village: "West Barnstable",
       min_area: 200,
       level: "likely",
-      review: "todo",
+      review: "none",
       sort: "size",
     });
     expect(parse(listSearch(f).slice(1))).toEqual(f);
