@@ -48,7 +48,10 @@ reads each JP2 in place through GDAL `/vsizip/` (no unzip, under 1 s per image).
 of a square around a point for one year; `GET /v1/massgis` and `/health` (`massgis`) list the sets and their state.
 The agent's `massgis_look` asks it first and falls back to MassGIS's web tiles on a 404 or an error. The box reads
 the JP2 sets (2025, 2023, 2021, 2019, 2013/14, 2005); the MrSID sets (2008/09, 2001, 1990s) have no GDAL driver
-here and always come from the web tiles. The search box needs a deploy (`infra/aws/search/deploy.sh`) for this.
+here and always come from the web tiles. The tile index (`massgis/index/<set>.json`) is a cache: the search image runs
+as uid 10001, so `vm/deploy-search.sh` creates that folder and gives it to 10001; if it cannot be written the index
+stays in memory (28 Nov 2026: a root-owned folder made every indexing round fail and start again). Tiles are served
+while a set is still indexing (8 zips at a time, about 55,000 zips in the six JP2 sets).
 
 ## Not done yet
 

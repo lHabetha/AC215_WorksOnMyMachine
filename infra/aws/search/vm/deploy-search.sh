@@ -50,9 +50,10 @@ ENV
 grep -E '^EARTHGREP_[A-Z0-9_]+=' "$DIR/repo/infra/aws/search/sources.env" >>"$TMP" || true
 mv "$TMP" "$DIR/repo/.env"   # compose reads .env from the project directory
 
-mkdir -p /mnt/index/.remote /mnt/index/.scopes
-# the search image runs as uid 10001 and writes the S3 mirror (.remote) and polygon masks + extents (.scopes) here
-chown 10001 /mnt/index/.remote /mnt/index/.scopes
+mkdir -p /mnt/index/.remote /mnt/index/.scopes /mnt/index/massgis/index
+# the search image runs as uid 10001 and writes the S3 mirror (.remote), polygon masks + extents (.scopes) and the
+# MassGIS tile index (massgis/index; massgis/raw is written by root, infra/aws/massgis/to-nvme.sh) here
+chown 10001 /mnt/index/.remote /mnt/index/.scopes /mnt/index/massgis/index
 cd "$DIR/repo"
 # The boot-time sync scripts from this checkout (hot/cold tiers: they skip the cold countries' files,
 # docs/hot-cold-tiers.md)
