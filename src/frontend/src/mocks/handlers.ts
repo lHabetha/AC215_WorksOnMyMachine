@@ -4,6 +4,7 @@ import { http, HttpResponse, type HttpResponseResolver } from "msw";
 import concepts from "./fixtures/concepts.json";
 import health from "./fixtures/health.json";
 import regions from "./fixtures/regions.json";
+import { assessorHandlers } from "./assessor/handlers";
 import { outcome, type Outcome } from "./scenarios";
 import {
   cancel,
@@ -149,6 +150,7 @@ const DEV_USER = {
 } as const;
 
 export const handlers = [
+  ...assessorHandlers(guard), // assessor mode: docs/assessor/CONTRACT.md
   http.get(
     `${API}/health`,
     guard(() => HttpResponse.json(health), true),

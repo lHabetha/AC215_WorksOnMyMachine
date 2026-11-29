@@ -1,0 +1,26 @@
+/* The Search / Assessor switch (ModeSwitch.tsx), the same in both modes. */
+.mode-switch {
+  display: inline-flex;
+  flex: none;
+  padding: 2px;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  border-radius: 7px;
+  font-size: 13px;
+  line-height: 1;
+}
+.mode-switch a {
+  padding: 6px 10px;
+  border-radius: 5px;
+  color: rgb(255 255 255 / 0.72);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.mode-switch a[aria-current="page"] {
+  background: rgb(255 255 255 / 0.12);
+  color: #fff;
+}
+@media (hover: hover) {
+  .mode-switch a:not([aria-current]):hover {
+    color: #fff;
+  }
+}
