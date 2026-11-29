@@ -191,6 +191,61 @@ describe("the work list", () => {
   });
 });
 
+describe("a property the comparison has not reached (the API's answer without photos)", () => {
+  const base = byStatus("changed");
+  const bare: Property = {
+    ...base,
+    status: "not_checked",
+    summary: "Not checked yet.",
+    confidence: 0,
+    confidence_label: "Low",
+    kinds: [],
+    area_sqft: null,
+    before_url: "",
+    after_url: "",
+    focus: null,
+    views: [],
+    findings: [],
+    area_lot_sqft: 278_645_842,
+    record: {
+      ...base.record,
+      use: "United States Government",
+      year_built: null,
+      bld_area: 0,
+      res_area: 0,
+      stories: null,
+      style: null,
+      units: 0,
+      bldg_val: 0,
+      other_val: 0,
+      land_val: 17_001_400,
+      total_val: 17_001_400,
+    },
+  };
+  it("says so, points at the map, and never says there is no change", () => {
+    const h = html(<PropertyPanel p={bare} meta={meta} view={0} active={null} onActive={noop} onLook={noop} mapOnly />);
+    expect(h).toContain("Not checked yet.");
+    expect(h).toContain("switch between 2023 and 2025");
+    expect(h).not.toMatch(/no visible change/i);
+    expect(h).not.toContain("confidence");
+    expect(h).toContain("6,397 acres");
+  });
+  it("leaves out what the record does not describe, and keeps the money, $0 included", () => {
+    const h = html(<PropertyPanel p={bare} meta={meta} view={0} active={null} onActive={noop} onLook={noop} />);
+    for (const gone of ["Year built", "Building area", "Living area", "Stories", "Style", "Units"])
+      expect(h).not.toContain(`<dt>${gone}</dt>`);
+    expect(h).toContain("<dt>Use</dt>");
+    expect(h).toMatch(/<dt>Other structures<\/dt><dd>\$0<\/dd>/);
+    expect(h).toMatch(/<dt>Total<\/dt><dd>\$17,001,400<\/dd>/);
+  });
+  it("offers only Follow up: there is nothing to confirm or dismiss", () => {
+    const h = html(<ReviewBar review={null} saving="idle" onReview={noop} only="follow_up" />);
+    expect(h).toContain("Follow up");
+    expect(h).not.toContain("Confirmed");
+    expect(h).not.toContain("Not a change");
+  });
+});
+
 describe("first view and trouble", () => {
   it("offers the towns and the kinds of change from the release, with counts", () => {
     const h = html(
@@ -203,6 +258,19 @@ describe("first view and trouble", () => {
     expect(h).toContain('href="/assessor?town=20"');
     expect(h).toContain('href="/assessor?kinds=pool"');
     expect(h).toContain("spring 2023 and spring 2025");
+  });
+  it("says which towns the comparison has not reached, and offers no empty lists", () => {
+    const real = {
+      ...meta,
+      towns: meta.towns.map((t) => ({ ...t, checked: 0, changed: 0, unsure: 0 })),
+      kinds: meta.kinds.map((k) => ({ ...k, count: 0 })),
+    };
+    const h = html(<HomePanel meta={real} flightsLine="" />);
+    expect(h).toContain("Not checked yet");
+    expect(h).toContain("The comparison has not run yet");
+    expect(h).not.toContain("0 likely");
+    expect(h).not.toContain("href=");
+    expect(h).not.toContain("Kinds of change");
   });
   it("names each kind of trouble; a missing release and an ended session have no dead Retry", () => {
     expect(html(<ProblemNote problem="norelease" onRetry={noop} />)).toContain("not loaded yet");

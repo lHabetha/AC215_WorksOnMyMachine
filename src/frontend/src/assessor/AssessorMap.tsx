@@ -232,7 +232,7 @@ export default function AssessorMap(props: Props) {
   }, []);
 
   // The dots, and where the map looks: all of them at first, the open property while one is open, back to them after.
-  const fitted = useRef<ChangePoints | null>(null);
+  const fitted = useRef<ChangePoints | "towns" | null>(null);
   const propertyId = property?.id ?? null;
   const propertyBox = property?.bbox;
   useEffect(() => {
@@ -249,10 +249,11 @@ export default function AssessorMap(props: Props) {
       fitted.current = null; // back at the list, show its dots again
       return;
     }
-    if (!points || fitted.current === points) return;
-    fitted.current = points;
-    const b = boundsOf(points);
+    // Without points (they are loading, or failed) the map still goes to the towns of the release, once.
     const towns = meta?.towns ?? [];
+    if (points ? fitted.current === points : fitted.current !== null || !towns.length) return;
+    fitted.current = points ?? "towns";
+    const b = points ? boundsOf(points) : null;
     if (b) map.fitBounds(b, { ...quick, padding: 56, maxZoom: 16 });
     else if (towns.length)
       map.fitBounds(

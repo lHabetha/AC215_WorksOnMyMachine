@@ -428,7 +428,7 @@
   display: none;
 }
 .asr[data-view="property"] .body {
-  grid-template-columns: 320px minmax(0, 1fr) 360px;
+  grid-template-columns: 300px minmax(0, 1fr) 384px;
   grid-template-rows: minmax(0, 1fr) 210px;
   grid-template-areas: "list compare facts" "list compare map";
 }
@@ -455,7 +455,7 @@
 @media (max-width: 1199px) {
   .asr[data-view="property"] .body,
   .asr[data-view="property"][data-list="no"] .body {
-    grid-template-columns: minmax(0, 1fr) 340px;
+    grid-template-columns: minmax(0, 1fr) 352px;
     grid-template-areas: "compare facts" "compare map";
   }
   .asr[data-view="property"] .col-list {
@@ -1242,6 +1242,9 @@
   padding: 0 12px;
   border-bottom: 1px solid var(--line);
 }
+.asr .facts-nav .btn.small {
+  padding: 0 9px;
+}
 .asr .facts-nav .end {
   margin-left: auto;
 }
@@ -1649,7 +1652,7 @@
   }
   .asr[data-view="property"][data-photos="no"] .col-map {
     display: block;
-    order: 0;
+    order: -1;
   }
   .asr .col-facts {
     flex: 1;

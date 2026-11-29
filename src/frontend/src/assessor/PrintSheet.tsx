@@ -71,7 +71,7 @@ export default function PrintSheet({ p, meta, view, review, names }: Props) {
           {STATUS_WORD[t]}
           {sure ? ` · ${sure}` : ""}
         </h2>
-        {t !== "none" && <p>{verdict(p)}</p>}
+        {t !== "none" && !verdict(p).toLowerCase().startsWith(STATUS_WORD[t].toLowerCase()) && <p>{verdict(p)}</p>}
         {findings.length > 0 && (
           <ol>
             {findings.map((f) => (

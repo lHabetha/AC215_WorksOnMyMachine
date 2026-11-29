@@ -50,6 +50,7 @@ describe("numbers and names", () => {
     expect(sqft(null)).toBeNull();
     expect(lotSize(9000)).toBe("9,000 sq ft");
     expect(lotSize(87_120)).toBe("2.0 acres");
+    expect(lotSize(278_645_842)).toBe("6,397 acres");
     expect(dollars(1234500.4)).toBe("$1,234,500");
     expect(dollars(0)).toBe("$0");
     expect(dollars(null)).toBeNull();

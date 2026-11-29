@@ -110,7 +110,7 @@ export const SIZES: { value: number; label: string }[] = [100, 200, 400, 800].ma
 
 export const MATCH_WORD: Record<string, string> = {
   close: "Close matches",
-  nearby: "Nearest numbers on this street",
+  nearby: "Nearest numbers",
 };
 
 /** A kind's label from /meta; a kind the app has never heard of is shown as it is, in plain words. */
