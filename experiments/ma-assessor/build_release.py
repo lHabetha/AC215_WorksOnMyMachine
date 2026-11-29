@@ -220,16 +220,21 @@ def _text(obj: dict, key: str, where: str, null: bool = False, max_len: int = 20
     return v.strip()
 
 
-def _fractions(v: Any, where: str, key: str) -> list[list[float]]:
+OUTLINE_MAX = 200.0  # a parcel line may leave the picture of a large parcel (a view shows 120 m of it), but not by more
+
+
+def _fractions(v: Any, where: str, key: str, leave: float = 0.0) -> list[list[float]]:
+    """Points in picture fractions 0..1; with `leave` they may lie that far outside (they are kept as they are: a line
+    cut off at the picture's edge would draw a lot line that does not exist)."""
     if not isinstance(v, list) or len(v) < 3:
         fail(f"{where}: {key} must be a list of at least 3 [x, y] points")
     out = []
     for p in v:
         if not (isinstance(p, list) and len(p) == 2 and all(isinstance(c, int | float) for c in p)):
             fail(f"{where}: {key} has a point that is not [x, y]: {p!r}")
-        if not all(-0.001 <= c <= 1.001 for c in p):
+        if not all(-0.001 - leave <= c <= 1.001 + leave for c in p):
             fail(f"{where}: {key} has a point outside the picture (0..1): {p!r}")
-        out.append([round(float(min(1, max(0, c))), 5) for c in p])
+        out.append([round(float(c if leave else min(1, max(0, c))), 5) for c in p])
     return out
 
 
@@ -275,7 +280,7 @@ def validate_photos(path: Path, parcels: set[str], packs: dict[str, int]) -> lis
         rings = o.get("outline")
         if not isinstance(rings, list) or not rings:
             fail(f"{w}: outline must be a list of rings")
-        outline = [_fractions(r, w, "outline") for r in rings]
+        outline = [_fractions(r, w, "outline", OUTLINE_MAX) for r in rings]
         cols: list[Any] = []
         for which in ("before", "after"):
             pack = o.get(f"{which}_pack")

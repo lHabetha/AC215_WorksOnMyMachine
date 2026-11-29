@@ -52,7 +52,8 @@ parcel(id TEXT PRIMARY KEY, town_id, town, village, address, lon, lat, min_lon, 
        bldg_val, land_val, other_val, total_val, records INTEGER)
 address(parcel_id, number INTEGER, number_text, street, street_key, street_core, place_key, unit, display)
 photo(parcel_id, view INTEGER, label, west, south, east, north,   -- EPSG:6348 metres of the picture
-      px INTEGER, m_per_px, outline,            -- outline: parcel rings in picture fractions 0..1 [[[x,y],...],...]
+      px INTEGER, m_per_px, outline,            -- outline: parcel rings in picture fractions [[[x,y],...],...]; 0..1 is
+                                                -- inside the picture, a large lot's line runs on outside it: clip it
       before_pack, before_off, before_len, after_pack, after_off, after_len, shift_m)
 result(parcel_id TEXT PRIMARY KEY, status, summary, confidence, score, area_sqft, kinds, n_findings, method)
 finding(id TEXT PRIMARY KEY, parcel_id, kind, label, level, summary, confidence,

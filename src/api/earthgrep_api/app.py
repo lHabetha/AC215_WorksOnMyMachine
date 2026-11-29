@@ -281,6 +281,7 @@ def create_app(
         thinking_display=settings.thinking_display,
         polygons=settings.polygons,
         lr=settings.lr,
+        assessor=bool(settings.assessor_dir or settings.assessor_s3),
     )
 
     @v1.get("/session", operation_id="getSession", openapi_extra={"security": []})
