@@ -1,0 +1,1352 @@
+{
+ "split": "dev",
+ "views": 362,
+ "unclear": 70,
+ "positives": 83,
+ "methods": {
+  "M": {
+   "any": {
+    "precision": 0.2735,
+    "recall": 0.27,
+    "f1": 0.2717,
+    "none_right": 0.8743,
+    "specificity": 0.8763,
+    "flagged_share": 0.1452,
+    "threshold": 0.0311,
+    "ap": 0.2458,
+    "precision_ci": [
+     0.1889,
+     0.376
+    ],
+    "recall_ci": [
+     0.1857,
+     0.3611
+    ],
+    "none_right_ci": [
+     0.8328,
+     0.9087
+    ],
+    "ap_ci": [
+     0.1974,
+     0.3102
+    ]
+   },
+   "prefilter": {
+    "keep_5": {
+     "recall": 0.1599,
+     "ci": [
+      0.1147,
+      0.2185
+     ]
+    },
+    "keep_10": {
+     "recall": 0.2118,
+     "ci": [
+      0.1486,
+      0.2964
+     ]
+    },
+    "keep_20": {
+     "recall": 0.2783,
+     "ci": [
+      0.2015,
+      0.3656
+     ]
+    },
+    "keep_30": {
+     "recall": 0.3444,
+     "ci": [
+      0.261,
+      0.4376
+     ]
+    },
+    "keep_50": {
+     "recall": 0.5317,
+     "ci": [
+      0.4764,
+      0.5912
+     ]
+    },
+    "keep_70": {
+     "recall": 0.719,
+     "ci": [
+      0.6866,
+      0.7538
+     ]
+    }
+   },
+   "located_recall": 0.1715,
+   "kinds": {
+    "new_building": {
+     "attempted": true,
+     "positives": 8,
+     "threshold": 0.8,
+     "precision": 0.5,
+     "recall": 0.875,
+     "ap": 0.4671,
+     "precision_ci": [
+      0.25,
+      0.7273
+     ],
+     "recall_ci": [
+      0.6667,
+      1.0
+     ]
+    },
+    "addition": {
+     "attempted": false,
+     "positives": 11
+    },
+    "outbuilding": {
+     "attempted": true,
+     "positives": 19,
+     "threshold": 0.8,
+     "precision": 0.3846,
+     "recall": 0.227,
+     "ap": 0.1095,
+     "precision_ci": [
+      0.1667,
+      0.625
+     ],
+     "recall_ci": [
+      0.0799,
+      0.3997
+     ]
+    },
+    "pool": {
+     "attempted": false,
+     "positives": 12
+    },
+    "deck": {
+     "attempted": false,
+     "positives": 26
+    },
+    "solar": {
+     "attempted": false,
+     "positives": 19
+    },
+    "paving": {
+     "attempted": false,
+     "positives": 25
+    },
+    "dock": {
+     "attempted": false,
+     "positives": 1
+    },
+    "demolition": {
+     "attempted": false,
+     "positives": 6
+    },
+    "site_work": {
+     "attempted": false,
+     "positives": 1
+    },
+    "other": {
+     "attempted": false,
+     "positives": 6
+    }
+   },
+   "groups": {
+    "building": {
+     "positives": 34,
+     "ap": 0.2491,
+     "ap_ci": [
+      0.1481,
+      0.3717
+     ]
+    }
+   },
+   "size": {
+    "n": 16,
+    "median_abs_rel_error": 0.213,
+    "median_ratio": 1.0544,
+    "median_abs_rel_error_ci": [
+     0.0772,
+     1.2941
+    ]
+   }
+  },
+  "A": {
+   "any": {
+    "precision": 0.4536,
+    "recall": 0.3035,
+    "f1": 0.3637,
+    "none_right": 0.8863,
+    "specificity": 0.9369,
+    "flagged_share": 0.0985,
+    "threshold": 0.811,
+    "ap": 0.3526,
+    "precision_ci": [
+     0.3139,
+     0.6054
+    ],
+    "recall_ci": [
+     0.2056,
+     0.4116
+    ],
+    "none_right_ci": [
+     0.8533,
+     0.9175
+    ],
+    "ap_ci": [
+     0.2788,
+     0.4588
+    ]
+   },
+   "prefilter": {
+    "keep_5": {
+     "recall": 0.1505,
+     "ci": [
+      0.1058,
+      0.2395
+     ]
+    },
+    "keep_10": {
+     "recall": 0.3035,
+     "ci": [
+      0.1961,
+      0.3777
+     ]
+    },
+    "keep_20": {
+     "recall": 0.3959,
+     "ci": [
+      0.2881,
+      0.5023
+     ]
+    },
+    "keep_30": {
+     "recall": 0.4918,
+     "ci": [
+      0.3758,
+      0.617
+     ]
+    },
+    "keep_50": {
+     "recall": 0.7083,
+     "ci": [
+      0.5944,
+      0.8145
+     ]
+    },
+    "keep_70": {
+     "recall": 0.8066,
+     "ci": [
+      0.7103,
+      0.907
+     ]
+    }
+   },
+   "located_recall": 0.2208,
+   "kinds": {
+    "new_building": {
+     "attempted": true,
+     "positives": 8,
+     "threshold": 0.9882,
+     "precision": 1.0,
+     "recall": 0.125,
+     "ap": 0.132,
+     "precision_ci": [
+      1.0,
+      1.0
+     ],
+     "recall_ci": [
+      0.0,
+      0.3333
+     ]
+    },
+    "addition": {
+     "attempted": true,
+     "positives": 11,
+     "threshold": 0.7407,
+     "precision": 0.0,
+     "recall": 0.0,
+     "ap": 0.0156,
+     "precision_ci": [
+      0.0,
+      0.0
+     ],
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "outbuilding": {
+     "attempted": true,
+     "positives": 19,
+     "threshold": 0.9251,
+     "precision": 0.3242,
+     "recall": 0.2049,
+     "ap": 0.098,
+     "precision_ci": [
+      0.0,
+      0.8186
+     ],
+     "recall_ci": [
+      0.0384,
+      0.3853
+     ]
+    },
+    "pool": {
+     "attempted": true,
+     "positives": 12,
+     "threshold": 1.01,
+     "precision": null,
+     "recall": 0.0,
+     "ap": 0.0136,
+     "precision_ci": [
+      null,
+      null
+     ],
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "deck": {
+     "attempted": true,
+     "positives": 26,
+     "threshold": 0.6766,
+     "precision": 0.5,
+     "recall": 0.0242,
+     "ap": 0.0526,
+     "precision_ci": [
+      0.0,
+      1.0
+     ],
+     "recall_ci": [
+      0.0,
+      0.0728
+     ]
+    },
+    "solar": {
+     "attempted": true,
+     "positives": 19,
+     "threshold": 0.637,
+     "precision": 0.0675,
+     "recall": 0.0284,
+     "ap": 0.0363,
+     "precision_ci": [
+      0.0,
+      0.6667
+     ],
+     "recall_ci": [
+      0.0,
+      0.0934
+     ]
+    },
+    "paving": {
+     "attempted": true,
+     "positives": 25,
+     "threshold": 0.8705,
+     "precision": 0.5,
+     "recall": 0.0913,
+     "ap": 0.0861,
+     "precision_ci": [
+      0.1331,
+      0.9175
+     ],
+     "recall_ci": [
+      0.0147,
+      0.2098
+     ]
+    },
+    "dock": {
+     "attempted": false,
+     "positives": 1
+    },
+    "demolition": {
+     "attempted": true,
+     "positives": 6,
+     "threshold": 0.679,
+     "precision": 0.0,
+     "recall": 0.0,
+     "ap": 0.006,
+     "precision_ci": [
+      0.0,
+      0.0
+     ],
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "site_work": {
+     "attempted": true,
+     "positives": 1,
+     "threshold": 0.8852,
+     "precision": 0.0,
+     "recall": 0.0,
+     "ap": 0.0025,
+     "precision_ci": [
+      0.0,
+      0.0
+     ],
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "other": {
+     "attempted": true,
+     "positives": 6,
+     "threshold": 0.8268,
+     "precision": 0.0287,
+     "recall": 0.1331,
+     "ap": 0.0202,
+     "precision_ci": [
+      0.0,
+      0.0915
+     ],
+     "recall_ci": [
+      0.0,
+      0.4291
+     ]
+    }
+   },
+   "groups": {
+    "building": {
+     "positives": 34,
+     "ap": 0.2355,
+     "ap_ci": [
+      0.1222,
+      0.3958
+     ]
+    },
+    "pool": {
+     "positives": 12,
+     "ap": 0.0136,
+     "ap_ci": [
+      0.0077,
+      0.0208
+     ]
+    },
+    "deck": {
+     "positives": 26,
+     "ap": 0.0526,
+     "ap_ci": [
+      0.03,
+      0.0954
+     ]
+    },
+    "deck or paving": {
+     "positives": 43,
+     "ap": 0.1209,
+     "ap_ci": [
+      0.0814,
+      0.2006
+     ]
+    },
+    "solar": {
+     "positives": 19,
+     "ap": 0.0363,
+     "ap_ci": [
+      0.0202,
+      0.0685
+     ]
+    }
+   },
+   "size": {
+    "n": 16,
+    "median_abs_rel_error": 0.5545,
+    "median_ratio": 0.4897,
+    "median_abs_rel_error_ci": [
+     0.5103,
+     0.8591
+    ]
+   }
+  },
+  "B": {
+   "any": {
+    "precision": 0.2114,
+    "recall": 0.7074,
+    "f1": 0.3255,
+    "none_right": 0.9152,
+    "specificity": 0.5447,
+    "flagged_share": 0.4924,
+    "threshold": 0.8218,
+    "ap": 0.2558,
+    "precision_ci": [
+     0.1588,
+     0.2735
+    ],
+    "recall_ci": [
+     0.5973,
+     0.8156
+    ],
+    "none_right_ci": [
+     0.8727,
+     0.9506
+    ],
+    "ap_ci": [
+     0.2042,
+     0.3286
+    ]
+   },
+   "prefilter": {
+    "keep_5": {
+     "recall": 0.1228,
+     "ci": [
+      0.0787,
+      0.1891
+     ]
+    },
+    "keep_10": {
+     "recall": 0.1877,
+     "ci": [
+      0.1307,
+      0.2703
+     ]
+    },
+    "keep_20": {
+     "recall": 0.2561,
+     "ci": [
+      0.1872,
+      0.3553
+     ]
+    },
+    "keep_30": {
+     "recall": 0.3922,
+     "ci": [
+      0.2724,
+      0.4894
+     ]
+    },
+    "keep_50": {
+     "recall": 0.7074,
+     "ci": [
+      0.5572,
+      0.7921
+     ]
+    },
+    "keep_70": {
+     "recall": 0.7997,
+     "ci": [
+      0.691,
+      0.9038
+     ]
+    }
+   },
+   "located_recall": 0.316,
+   "kinds": {
+    "new_building": {
+     "attempted": true,
+     "positives": 8,
+     "threshold": 0.9993,
+     "precision": 1.0,
+     "recall": 0.75,
+     "ap": 0.752,
+     "precision_ci": [
+      1.0,
+      1.0
+     ],
+     "recall_ci": [
+      0.4286,
+      1.0
+     ]
+    },
+    "addition": {
+     "attempted": true,
+     "positives": 11,
+     "threshold": 0.9921,
+     "precision": 0.265,
+     "recall": 0.4835,
+     "ap": 0.1332,
+     "precision_ci": [
+      0.0992,
+      0.555
+     ],
+     "recall_ci": [
+      0.2303,
+      0.7943
+     ]
+    },
+    "outbuilding": {
+     "attempted": true,
+     "positives": 19,
+     "threshold": 0.9943,
+     "precision": 0.3474,
+     "recall": 0.1816,
+     "ap": 0.0793,
+     "precision_ci": [
+      0.1244,
+      0.6667
+     ],
+     "recall_ci": [
+      0.0524,
+      0.3528
+     ]
+    },
+    "pool": {
+     "attempted": false,
+     "positives": 12
+    },
+    "deck": {
+     "attempted": false,
+     "positives": 26
+    },
+    "solar": {
+     "attempted": false,
+     "positives": 19
+    },
+    "paving": {
+     "attempted": false,
+     "positives": 25
+    },
+    "dock": {
+     "attempted": false,
+     "positives": 1
+    },
+    "demolition": {
+     "attempted": true,
+     "positives": 6,
+     "threshold": 0.9972,
+     "precision": 0.2216,
+     "recall": 0.1667,
+     "ap": 0.0637,
+     "precision_ci": [
+      0.0,
+      1.0
+     ],
+     "recall_ci": [
+      0.0,
+      0.5
+     ]
+    },
+    "site_work": {
+     "attempted": false,
+     "positives": 1
+    },
+    "other": {
+     "attempted": false,
+     "positives": 6
+    }
+   },
+   "groups": {
+    "building": {
+     "positives": 34,
+     "ap": 0.3239,
+     "ap_ci": [
+      0.213,
+      0.4714
+     ]
+    }
+   },
+   "size": {
+    "n": 24,
+    "median_abs_rel_error": 0.3282,
+    "median_ratio": 0.8067,
+    "median_abs_rel_error_ci": [
+     0.1933,
+     0.5854
+    ]
+   }
+  },
+  "D": {
+   "any": {
+    "precision": 0.0947,
+    "recall": 0.0409,
+    "f1": 0.0572,
+    "none_right": 0.8493,
+    "specificity": 0.9325,
+    "flagged_share": 0.0636,
+    "threshold": 0.0476,
+    "ap": 0.1438,
+    "precision_ci": [
+     0.0341,
+     0.1958
+    ],
+    "recall_ci": [
+     0.0147,
+     0.0734
+    ],
+    "none_right_ci": [
+     0.8098,
+     0.883
+    ],
+    "ap_ci": [
+     0.1125,
+     0.1798
+    ]
+   },
+   "prefilter": {
+    "keep_5": {
+     "recall": 0.0136,
+     "ci": [
+      0.0,
+      0.0533
+     ]
+    },
+    "keep_10": {
+     "recall": 0.0718,
+     "ci": [
+      0.0347,
+      0.1082
+     ]
+    },
+    "keep_20": {
+     "recall": 0.175,
+     "ci": [
+      0.142,
+      0.2081
+     ]
+    },
+    "keep_30": {
+     "recall": 0.2781,
+     "ci": [
+      0.2489,
+      0.3057
+     ]
+    },
+    "keep_50": {
+     "recall": 0.4843,
+     "ci": [
+      0.4641,
+      0.5054
+     ]
+    },
+    "keep_70": {
+     "recall": 0.6906,
+     "ci": [
+      0.6775,
+      0.7045
+     ]
+    }
+   },
+   "located_recall": 0.0089,
+   "kinds": {
+    "new_building": {
+     "attempted": false,
+     "positives": 8
+    },
+    "addition": {
+     "attempted": false,
+     "positives": 11
+    },
+    "outbuilding": {
+     "attempted": false,
+     "positives": 19
+    },
+    "pool": {
+     "attempted": true,
+     "positives": 12,
+     "threshold": 0.0544,
+     "precision": 0.0326,
+     "recall": 0.148,
+     "ap": 0.0159,
+     "precision_ci": [
+      0.0,
+      0.0816
+     ],
+     "recall_ci": [
+      0.0,
+      0.3527
+     ]
+    },
+    "deck": {
+     "attempted": false,
+     "positives": 26
+    },
+    "solar": {
+     "attempted": false,
+     "positives": 19
+    },
+    "paving": {
+     "attempted": false,
+     "positives": 25
+    },
+    "dock": {
+     "attempted": false,
+     "positives": 1
+    },
+    "demolition": {
+     "attempted": false,
+     "positives": 6
+    },
+    "site_work": {
+     "attempted": false,
+     "positives": 1
+    },
+    "other": {
+     "attempted": false,
+     "positives": 6
+    }
+   },
+   "groups": {
+    "pool": {
+     "positives": 12,
+     "ap": 0.0159,
+     "ap_ci": [
+      0.009,
+      0.0392
+     ]
+    }
+   },
+   "size": {
+    "n": 1,
+    "median_abs_rel_error": 0.92,
+    "median_ratio": 0.08,
+    "median_abs_rel_error_ci": [
+     0.92,
+     0.92
+    ]
+   }
+  },
+  "E": {
+   "any": {
+    "precision": 0.3786,
+    "recall": 0.4833,
+    "f1": 0.4246,
+    "none_right": 0.9064,
+    "specificity": 0.8632,
+    "flagged_share": 0.1878,
+    "threshold": 0.2688,
+    "ap": 0.3428,
+    "precision_ci": [
+     0.2716,
+     0.5019
+    ],
+    "recall_ci": [
+     0.3683,
+     0.6076
+    ],
+    "none_right_ci": [
+     0.8741,
+     0.9364
+    ],
+    "ap_ci": [
+     0.2546,
+     0.4767
+    ]
+   },
+   "prefilter": {
+    "keep_5": {
+     "recall": 0.1462,
+     "ci": [
+      0.081,
+      0.2486
+     ]
+    },
+    "keep_10": {
+     "recall": 0.319,
+     "ci": [
+      0.1941,
+      0.4112
+     ]
+    },
+    "keep_20": {
+     "recall": 0.4901,
+     "ci": [
+      0.3672,
+      0.5941
+     ]
+    },
+    "keep_30": {
+     "recall": 0.5243,
+     "ci": [
+      0.4171,
+      0.6554
+     ]
+    },
+    "keep_50": {
+     "recall": 0.6299,
+     "ci": [
+      0.5212,
+      0.7389
+     ]
+    },
+    "keep_70": {
+     "recall": 0.7779,
+     "ci": [
+      0.7166,
+      0.8389
+     ]
+    }
+   },
+   "located_recall": 0.3179,
+   "kinds": {
+    "new_building": {
+     "attempted": true,
+     "positives": 8,
+     "threshold": 0.5752,
+     "precision": 0.6,
+     "recall": 0.375,
+     "ap": 0.1842,
+     "precision_ci": [
+      0.2,
+      1.0
+     ],
+     "recall_ci": [
+      0.0,
+      0.6683
+     ]
+    },
+    "addition": {
+     "attempted": true,
+     "positives": 11,
+     "threshold": 0.1475,
+     "precision": 0.0907,
+     "recall": 0.0644,
+     "ap": 0.0204,
+     "precision_ci": [
+      0.0,
+      0.3076
+     ],
+     "recall_ci": [
+      0.0,
+      0.2102
+     ]
+    },
+    "outbuilding": {
+     "attempted": true,
+     "positives": 19,
+     "threshold": 0.3894,
+     "precision": 0.4053,
+     "recall": 0.3411,
+     "ap": 0.209,
+     "precision_ci": [
+      0.1811,
+      0.6596
+     ],
+     "recall_ci": [
+      0.1375,
+      0.5349
+     ]
+    },
+    "pool": {
+     "attempted": true,
+     "positives": 12,
+     "threshold": 0.6075,
+     "precision": 0.8,
+     "recall": 0.296,
+     "ap": 0.2723,
+     "precision_ci": [
+      0.5,
+      1.0
+     ],
+     "recall_ci": [
+      0.0909,
+      0.5388
+     ]
+    },
+    "deck": {
+     "attempted": true,
+     "positives": 26,
+     "threshold": 0.5119,
+     "precision": 1.0,
+     "recall": 0.0484,
+     "ap": 0.0896,
+     "precision_ci": [
+      1.0,
+      1.0
+     ],
+     "recall_ci": [
+      0.0,
+      0.1199
+     ]
+    },
+    "solar": {
+     "attempted": true,
+     "positives": 19,
+     "threshold": 0.6652,
+     "precision": 0.3659,
+     "recall": 0.4774,
+     "ap": 0.2197,
+     "precision_ci": [
+      0.1047,
+      0.6957
+     ],
+     "recall_ci": [
+      0.147,
+      0.7342
+     ]
+    },
+    "paving": {
+     "attempted": true,
+     "positives": 25,
+     "threshold": 0.2733,
+     "precision": 0.3892,
+     "recall": 0.4948,
+     "ap": 0.3102,
+     "precision_ci": [
+      0.2134,
+      0.5833
+     ],
+     "recall_ci": [
+      0.2954,
+      0.7077
+     ]
+    },
+    "dock": {
+     "attempted": false,
+     "positives": 1
+    },
+    "demolition": {
+     "attempted": false,
+     "positives": 6
+    },
+    "site_work": {
+     "attempted": true,
+     "positives": 1,
+     "threshold": 0.0524,
+     "precision": 0.0,
+     "recall": 0.0,
+     "ap": 0.0025,
+     "precision_ci": [
+      0.0,
+      0.0
+     ],
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "other": {
+     "attempted": false,
+     "positives": 6
+    }
+   },
+   "groups": {
+    "building": {
+     "positives": 34,
+     "ap": 0.2441,
+     "ap_ci": [
+      0.1496,
+      0.4211
+     ]
+    },
+    "pool": {
+     "positives": 12,
+     "ap": 0.2723,
+     "ap_ci": [
+      0.0818,
+      0.5229
+     ]
+    },
+    "deck": {
+     "positives": 26,
+     "ap": 0.0896,
+     "ap_ci": [
+      0.0352,
+      0.1579
+     ]
+    },
+    "deck or paving": {
+     "positives": 43,
+     "ap": 0.3533,
+     "ap_ci": [
+      0.2496,
+      0.4865
+     ]
+    },
+    "solar": {
+     "positives": 19,
+     "ap": 0.2197,
+     "ap_ci": [
+      0.0717,
+      0.4656
+     ]
+    }
+   },
+   "size": {
+    "n": 37,
+    "median_abs_rel_error": 0.4581,
+    "median_ratio": 0.5419,
+    "median_abs_rel_error_ci": [
+     0.3161,
+     0.5761
+    ]
+   }
+  },
+  "fused": {
+   "any": {
+    "precision": 0.5878,
+    "recall": 0.3419,
+    "f1": 0.4323,
+    "none_right": 0.8941,
+    "specificity": 0.9586,
+    "flagged_share": 0.0856,
+    "threshold": 0.27805,
+    "ap": 0.4657,
+    "precision_ci": [
+     0.4276,
+     0.7699
+    ],
+    "recall_ci": [
+     0.2475,
+     0.4482
+    ],
+    "none_right_ci": [
+     0.8574,
+     0.9266
+    ],
+    "ap_ci": [
+     0.392,
+     0.5731
+    ]
+   },
+   "prefilter": {
+    "keep_5": {
+     "recall": 0.232,
+     "ci": [
+      0.1808,
+      0.3324
+     ]
+    },
+    "keep_10": {
+     "recall": 0.3419,
+     "ci": [
+      0.2593,
+      0.4502
+     ]
+    },
+    "keep_20": {
+     "recall": 0.4608,
+     "ci": [
+      0.3586,
+      0.5805
+     ]
+    },
+    "keep_30": {
+     "recall": 0.5455,
+     "ci": [
+      0.4483,
+      0.6869
+     ]
+    },
+    "keep_50": {
+     "recall": 0.7214,
+     "ci": [
+      0.6301,
+      0.8611
+     ]
+    },
+    "keep_70": {
+     "recall": 0.8647,
+     "ci": [
+      0.7647,
+      0.9593
+     ]
+    }
+   },
+   "located_recall": 0.3456,
+   "kinds": {
+    "new_building": {
+     "attempted": true,
+     "positives": 8,
+     "threshold": 0.42339,
+     "precision": 0.5833,
+     "recall": 0.875,
+     "ap": 0.6623,
+     "precision_ci": [
+      0.3333,
+      0.8182
+     ],
+     "recall_ci": [
+      0.6667,
+      1.0
+     ]
+    },
+    "addition": {
+     "attempted": true,
+     "positives": 11,
+     "threshold": 0.19579,
+     "precision": 0.3048,
+     "recall": 0.3218,
+     "ap": 0.1785,
+     "precision_ci": [
+      0.0961,
+      0.7143
+     ],
+     "recall_ci": [
+      0.1245,
+      0.6253
+     ]
+    },
+    "outbuilding": {
+     "attempted": true,
+     "positives": 19,
+     "threshold": 0.32278,
+     "precision": 0.4195,
+     "recall": 0.5914,
+     "ap": 0.2986,
+     "precision_ci": [
+      0.2385,
+      0.6046
+     ],
+     "recall_ci": [
+      0.3662,
+      0.7693
+     ]
+    },
+    "pool": {
+     "attempted": true,
+     "positives": 12,
+     "threshold": 0.17836,
+     "precision": 0.4699,
+     "recall": 0.296,
+     "ap": 0.2367,
+     "precision_ci": [
+      0.1663,
+      1.0
+     ],
+     "recall_ci": [
+      0.0768,
+      0.5212
+     ]
+    },
+    "deck": {
+     "attempted": true,
+     "positives": 26,
+     "threshold": 0.05845,
+     "precision": 0.1344,
+     "recall": 0.0726,
+     "ap": 0.0912,
+     "precision_ci": [
+      0.0,
+      0.3803
+     ],
+     "recall_ci": [
+      0.0,
+      0.1632
+     ]
+    },
+    "solar": {
+     "attempted": true,
+     "positives": 19,
+     "threshold": 0.07383,
+     "precision": 0.1724,
+     "recall": 0.5057,
+     "ap": 0.1451,
+     "precision_ci": [
+      0.043,
+      0.3316
+     ],
+     "recall_ci": [
+      0.1881,
+      0.747
+     ]
+    },
+    "paving": {
+     "attempted": true,
+     "positives": 25,
+     "threshold": 0.26284,
+     "precision": 0.466,
+     "recall": 0.345,
+     "ap": 0.2818,
+     "precision_ci": [
+      0.2775,
+      0.6526
+     ],
+     "recall_ci": [
+      0.1936,
+      0.5433
+     ]
+    },
+    "dock": {
+     "attempted": false,
+     "positives": 1
+    },
+    "demolition": {
+     "attempted": true,
+     "positives": 6,
+     "threshold": 0.08433,
+     "precision": 0.0431,
+     "recall": 0.1667,
+     "ap": 0.0205,
+     "precision_ci": [
+      0.0,
+      0.2
+     ],
+     "recall_ci": [
+      0.0,
+      0.5
+     ]
+    },
+    "site_work": {
+     "attempted": true,
+     "positives": 1,
+     "threshold": 0.00901,
+     "precision": 0.0,
+     "recall": 0.0,
+     "ap": 0.0025,
+     "precision_ci": [
+      0.0,
+      0.0
+     ],
+     "recall_ci": [
+      0.0,
+      0.0
+     ]
+    },
+    "other": {
+     "attempted": true,
+     "positives": 6,
+     "threshold": 0.20883,
+     "precision": 0.3333,
+     "recall": 0.2662,
+     "ap": 0.1433,
+     "precision_ci": [
+      0.0,
+      0.6717
+     ],
+     "recall_ci": [
+      0.0,
+      0.6667
+     ]
+    }
+   },
+   "groups": {
+    "building": {
+     "positives": 34,
+     "ap": 0.4744,
+     "ap_ci": [
+      0.3291,
+      0.6378
+     ]
+    },
+    "pool": {
+     "positives": 12,
+     "ap": 0.2367,
+     "ap_ci": [
+      0.04,
+      0.4755
+     ]
+    },
+    "deck": {
+     "positives": 26,
+     "ap": 0.0912,
+     "ap_ci": [
+      0.0379,
+      0.1701
+     ]
+    },
+    "deck or paving": {
+     "positives": 43,
+     "ap": 0.3224,
+     "ap_ci": [
+      0.2219,
+      0.4559
+     ]
+    },
+    "solar": {
+     "positives": 19,
+     "ap": 0.1451,
+     "ap_ci": [
+      0.0691,
+      0.2891
+     ]
+    }
+   },
+   "size": {
+    "n": 56,
+    "median_abs_rel_error": 0.4427,
+    "median_ratio": 0.739,
+    "median_abs_rel_error_ci": [
+     0.2634,
+     0.5279
+    ]
+   }
+  }
+ }
+}
