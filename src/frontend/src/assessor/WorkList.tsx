@@ -158,8 +158,12 @@ export default function WorkList({
 
   const firstUnsure = filters.sort === "best" ? list.items.findIndex((c) => tone(c.status) !== "changed") : -1;
   const covered = coverageLine(list.coverage);
-  const empty = emptyWords(list.coverage, placeOf(filters, meta));
-  const unreached = !!list.coverage && list.coverage.parcels > 0 && list.coverage.checked <= 0;
+  const empty = emptyWords(list.coverage, placeOf(filters, meta), filters.kinds);
+  const unreached =
+    !!list.coverage &&
+    list.coverage.parcels > 0 &&
+    list.coverage.checked <= 0 &&
+    (list.coverage.spot_checked ?? 0) <= 0;
   const filtered = listPath({ kind: "filters", filters }) !== listPath(filtersQuery({}));
 
   return (
@@ -458,8 +462,11 @@ export function HomePanel({ meta, flightsLine }: { meta: Meta; flightsLine: stri
   const total = meta.towns.reduce((n, t) => n + t.changed + t.unsure, 0);
   const parcels = meta.towns.reduce((n, t) => n + t.parcels, 0);
   const checked = meta.towns.reduce((n, t) => n + t.checked, 0);
+  const spot = meta.towns.some((t) => (t.spot_checked ?? 0) > 0);
   // Towns with results first, in the release's order; a town the comparison has not reached is said so, not "0".
-  const towns = [...meta.towns].sort((a, b) => Number(b.checked > 0) - Number(a.checked > 0));
+  const reach = (t: Meta["towns"][number]) =>
+    t.checked > 0 ? 2 : (t.spot_checked ?? 0) > 0 || t.changed + t.unsure > 0 ? 1 : 0;
+  const towns = [...meta.towns].sort((a, b) => reach(b) - reach(a));
   return (
     <div className="home">
       <h1>Property changes</h1>
@@ -468,7 +475,9 @@ export function HomePanel({ meta, flightsLine }: { meta: Meta; flightsLine: stri
         <p className="home-cover">
           {checked > 0
             ? `${count(checked)} of ${count(parcels)} parcels checked.`
-            : `The comparison has not run yet. Every one of the ${count(parcels)} parcels can be looked up by address or on the map.`}
+            : spot
+              ? "Only new building outlines checked so far. Every address can be looked up."
+              : `The comparison has not run yet. Every one of the ${count(parcels)} parcels can be looked up by address or on the map.`}
         </p>
       )}
       <section aria-labelledby="home-towns">
@@ -476,11 +485,13 @@ export function HomePanel({ meta, flightsLine }: { meta: Meta; flightsLine: stri
         <ul className="ways">
           {towns.map((t) => (
             <li key={t.id}>
-              {t.checked > 0 ? (
+              {reach(t) > 0 ? (
                 <Link to={listPath(filtersQuery({ town_id: t.id }))}>
                   <span>{t.name}</span>
                   <span className="n">
                     {count(t.changed)} likely{t.unsure > 0 ? `, ${count(t.unsure)} uncertain` : ""}
+                    {/* only the building outlines new in the 2025 map were looked at here */}
+                    {reach(t) === 1 && <span className="way-spot">New buildings only</span>}
                   </span>
                 </Link>
               ) : (
