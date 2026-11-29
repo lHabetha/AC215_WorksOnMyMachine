@@ -61,7 +61,7 @@ def test_not_understood(reader):
 
 def test_words(reader):
     f, _ = reader.read("pools and decks in Hyannis over 300 sq ft likely")
-    assert reader.words(f) == "Pool and deck, porch or patio in Hyannis, over 300 sq ft, likely only"
+    assert reader.words(f) == "Pools; decks, porches and patios in Hyannis, over 300 sq ft, likely only"
     assert reader.words(AreaFilters(town_id=96)) == "All changes in Falmouth"
     assert reader.words(AreaFilters(max_area=100, review="none", sort="address")).endswith(
         "under 100 sq ft, not reviewed, by address"

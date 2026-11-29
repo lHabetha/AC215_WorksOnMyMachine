@@ -158,6 +158,16 @@ def summarise(recs: list[dict[str, Any]]) -> dict[str, Any]:
     return out
 
 
+# The records' spelling -> the village's own name (GNIS, US Post Office: "Marstons Mills")
+VILLAGE_NAMES = {"Marston Mills": "Marstons Mills"}
+
+
+def village_name(text: str) -> str:
+    """A village of the records as people write it. Matching ignores the difference (address.place_key)."""
+    t = title_case(text)
+    return VILLAGE_NAMES.get(t, t)
+
+
 def addresses_of(
     parcel_id: str, town_id: int, town: str, recs: list[dict[str, Any]]
 ) -> tuple[str, str | None, list[tuple]]:
@@ -170,7 +180,7 @@ def addresses_of(
         if pa is not None:
             parsed.append((pa, record_village(town_id, r, pa)))
     villages = Counter(v for _, v in parsed if v)
-    village = title_case(villages.most_common(1)[0][0]) if villages else None
+    village = village_name(villages.most_common(1)[0][0]) if villages else None
     rows: set[tuple] = set()
     for pa, v in parsed:
         pk = place_key(v or town)
@@ -502,13 +512,13 @@ def build(args: argparse.Namespace) -> None:
     con.execute("INSERT INTO parcel_rtree SELECT rowid, min_lon, max_lon, min_lat, max_lat FROM parcel")
     aliases: dict[str, dict] = {}
     for name, (tid, village) in ALIASES.items():
-        aliases[name] = {"town_id": tid, "village": title_case(village) if village else None}
+        aliases[name] = {"town_id": tid, "village": village_name(village) if village else None}
     for code, village in DENNIS_CODES.items():
-        aliases[code] = {"town_id": DENNIS, "village": title_case(village)}
+        aliases[code] = {"town_id": DENNIS, "village": village_name(village)}
     for z, votes in sorted(zip_votes.items()):
         (tid, village), n = votes.most_common(1)[0]
         if n >= 5 and n >= 0.8 * sum(votes.values()):
-            aliases[z] = {"town_id": tid, "village": title_case(village) if village else None}
+            aliases[z] = {"town_id": tid, "village": village_name(village) if village else None}
     release = args.release or f"dev-{datetime.now(UTC):%Y%m%dT%H%M%SZ}"
     meta = {
         "release": release, "before_year": BEFORE_YEAR, "after_year": AFTER_YEAR, "method": method or "",
