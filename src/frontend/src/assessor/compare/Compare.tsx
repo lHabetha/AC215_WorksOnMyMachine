@@ -213,8 +213,7 @@ export default function Compare(props: Props) {
   useImperativeHandle(
     ref,
     () => ({
-      lookAt: (rect) =>
-        glide(focusView(rect, state.current.box, state.current.aspect, lim(), state.current.native)),
+      lookAt: (rect) => glide(focusView(rect, state.current.box, state.current.aspect, lim(), state.current.native)),
       home: () => {
         state.current.touched = false;
         state.current.whole = true;

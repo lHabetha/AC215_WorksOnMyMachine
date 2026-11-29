@@ -589,7 +589,7 @@
 }
 .asr .wl-head {
   flex: none;
-  padding: 16px 16px 12px;
+  padding: 14px 16px 10px;
   border-bottom: 1px solid var(--line);
 }
 .asr .wl-head h1 {
@@ -606,6 +606,22 @@
   margin-top: 2px;
   color: var(--ink-2);
   font-size: 14px;
+}
+.asr .verdict-how {
+  margin-top: 8px;
+  color: var(--ink-3);
+  font-size: 13px;
+}
+/* The check did not cover the whole property: this must be seen. */
+.asr .verdict-how[data-partial] {
+  padding: 8px 10px;
+  border-left: 3px solid var(--change);
+  background: rgb(255 197 61 / 0.08);
+  color: #fff;
+  font-size: 14px;
+}
+.asr .wl-cover {
+  color: var(--ink-3);
 }
 .asr .wl-hint {
   margin-top: 6px;
@@ -718,7 +734,8 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 12px;
-  padding: 12px 16px;
+  padding: 8px 16px;
+  align-items: center;
   border-bottom: 1px solid var(--line);
   color: inherit;
   text-decoration: none;
@@ -741,8 +758,8 @@
 }
 .asr .thumb {
   position: relative;
-  width: 68px;
-  height: 68px;
+  width: 88px;
+  height: 88px;
   overflow: hidden;
   background: var(--deep);
   border-radius: 3px;
@@ -790,7 +807,7 @@
   white-space: nowrap;
 }
 .asr .row-summary {
-  margin: 2px 0;
+  margin: 1px 0;
   color: var(--ink-2);
   font-size: 14px;
   line-height: 1.35;
@@ -852,7 +869,8 @@
 .asr[data-view="property"] .wl-head h1 {
   font-size: 17px;
 }
-.asr[data-view="property"] .filters {
+.asr[data-view="property"] .filters,
+.asr[data-view="property"] .wl-cover {
   display: none;
 }
 .asr[data-view="property"] .row {
@@ -860,8 +878,8 @@
   padding: 10px 14px;
 }
 .asr[data-view="property"] .thumb {
-  width: 48px;
-  height: 48px;
+  width: 60px;
+  height: 60px;
 }
 .asr[data-view="property"] .thumb i,
 .asr[data-view="property"] .row-facts {
@@ -1829,8 +1847,8 @@
     min-height: 32px;
   }
   .asr .thumb {
-    width: 60px;
-    height: 60px;
+    width: 84px;
+    height: 84px;
   }
   .asr[data-view="property"] .thumb {
     width: 60px;

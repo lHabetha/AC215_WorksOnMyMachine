@@ -109,7 +109,7 @@ const SPECS: Spec[] = [
   S("35", "Marsh Elder Lane", "South Yarmouth", "changed", "pool:round+deck"),
   S("6", "Kettle Pond Way", "West Yarmouth", "changed", "addition:big"),
   S("112", "Kettle Pond Way", "West Yarmouth", "changed", "outbuilding:big"),
-  S("240", "Captain Nye's Road", "Yarmouth Port", "changed", "other"),
+  S("240", "Captain Nye's Road", "West Yarmouth", "changed", "other"),
   S("21", "Quahog Hollow Road", "Hyannis", "unsure", "pool:round?"),
   S("140", "Saltmeadow Lane", "Hyannis", "unsure", "deck?"),
   S("31", "Pitch Pine Circle", "Centerville", "unsure", "outbuilding?"),
@@ -386,7 +386,15 @@ function build(spec: Spec, index: number): Sample {
     })),
     findings,
     record,
-    checked: { method: spec.noPhotos ? "not checked" : "sample", before: "Spring 2023", after: "Spring 2025" },
+    checked: {
+      method: spec.noPhotos
+        ? "not checked"
+        : spec.changes === "new_building"
+          ? "Only new building outlines were checked here, not the whole property"
+          : "Sample data: first look, then a close-up check",
+      before: "Spring 2023",
+      after: "Spring 2025",
+    },
   };
   const streetKey = normalise(spec.street);
   return {
@@ -428,7 +436,31 @@ export type Reviews = Record<string, Review>;
 
 const listed = (p: Property) => p.status === "changed" || p.status === "unsure";
 
-export function cardOf(p: Property, reviews: Reviews): Card {
+/** A card; in a list of some kinds its sentence, size, sureness and place to look are about those findings only. */
+export function cardOf(p: Property, reviews: Reviews, kinds: string[] = []): Card {
+  const mine = kinds.length ? p.findings.filter((f) => kinds.includes(f.kind)) : [];
+  if (mine.length && mine.length < p.findings.length) {
+    const areas = mine.map((f) => f.area_sqft).filter((a): a is number => a !== null);
+    const xs = mine.flatMap((f) => (f.shape ?? []).map((q) => q[0]));
+    const ys = mine.flatMap((f) => (f.shape ?? []).map((q) => q[1]));
+    const confidence = Math.max(...mine.map((f) => f.confidence));
+    return {
+      ...cardOf(p, reviews),
+      status: mine.some((f) => f.level === "likely") ? "changed" : "unsure",
+      summary: mine.map((f) => f.summary).join(" "),
+      confidence,
+      confidence_label: confidenceLabel(confidence),
+      area_sqft: areas.length ? areas.reduce((a, b) => a + b, 0) : null,
+      focus: xs.length
+        ? {
+            x: Math.min(...xs),
+            y: Math.min(...ys),
+            w: Math.max(...xs) - Math.min(...xs),
+            h: Math.max(...ys) - Math.min(...ys),
+          }
+        : p.focus,
+    };
+  }
   return {
     id: p.id,
     address: p.address,
@@ -476,13 +508,25 @@ export function matching(w: World, f: Filters, reviews: Reviews): Property[] {
   return out;
 }
 
+/** How much of the list's place is checked. Yarmouth Port has one sample, not checked: a place not reached yet. */
+export function coverageOf(w: World, f: Filters): { checked: number; parcels: number } {
+  const townName = f.town_id === null ? null : (TOWNS.find((t) => t.id === f.town_id)?.name ?? "?");
+  const there = w.samples
+    .map((s) => s.property)
+    .filter((p) => (townName === null || p.town === townName) && (!f.village || p.village === f.village));
+  // as if the release held many more parcels than the sample shows, a part of them checked
+  const checked = there.filter((p) => p.status !== "not_checked").length;
+  return { checked: checked * 163, parcels: Math.max(there.length, 1) * 571 };
+}
+
 export function listOf(w: World, f: Filters, reviews: Reviews, offset = 0, limit = 50): List {
   const all = matching(w, f, reviews);
   const end = Math.min(all.length, offset + limit);
   return {
     total: all.length,
     likely: all.filter((p) => p.status === "changed").length,
-    items: all.slice(offset, end).map((p) => cardOf(p, reviews)),
+    items: all.slice(offset, end).map((p) => cardOf(p, reviews, f.kinds)),
+    coverage: coverageOf(w, f),
     next_offset: end < all.length ? end : null,
   };
 }

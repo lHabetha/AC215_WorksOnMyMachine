@@ -167,7 +167,8 @@ function paint(g: Ctx, s: Scene, year: Year, px: number) {
 
   const built = after ? s.house : s.houseBefore;
   if (s.drive && built) rect(g, s.drive, "#6a6b6e");
-  for (const c of s.changes) {
+  // a patio around a pool lies under it
+  for (const c of [...s.changes].sort((a, b) => Number(!!b.around) - Number(!!a.around))) {
     const gone = c.kind === "demolition";
     if (gone && !after) roof(g, c.box, ROOFS[(s.seed + 3) % ROOFS.length], sun, 0.7);
     if (gone && after) rect(g, c.box, "#8b7b62");

@@ -1,6 +1,6 @@
 // Every word assessor mode shows, and how it writes numbers: sq ft, US dollars, short plain sentences.
 // The two flights are "spring 2023" and "spring 2025" (MassGIS's photo index has no flight day, so none is shown).
-import type { Card, Filters, Finding, Meta, ReviewFilter, ReviewStatus, Sort } from "./api";
+import type { Card, Filters, Finding, Meta, Property, ReviewFilter, ReviewStatus, Sort } from "./api";
 
 export const ATTRIBUTION = "MassGIS (Bureau of Geographic Information), Commonwealth of Massachusetts";
 export const ON_SITE = "A person must check this finding on site before any assessment changes.";
@@ -161,6 +161,14 @@ export const TEXT = {
   noParcel: "No parcel here.",
   zoomToClick: "Zoom in to open a parcel.",
 } as const;
+
+/** How the property was checked, as the release says it (plain English). Nothing for a property that was not
+ * checked. `partial`: the check did not cover the whole property, so other changes have not been looked for. */
+export function checkedHow(p: Pick<Property, "status" | "checked">): { text: string; partial: boolean } | null {
+  const text = (p.checked?.method ?? "").trim();
+  if (!text || tone(p.status) === "unchecked" || /^not checked/i.test(text)) return null;
+  return { text: /[.!?]$/.test(text) ? text : `${text}.`, partial: /\bonly\b|not the whole/i.test(text) };
+}
 
 /** How a list of one kind is called, the API's own words for /search ("Pools in Hyannis"); a kind that is not here
  * keeps its label. */
