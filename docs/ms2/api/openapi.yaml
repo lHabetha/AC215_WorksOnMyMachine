@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Earthgrep API
-  version: 1.5.1
+  version: 1.5.2
   description: >
     Contract between the Earthgrep frontend and the API (MS2). Additive changes only within v1.
     Clients must ignore unknown fields, event types and enum values.
@@ -49,6 +49,8 @@ info:
     release is loaded.
     1.5.1: AssessorList.coverage (checked and all properties of the list's place); in a list of some kinds, a card's
     status, confidence, size and summary are about the matching findings only. SessionFeatures.assessor.
+    1.5.2: properties where only new building outlines were checked are counted apart: AssessorTown.spot_checked,
+    AssessorCoverage.spot_checked (checked = the whole property), AssessorChecked.whole.
 servers:
   - url: /api/v1
 security:
@@ -3624,6 +3626,11 @@ components:
         method:
           type: string
           title: Method
+        whole:
+          type: boolean
+          title: Whole
+          description: 'False: only single spots of the property were looked at'
+          default: true
         before:
           type: string
           title: Before
@@ -3641,6 +3648,11 @@ components:
         checked:
           type: integer
           title: Checked
+        spot_checked:
+          type: integer
+          title: Spot Checked
+          description: Only new building outlines were checked there
+          default: 0
         parcels:
           type: integer
           title: Parcels
@@ -4340,6 +4352,11 @@ components:
         checked:
           type: integer
           title: Checked
+        spot_checked:
+          type: integer
+          title: Spot Checked
+          description: Only new building outlines were checked there
+          default: 0
         changed:
           type: integer
           title: Changed

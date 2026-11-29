@@ -1,5 +1,6 @@
 """ReleaseStore on the synthetic release (earthgrep.assessor.synthetic)."""
 
+import sqlite3
 import threading
 
 import pytest
@@ -128,13 +129,29 @@ def test_a_list_of_one_kind_is_about_that_kind_only(store):
 
 
 def test_coverage(store):
-    checked, parcels = store.coverage(Filters())
+    checked, spot, parcels = store.coverage(Filters())
     assert parcels == store.query("SELECT count(*) FROM parcel")[0][0]
     assert checked == store.query("SELECT count(*) FROM result WHERE status != 'not_checked'")[0][0]
+    assert spot == 0
     assert 0 < checked < parcels
-    assert store.coverage(Filters(town_id=1))[1] + store.coverage(Filters(town_id=2))[1] == parcels
-    assert store.coverage(Filters(village="Nowhere")) == (0, 0)
+    assert store.coverage(Filters(town_id=1))[2] + store.coverage(Filters(town_id=2))[2] == parcels
+    assert store.coverage(Filters(village="Nowhere")) == (0, 0, 0)
     assert store.coverage(Filters(town_id=1, kinds=["pool"])) == store.coverage(Filters(town_id=1))
+
+
+def test_spot_checks_do_not_count_as_checked(tmp_path):
+    """A property where only a building outline was looked at says nothing about pools: it is counted apart."""
+    folder = synthetic.build(tmp_path / "spot")
+    con = sqlite3.connect(folder / "assessor.sqlite")
+    con.execute("UPDATE result SET method = 'only outlines' WHERE parcel_id = 'P_6'")
+    con.commit()
+    con.close()
+    st = ReleaseStore(folder / "assessor.sqlite")
+    before = ReleaseStore(synthetic.build(tmp_path / "whole") / "assessor.sqlite")
+    c0, s0, n0 = before.coverage(Filters(town_id=2))
+    assert st.coverage(Filters(town_id=2)) == (c0 - 1, s0 + 1, n0)
+    assert (st.towns[2]["checked"], st.towns[2]["spot_checked"]) == (c0 - 1, 1)
+    assert st.changes(Filters(kinds=["solar"]))[0] == before.changes(Filters(kinds=["solar"]))[0]  # still listed
 
 
 def test_bbox_sort_and_paging(store):

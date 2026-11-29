@@ -122,18 +122,35 @@ def contains(geometry: dict[str, Any], lon: float, lat: float) -> bool:
 class ReleaseStore:
     """One release, read only. Safe to share between threads."""
 
+    _CHECKED = (
+        "coalesce(sum(r.status != 'not_checked' AND r.method = ?), 0), "
+        "coalesce(sum(r.status != 'not_checked' AND r.method != ?), 0)"
+    )  # (properties checked as a whole, properties where only single spots were checked)
+
     def __init__(self, path: Path | str) -> None:
         self.path = Path(path)
         if not self.path.is_file():
             raise FileNotFoundError(self.path)
         self._local = threading.local()
-        self._coverage: dict[tuple[int | None, str | None], tuple[int, int]] = {}  # the release never changes
+        self._coverage: dict[tuple[int | None, str | None], tuple[int, int, int]] = {}  # the release never changes
         con = self._conn()
         self.meta: dict[str, Any] = {k: json.loads(v) for k, v in con.execute("SELECT key, value FROM meta")}
         self.release: str = str(self.meta.get("release", ""))
         self.towns: dict[int, dict[str, Any]] = {}
         for r in con.execute("SELECT * FROM town ORDER BY name"):
             self.towns[r["id"]] = dict(r)
+        # A property counts as checked when all of it was looked at (the release's main method). Elsewhere only single
+        # spots were looked at (building outlines): that says nothing about pools or decks, so it is counted apart.
+        self.method: str = str(self.meta.get("method", ""))
+        whole: dict[int, tuple[int, int]] = {
+            r[0]: (int(r[1]), int(r[2]))
+            for r in con.execute(
+                f"SELECT p.town_id, {self._CHECKED} FROM parcel p JOIN result r ON r.parcel_id = p.id GROUP BY 1",
+                (self.method, self.method),
+            )
+        }
+        for tid, t in self.towns.items():
+            t["checked"], t["spot_checked"] = whole.get(tid, (0, 0))
         self.villages: dict[int, list[str]] = defaultdict(list)
         for tid, v in con.execute("SELECT DISTINCT town_id, village FROM parcel WHERE village IS NOT NULL ORDER BY 2"):
             self.villages[tid].append(v)
@@ -493,10 +510,12 @@ class ReleaseStore:
         )
         return int(total), int(likely), rows
 
-    def coverage(self, f: Filters) -> tuple[int, int]:
-        """(properties with a result, all properties) of the list's town or village, or of all towns: what a list can
-        know about. Without this, an empty list of an unchecked town would look like "no change"."""
-        where, args = ["1"], []
+    def coverage(self, f: Filters) -> tuple[int, int, int]:
+        """(properties checked as a whole, properties with spot checks only, all properties) of the list's town or
+        village, or of all towns: what a list can know about. Without this, an empty list of an unchecked town would
+        look like "no change"."""
+        where: list[str] = ["1"]
+        args: list[Any] = [self.method, self.method]
         if f.town_id is not None:
             where.append("p.town_id = ?")
             args.append(f.town_id)
@@ -506,13 +525,13 @@ class ReleaseStore:
         key = (f.town_id, f.village)
         if key not in self._coverage:
             row = self.query(
-                "SELECT coalesce(sum(r.status != 'not_checked'), 0), count(*) FROM parcel p "
+                f"SELECT {self._CHECKED}, count(*) FROM parcel p "
                 f"LEFT JOIN result r ON r.parcel_id = p.id WHERE {' AND '.join(where)}",
                 args,
             )[0]
             if len(self._coverage) >= 500:  # a village is any text of the request: do not let it fill the memory
                 self._coverage.clear()
-            self._coverage[key] = (int(row[0]), int(row[1]))
+            self._coverage[key] = (int(row[0]), int(row[1]), int(row[2]))
         return self._coverage[key]
 
     def iter_changes(self, f: Filters, batch: int = 500) -> Iterable[sqlite3.Row]:

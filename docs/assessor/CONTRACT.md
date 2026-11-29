@@ -89,7 +89,7 @@ type Filters = { kinds: string[]; town_id: number | null; village: string | null
                  max_area: number | null; level: "likely" | null; review: string | null;
                  sort: "best" | "size" | "address" };
 type List = { total: number; likely: number; items: Card[]; next_offset: number | null;
-              coverage?: { checked: number; parcels: number } | null };  // of the list's town or village, else all
+              coverage?: { checked: number; spot_checked?: number; parcels: number } | null };  // of the list's town or village, else all
 type Card = { id: string; address: string; village: string | null; town: string; lon: number; lat: number;
               status: string; summary: string; confidence: number; confidence_label: "High" | "Medium" | "Low";
               kinds: string[]; area_sqft: number | null; before_url: string; after_url: string;
@@ -131,6 +131,11 @@ In a list with `kinds`, a card's `status`, `confidence`, `area_sqft` and `summar
 filters and order) are about the matching findings only: a possible pool next to a likely garage is an uncertain pool.
 When one of the matching findings is likely, only the likely ones count for size and confidence. An empty list is
 "none among the checked properties", and with `coverage.checked` 0 "not checked yet", never "nothing changed".
+
+**Checked** means that the whole property was looked at (the release's main method). Where only the building outlines
+that MassGIS drew from its 2025 photo were looked at, the property is **spot checked** (`spot_checked` in towns and
+coverage, `checked.whole` false on a property): its building changes are listed, but nobody has looked for pools,
+decks or anything else there, so it never counts as checked and an empty list must not say that it was.
 
 Attribution, wherever photos or parcels show: "MassGIS (Bureau of Geographic Information), Commonwealth of
 Massachusetts".
