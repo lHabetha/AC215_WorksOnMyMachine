@@ -188,13 +188,15 @@ function paint(g: Ctx, s: Scene, year: Year, px: number) {
 
 /** One mock photo as a JPEG. */
 export async function paintPhoto(s: Scene, year: Year, px = 1024): Promise<Blob> {
-  const sharp = new OffscreenCanvas(px, px);
-  paint(sharp.getContext("2d")!, s, year, px);
+  // Painted at two thirds of the size and enlarged: quick, and it takes the hard vector edge off like a lens does.
+  const small = Math.round(px * 0.66);
+  const sharp = new OffscreenCanvas(small, small);
+  paint(sharp.getContext("2d")!, s, year, small);
   const out = new OffscreenCanvas(px, px);
   const g = out.getContext("2d")!;
-  g.filter = `blur(${px / 900}px)`; // takes the vector edge off
-  g.drawImage(sharp, 0, 0);
-  g.filter = "none";
+  g.imageSmoothingEnabled = true;
+  g.imageSmoothingQuality = "high";
+  g.drawImage(sharp, 0, 0, px, px);
   // Film grain from one small noise tile, repeated: fast enough to paint a list of photos without a pause.
   const noise = new Int8Array(4096);
   const grain = rng(s.seed * 7 + (year === "after" ? 1 : 0));

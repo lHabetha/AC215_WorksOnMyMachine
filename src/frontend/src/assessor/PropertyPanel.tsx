@@ -187,7 +187,7 @@ export default function PropertyPanel({ p, view, active, onActive, onLook }: Pro
   return (
     <div className="facts-body">
       <header className="facts-head">
-        <h1>{p.address}</h1>
+        <h1 tabIndex={-1}>{p.address}</h1>
         <p className="facts-place">
           {place(p)}
           {lot && <span> · Lot {lot}</span>}

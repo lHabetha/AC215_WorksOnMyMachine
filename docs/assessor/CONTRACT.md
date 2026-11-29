@@ -107,5 +107,21 @@ type Property = Card & {
 type Review = { status: "confirmed" | "dismissed" | "follow_up"; note: string; by: string; at: string };
 ```
 
+What the UI relies on beyond the list above (added with the UI, 29 Nov 2026; the API must match):
+
+- **Lists**: `kinds` is comma-separated (`kinds=pool,deck`). `review` is `todo` (this account has not reviewed it),
+  `confirmed`, `dismissed` or `follow_up`. `limit` defaults to 50. The list holds results with status `changed` and
+  `unsure` only; with `sort=best` every `changed` item comes before every `unsure` one.
+- **`/search`**: when the question cannot be read, `understood` is `false` and the list is all changes (never empty
+  because of that). `query` holds the filters in force; the UI pages on with `/changes` and those filters.
+- **`/changes.geojson`**: a `FeatureCollection` of points. Each feature's `properties` has `id` (required) and, for
+  the dot and its label, `status`, `address`, `summary`, `kinds`, `review` (the review status or null).
+- **`PUT .../review`** with `status: null` removes the review and answers `null`. A note without a status is not kept.
+- **Photos**: a photo that does not exist answers 404 (the UI then says there is no photo for that flight).
+  `Card.before_url` and `after_url` are the picture that `focus` refers to.
+- **Null fields**: `area_lot_sqft`, every `record` value, `village`, `focus`, `shape` and `record_text` can be null.
+- **Errors**: JSON `{error: {code, message}}` as in the rest of the API. 401: the session has ended. 503: no release
+  is loaded. 404 on `/properties/{id}`: not in the release.
+
 Attribution, wherever photos or parcels show: "MassGIS (Bureau of Geographic Information), Commonwealth of
 Massachusetts".

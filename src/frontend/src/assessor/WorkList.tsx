@@ -57,17 +57,34 @@ export function ProblemNote({ problem, onRetry }: { problem: Problem; onRetry?: 
   );
 }
 
+/** True once the element has come near the visible part of its scroller. The browser's own lazy loading reaches
+ * thousands of pixels ahead; a work list of whole photos should fetch only the rows about to be seen. */
+function useNear<T extends Element>(): [React.RefObject<T | null>, boolean] {
+  const ref = useRef<T>(null);
+  const [near, setNear] = useState(typeof IntersectionObserver === "undefined");
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || near) return;
+    const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && setNear(true), {
+      rootMargin: "400px",
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [near]);
+  return [ref, near];
+}
+
 export function Thumbs({ card, years }: { card: Card; years: [string, string] }) {
   const style = cropStyle(thumbCrop(card.focus));
+  const [ref, near] = useNear<HTMLSpanElement>();
   return (
-    <span className="thumbs" aria-hidden="true">
+    <span className="thumbs" aria-hidden="true" ref={ref}>
       {[card.before_url, card.after_url].map((url, i) => (
         <span className="thumb" key={i}>
-          {url && (
+          {url && near && (
             <img
               src={url}
               alt=""
-              loading="lazy"
               decoding="async"
               draggable={false}
               style={style}
@@ -252,6 +269,7 @@ export default function WorkList({
 
 function FilterBar(props: { filters: Filters; meta: Meta | null; onFilters: (f: Filters) => void; disabled: boolean }) {
   const { filters: f, meta, onFilters, disabled } = props;
+  const [open, setOpen] = useState(false);
   const set = (patch: Partial<Filters>) => onFilters({ ...f, ...patch });
   const placeValue = f.village ? `v:${f.town_id ?? ""}:${f.village}` : f.town_id !== null ? `t:${f.town_id}` : "";
   const knownPlace =
@@ -263,8 +281,13 @@ function FilterBar(props: { filters: Filters; meta: Meta | null; onFilters: (f: 
     SIZES.some((s) => s.value === f.min_area) || f.min_area === null
       ? SIZES
       : [...SIZES, { value: f.min_area, label: `${sqft(f.min_area)} or more` }];
+  const set_ = [f.kinds.length > 0, !!placeValue, f.min_area !== null, !!f.review, !!f.level].filter(Boolean).length;
   return (
-    <div className="filters" role="group" aria-label="Filters">
+    <div className="filters" role="group" aria-label="Filters" data-open={open || undefined}>
+      {/* Phones: the filters fold away behind one button, so the results start near the top. */}
+      <button type="button" className="btn filters-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        Filters{set_ > 0 ? ` (${set_})` : ""}
+      </button>
       <KindPicker filters={f} meta={meta} onKinds={(kinds) => set({ kinds })} disabled={disabled} />
       <select
         aria-label="Place"
@@ -424,10 +447,17 @@ function KindPicker(props: { filters: Filters; meta: Meta | null; onKinds: (k: s
 export function HomePanel({ meta, flightsLine }: { meta: Meta; flightsLine: string }) {
   const kinds = [...meta.kinds].sort((a, b) => b.count - a.count);
   const total = meta.towns.reduce((n, t) => n + t.changed + t.unsure, 0);
+  const parcels = meta.towns.reduce((n, t) => n + t.parcels, 0);
+  const checked = meta.towns.reduce((n, t) => n + t.checked, 0);
   return (
     <div className="home">
       <h1>Property changes</h1>
       <p className="home-lead">{flightsLine}</p>
+      {parcels > 0 && (
+        <p className="home-cover">
+          {count(checked)} of {count(parcels)} parcels checked.
+        </p>
+      )}
       <section aria-labelledby="home-towns">
         <h2 id="home-towns">Towns</h2>
         <ul className="ways">

@@ -50,6 +50,7 @@ export default function AssessorMap(props: Props) {
   const [failed, setFailed] = useState(false);
   const [year, setYear] = useState<Year>("after");
   const [note, setNote] = useState<string | null>(null);
+  const tip = useRef<HTMLDivElement>(null);
   const calls = useRef(props);
   useEffect(() => {
     calls.current = props;
@@ -150,13 +151,31 @@ export default function AssessorMap(props: Props) {
         .then((r) => (r.items?.[0] ? calls.current.onOpen(r.items[0].id) : say(TEXT.noParcel)))
         .catch(() => say(TEXT.offline));
     });
+    // The dot under the pointer says what it is, and its row in the list lights up.
     m.on("mousemove", "dots", (e) => {
       m.getCanvas().style.cursor = "pointer";
-      calls.current.onHover((e.features?.[0]?.properties?.id as string | undefined) ?? null);
+      const f = e.features?.[0];
+      const p = f?.properties as { id?: string; address?: string; summary?: string } | undefined;
+      calls.current.onHover(p?.id ?? null);
+      const el = tip.current;
+      if (!el || !f || f.geometry.type !== "Point" || !p?.address) return;
+      const at = m.project(f.geometry.coordinates as [number, number]);
+      el.replaceChildren();
+      const strong = document.createElement("strong");
+      strong.textContent = p.address;
+      el.append(strong);
+      if (p.summary) el.append(p.summary);
+      el.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`;
+      el.dataset.side = at.x > m.getContainer().clientWidth - 300 ? "left" : "right";
+      el.hidden = false;
     });
     m.on("mouseleave", "dots", () => {
       m.getCanvas().style.cursor = "";
       calls.current.onHover(null);
+      if (tip.current) tip.current.hidden = true;
+    });
+    m.on("movestart", () => {
+      if (tip.current) tip.current.hidden = true;
     });
 
     // Groups of dots are plain buttons over the map: their numbers need no map font from anywhere.
@@ -290,6 +309,13 @@ export default function AssessorMap(props: Props) {
               </svg>
             </button>
           </div>
+          <div className="amap-tip" ref={tip} hidden aria-hidden="true" />
+          {!small && !!points?.features.length && (
+            <ul className="amap-legend" aria-label="What the dots mean">
+              <li data-tone="changed">Likely</li>
+              <li data-tone="unsure">Uncertain</li>
+            </ul>
+          )}
           <p className="amap-note" role="status">
             {note}
           </p>

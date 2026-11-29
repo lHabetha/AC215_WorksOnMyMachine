@@ -281,6 +281,7 @@ export default function Compare(props: Props) {
     let travelled = 0;
     let downAt = 0;
     let lastTap = { t: 0, x: 0, y: 0 };
+    let lastType = "mouse";
 
     const layerAt = (x: number, y: number) => {
       for (const l of [layerAfter.current, layerBefore.current]) {
@@ -313,6 +314,7 @@ export default function Compare(props: Props) {
       zoomBy(Math.exp(-dy * (e.ctrlKey ? 0.012 : 0.0022)), e.clientX, e.clientY, false);
     };
     const down = (e: PointerEvent) => {
+      lastType = e.pointerType;
       if (e.pointerType === "mouse" && e.button !== 0) return;
       if ((e.target as HTMLElement).closest("[data-nopan]")) return;
       stop();
@@ -381,7 +383,8 @@ export default function Compare(props: Props) {
       } else lastTap = { t: e.timeStamp, x: e.clientX, y: e.clientY };
     };
     const dbl = (e: MouseEvent) => {
-      if ((e.target as HTMLElement).closest("[data-nopan]")) return;
+      // A finger's double tap is handled above; some browsers also send dblclick for it.
+      if (lastType !== "mouse" || (e.target as HTMLElement).closest("[data-nopan]")) return;
       e.preventDefault();
       zoomBy(e.shiftKey ? 0.5 : 2, e.clientX, e.clientY, true);
     };
@@ -701,21 +704,23 @@ export default function Compare(props: Props) {
               : gaps
                 ? `There is no ${names[failed[0]].toLowerCase()} photo of this property.`
                 : `The ${names[failed[0]].toLowerCase()} photo did not load.`}
-            <button
-              type="button"
-              onClick={() => {
-                setLoad((l) => ({
-                  before: l.before === "error" ? "loading" : l.before,
-                  after: l.after === "error" ? "loading" : l.after,
-                }));
-                setTries((n) => ({
-                  before: n.before + (load.before === "error" ? 1 : 0),
-                  after: n.after + (load.after === "error" ? 1 : 0),
-                }));
-              }}
-            >
-              {TEXT.retry}
-            </button>
+            {!gaps && (
+              <button
+                type="button"
+                onClick={() => {
+                  setLoad((l) => ({
+                    before: l.before === "error" ? "loading" : l.before,
+                    after: l.after === "error" ? "loading" : l.after,
+                  }));
+                  setTries((n) => ({
+                    before: n.before + (load.before === "error" ? 1 : 0),
+                    after: n.after + (load.after === "error" ? 1 : 0),
+                  }));
+                }}
+              >
+                {TEXT.retry}
+              </button>
+            )}
           </p>
         ) : (
           !ready && (

@@ -15,7 +15,8 @@ import {
   type Reviews,
   type WorldSize,
 } from "./data";
-import { paintPhoto } from "./paint";
+import type { Year } from "./paint";
+import type { Scene } from "./scene";
 
 const BASE = "/api/v1/assessor";
 const KEY = "eg.mock.assessor";
@@ -65,7 +66,29 @@ function filtersOf(url: URL): Filters {
   };
 }
 
-const photos = new Map<string, Promise<Blob>>();
+const photos = new Map<string, Promise<Blob | null>>();
+const painters: Worker[] = [];
+let asked = 0;
+const waiting = new Map<number, (blob: Blob | null) => void>();
+/** One mock photo, painted in one of a few workers. */
+function paint(scene: Scene, year: Year): Promise<Blob | null> {
+  if (!painters.length) {
+    const n = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
+    for (let i = 0; i < n; i++) {
+      const w = new Worker(new URL("./paint.worker.ts", import.meta.url), { type: "module" });
+      w.addEventListener("message", (e: MessageEvent<{ id: number; blob: Blob | null }>) => {
+        waiting.get(e.data.id)?.(e.data.blob);
+        waiting.delete(e.data.id);
+      });
+      painters.push(w);
+    }
+  }
+  const id = ++asked;
+  return new Promise((resolve) => {
+    waiting.set(id, resolve);
+    painters[id % painters.length].postMessage({ id, scene, year });
+  });
+}
 
 type Guard = (resolver: HttpResponseResolver) => HttpResponseResolver;
 
@@ -178,11 +201,13 @@ export function assessorHandlers(guard: Guard): HttpHandler[] {
         const key = `${params.id}/${params.view}/${year}`;
         let blob = photos.get(key);
         if (!blob) {
-          blob = paintPhoto(scene, year);
+          blob = paint(scene, year);
           photos.set(key, blob);
           if (photos.size > 160) photos.delete(photos.keys().next().value!);
         }
-        return new HttpResponse(await blob, {
+        const jpeg = await blob;
+        if (!jpeg) return new HttpResponse(null, { status: 500 });
+        return new HttpResponse(jpeg, {
           headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=31536000, immutable" },
         });
       }),

@@ -76,7 +76,7 @@ export default function PrintSheet({ p, meta, view, review, names }: Props) {
           <ol>
             {findings.map((f) => (
               <li key={f.id}>
-                <FindingText f={f} />
+                <FindingText f={f} said={p.summary ?? ""} />
               </li>
             ))}
           </ol>

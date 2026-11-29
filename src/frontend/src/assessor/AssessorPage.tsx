@@ -28,7 +28,7 @@ import { listPath, parseList, propertyPath, ROOT } from "./route";
 import SearchBox from "./SearchBox";
 import { problemOf, useList, usePoints, useProperty, warmProperty, type Problem } from "./useData";
 import WorkList, { HomePanel, ProblemNote } from "./WorkList";
-import { ATTRIBUTION, count, flights, REVIEW_ORDER, TEXT, tone } from "./words";
+import { ATTRIBUTION, count, flights, place, REVIEW_ORDER, TEXT, tone, verdict } from "./words";
 import "./assessor.css";
 
 const WIDE = "(min-width: 1000px)";
@@ -249,6 +249,15 @@ export default function AssessorPage() {
     return () => window.removeEventListener("keydown", on);
   }, []);
 
+  // A property that opens takes the keyboard's place when the control that opened it is gone from view (the list
+  // row on a phone) or nothing had it: the next Tab starts at the property, and a screen reader says its address.
+  useEffect(() => {
+    if (!id || !property) return;
+    const had = document.activeElement as HTMLElement | null;
+    if (had && had !== document.body && had.offsetParent !== null) return;
+    document.querySelector<HTMLElement>(".asr .facts-head h1")?.focus({ preventScroll: true });
+  }, [id, property]);
+
   useEffect(() => {
     document.title = property && id ? `${property.address} · Earthgrep Assessor` : "Earthgrep Assessor";
     return () => {
@@ -432,6 +441,18 @@ export default function AssessorPage() {
                 </div>
               ) : (
                 <div className="facts-body" aria-busy="true">
+                  {/* Opened from the list: what the list already knows shows at once. */}
+                  {items[index] && (
+                    <>
+                      <header className="facts-head">
+                        <h1 tabIndex={-1}>{items[index].address}</h1>
+                        <p className="facts-place">{place(items[index])}</p>
+                      </header>
+                      <section className="verdict" aria-label="Result">
+                        <p className="verdict-text">{verdict(items[index])}</p>
+                      </section>
+                    </>
+                  )}
                   <p className="quiet" role="status">
                     Loading
                   </p>
