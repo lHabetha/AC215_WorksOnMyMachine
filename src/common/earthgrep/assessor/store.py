@@ -347,8 +347,16 @@ class ReleaseStore:
                     if not rows:
                         rows = [(r, False) for r in self.query(self._ROW + " LIMIT 4", (s.key, s.town_id))]
             else:
-                sql = self._ROW + " ORDER BY a.number IS NOT NULL, a.number LIMIT ?"
-                rows = [(r, False) for r in self.query(sql, (s.key, s.town_id, limit))]
+                # the street itself (rows without a number) first, then the lowest numbers; two queries that each
+                # follow the (street_key, number) index instead of sorting every row of a long street
+                none = self.query(self._ROW + " AND a.number IS NULL LIMIT ?", (s.key, s.town_id, limit))
+                low = self.query(self._ROW + " AND a.number >= 1 ORDER BY a.number LIMIT ?", (s.key, s.town_id, limit))
+                zero = (
+                    []
+                    if len(none) + len(low) >= limit
+                    else self.query(self._ROW + " AND a.number = 0 LIMIT ?", (s.key, s.town_id, limit))
+                )  # "0 MAIN ST"
+                rows = [(r, False) for r in [*none, *low, *zero][:limit]]
             for rank, (r, num_ok) in enumerate(rows):
                 cost = scost + (0.05 * rank if q.number is None else 0.0)
                 if q.qualifier:

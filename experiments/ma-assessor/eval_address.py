@@ -160,6 +160,7 @@ def main() -> None:
     stats: dict[str, list[int]] = defaultdict(lambda: [0, 0, 0])  # cases, top1, top5
     town_stats: dict[str, list[int]] = defaultdict(lambda: [0, 0, 0])
     times: list[float] = []
+    slow: list[tuple[float, str]] = []
     amb_cache: dict[frozenset, int] = {}
 
     def ambiguity(want: set[str], town_id: int) -> int:
@@ -187,6 +188,7 @@ def main() -> None:
             t0 = time.perf_counter()
             got = store.suggest(text, limit=8)
             times.append((time.perf_counter() - t0) * 1000)
+            slow.append((times[-1], text))
             ids = [g.id for g in got]
             top1, top5 = bool(ids[:1] and ids[0] in want), any(i in want for i in ids[:5])
             group = "exact" if kind in EXACT else kind
@@ -212,6 +214,7 @@ def main() -> None:
     table(dict(town_stats), "town [group]")
     q = statistics.quantiles(times, n=100)
     print(f"\nlatency ms: p50 {q[49]:.2f}  p90 {q[89]:.2f}  p99 {q[98]:.2f}  max {max(times):.2f}")
+    print("slowest:", [(round(t, 1), x) for t, x in sorted(slow, reverse=True)[:5]])
     if args.show_misses:
         for kind, ms in sorted(misses.items()):
             print(f"\n-- misses {kind} ({len(ms)})")

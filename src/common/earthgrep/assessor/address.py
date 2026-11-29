@@ -498,8 +498,21 @@ def _match_place_end(words: list[str], place_keys: dict[str, object], max_len: i
 
 
 def _street_words(words: list[str]) -> list[str]:
-    toks = canonical_tokens(_split_words(" ".join(words))) if words else []
+    raw = _split_words(" ".join(words)) if words else []
+    raw = [_fix_keyword(w, raw[i - 1] if i else "", raw[i + 1] if i + 1 < len(raw) else "") for i, w in enumerate(raw)]
+    toks = canonical_tokens(raw)
     return [t for t in toks if t not in QUALIFIERS] or toks
+
+
+def _fix_keyword(w: str, before: str, after: str) -> str:
+    """One typo in ROUTE before a number ("rouet 28") or in REAR right after a street type ("rd rer")."""
+    if w in SUFFIXES or w in WORDS or w in DIRECTIONS:
+        return w
+    if after[:1].isdigit() and 4 <= len(w) <= 6 and edit_distance(w, "ROUTE", 1) <= 1:
+        return "ROUTE"
+    if not after and before in SUFFIXES and 3 <= len(w) <= 5 and edit_distance(w, "REAR", 1) <= 1:
+        return "REAR"
+    return w
 
 
 def _place_of(words: list[str], place_keys: dict[str, object]) -> str:
