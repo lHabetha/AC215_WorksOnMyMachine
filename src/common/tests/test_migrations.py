@@ -27,7 +27,7 @@ async def test_migrations_apply_on_postgres16(pg_dsn: str) -> None:
     assert applied[3:] == [
         "0004_chats.sql", "0005_agent_steps.sql", "0006_llm_calls.sql", "0007_scopes.sql",
         "0008_agent_labels.sql", "0009_chat_files.sql", "0010_results_examples.sql", "0011_years.sql",
-        "0013_api_keys.sql", "0014_email_verified.sql", "0015_chat_agent.sql",
+        "0013_api_keys.sql", "0014_email_verified.sql", "0015_chat_agent.sql", "0016_assessor_reviews.sql",
     ]  # fmt: skip
     assert await migrate(pg_dsn) == []  # idempotent
     conn = await asyncpg.connect(pg_dsn)
