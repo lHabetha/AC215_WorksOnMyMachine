@@ -186,6 +186,8 @@ class ClaudeAreaReader:
             except (anthropic.AuthenticationError, anthropic.PermissionDeniedError, anthropic.RateLimitError) as e:
                 last = e  # this key's problem: try the other one
             except anthropic.APIStatusError as e:
+                # A workspace at its usage limit answers 400. That does NOT move to the other key here (unlike the agent
+                # worker): the rules can read the question for free, and the other workspace is the app's backup.
                 if e.status_code == 402:  # out of credit
                     last = e
                     continue
