@@ -2,7 +2,8 @@
 
 Written 29 Nov 2026, about 1:30 AM Boston time (ET), for a Claude Code session that runs on Linus's Mac with bypass
 permissions, in his checkout of the Earthgrep repo. Read this file first. Then read part 2
-([`ma-overnight-02-goal.md`](ma-overnight-02-goal.md)), which says what to build. Do the three setup steps in
+([`ma-overnight-02-goal.md`](ma-overnight-02-goal.md), the short `/goal` prompt) and part 3
+([`ma-overnight-03-brief.md`](ma-overnight-03-brief.md), the full brief), which say what to build. Do the three setup steps in
 section 5 before any product work.
 
 Everything here was true when it was written. Check live state yourself before you act on it.
@@ -12,7 +13,7 @@ Everything here was true when it was written. Check live state yourself before y
 Linus owns the project (GitHub `lHabetha`). He wants you to work all night without him. He does not click through UI
 and does not test: you test everything yourself, on dev, with your own test account. He helps once at the start with
 the AWS login. After that, ask him for nothing unless you are fully blocked, and then write the ask at the top of
-your morning report (part 2, section 7).
+your morning report (part 3, section 7).
 
 Give every time in Boston time (ET), never UTC.
 
