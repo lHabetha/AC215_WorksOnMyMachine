@@ -150,7 +150,7 @@ class AssessorFilters(BaseModel):
 
 class AssessorSearch(AssessorList):
     query: AssessorFilters
-    words: str = Field(description="The filters in words, e.g. 'Pool in Hyannis'")
+    words: str = Field(description="The filters in words, e.g. 'Pools in Hyannis'")
     understood: bool
     source: Literal["claude", "rules", "none"] = Field(description="Who read the question")
 

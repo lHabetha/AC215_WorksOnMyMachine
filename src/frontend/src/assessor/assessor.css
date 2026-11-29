@@ -458,7 +458,7 @@
 @media (min-width: 1600px) {
   .asr[data-view="property"] .body {
     grid-template-columns: 380px minmax(0, 1fr) 400px;
-    grid-template-rows: minmax(0, 1fr) 260px;
+    grid-template-rows: minmax(0, 1fr) 220px;
   }
   .asr[data-view="property"][data-list="no"] .body {
     grid-template-columns: minmax(0, 1fr) 420px;

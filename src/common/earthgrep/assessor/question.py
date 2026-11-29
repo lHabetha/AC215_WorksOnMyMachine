@@ -15,6 +15,19 @@ Review = Literal["confirmed", "dismissed", "follow_up", "none", "reviewed"]
 REVIEWS: tuple[str, ...] = ("confirmed", "dismissed", "follow_up", "none", "reviewed")
 SQFT_PER_M2 = 10.763910416709722
 
+# How a list of one kind is called on the screen ("Pools in Hyannis"); a kind that is not here keeps its label.
+PLURAL: dict[str, str] = {
+    "new_building": "New buildings",
+    "addition": "Additions",
+    "outbuilding": "Garages and outbuildings",
+    "pool": "Pools",
+    "deck": "Decks, porches and patios",
+    "paving": "Driveways and paving",
+    "dock": "Docks and piers",
+    "demolition": "Buildings removed",
+    "other": "Other changes",
+}
+
 # Everyday words for the contract's kinds (singular, lower case; plurals are handled by the reader).
 KIND_WORDS: dict[str, tuple[str, ...]] = {
     "new_building": (
@@ -238,8 +251,8 @@ class AreaReader:
     def words(self, f: AreaFilters) -> str:
         """The filters in words, for the screen: "Pools in Hyannis, over 500 sq ft"."""
         if f.kinds:
-            labels = [self.kind_labels.get(k, k.replace("_", " ")) for k in f.kinds]
-            head = labels[0] if len(labels) == 1 else ", ".join(labels[:-1]) + " and " + labels[-1].lower()
+            labels = [PLURAL.get(k) or self.kind_labels.get(k, k.replace("_", " ")) for k in f.kinds]
+            head = "; ".join([labels[0], *(x.lower() for x in labels[1:])])
             head = head[0].upper() + head[1:]
         else:
             head = "All changes"

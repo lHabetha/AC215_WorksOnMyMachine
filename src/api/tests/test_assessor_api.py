@@ -378,7 +378,7 @@ def test_search_with_claude(tmp_path, folder):
         assert s["query"]["kinds"] == ["pool"]
         assert s["query"]["town_id"] == 1
         assert s["query"]["village"] == "Eastville"
-        assert s["words"] == "Pool in Eastville"
+        assert s["words"] == "Pools in Eastville"
         assert [i["id"] for i in s["items"]] == ["P_1"]
         c.get(f"{A}/search", params={"q": "Pools  in EASTVILLE"})  # same question: from the cache
     assert len(msgs.calls) == 1

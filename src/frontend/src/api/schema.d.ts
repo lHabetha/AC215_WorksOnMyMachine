@@ -2076,7 +2076,7 @@ export interface components {
             query: components["schemas"]["AssessorFilters"];
             /**
              * Words
-             * @description The filters in words, e.g. 'Pool in Hyannis'
+             * @description The filters in words, e.g. 'Pools in Hyannis'
              */
             words: string;
             /** Understood */

@@ -11,6 +11,7 @@ import AgentPicker from "./AgentPicker";
 import AgentTurn from "./AgentTurn";
 import { exportRound } from "./exportRound";
 import { withChatScopes } from "./results";
+import ModeSwitch from "../components/ModeSwitch";
 import { IconFold } from "./icons";
 import { foldChat, revealResults, setApp2, useApp2 } from "./store";
 import { shownKeyFor, shownView, type Pick, type Turn } from "./useChat";
@@ -46,6 +47,7 @@ export default function ChatPane({
   agentLocked = false,
   onPickAgent,
 }: Props) {
+  const assessor = useApp2((st) => st.features?.assessor === true);
   // The map and the results show the latest turn with a round, or the one whose "Show" the user clicked. A message
   // just sent clears them until its own turn has a round, or ends without one (a file): then the earlier results come
   // back. Earlier rounds stay one click away: "Show on the map".
@@ -90,6 +92,8 @@ export default function ChatPane({
     <div className="chat-body">
       <header className="chat-head">
         <Wordmark />
+        {/* The way to assessor mode, on the first screen; only where this server has that mode. */}
+        {assessor && <ModeSwitch mode="search" />}
         <button
           type="button"
           className="icon-btn chat-fold"

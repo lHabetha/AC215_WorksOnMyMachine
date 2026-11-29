@@ -4222,7 +4222,7 @@ components:
         words:
           type: string
           title: Words
-          description: The filters in words, e.g. 'Pool in Hyannis'
+          description: The filters in words, e.g. 'Pools in Hyannis'
         understood:
           type: boolean
           title: Understood
