@@ -88,8 +88,10 @@ def sig(x: float) -> float:
     return float(1 / (1 + np.exp(-x)))
 
 
-def detect(v: View, sun: dict[str, dict[str, float]]) -> list[dict[str, Any]]:
-    o, n = read_pair(v)
+def detect(
+    v: View, sun: dict[str, dict[str, float]], pair: tuple[np.ndarray, np.ndarray] | None = None
+) -> list[dict[str, Any]]:
+    o, n = pair or read_pair(v)
     if not o[..., :3].any() or not n[..., :3].any():
         return []
     shape = o.shape[:2]

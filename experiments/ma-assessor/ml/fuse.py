@@ -9,6 +9,8 @@ Dev views get out-of-fold scores (5 folds by parcel), so that thresholds tuned o
 fit; all other views get the model fitted on all of dev. Test labels are never read here.
 
     python fuse.py <labels.jsonl> <out.jsonl> A=a.jsonl [B=b.jsonl ...]
+
+Next to <out.jsonl> it saves <out>.model.json (the model fitted on all of dev), which `batch.py` applies.
 """
 
 from __future__ import annotations
@@ -43,10 +45,19 @@ def rows_of(key: str, outs: dict[str, dict[str, dict]], names: list[str]) -> tup
         f = [float(n == m) for m in names] + [logit(c["score"]) * (n == m) for m in names]
         f += [float(c["kind"] == k) for k in KINDS]
         f += [np.log1p(c.get("area_m2", 0.0)) / 3, float(c.get("inside", 1.0))]
+        f += [float(c.get("old", 0.0)), float(c.get("p_to", 0.0)) - float(c.get("p_from", 0.0))]
         for m in names:  # support from the other methods at the same place
             f.append(max((d["score"] for k, d, q in cs if k == m and m != n and overlap(p, q) > 0.2), default=0.0))
         x.append(f)
     return [dict(c, src=n) for n, c, _ in cs], np.array(x, float), [p for _, _, p in cs]
+
+
+def apply(cs: list[dict], x: np.ndarray, coef: np.ndarray, intercept: float) -> list[dict]:
+    """The candidates with the model's probability as their score."""
+    if cs:
+        for c, z in zip(cs, x @ coef + intercept, strict=True):
+            c["score"] = round(float(1 / (1 + np.exp(-z))), 5)
+    return cs
 
 
 def main(labels: str, out: str, specs: list[str]) -> None:
@@ -89,10 +100,12 @@ def main(labels: str, out: str, specs: list[str]) -> None:
         cs, x, _ = data[v.key][:3] if v.key in data else (*rows_of(v.key, outs, names)[:2], None)
         m = models[fold(v.key)] if v.key in data else full
         if cs and m is not None:
-            for c, p in zip(cs, m.predict_proba(x)[:, 1], strict=True):
-                c["score"] = round(float(p), 5)
+            apply(cs, x, m.coef_[0], float(m.intercept_[0]))
         rows.append({"parcel_id": v.parcel_id, "view": v.view, "candidates": cs})
     write_jsonl(Path(out), rows)
+    if full is not None:
+        saved = {"names": names, "coef": full.coef_[0].tolist(), "intercept": float(full.intercept_[0])}
+        Path(out).with_suffix(".model.json").write_text(json.dumps(saved))
     n_pos = int(sum(d[2].sum() for d in data.values()))
     print(
         json.dumps(

@@ -11,34 +11,35 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from typing import Any
 
 import cv2
 import numpy as np
 
-from common import cand, load_views, outlines, parcel_mask, write_jsonl
+from common import View, cand, load_views, outlines, parcel_mask, write_jsonl
+
+
+def detect(v: View) -> list[dict[str, Any]]:
+    px = int(v.extra.get("px") or 0)
+    shape = (px, px)
+    par = parcel_mask(v, shape)
+    polys = [(p, y, cv2.contourArea(p.astype(np.float32)) * v.m_per_px**2) for p, y in outlines(v, shape)]
+    cands = []
+    for i, (p, year, m2) in enumerate(polys):
+        if year < 2016:
+            continue
+        m = np.zeros(shape, np.uint8)
+        cv2.fillPoly(m, [np.round(p).astype(np.int32)], 1)
+        inside = float(par[m.astype(bool)].mean()) if m.any() else 0.0
+        main = any(a >= 60 for j, (_, _, a) in enumerate(polys) if j != i)
+        kind = "new_building" if m2 >= 120 or (m2 >= 60 and not main) else "outbuilding"
+        score = (0.8 if year >= 2024 else 0.15) * (0.2 + 0.8 * inside)
+        cands.append(cand(kind, score, p, shape, v.m_per_px, year=year, inside=round(inside, 2)))
+    return cands
 
 
 def main(out: str) -> None:
-    rows = []
-    for v in load_views():
-        px = int(v.extra.get("px") or 0)
-        shape = (px, px)
-        par = parcel_mask(v, shape)
-        polys = [(p, y, cv2.contourArea(p.astype(np.float32)) * v.m_per_px**2) for p, y in outlines(v, shape)]
-        cands = []
-        for i, (p, year, m2) in enumerate(polys):
-            if year < 2016:
-                continue
-            m = np.zeros(shape, np.uint8)
-            cv2.fillPoly(m, [np.round(p).astype(np.int32)], 1)
-            inside = float(par[m.astype(bool)].mean()) if m.any() else 0.0
-            main = any(a >= 60 for j, (_, _, a) in enumerate(polys) if j != i)
-            kind = "new_building" if m2 >= 120 or (m2 >= 60 and not main) else "outbuilding"
-            base = 0.8 if year >= 2024 else 0.15
-            cands.append(
-                cand(kind, base * (0.2 + 0.8 * inside), p, shape, v.m_per_px, year=year, inside=round(inside, 2))
-            )
-        rows.append({"parcel_id": v.parcel_id, "view": v.view, "candidates": cands})
+    rows = [{"parcel_id": v.parcel_id, "view": v.view, "candidates": detect(v)} for v in load_views()]
     print(write_jsonl(Path(out), rows), "views")
 
 

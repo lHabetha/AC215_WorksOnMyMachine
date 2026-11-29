@@ -97,7 +97,8 @@ def parcel_mask(v: View, shape: tuple[int, int]) -> np.ndarray:
 def _structures() -> Any:
     import geopandas as gpd
 
-    s = gpd.read_parquet(DATA / "base/structures.parquet", columns=["STRUCT_ID", "SOURCEDATE", "geometry"])
+    path = os.environ.get("MA_STRUCTURES", str(DATA / "base/structures.parquet"))
+    s = gpd.read_parquet(path, columns=["STRUCT_ID", "SOURCEDATE", "geometry"])
     s["year"] = (s["SOURCEDATE"].fillna(0) // 10000).astype(int)
     return s
 

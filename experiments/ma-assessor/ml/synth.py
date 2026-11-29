@@ -15,7 +15,7 @@ Pastes into 2023 are blurred to 2023's softness. Returns the edited RGBN picture
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Protocol
 
 import cv2
 import numpy as np
@@ -116,6 +116,14 @@ def _free_spot(
     return int(xs[i]), int(ys[i])
 
 
+class Cutter(Protocol):
+    """Anything that gives roofs to paste."""
+
+    items: dict[str, list[tuple[np.ndarray, np.ndarray]]]
+
+    def pick(self, t: str, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]: ...
+
+
 class Donors:
     """Roofs to paste: (RGBN cut-out, mask, year tag) taken from other views along MassGIS outlines."""
 
@@ -150,7 +158,7 @@ class Donors:
 
 
 def make(
-    v: View, donors: Donors | None, sun: dict[str, dict[str, float]], rng: np.random.Generator, p_clean: float = 0.3
+    v: View, donors: Cutter | None, sun: dict[str, dict[str, float]], rng: np.random.Generator, p_clean: float = 0.3
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """(2023 RGBN float, 2025 RGBN float, class map for 'new in 2025' semantics, parcel mask)."""
     a, b = (x.astype(np.float32) for x in read_pair(v))
@@ -178,7 +186,7 @@ def paste(
     lab: np.ndarray,
     free: np.ndarray,
     bld: np.ndarray,
-    donors: Donors | None,
+    donors: Cutter | None,
     sun: dict[str, dict[str, float]],
     rng: np.random.Generator,
     mpp: float,

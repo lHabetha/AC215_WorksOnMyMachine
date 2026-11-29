@@ -7,7 +7,8 @@ then compared, with a small 0.3 m tolerance and a lower threshold (0.3) for "was
 - a building with no counterpart in 2023 -> `new_building` (no main building on the lot before, or >= 120 m2) or
   `outbuilding`
 - a 2023 building with no counterpart in 2025 (or a big part of one) -> `demolition`
-Areas are the pixel areas of the changed parts at 0.30 m. The score is hand-set from the probabilities and the size.
+Areas are the pixel areas of the changed parts at 0.30 m. The score is hand-set from the probabilities, the
+size, and how much of the part lies on a MassGIS outline from a photo up to 2023 (then it is hardly new).
 
     python b_change.py <out.jsonl>
 """
@@ -23,7 +24,7 @@ import cv2
 import numpy as np
 
 from b_seg import PROB, RES
-from common import View, cand, load_views, mask_polys, parcel_mask, write_jsonl
+from common import View, cand, load_views, mask_polys, outlines, parcel_mask, write_jsonl
 
 S = 7  # shift search, pixels at 0.30 m (2.1 m)
 MIN_M2 = 3.0
@@ -102,10 +103,18 @@ def compare(p_from: np.ndarray, p_to: np.ndarray, m_from: np.ndarray, m_to: np.n
     return out
 
 
-def detect(v: View) -> tuple[list[dict[str, Any]], dict[str, float]]:
-    d = np.load(PROB / f"{v.key}.npz")
-    pa, pb = d["a"].astype(np.float32) / 255, d["b"].astype(np.float32) / 255
-    shape = pa.shape
+def detect(
+    v: View, probs: tuple[np.ndarray, np.ndarray] | None = None
+) -> tuple[list[dict[str, Any]], dict[str, float]]:
+    if probs is None:
+        d = np.load(PROB / f"{v.key}.npz")
+        probs = d["a"].astype(np.float32) / 255, d["b"].astype(np.float32) / 255
+    pa, pb = probs
+    shape = (int(pa.shape[0]), int(pa.shape[1]))
+    old = np.zeros(shape, np.uint8)  # outlines drawn from photos up to 2023: these buildings stood before
+    for q, year in outlines(v, shape):
+        if year < 2024:
+            cv2.fillPoly(old, [np.round(q).astype(np.int32)], 1)
     par = parcel_mask(v, shape)
     ma, mb = clean(pa), clean(pb)
     la, lb = clean(pa, 0.3), clean(pb, 0.3)  # "was it there before?" is asked with a lower threshold
@@ -126,8 +135,9 @@ def detect(v: View) -> tuple[list[dict[str, Any]], dict[str, float]]:
             + 2.0 * (inside - 0.5)
             - 2.2
             + (0.8 if c["whole"] else 0.0)
+            - 3.0 * float(old[c["mask"]].mean())
         )
-        out.append((kind, s, c["mask"], inside))
+        out.append((kind, s, c, inside))
     for c in compare(pb, pa, lb, ma):  # in 2023, not in 2025
         m2 = float(c["mask"].sum() * RES**2)
         inside = float(par[c["mask"]].mean())
@@ -137,13 +147,16 @@ def detect(v: View) -> tuple[list[dict[str, Any]], dict[str, float]]:
             + 2.0 * (inside - 0.5)
             - 2.6
             + (1.0 if c["whole"] else 0.0)
+            + 1.0 * (float(old[c["mask"]].mean()) - 0.5)
         )
-        out.append(("demolition", s, c["mask"], inside))
+        out.append(("demolition", s, c, inside))
     cands = []
-    for kind, s, m, inside in out:
+    for kind, s, c, inside in out:
+        m = c["mask"]
         ps = mask_polys(m, eps_px=1.0)
         if ps:
-            cands.append(cand(kind, s, ps[0], shape, RES, area_px=float(m.sum()), inside=round(inside, 2)))
+            more = {"old": round(float(old[m].mean()), 2), "p_to": round(c["p_to"], 2), "p_from": round(c["p_from"], 2)}
+            cands.append(cand(kind, s, ps[0], shape, RES, area_px=float(m.sum()), inside=round(inside, 2), **more))
     bld_b = float((mb & par).sum() * RES**2)
     bld_a = float((ma & par).sum() * RES**2)
     return cands, {"bld_m2_2023": round(bld_a, 1), "bld_m2_2025": round(bld_b, 1)}

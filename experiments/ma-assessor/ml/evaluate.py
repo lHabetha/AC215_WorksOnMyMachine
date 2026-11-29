@@ -14,7 +14,8 @@ Definitions (all weighted with the label `weight`, so they estimate the 4,000-pa
 - Located recall: share of sure entries that a candidate at or above the threshold touches (polygons, 2 m tolerance).
 - Size error: for a sure entry of a measured kind and the best overlapping candidate of a compatible kind, the
   candidate's area against the area of the labelled outline (median absolute relative error, median ratio).
-- Prefilter: recall of change views among the top 30 / 50 / 70 % of views by score (the share is weighted).
+- Prefilter:
+  recall of change views among the top 5 / 10 / 20 / 30 / 50 / 70 % of views by score (the share is weighted).
 - Thresholds are chosen on dev (best weighted F1 for "any change" and for each kind) and frozen before test.
 """
 
@@ -213,7 +214,7 @@ def report(labels: str, frozen: str, result: str, outs: dict[str, str], split: s
             m["any"][f"{k}_ci"] = boot(lambda i, k=k, y=y, s=s, thr=thr: prf(y[i], s[i], w[i], thr)[k], n)
         m["any"]["ap_ci"] = boot(lambda i, y=y, s=s: wap(y[i], s[i], w[i]), n)
         m["prefilter"] = {}
-        for sh in (0.3, 0.5, 0.7):
+        for sh in (0.05, 0.1, 0.2, 0.3, 0.5, 0.7):
             m["prefilter"][f"keep_{int(sh * 100)}"] = {
                 "recall": r4(keep_recall(y, s, w, sh)),
                 "ci": boot(lambda i, sh=sh, y=y, s=s: keep_recall(y[i], s[i], w[i], sh), n),
@@ -293,8 +294,8 @@ def markdown(result: str, out: str) -> None:
         "",
         "## Prefilter: recall of changed views when this share of views is kept",
         "",
-        "| Method | keep 30 % | keep 50 % | keep 70 % |",
-        "|---|---|---|---|",
+        "| Method | 5 % | 10 % | 20 % | 30 % | 50 % | 70 % |",
+        "|---|---|---|---|---|---|---|",
     ]
     for n, m in ms.items():
         t.append(f"| {n} | " + " | ".join(ci(x["recall"], x["ci"]) for x in m["prefilter"].values()) + " |")
