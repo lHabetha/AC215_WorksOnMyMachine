@@ -3,7 +3,8 @@
     python assemble.py --base DIR --photos photos-*.jsonl --first first-look.jsonl --verify v1.jsonl [--verify2 v2.jsonl]
         --model calibration.json --out results.jsonl [--likely 0.6] [--possible 0.2]
 
-- A property is `none` only when every one of its views got an answer in the first look. Otherwise `not_checked`.
+- A property is `none` only when every one of its views got an answer in the first look and every pointer in
+  --pointers had its close-up check. Otherwise `not_checked`.
 - Probability from calibrate.py. `likely` from --likely, `possible` from --possible; below that it is not shown.
 - Outlines become ground shapes: their size is measured there, and shapes of the same group that overlap (also across
   views) are one finding (the surest stays). A shape that lies mostly off the parcel is capped at `possible`, and
@@ -51,6 +52,8 @@ def main() -> None:
     ap.add_argument("--first", type=Path, nargs="+", required=True)
     ap.add_argument("--verify", type=Path, nargs="+", required=True)
     ap.add_argument("--verify2", type=Path, nargs="*", default=[])
+    ap.add_argument("--pointers", type=Path, nargs="*", default=[],
+                    help="candidate files: a property with a first-look pointer that had no close-up check is not `none`")
     ap.add_argument("--model", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--method", required=True)
@@ -69,6 +72,11 @@ def main() -> None:
     for f in a.verify:
         for r in map(json.loads, open(f)):
             checks[r["cand"]["parcel_id"]].append(r)
+    checked_ids = {r["id"] for rs in checks.values() for r in rs}
+    unchecked: Counter = Counter()
+    for f in a.pointers:
+        for r in map(json.loads, open(f)):
+            unchecked[r["parcel_id"]] += r["id"] not in checked_ids
     parcels = gpd.read_parquet(a.base / "parcels.parquet").set_index("LOC_ID").geometry
     to_wgs = Transformer.from_crs("EPSG:6348", "EPSG:4326", always_xy=True)
     stats: Counter = Counter()
@@ -134,8 +142,14 @@ def main() -> None:
                     row |= {"lon": round(lon, 7), "lat": round(lat, 7)}
                     if f["kind"] not in NO_SIZE:
                         n = nice(f["sqft"])
-                        row |= {"area_sqft": n, "area_low": nice(n * err[0]), "area_high": nice(n * err[1])}
-                        s = f"{s[:-1]}, about {n:,} sq ft."
+                        if any(v <= 8 or v >= 992 for p in f["ans"]["outline"] for v in p):
+                            # it runs out of the close-up: the traced part is a lower limit
+                            row |= {"area_sqft": n, "area_low": nice(n * err[0]), "area_high": None}
+                            s = f"{s[:-1]}, at least about {n:,} sq ft."
+                            stats["size is a lower limit"] += 1
+                        else:
+                            row |= {"area_sqft": n, "area_low": nice(n * err[0]), "area_high": nice(n * err[1])}
+                            s = f"{s[:-1]}, about {n:,} sq ft."
                     if f["inside"] is not None and f["inside"] < 0.85:
                         s += " It crosses the lot line, so check which lot it belongs to."
                         stats["crosses the line"] += 1
@@ -153,6 +167,11 @@ def main() -> None:
                 status, conf = "unsure", max(r["confidence"] for r in rows)
                 top = max(rows, key=lambda r: r["confidence"])
                 text = "Possible change, not certain: " + top["summary"][0].lower() + top["summary"][1:]
+            elif unchecked[pid]:
+                # A pointer of the first look is still open. On the dev half "no change" was right for only 77 % of
+                # these properties (94 % of the others), so nothing is claimed until the close-up check has run.
+                status, text, conf = "not_checked", "Not checked yet.", 0.0
+                stats["open pointer, so not checked"] += 1
             elif all((pid, v) in answered for v in vs):
                 status, text = "none", "No visible change."
                 worst = max([probability(model, features(v, second.get(v["id"]))) for v in checks.get(pid, [])], default=0)
