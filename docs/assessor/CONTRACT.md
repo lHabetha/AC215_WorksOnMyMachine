@@ -88,7 +88,8 @@ town's record year (`fy`) differs. So the words stay careful, and the year is al
 type Filters = { kinds: string[]; town_id: number | null; village: string | null; min_area: number | null;
                  max_area: number | null; level: "likely" | null; review: string | null;
                  sort: "best" | "size" | "address" };
-type List = { total: number; likely: number; items: Card[]; next_offset: number | null };
+type List = { total: number; likely: number; items: Card[]; next_offset: number | null;
+              coverage?: { checked: number; parcels: number } | null };  // of the list's town or village, else all
 type Card = { id: string; address: string; village: string | null; town: string; lon: number; lat: number;
               status: string; summary: string; confidence: number; confidence_label: "High" | "Medium" | "Low";
               kinds: string[]; area_sqft: number | null; before_url: string; after_url: string;
@@ -125,6 +126,11 @@ What the UI relies on beyond the list above (added with the UI, 29 Nov 2026; the
 - **Null fields**: `area_lot_sqft`, every `record` value, `village`, `focus`, `shape` and `record_text` can be null.
 - **Errors**: JSON `{error: {code, message}}` as in the rest of the API. 401: the session has ended. 503: no release
   is loaded. 404 on `/properties/{id}`: not in the release.
+
+In a list with `kinds`, a card's `status`, `confidence`, `area_sqft` and `summary` (and the list's `likely`, size
+filters and order) are about the matching findings only: a possible pool next to a likely garage is an uncertain pool.
+When one of the matching findings is likely, only the likely ones count for size and confidence. An empty list is
+"none among the checked properties", and with `coverage.checked` 0 "not checked yet", never "nothing changed".
 
 Attribution, wherever photos or parcels show: "MassGIS (Bureau of Geographic Information), Commonwealth of
 Massachusetts".

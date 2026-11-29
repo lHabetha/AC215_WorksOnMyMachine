@@ -127,6 +127,7 @@ class ReleaseStore:
         if not self.path.is_file():
             raise FileNotFoundError(self.path)
         self._local = threading.local()
+        self._coverage: dict[tuple[int | None, str | None], tuple[int, int]] = {}  # the release never changes
         con = self._conn()
         self.meta: dict[str, Any] = {k: json.loads(v) for k, v in con.execute("SELECT key, value FROM meta")}
         self.release: str = str(self.meta.get("release", ""))
@@ -425,13 +426,8 @@ class ReleaseStore:
     def _where(self, f: Filters) -> tuple[str, list[Any]]:
         where = ["r.status IN ('changed', 'unsure')"]
         args: list[Any] = []
-        if f.kinds:
-            marks = ",".join("?" * len(f.kinds))
-            lvl = " AND f.level = 'likely'" if f.level == "likely" else ""
-            where.append(f"r.parcel_id IN (SELECT f.parcel_id FROM finding f WHERE f.kind IN ({marks}){lvl})")
-            args += f.kinds
-        elif f.level == "likely":
-            where.append("r.status = 'changed'")
+        if f.level == "likely":
+            where.append("m.likely = 1")
         if f.town_id is not None:
             where.append("p.town_id = ?")
             args.append(f.town_id)
@@ -439,10 +435,10 @@ class ReleaseStore:
             where.append("p.village = ?")
             args.append(f.village)
         if f.min_area is not None:
-            where.append("r.area_sqft >= ?")
+            where.append("m.area_sqft >= ?")
             args.append(f.min_area)
         if f.max_area is not None:
-            where.append("r.area_sqft <= ?")
+            where.append("m.area_sqft <= ?")
             args.append(f.max_area)
         if f.bbox is not None:
             w, s, e, n = f.bbox
@@ -459,22 +455,65 @@ class ReleaseStore:
         return " AND ".join(where), args
 
     _ORDER: ClassVar[dict[str, str]] = {
-        "best": "r.status = 'changed' DESC, r.confidence DESC, coalesce(r.area_sqft, 0) DESC, r.parcel_id",
-        "size": "coalesce(r.area_sqft, 0) DESC, r.status = 'changed' DESC, r.confidence DESC, r.parcel_id",
+        "best": "m.likely DESC, m.confidence DESC, coalesce(m.area_sqft, 0) DESC, r.parcel_id",
+        "size": "coalesce(m.area_sqft, 0) DESC, m.likely DESC, m.confidence DESC, r.parcel_id",
         "address": "p.town, p.address, r.parcel_id",
     }
 
-    def changes(self, f: Filters, limit: int = 50, offset: int = 0) -> tuple[int, int, list[sqlite3.Row]]:
-        """(total, likely, page of result+parcel rows) for the filters."""
+    def _base(self, f: Filters) -> tuple[str, list[Any]]:
+        """FROM and WHERE of a list. `m` sums up the findings the list is about (all, or those of the asked kinds):
+        a "Pools" list must not call a property likely, big or certain because of its new garage. When one of them is
+        likely, only the likely ones count for the size and the confidence."""
+        marks = f"WHERE kind IN ({','.join('?' * len(f.kinds))})" if f.kinds else ""
+        match = (
+            "SELECT parcel_id, max(level = 'likely') AS likely, "
+            "CASE WHEN max(level = 'likely') THEN max(CASE WHEN level = 'likely' THEN confidence END) "
+            "ELSE max(confidence) END AS confidence, "
+            "CASE WHEN max(level = 'likely') THEN sum(CASE WHEN level = 'likely' THEN area_sqft END) "
+            f"ELSE sum(area_sqft) END AS area_sqft FROM finding {marks} GROUP BY parcel_id"
+        )
         where, args = self._where(f)
-        base = f"FROM result r JOIN parcel p ON p.id = r.parcel_id WHERE {where}"
-        total, likely = self.query(f"SELECT count(*), coalesce(sum(r.status = 'changed'), 0) {base}", args)[0]
+        base = (
+            f"FROM ({match}) m JOIN result r ON r.parcel_id = m.parcel_id "
+            f"JOIN parcel p ON p.id = r.parcel_id WHERE {where}"
+        )
+        return base, [*f.kinds, *args]
+
+    def changes(self, f: Filters, limit: int = 50, offset: int = 0) -> tuple[int, int, list[sqlite3.Row]]:
+        """(total, likely, page of rows) for the filters. status, confidence and area_sqft of a row are about the
+        findings that match the filters (see _base)."""
+        base, args = self._base(f)
+        total, likely = self.query(f"SELECT count(*), coalesce(sum(m.likely), 0) {base}", args)[0]
         rows = self.query(
-            f"SELECT r.*, p.address, p.village, p.town, p.town_id, p.lon, p.lat {base} "
+            "SELECT r.parcel_id, CASE WHEN m.likely THEN 'changed' ELSE 'unsure' END AS status, r.summary, "
+            "m.confidence, r.score, m.area_sqft, r.kinds, r.n_findings, r.method, "
+            f"p.address, p.village, p.town, p.town_id, p.lon, p.lat {base} "
             f"ORDER BY {self._ORDER[f.sort]} LIMIT ? OFFSET ?",
             [*args, limit, offset],
         )
         return int(total), int(likely), rows
+
+    def coverage(self, f: Filters) -> tuple[int, int]:
+        """(properties with a result, all properties) of the list's town or village, or of all towns: what a list can
+        know about. Without this, an empty list of an unchecked town would look like "no change"."""
+        where, args = ["1"], []
+        if f.town_id is not None:
+            where.append("p.town_id = ?")
+            args.append(f.town_id)
+        if f.village:
+            where.append("p.village = ?")
+            args.append(f.village)
+        key = (f.town_id, f.village)
+        if key not in self._coverage:
+            row = self.query(
+                "SELECT coalesce(sum(r.status != 'not_checked'), 0), count(*) FROM parcel p "
+                f"LEFT JOIN result r ON r.parcel_id = p.id WHERE {' AND '.join(where)}",
+                args,
+            )[0]
+            if len(self._coverage) >= 500:  # a village is any text of the request: do not let it fill the memory
+                self._coverage.clear()
+            self._coverage[key] = (int(row[0]), int(row[1]))
+        return self._coverage[key]
 
     def iter_changes(self, f: Filters, batch: int = 500) -> Iterable[sqlite3.Row]:
         """Every matching row in order, in batches (CSV export, map points)."""
@@ -486,19 +525,25 @@ class ReleaseStore:
                 return
             offset += batch
 
-    def best_findings(self, parcel_ids: Sequence[str]) -> dict[str, sqlite3.Row]:
-        """The first finding (likely first, then confidence) of each parcel: where to look on a card."""
-        out: dict[str, sqlite3.Row] = {}
+    def matching_findings(self, parcel_ids: Sequence[str], kinds: Sequence[str] = ()) -> dict[str, list[sqlite3.Row]]:
+        """The findings of each parcel (only the asked kinds, if any), likely first, then by confidence: the first one
+        is where to look on a card."""
+        out: dict[str, list[sqlite3.Row]] = {}
+        marks = f"AND kind IN ({','.join('?' * len(kinds))}) " if kinds else ""
         for i in range(0, len(parcel_ids), 500):
             chunk = list(parcel_ids[i : i + 500])
             rows = self.query(
-                f"SELECT * FROM finding WHERE parcel_id IN ({','.join('?' * len(chunk))}) "
+                f"SELECT * FROM finding WHERE parcel_id IN ({','.join('?' * len(chunk))}) {marks}"
                 "ORDER BY parcel_id, level = 'likely' DESC, confidence DESC, id",
-                chunk,
+                [*chunk, *kinds],
             )
             for r in rows:
-                out.setdefault(r["parcel_id"], r)
+                out.setdefault(r["parcel_id"], []).append(r)
         return out
+
+    def best_findings(self, parcel_ids: Sequence[str]) -> dict[str, sqlite3.Row]:
+        """The first finding of each parcel."""
+        return {pid: rows[0] for pid, rows in self.matching_findings(parcel_ids).items()}
 
     def kinds(self) -> list[dict[str, Any]]:
         """Every kind of the contract and of the data, with the number of properties that have one."""
