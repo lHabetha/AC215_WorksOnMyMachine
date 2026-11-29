@@ -525,6 +525,44 @@ def test_s3_downloads_once_and_retries(tmp_path, folder):
     assert s3.downloads == 1  # the verified copy is reused
 
 
+def test_shared_photo_folder(tmp_path, folder):
+    """manifest photos_folder: the packs come from the folder next to the release, from disk and from S3."""
+    shared = folder.parent / "photos-v1"
+    shared.mkdir()
+    (folder / "photos-0.pack").rename(shared / "photos-0.pack")
+    m = json.loads((folder / "manifest.json").read_text())
+    (folder / "manifest.json").write_text(json.dumps({**m, "photos_folder": "photos-v1"}))
+    n = len(synthetic.JPEG)
+    local = arel.AssessorRelease(arel.LocalSource(folder))
+    local.load()
+    assert local.photo("photos-0.pack", n, n) == synthetic.JPEG
+
+    keys = []
+
+    class S3:
+        def get_object(self, Bucket, Key, Range=None):
+            keys.append(Key)
+            data = (folder.parent / Key.removeprefix("massgis/assessor/")).read_bytes()
+            if Range:
+                a, b = (int(x) for x in Range.removeprefix("bytes=").split("-"))
+                data = data[a : b + 1]
+            return {"Body": io.BytesIO(data)}
+
+    url = f"s3://bucket/massgis/assessor/{folder.name}/"
+    s3 = arel.AssessorRelease(arel.S3Source(url, "r", client=S3()), tmp_path / "cache")
+    s3.load()
+    assert s3.photo("photos-0.pack", n, n) == synthetic.JPEG
+    assert keys[-1] == "massgis/assessor/photos-v1/photos-0.pack"
+
+
+@pytest.mark.parametrize("name", ["../x", "a/b", "..", "", ".hidden", "/etc"])
+def test_shared_photo_folder_name_is_checked(folder, name):
+    m = json.loads((folder / "manifest.json").read_text())
+    (folder / "manifest.json").write_text(json.dumps({**m, "photos_folder": name}))
+    with pytest.raises(arel.ReleaseError):
+        arel.AssessorRelease(arel.LocalSource(folder)).load()
+
+
 def test_s3_bad_download_is_rejected(tmp_path, folder):
     s3 = FakeS3(folder)
     bad = tmp_path / "bad"

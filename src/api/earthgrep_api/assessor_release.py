@@ -10,6 +10,9 @@ worker processes through a file lock), check its size and SHA-256 against the ma
 are retried with exponential backoff (2 s doubling up to 5 min), for as long as the API runs. Until then the
 endpoints answer 503 with Retry-After.
 
+The pack files are in the release itself, or in one folder next to it that all releases share (manifest
+"photos_folder": a plain folder name), so that a new release does not need its own copy of all pictures.
+
 Photos are byte ranges of the pack files (the photo table gives pack, offset, length), read off the event loop and
 kept in a small in-process LRU cache limited by bytes."""
 
@@ -43,6 +46,10 @@ class ReleaseError(Exception):
 class Source(Protocol):
     label: str
 
+    def sibling(self, folder: str) -> Source:
+        """The same kind of source for a folder next to this one."""
+        ...
+
     def read(self, name: str) -> bytes: ...
     def read_range(self, name: str, offset: int, length: int) -> bytes: ...
     def local_path(self, name: str) -> Path | None:
@@ -60,6 +67,13 @@ def _check_name(name: str) -> str:
     return name
 
 
+def _check_folder(name: str) -> str:
+    """One plain folder name: no slash, no dot, so it cannot leave the folder the releases are in."""
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", name):
+        raise ReleaseError(f"bad photos_folder in manifest.json: {name!r}")
+    return name
+
+
 def sha256_file(path: Path) -> str:
     h = hashlib.sha256()
     with path.open("rb") as f:
@@ -72,6 +86,9 @@ class LocalSource:
     def __init__(self, folder: Path) -> None:
         self.folder = Path(folder)
         self.label = str(self.folder)
+
+    def sibling(self, folder: str) -> LocalSource:
+        return LocalSource(self.folder.resolve().parent / _check_folder(folder))
 
     def read(self, name: str) -> bytes:
         return (self.folder / _check_name(name)).read_bytes()
@@ -108,6 +125,11 @@ class S3Source:
             cfg = Config(connect_timeout=5, read_timeout=60, retries={"max_attempts": 3, "mode": "standard"})
             self._client = boto3.client("s3", region_name=self.region, config=cfg)
         return self._client
+
+    def sibling(self, folder: str) -> S3Source:
+        parent = self.prefix.rstrip("/").rpartition("/")[0]
+        url = f"s3://{self.bucket}/{parent + '/' if parent else ''}{_check_folder(folder)}/"
+        return S3Source(url, self.region, self._client)
 
     def _key(self, name: str) -> str:
         return self.prefix + _check_name(name)
@@ -177,6 +199,8 @@ def parse_manifest(raw: bytes) -> dict[str, Any]:
         if not ok or not re.fullmatch(r"[0-9a-f]{64}", str(f.get("sha256", ""))):
             raise ReleaseError(f"manifest.json has a bad file entry: {f!r}")
         _check_name(f["name"])
+    if "photos_folder" in m:
+        _check_folder(str(m["photos_folder"]))
     if not any(f["name"] == SQLITE for f in files):
         raise ReleaseError("manifest.json does not list assessor.sqlite")
     return m
@@ -194,6 +218,7 @@ class AssessorRelease:
     ) -> None:
         self.source = source
         self.cache_dir = Path(cache_dir or Path(tempfile.gettempdir()) / "earthgrep-assessor")
+        self.photo_source: Source | None = source  # load() points it to the shared folder if the manifest names one
         self.state: State = "off" if source is None else "loading"
         self.error: str | None = None
         self.store: ReleaseStore | None = None
@@ -266,6 +291,8 @@ class AssessorRelease:
         store = ReleaseStore(path)
         if store.release != manifest["release"]:
             raise ReleaseError(f"assessor.sqlite says release {store.release!r}, manifest says {manifest['release']!r}")
+        folder = manifest.get("photos_folder")
+        self.photo_source = self.source.sibling(folder) if folder else self.source
         self.manifest, self.store = manifest, store
         self.packs = {f["name"]: f["size"] for f in manifest["files"] if f["name"].endswith(".pack")}
         self.state, self.error = "ready", None
@@ -300,7 +327,7 @@ class AssessorRelease:
 
     def photo(self, pack: str, offset: int, length: int) -> bytes:
         """The bytes of one picture (blocking: call it off the event loop)."""
-        assert self.source is not None
+        assert self.photo_source is not None
         size = self.packs.get(pack)
         if size is None or offset < 0 or length <= 0 or offset + length > size:
             raise ReleaseError(f"photo bytes {pack}:{offset}+{length} are not in the release")
@@ -308,7 +335,7 @@ class AssessorRelease:
         hit = self.photos.get(key)
         if hit is not None:
             return hit
-        data = self.source.read_range(pack, offset, length)
+        data = self.photo_source.read_range(pack, offset, length)
         if len(data) != length or not data.startswith(b"\xff\xd8"):
             raise ReleaseError(f"photo bytes {pack}:{offset}+{length} are not a JPEG")
         self.photos.put(key, data)

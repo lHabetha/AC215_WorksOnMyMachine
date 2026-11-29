@@ -38,7 +38,9 @@ marked), `none` ("No visible change."), `not_checked` (no photo in one flight, o
 
 `s3://earthgrep-data-094028239533-usw2/massgis/assessor/<release>/`:
 `assessor.sqlite` (tables below), `photos-*.pack` (JPEGs back to back, read by byte range), `manifest.json` (file
-names, sizes, SHA-256; the API checks the SQLite file before it serves it).
+names, sizes, SHA-256; the API checks the SQLite file before it serves it). With `"photos_folder": "photos-v1"` in the
+manifest, the packs are not in the release but in `massgis/assessor/photos-v1/`, which all releases share (all pictures
+of the Cape are about 52 GB, and nothing in S3 is ever deleted).
 
 ```sql
 meta(key TEXT PRIMARY KEY, value TEXT)          -- JSON values: release, before_year, after_year, method, built_at

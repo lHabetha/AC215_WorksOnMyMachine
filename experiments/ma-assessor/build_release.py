@@ -36,6 +36,7 @@ import re
 import shutil
 import sqlite3
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from collections import Counter, defaultdict
 from datetime import UTC, datetime
 from pathlib import Path
@@ -520,14 +521,21 @@ def build(args: argparse.Namespace) -> None:
 
     files = [out / "assessor.sqlite"]
     for name in sorted(packs):
+        if args.photos_folder:  # the packs stay in the folder that all releases share
+            files.append(Path(args.packs) / name)
+            continue
         dst = out / name
         if not dst.exists() or dst.stat().st_size != packs[name]:
             shutil.copy2(Path(args.packs) / name, dst)
         files.append(dst)
+    with ThreadPoolExecutor(16) as ex:
+        sums = list(ex.map(sha256, files))
     manifest = {
         "release": release, "built_at": meta["built_at"], "schema_version": SCHEMA_VERSION,
-        "files": [{"name": f.name, "size": f.stat().st_size, "sha256": sha256(f)} for f in files],
+        "files": [{"name": f.name, "size": f.stat().st_size, "sha256": d} for f, d in zip(files, sums, strict=True)],
     }  # fmt: skip
+    if args.photos_folder:
+        manifest["photos_folder"] = args.photos_folder
     (out / "manifest.json").write_text(json.dumps(manifest, indent=1) + "\n")
     st = Counter(r[1] for r in result_rows)
     print(f"release {release}: {len(prow):,} parcels, {len(arow):,} address rows, {len(photo_rows):,} photo views, "
@@ -542,9 +550,13 @@ def main() -> None:
     ap.add_argument("--results", type=Path)
     ap.add_argument("--photos", type=Path)
     ap.add_argument("--packs", type=Path)
+    ap.add_argument("--photos-folder", help="name of the folder NEXT TO the release that holds the packs for all "
+                    "releases (e.g. photos-v1); without it the packs are copied into the release")  # fmt: skip
     ap.add_argument("--release")
     ap.add_argument("--force", action="store_true")
     args = ap.parse_args()
+    if args.photos_folder and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", args.photos_folder):
+        ap.error("--photos-folder must be one plain folder name")
     try:
         build(args)
     except BuildError as e:
