@@ -7,9 +7,12 @@ infra/aws/massgis/to-nvme.sh copies MassGIS's original zips to <dir>/<set>/*.zip
 The MrSID sets (2008/09, 2001, 1990s) are not readable here (GDAL has no MrSID driver): the agent uses MassGIS's web
 tiles for those years.
 
-Per set, a tile index (zip, inner JP2, CRS, bounds) is built in a background thread and kept as
-<dir>/../index/<set>.json; every 10 min the zips not in it yet are added (the copy may still be running). Until a
-set's index is ready its year answers 404, and the agent falls back to the web tiles.
+Per set, a tile index (zip, inner JP2, CRS, bounds) is built in a background thread (8 zips at a time) and kept in
+memory and as <dir>/../index/<set>.json; every 10 min the zips not in it yet are added (the copy may still be
+running). The tiles indexed so far are served while a set is still indexing; a point outside them answers 404, and the
+agent falls back to the web tiles. The index file is only a cache: if it cannot be written (28 Nov 2026: the search
+image runs as uid 10001 and to-nvme.sh made <dir>/.. as root, so every round failed and started again), the index
+stays in memory and the set is still served.
 """
 
 import json
@@ -17,6 +20,7 @@ import threading
 import time
 import warnings
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -43,6 +47,8 @@ SETS = {
     "coq2005_hm_jp2_lossy": 2005,
 }
 MAX_TILES = 9  # tiles one chip may merge (1,500 m tiles: a 1,500 m chip touches at most 4)
+SCAN_THREADS = 8  # zips opened at a time while indexing (GDAL header reads; the NVMe copy runs at idle I/O priority)
+SAVE_EVERY = 1000  # zips between index saves and between updates of the served tiles while a set is indexing
 
 
 @dataclass(frozen=True)
@@ -109,46 +115,75 @@ class MassgisPhotos:
     def __init__(self, root: Path, index_dir: Path | None = None) -> None:
         self.root = root
         self.index_dir = index_dir or root.parent / "index"
-        self.sets: dict[int, SetIndex] = {}  # year -> ready index
-        self.status: dict[str, str] = {}  # set -> "ready (n tiles)" / "indexing" / "missing"
+        self.sets: dict[int, SetIndex] = {}  # year -> index of the tiles found so far
+        self.status: dict[str, str] = {}  # set -> "ready (n tiles)" / "indexing ..." / "missing"
         self.lock = threading.Lock()
+        self._done: dict[str, dict[str, list[Any] | None]] = {}  # set -> zip name -> [path, crs, bounds] or None
+        self._save_warned = False
+
+    def _load(self, name: str) -> dict[str, list[Any] | None]:
+        if name in self._done:
+            return self._done[name]
+        saved = self.index_dir / f"{name}.json"
+        try:
+            done = json.loads(saved.read_text())["done"]
+        except OSError, ValueError, KeyError, TypeError:
+            done = {}
+        self._done[name] = done
+        return done
+
+    def _save(self, name: str, done: dict[str, list[Any] | None]) -> None:
+        """Write the set's index file; on a read-only or root-owned directory only warn once (it is a cache)."""
+        saved = self.index_dir / f"{name}.json"
+        try:
+            self.index_dir.mkdir(parents=True, exist_ok=True)
+            tmp = saved.with_suffix(".tmp")
+            tmp.write_text(json.dumps({"done": done}))
+            tmp.replace(saved)
+        except OSError as e:
+            if not self._save_warned:
+                extra = {"dir": str(self.index_dir), "error": repr(e)[:200]}
+                log.warning("massgis index not saved; kept in memory", extra=extra)
+                self._save_warned = True
+
+    def _publish(self, name: str, year: int, done: dict[str, list[Any] | None]) -> int:
+        tiles = [Tile(v[0], v[1], (v[2][0], v[2][1], v[2][2], v[2][3])) for v in done.values() if v]
+        with self.lock:
+            self.sets[year] = SetIndex(name, tiles)
+        return len(tiles)
 
     def refresh(self) -> None:
-        """Index the zips of every set that are not in its index file yet (blocking; run in a thread). A set whose
-        copy is still running gets its new zips added; zips without a JP2 are remembered too, as null."""
+        """Index the zips of every set that are not indexed yet (blocking; run in a thread). A set whose copy is still
+        running gets its new zips added; zips without a JP2 are remembered too, as None."""
         for name, year in SETS.items():
             d = self.root / name
             zips = sorted(d.glob("*.zip")) if d.is_dir() else []  # aws s3 sync renames a file only when it is whole
             if not zips:
                 self.status[name] = "missing"
                 continue
-            saved = self.index_dir / f"{name}.json"
-            done: dict[str, list[Any] | None] = {}
-            if saved.exists():
-                try:
-                    done = json.loads(saved.read_text())["done"]
-                except OSError, ValueError, KeyError, TypeError:
-                    done = {}
+            done = self._load(name)
             new = [z for z in zips if z.name not in done]
-            if new or len(done) != len(zips):
-                self.status[name] = f"indexing {len(new)} new zips of {len(zips)}"
+            names = {z.name for z in zips}
+            gone = [k for k in done if k not in names]
+            if new or gone:
                 t0 = time.monotonic()
-                for z in new:
-                    t = _scan_zip(z)
-                    done[z.name] = None if t is None else [t.path, t.crs, list(t.bounds)]
-                names = {z.name for z in zips}
-                done = {k: v for k, v in done.items() if k in names}
-                self.index_dir.mkdir(parents=True, exist_ok=True)
-                tmp = saved.with_suffix(".tmp")
-                tmp.write_text(json.dumps({"done": done}))
-                tmp.replace(saved)
+                for k in gone:
+                    del done[k]
+                with ThreadPoolExecutor(SCAN_THREADS) as pool:
+                    for start in range(0, len(new), SAVE_EVERY):
+                        self.status[name] = f"indexing: {start} of {len(new)} new zips done, {len(zips)} zips"
+                        part = new[start : start + SAVE_EVERY]
+                        for z, t in zip(part, pool.map(_scan_zip, part), strict=True):
+                            done[z.name] = None if t is None else [t.path, t.crs, list(t.bounds)]
+                        self._publish(name, year, done)  # serve what is indexed so far
+                        self._save(name, done)
+                if not new:
+                    self._save(name, done)
                 log.info("massgis set indexed",
                          extra={"set": name, "zips": len(zips), "new": len(new),
                                 "s": round(time.monotonic() - t0, 1)})  # fmt: skip
-            tiles = [Tile(v[0], v[1], (v[2][0], v[2][1], v[2][2], v[2][3])) for v in done.values() if v]
-            with self.lock:
-                self.sets[year] = SetIndex(name, tiles)
-            self.status[name] = f"ready ({len(tiles)} tiles)"
+            n = self._publish(name, year, done)
+            self.status[name] = f"ready ({n} tiles)"
 
     def refresh_loop(self, stop: threading.Event, every_s: float = 600.0) -> None:
         """refresh() now and every 10 min (the copy adds sets for an hour or two; later it changes nothing)."""

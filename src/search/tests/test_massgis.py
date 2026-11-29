@@ -82,6 +82,26 @@ def test_chip_reads_tiles_in_their_zips(photos):
     assert again.status["coq2023_15cm_jp2"] == "ready (2 tiles)"
 
 
+def test_unwritable_index_dir_still_serves(photos, tmp_path, monkeypatch):
+    """28 Nov 2026 on the box: the index directory was root-owned, every round failed and scanned all zips again."""
+    import earthgrep_search.massgis as mg
+
+    blocker = tmp_path / "not-a-dir"  # mkdir under a file fails even as root (chmod would not stop root)
+    blocker.write_text("x")
+    calls = []
+    real = mg._scan_zip
+    monkeypatch.setattr(mg, "_scan_zip", lambda z: calls.append(z.name) or real(z))
+    m = MassgisPhotos(photos, index_dir=blocker / "index")
+    m.refresh()
+    assert m.status["coq2025_jp2"] == "ready (2 tiles)"
+    assert m.years() == [2025, 2023]
+    lon, lat = lonlat(X0 + 750, Y0 - 750)
+    assert m.chip(lon, lat, 2025, 120, 64) is not None
+    n = len(calls)
+    m.refresh()  # kept in memory: nothing scanned again
+    assert len(calls) == n == 4  # 3 zips of 2025 (one is the index zip) + 1 of 2023
+
+
 def test_chip_endpoint(photos, tmp_path, monkeypatch):
     for k, v in {
         "EARTHGREP_INDEX_DIR": tmp_path / "index",
