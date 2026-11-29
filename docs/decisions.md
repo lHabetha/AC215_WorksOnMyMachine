@@ -694,31 +694,36 @@ actually deploying on main"). Guide: [`agent/massachusetts-dev.md`](agent/massac
 - **Not done:** search box deploys stay manual (`infra/aws/search/deploy.sh`), because that box also serves app.
 
 
-## D47. Assessor mode: a cheap first look, then a close-up check [decision, 29 Nov 2026 (overnight session; preliminary numbers)]
+## D47. Assessor mode: a cheap first look, then a close-up check [decision, 29 Nov 2026 (overnight session)]
 
 Assessor mode on dev finds property changes between MassGIS's spring 2023 and spring 2025 photos, for Cape Cod's 15 towns.
 Contract: [`assessor/CONTRACT.md`](assessor/CONTRACT.md). Numbers and limits:
-[`EVALUATION.md`](../experiments/ma-assessor/EVALUATION.md). They are from the DEV half with labels that are not final; the
-TEST half is untouched.
-- **Method:** Claude Haiku looks at the whole property and points at possible changes. A close-up check (Claude Opus agents on
-  contact sheets) decides and traces the outline; MassGIS's building outlines drawn from the 2025 photo are extra pointers.
-  Average precision for any change is 0.66, against 0.41-0.53 for one look alone and 0.47 for the best mix of classic
-  and trained models (the rows use slightly different data). "Likely" findings have a precision of 0.99 and a recall of
-  0.46: almost every one is right, but many changes are missed (additions 0.26, decks 0.30).
+[`EVALUATION.md`](../experiments/ma-assessor/EVALUATION.md). The method was set on the DEV half. The TEST half (349 properties,
+all in Barnstable) was scored once, after that.
+- **Method:** Claude Haiku looks at the whole property and points at possible changes. A close-up check (Claude Opus agents
+  on contact sheets, 6,992 so far) decides and traces the outline. MassGIS's building outlines drawn from the 2025 photo are extra
+  pointers.
+- **Why this one:** "likely" findings must be right, because an assessor acts on them. On TEST they have a precision of 0.99 (0.97-1.00)
+  and a recall of 0.48 (0.37-0.59). On DEV, with a precision of at least 95 %, this method finds 53 % of the changes, every
+  other method at most 9 %. **It is not the best at ranking:** its TEST average precision (0.61) is not clearly
+  different from one Sonnet look (0.66), a Sonnet close-up check (0.60) or the best mix of classic and trained models (0.61). The
+  two Sonnet methods find 71 % of the changes, but only 49 % and 63 % of what they flag is right.
 - **Say only what was checked.** "No visible change" needs a first look at every view and a close-up check of every pointer at
-  50+ (right for 94 % on DEV). A property where only building outlines were checked is "spot checked", never "checked",
-  and lists say how much of a town was checked. Possible changes rank lower and are marked, never hidden. Findings under
-  a probability of 0.2 are not listed.
+  50+. It was right for 90 % on TEST (86-93 %), so about 1 in 10 of those properties has a change. A property where
+  only building outlines were checked is "spot checked", never "checked", and lists say how much of a town was checked.
+  Possible changes rank lower and are marked, never hidden. Findings under a probability of 0.2 are not listed.
 - **One offset map for the two flights** instead of an offset per property (shadows fool it). Sizes come from the traced
-  outlines.
+  outlines (TEST: median error 10 %, 78 % within 30 %).
 - **Results are made in advance** and served from a read-only, versioned release (SQLite and photo packs on S3, checked by
   SHA-256). All releases share one photo folder. Nothing is overwritten. Reviews live in Postgres, so they survive a new
   release. The record comparison uses totals and the fiscal year only, and never claims that an item is or is not on
   the record.
 - **dev only:** `dev.env` sets the release, and `app.env` keeps the mode off on app.earthgrep.com until Linus decides.
-- **Rejected:** differencing photos (shadows), the non-LLM methods as the first look (the best mix misses two thirds of the
-  changed views when 10 % are kept), asking the parcel service per request (30-60 s), and MassGIS's `parcel_backup/`
-  folder (internal database backups, not a published product; never opened).
-- **Open:** final labels and the one TEST run, a first look for two thirds of Barnstable and the other 14 towns (the Anthropic
-  workspace is at its usage limit until 1 Dec), a close-up check that can be priced and run unattended, and a check by
-  people who know the properties.
+- **Rejected:** differencing photos (shadows); the non-LLM methods as the first look (on DEV, the best mix missed two
+  thirds of the changed views when 10 % were kept; TEST gave about the same, 32 % kept); asking the parcel service per
+  request (30-60 s); MassGIS's `parcel_backup/` folder (internal database backups, not a published product; never
+  opened).
+- **Open:** a first look for two thirds of Barnstable and the other 14 towns (the Anthropic workspace is at its usage limit until
+  1 Dec); more recall; a close-up check that can be priced and run unattended; and a check by people who know the
+  properties. An untested idea for more recall: use the model mix, whose errors may differ, as extra pointers. It would need new
+  labels, because TEST has been used.

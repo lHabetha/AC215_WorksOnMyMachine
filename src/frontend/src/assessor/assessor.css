@@ -1929,7 +1929,11 @@
 }
 @media print {
   @page {
-    margin: 14mm;
+    margin: 11mm;
+  }
+  /* The app is dark: without this, browsers paint the paper's margins dark too. */
+  html:has(.asr) {
+    color-scheme: light !important;
   }
   html:has(.asr),
   html:has(.asr) body,
@@ -1952,8 +1956,10 @@
   }
   .asr .sheet {
     display: block;
-    font-size: 10.5pt;
-    line-height: 1.4;
+    box-sizing: border-box;
+    padding: 0 1mm; /* keeps the right record column on the paper */
+    font-size: 9.75pt;
+    line-height: 1.32; /* a usual property, with its "check on site" line, fits on one page */
   }
   .asr .sheet-brand {
     font-size: 9pt;
@@ -1965,7 +1971,7 @@
     overflow-wrap: anywhere;
   }
   .asr .sheet h2 {
-    margin-top: 12pt;
+    margin-top: 8pt;
     font-size: 11pt;
     font-weight: 600;
     color: #000;
