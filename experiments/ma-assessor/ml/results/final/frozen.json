@@ -1,0 +1,56 @@
+{
+ "n_dev": 302,
+ "M": {
+  "any": 0.0311,
+  "new_building": 0.8,
+  "outbuilding": 0.8
+ },
+ "A": {
+  "any": 0.5426,
+  "pool": 0.6809,
+  "site_work": 0.9618,
+  "paving": 0.7243,
+  "new_building": 0.9882,
+  "deck": 0.6766,
+  "outbuilding": 0.9251,
+  "demolition": 0.679,
+  "other": 0.6133,
+  "addition": 0.7407,
+  "solar": 0.637
+ },
+ "B": {
+  "any": 0.8218,
+  "demolition": 0.9505,
+  "new_building": 0.9993,
+  "addition": 0.9921,
+  "outbuilding": 0.9943
+ },
+ "D": {
+  "any": 0.0476,
+  "pool": 0.0544
+ },
+ "E": {
+  "any": 0.2688,
+  "pool": 0.6075,
+  "site_work": 0.0524,
+  "paving": 0.2733,
+  "new_building": 0.5752,
+  "deck": 0.0407,
+  "outbuilding": 0.2948,
+  "addition": 0.1475,
+  "solar": 0.6652
+ },
+ "fused": {
+  "any": 0.1888,
+  "pool": 0.24988,
+  "site_work": 0.81543,
+  "paving": 0.26736,
+  "new_building": 0.39443,
+  "deck": 0.0628,
+  "outbuilding": 0.36846,
+  "demolition": 0.06399,
+  "other": 0.19603,
+  "addition": 0.10162,
+  "solar": 0.07863
+ }
+}

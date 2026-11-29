@@ -36,6 +36,14 @@ temporary folders first. The drawn views test the code paths and say nothing abo
 
 Weights go to `$MA_WORK/weights` (default `~/earthgrep-work/ml-work/weights`). They are not in git.
 
+## Final results (29 Nov 2026)
+
+With the final labels, the test half was reported once. The tables are in `results/final/`: `results_dev.md` and
+`results_test.md`. They count views, so they differ a little from the property numbers in
+[`../EVALUATION.md`](../EVALUATION.md). On test, fused has an AP of 61 (51 to 71) for any change and E has 43 (31 to 56).
+Fused keeps 32 % of the changed views at 10 % kept and 74 % at 30 %. The section below is the earlier one and is kept
+for its details.
+
 ## Results on dev (preliminary labels, 29 Nov 2026)
 
 The full tables are in `results/prelim_dev/results_dev.md` and `.json`. CPU times are in `results/timing.json`. Test
