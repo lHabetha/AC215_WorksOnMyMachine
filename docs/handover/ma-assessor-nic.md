@@ -1,6 +1,6 @@
 # Assessor mode: intro and handover for Nic
 
-Written 29 Nov 2026, about 1 PM ET, for Nic and his coding agent. It has three parts: what exists (section 1), how to test
+Written 29 Nov 2026, updated about 1:40 PM ET, for Nic and his coding agent. It has three parts: what exists (section 1), how to test
 it and judge its quality (sections 2 and 3), and how to keep building it (sections 4 to 7). Times are Boston time (ET).
 
 **For the agent:** read this file, `CLAUDE.md` and [`../agent/massachusetts-dev.md`](../agent/massachusetts-dev.md) (Nic's access, the
@@ -23,7 +23,7 @@ mark each result, export a list to CSV and print a property.
 
 1. **Pointers** say where to look. They come from a first look at the whole property by Claude Haiku (about a third
    of Barnstable), from building outlines that MassGIS drew from its 2025 photo (all 15 towns), and from a mix of classic and
-   trained models without an LLM (the rest of Barnstable; the other 14 towns are being added on 29 Nov).
+   trained models without an LLM (the rest of Barnstable is live. Results for the other 14 towns are saved, but not live).
 2. **A close-up check** decides. A Claude Opus agent compares both years up close, answers, and traces the outline. The
    size comes from that outline.
 3. **A calibration** (fitted on labelled properties) turns each answer into a probability. 0.6 or more is "likely",
@@ -35,7 +35,7 @@ mark each result, export a list to CSV and print a property.
 | | |
 |---|---|
 | Live | https://dev.earthgrep.com/assessor (dev only). `infra/aws/app/dev.env` names the release. It is **off on app.earthgrep.com**, and turning it on is Linus's decision |
-| Release `ma-20261129g` | 2,529 likely changes, 378 possible, 7,865 "no visible change", 150,146 not checked, out of 160,918 properties. A newer release with more of the Cape comes next: see [the report](ma-overnight-report.md) |
+| Release `ma-20261129g` | 2,529 likely changes, 378 possible, 7,865 "no visible change", 150,146 not checked, out of 160,918 properties. In the 14 towns outside Barnstable, only new building outlines have been checked, so "pools in Chatham" finds 0. Release h is not built yet (section 6) |
 | "Likely" is right | **99 %** (97 to 100 %) on the TEST half: 349 properties, all in Barnstable |
 | Changes it finds | **only 48 %** (37 to 59 %) on TEST, even where the whole property had a first look. Elsewhere it misses more |
 | "No visible change" is right | 90 % (86 to 93 %): about 1 in 10 of those properties does have a change |
@@ -173,6 +173,29 @@ run the agents, build the release on the server, publish it, and change `dev.env
 server is about $3.23 an hour. On 29 Nov, 2,769 close-up checks took about 6 % of Linus's weekly Claude usage. Agree on the limits
 with Linus first.
 
+### Finish release h (agree with Linus first)
+
+Everything you need is saved. **Nothing is running.** Section 5 of [the report](ma-overnight-report.md) has the numbers.
+
+- **Checks:** the snapshot `work-20261129-1325.tar.gz` has all the checks, p1 to p11. Sets **p9, p10 and p11 are not live yet**.
+- **Model mix:** the results for all 153,681 views are in `research/ma-night/mix-v1/` (`fused_b.jsonl.gz` and `fused_cape.jsonl.gz`).
+- **Code:** start from the branch `feat/assessor-7` (the pool fix: `fused_pointers.py`, `pool_followup.py`,
+  `pool_merge.py`). Merge the newest `main` into it, run the checks, and open a PR. It has none yet.
+
+1. Pointers were picked from 89,312 of the 135,453 views in the other towns. To find the 46,141 that are left, take the views in
+   `fused_cape.jsonl.gz` that are not in the three earlier pulls (`research/ma-night/up/cape-a-*`, `cape-b-*` and
+   `cape-c-*`).
+2. Run `fused_pointers.py` on them with `--min 0.2 --skip $MA_HOME/cand/eval_ids.txt`. Unpack
+   `research/ma-night/final-v1/photos-all.jsonl.gz` for the photo list, and use `cand/done_all4.jsonl` and `cand/p11.jsonl` as the
+   places that are already done. Then run `ops/mix_select.py`. **Use a new id prefix** (c, m, o, x, y and z are taken).
+3. Check them as a new set, p12. Then run `pool_followup.py` on sets p9 to p12, remove pools that are already confirmed with
+   `pool_merge.py`, and check what is left.
+4. Build `ma-<date>h` from `p1` to `p7` and `p9` to `p12`, plus any new pool set (**never `p8`**). **The 700 evaluated properties
+   must be the same as in release g** (`eval/results/product_results.jsonl`), or the published numbers no longer describe the product.
+5. Publish it, change `dev.env` in a PR, check it on dev, and update the numbers in this file and the report. Stop your server.
+
+If time or Claude usage is short, skip steps 1 to 3 and build the release with p9, p10 and p11.
+
 ### Run the first look on more properties (needs the Anthropic API)
 
 This is what gives properties a "No visible change" answer. The workspace reached its usage limit on 29 Nov and gets access again on
@@ -243,8 +266,11 @@ $MA_PY experiments/ma-assessor/candidates.py cand_new.jsonl first_new.jsonl --mi
 - **The model mix is slower on a server than the Mac estimate said:** about 5.9 CPU seconds per view, or about 10 views a second on
   64 vCPU. All of Cape Cod takes about 4 hours.
 - **GitHub Actions has no minutes until 1 Dec,** so its checks show as failed. The local checks count.
-- **On 29 Nov, Linus's session is still working:** it finishes the Cape checks, then builds the next release and updates the
-  report. To avoid double work, ask Linus before you start close-up checks or build a release that day.
+- **Ask Linus before you start close-up checks, servers or a data release.** His session is paused with release h half
+  done (section 6), and two people should not do the same checks.
+- **A check saves one change per place.** When a new pool has a new terrace around it, sometimes only the terrace is saved.
+  Run `pool_followup.py` (branch `feat/assessor-7`) after new checks. The same gap can affect other kinds, and nobody has
+  measured that.
 
 ## 8. A prompt to start your agent with
 

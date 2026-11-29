@@ -42,11 +42,11 @@ Unpack it only into an empty work folder. Otherwise it replaces your own files.
 2. Make candidates: one JSON line each, with a **new id prefix for every set** (`id`, `parcel_id`, `view`, `kind`, `box` in 0 to
    1000 of the view, `first`). `candidates.py`, `outline_pointers.py` and `fused_pointers.py` write this format.
 3. `ops/sheets.sh n1 my_candidates.jsonl` writes the tasks to `$MA_HOME/chk/shards/n1.00.md` and so on. Use a set name
-   that is not taken: `p1` to `p10` are, and the next free one depends on the snapshot.
+   that is not taken: `p1` to `p11` are in the snapshot of 29 Nov, 1:25 PM, so `p12` is free. Check with Linus.
 4. Give each task file to one Claude **Opus** agent ("Read this file and carry out the task in it exactly"). Agents must not see
    labels, scores or each other's answers. One task is about 108 checks, 10 to 20 minutes and 200,000 to 300,000 tokens.
    A stopped task can go on: it keeps its finished rows.
-5. `ops/release.sh ma-20261201nic1 p1,p2,p3,p4,p5,p6,p7,p9,p10,n1` (every set you want, **never `p8`**). It stops if any row
+5. `ops/release.sh ma-20261201nic1 p1,p2,p3,p4,p5,p6,p7,p9,p10,p11,n1` (every set you want, **never `p8`**). It stops if any row
    is missing or broken. Compare its DEV numbers with the last release. DEV changes only if a new set has DEV properties.
 6. `ops/publish.sh ma-20261201nic1`. Then change `EARTHGREP_ASSESSOR_S3` in `infra/aws/app/dev.env` in a PR. To go back, point
    it to the old release: old releases stay in S3.
@@ -59,6 +59,8 @@ These scripts are cleaned-up versions of the ones that built the releases. Teste
 - **Work:** `box.sh` (dry run, start, wait, status, and both refusals: a server already runs, and a server with someone
   else's tag), `ssm.sh` (also with a failing script), `push.sh`, a detached start, and the snapshot with
   `requirements.txt`: it gives exactly the checks and calibration of release `ma-20261129g`.
-- **Still running when this was written:** `box_restore.sh` on a new server. Its start, base files and weights worked.
+- **Full restore:** `box_restore.sh` worked on an empty server in about half an hour: 1,272 and 634 rasters, 269 packs and
+  163,622 photo entries, with no failed download. After that run started, two lines changed: the download region is now set, and
+  the job starts on its own line. The new way to start jobs was tested, but not the whole script again.
 - **Not yet run in this form:** `sheets.sh`, `release.sh`, `publish.sh` and the final step of `box.sh stop`. Check their
   output carefully the first time. `release.sh` only publishes when you set `PUBLISH=1`.
