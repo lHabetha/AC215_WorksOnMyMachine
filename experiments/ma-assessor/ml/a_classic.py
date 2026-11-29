@@ -39,9 +39,16 @@ def feats(img: np.ndarray, blur: float) -> dict[str, np.ndarray]:
     mn = a[..., :3].min(-1)
     lo, hi = np.percentile(v, [2, 98])
     nlo, nhi = np.percentile(a[..., 3], [2, 98])
-    return {"r": a[..., 0] / s, "g": a[..., 1] / s, "b": a[..., 2] / s, "v": v, "sat": (v - mn) / v,
-            "n": (v - lo) / max(hi - lo, 1), "nirn": (a[..., 3] - nlo) / max(nhi - nlo, 1),
-            "ndvi": (a[..., 3] - a[..., 0]) / (a[..., 3] + a[..., 0])}  # fmt: skip
+    return {
+        "r": a[..., 0] / s,
+        "g": a[..., 1] / s,
+        "b": a[..., 2] / s,
+        "v": v,
+        "sat": (v - mn) / v,
+        "n": (v - lo) / max(hi - lo, 1),
+        "nirn": (a[..., 3] - nlo) / max(nhi - nlo, 1),
+        "ndvi": (a[..., 3] - a[..., 0]) / (a[..., 3] + a[..., 0]),
+    }
 
 
 def shadow(f: dict[str, np.ndarray]) -> np.ndarray:
@@ -66,7 +73,7 @@ def sym(a: np.ndarray, b: np.ndarray, rad: int) -> np.ndarray:
 
 def shift(m: np.ndarray, dx: float, dy: float) -> np.ndarray:
     h, w = m.shape
-    return cv2.warpAffine(m.astype(np.uint8), np.float32([[1, 0, dx], [0, 1, dy]]), (w, h)).astype(bool)
+    return cv2.warpAffine(m.astype(np.uint8), np.array([[1, 0, dx], [0, 1, dy]], np.float32), (w, h)).astype(bool)
 
 
 def ring_side(m: np.ndarray, ux: float, uy: float, px: float) -> np.ndarray:
@@ -161,7 +168,7 @@ def detect(v: View, sun: dict[str, dict[str, float]]) -> list[dict[str, Any]]:
             else:
                 kind = "outbuilding" if area < 150 else "new_building"
             extra = 0.5 + 2.5 * new_shadow + 0.6 * (rectness > 0.75)
-        elif built_b and 0.6 < rectness and 15 <= area <= 90 and not grey and nd_b < 0:
+        elif built_b and rectness > 0.6 and 15 <= area <= 90 and not grey and nd_b < 0:
             kind, extra = "pool", 0.3  # covered pool: a uniform rectangle (weak rule)
         elif built_b and brown and on_bld < 0.5 and area >= 7:
             kind, extra = "deck", 0.3
@@ -178,8 +185,19 @@ def detect(v: View, sun: dict[str, dict[str, float]]) -> list[dict[str, Any]]:
             poly = polys[0]
         else:
             poly = box_poly(x, y, x + w_, y + h_)
-        out.append(cand(kind, score, poly, shape, mpp, area_px=area_px, inside=round(inside, 2),
-                        lit=round(lit_share, 2), new_shadow=round(new_shadow, 2)))  # fmt: skip
+        out.append(
+            cand(
+                kind,
+                score,
+                poly,
+                shape,
+                mpp,
+                area_px=area_px,
+                inside=round(inside, 2),
+                lit=round(lit_share, 2),
+                new_shadow=round(new_shadow, 2),
+            )
+        )
     out.sort(key=lambda c: -c["score"])
     return out[:20]
 

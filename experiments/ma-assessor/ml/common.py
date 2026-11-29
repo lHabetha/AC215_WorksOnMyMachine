@@ -26,8 +26,19 @@ import numpy as np
 DATA = Path(os.environ.get("MA_DATA", Path.home() / "earthgrep-work/ma-data"))
 VIEWS = Path(os.environ.get("MA_VIEWS", DATA / "frame/f_nat"))
 WORK = Path(os.environ.get("MA_WORK", Path.home() / "earthgrep-work/ml-work"))  # caches, weights, sheets: not in git
-KINDS = ("new_building", "addition", "outbuilding", "pool", "deck", "solar", "paving", "dock", "demolition",
-         "site_work", "other")  # fmt: skip
+KINDS = (
+    "new_building",
+    "addition",
+    "outbuilding",
+    "pool",
+    "deck",
+    "solar",
+    "paving",
+    "dock",
+    "demolition",
+    "site_work",
+    "other",
+)
 SQFT_PER_M2 = 10.7639
 
 
@@ -61,7 +72,10 @@ def read_pair(v: View, folder: Path = VIEWS) -> tuple[np.ndarray, np.ndarray]:
     """(2023, 2025) as H x W x 4 uint8 RGBN on the same grid."""
     out = []
     for t in ("a", "b"):
-        rgb = cv2.cvtColor(cv2.imread(str(folder / f"{v.key}_{t}.jpg"), cv2.IMREAD_COLOR), cv2.COLOR_BGR2RGB)
+        bgr = cv2.imread(str(folder / f"{v.key}_{t}.jpg"), cv2.IMREAD_COLOR)
+        if bgr is None:
+            raise FileNotFoundError(folder / f"{v.key}_{t}.jpg")
+        rgb = bgr[..., ::-1]
         nir = cv2.imread(str(folder / f"{v.key}_{t}n.png"), cv2.IMREAD_GRAYSCALE)
         if nir is None or nir.shape != rgb.shape[:2]:
             nir = np.zeros(rgb.shape[:2], np.uint8)
@@ -89,19 +103,19 @@ def _structures() -> Any:
 
 
 def outlines(v: View, shape: tuple[int, int]) -> list[tuple[np.ndarray, int]]:
-    """MassGIS building outlines that touch the view: (pixel polygon N x 2 float, year of the photo it was drawn from)."""
+    """MassGIS building outlines that touch the view: (N x 2 pixel polygon, year of the photo it was drawn from)."""
     from shapely.geometry import box
 
     s = _structures()
-    l, b, r, t = v.bounds
-    hit = s.iloc[s.sindex.query(box(l, b, r, t), predicate="intersects")]
-    kx, ky = shape[1] / (r - l), shape[0] / (t - b)
+    west, b, r, t = v.bounds
+    hit = s.iloc[s.sindex.query(box(west, b, r, t), predicate="intersects")]
+    kx, ky = shape[1] / (r - west), shape[0] / (t - b)
     out = []
     for geom, year in zip(hit.geometry, hit["year"], strict=True):
         for poly in getattr(geom, "geoms", [geom]):
             if poly.geom_type == "Polygon":
                 xy = np.array(poly.exterior.coords)[:, :2]
-                out.append((np.stack([(xy[:, 0] - l) * kx, (t - xy[:, 1]) * ky], 1), int(year)))
+                out.append((np.stack([(xy[:, 0] - west) * kx, (t - xy[:, 1]) * ky], 1), int(year)))
     return out
 
 
@@ -130,12 +144,24 @@ def box_poly(x0: float, y0: float, x1: float, y1: float) -> np.ndarray:
     return np.array([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], np.float64)
 
 
-def cand(kind: str, score: float, poly_px: np.ndarray, shape: tuple[int, int], m_per_px: float,
-         area_px: float | None = None, **extra: Any) -> dict[str, Any]:  # fmt: skip
+def cand(
+    kind: str,
+    score: float,
+    poly_px: np.ndarray,
+    shape: tuple[int, int],
+    m_per_px: float,
+    area_px: float | None = None,
+    **extra: Any,
+) -> dict[str, Any]:
     """One candidate in the output format; area from the mask when given, else from the polygon."""
     a = float(area_px) if area_px is not None else float(cv2.contourArea(poly_px.astype(np.float32)))
-    return {"kind": kind if kind in KINDS else "other", "score": round(float(np.clip(score, 0, 1)), 4),
-            "poly": to_k(poly_px, shape), "area_m2": round(a * m_per_px**2, 1), **extra}  # fmt: skip
+    return {
+        "kind": kind if kind in KINDS else "other",
+        "score": round(float(np.clip(score, 0, 1)), 4),
+        "poly": to_k(poly_px, shape),
+        "area_m2": round(a * m_per_px**2, 1),
+        **extra,
+    }
 
 
 def write_jsonl(path: Path, rows: Iterator[dict[str, Any]] | list[dict[str, Any]]) -> int:

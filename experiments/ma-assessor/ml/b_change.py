@@ -2,7 +2,7 @@
 
 Roofs lean differently in the two flights, so a building moves by up to ~2 m as a whole. Each building object is
 therefore matched to the other flight's map after the best local shift (within 2.1 m, chosen by overlap), and only
-then compared, with a small 0.3 m tolerance. What is left:
+then compared, with a small 0.3 m tolerance and a lower threshold (0.3) for "was already there". What is left:
 - grown part of a building that also stood in 2023 -> `addition`
 - a building with no counterpart in 2023 -> `new_building` (no main building on the lot before, or >= 120 m2) or
   `outbuilding`
@@ -33,13 +33,13 @@ def sig(x: float) -> float:
     return float(1 / (1 + np.exp(-x)))
 
 
-def clean(p: np.ndarray) -> np.ndarray:
-    m = (p > 0.5).astype(np.uint8)
+def clean(p: np.ndarray, thr: float = 0.5) -> np.ndarray:
+    m = (p > thr).astype(np.uint8)
     m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
     n, lab, st, _ = cv2.connectedComponentsWithStats(m)
     keep = np.zeros(n, bool)
     keep[1:] = st[1:, 4] * RES**2 >= MIN_M2
-    return keep[lab]
+    return keep[np.asarray(lab, np.int64)]
 
 
 def best_shift(obj: np.ndarray, other: np.ndarray, box: tuple[int, int, int, int]) -> tuple[int, int, float]:
@@ -88,9 +88,17 @@ def compare(p_from: np.ndarray, p_to: np.ndarray, m_from: np.ndarray, m_to: np.n
             if st2[j, 4] * RES**2 < MIN_M2:
                 continue
             part = lab2 == j
-            out.append({"mask": part, "obj_m2": m2, "obj_frac_new": frac, "iou": iou,
-                        "p_to": float(p_to[part].mean()), "p_from": float(pf_sh[part].mean()),
-                        "whole": frac > 0.7})  # fmt: skip
+            out.append(
+                {
+                    "mask": part,
+                    "obj_m2": m2,
+                    "obj_frac_new": frac,
+                    "iou": iou,
+                    "p_to": float(p_to[part].mean()),
+                    "p_from": float(pf_sh[part].mean()),
+                    "whole": frac > 0.7,
+                }
+            )
     return out
 
 
@@ -100,25 +108,36 @@ def detect(v: View) -> tuple[list[dict[str, Any]], dict[str, float]]:
     shape = pa.shape
     par = parcel_mask(v, shape)
     ma, mb = clean(pa), clean(pb)
+    la, lb = clean(pa, 0.3), clean(pb, 0.3)  # "was it there before?" is asked with a lower threshold
     # a main building on the lot in 2023: a 2023 object >= 60 m2 mostly inside the parcel
     n, lab, st, _ = cv2.connectedComponentsWithStats(ma.astype(np.uint8))
     main_before = any(st[i, 4] * RES**2 >= 60 and par[lab == i].mean() > 0.5 for i in range(1, n))
     out = []
-    for c in compare(pa, pb, ma, mb):  # in 2025, not in 2023
+    for c in compare(pa, pb, la, mb):  # in 2025, not in 2023
         m2 = float(c["mask"].sum() * RES**2)
         inside = float(par[c["mask"]].mean())
         if c["whole"]:
             kind = "new_building" if (not main_before and c["obj_m2"] >= 60) or c["obj_m2"] >= 120 else "outbuilding"
         else:
             kind = "addition"
-        s = sig(1.1 * np.log(m2 / 8) + 5 * (c["p_to"] - c["p_from"]) + 2.0 * (inside - 0.5) - 2.2
-                + (0.8 if c["whole"] else 0.0))  # fmt: skip
+        s = sig(
+            1.1 * np.log(m2 / 8)
+            + 5 * (c["p_to"] - c["p_from"])
+            + 2.0 * (inside - 0.5)
+            - 2.2
+            + (0.8 if c["whole"] else 0.0)
+        )
         out.append((kind, s, c["mask"], inside))
-    for c in compare(pb, pa, mb, ma):  # in 2023, not in 2025
+    for c in compare(pb, pa, lb, ma):  # in 2023, not in 2025
         m2 = float(c["mask"].sum() * RES**2)
         inside = float(par[c["mask"]].mean())
-        s = sig(1.1 * np.log(m2 / 10) + 5 * (c["p_to"] - c["p_from"]) + 2.0 * (inside - 0.5) - 2.6
-                + (1.0 if c["whole"] else 0.0))  # fmt: skip
+        s = sig(
+            1.1 * np.log(m2 / 10)
+            + 5 * (c["p_to"] - c["p_from"])
+            + 2.0 * (inside - 0.5)
+            - 2.6
+            + (1.0 if c["whole"] else 0.0)
+        )
         out.append(("demolition", s, c["mask"], inside))
     cands = []
     for kind, s, m, inside in out:

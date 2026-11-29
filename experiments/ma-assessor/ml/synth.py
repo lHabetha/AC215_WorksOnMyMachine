@@ -34,13 +34,15 @@ def _blend(dst: np.ndarray, src: np.ndarray, alpha: np.ndarray) -> None:
     dst[:] = np.clip(dst * (1 - alpha[..., None]) + src * alpha[..., None], 0, 255)
 
 
-def _shadow(img: np.ndarray, m: np.ndarray, sun: dict[str, float], length_px: float, rng: np.random.Generator) -> np.ndarray:
+def _shadow(
+    img: np.ndarray, m: np.ndarray, sun: dict[str, float], length_px: float, rng: np.random.Generator
+) -> np.ndarray:
     """Darken the ground the object's shadow falls on. Returns the shadow mask."""
     h, w = m.shape
     sh = np.zeros_like(m, np.uint8)
     for k in np.linspace(0.2, 1.0, 6):
-        M = np.float32([[1, 0, sun["ux"] * length_px * k], [0, 1, sun["uy"] * length_px * k]])
-        sh |= cv2.warpAffine(m.astype(np.uint8), M, (w, h))
+        M = np.array([[1, 0, sun["ux"] * length_px * k], [0, 1, sun["uy"] * length_px * k]], np.float32)
+        sh |= np.asarray(cv2.warpAffine(m.astype(np.uint8), M, (w, h)), np.uint8)
     sh = sh.astype(bool) & ~m.astype(bool)
     f = rng.uniform(0.35, 0.6)
     a = _feather(sh, 1.2) * (1 - f)
@@ -73,11 +75,16 @@ def _texture(kind: str, shape: tuple[int, int], rng: np.random.Generator, mpp: f
         t = np.array([v, v * 0.96, v * 0.88, v * 0.85])[None, None, :] + (14 * noise)[..., None]
     else:  # sand / soil
         v = rng.uniform(140, 210)
-        t = np.array([v, v * 0.88, v * 0.7, v * 0.85])[None, None, :] + (10 * cv2.GaussianBlur(noise, (0, 0), 3))[..., None]
+        t = (
+            np.array([v, v * 0.88, v * 0.7, v * 0.85])[None, None, :]
+            + (10 * cv2.GaussianBlur(noise, (0, 0), 3))[..., None]
+        )
     return np.clip(t, 0, 255).astype(np.float32)
 
 
-def _shape_mask(shape: tuple[int, int], cx: float, cy: float, w_px: float, h_px: float, ang: float, kind: str) -> np.ndarray:
+def _shape_mask(
+    shape: tuple[int, int], cx: float, cy: float, w_px: float, h_px: float, ang: float, kind: str
+) -> np.ndarray:
     m = np.zeros(shape, np.uint8)
     if kind == "kidney":
         for dx, s in ((-0.25, 0.55), (0.25, 0.45)):
@@ -87,11 +94,15 @@ def _shape_mask(shape: tuple[int, int], cx: float, cy: float, w_px: float, h_px:
         box = cv2.boxPoints(((cx, cy), (w_px, h_px), np.degrees(ang)))
         cv2.fillPoly(m, [np.round(box).astype(np.int32)], 1)
         if kind == "rounded":
-            m = cv2.morphologyEx(m, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (int(h_px / 3) | 1,) * 2))
+            m = cv2.morphologyEx(
+                m, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (int(h_px / 3) | 1,) * 2)
+            )
     return m.astype(bool)
 
 
-def _free_spot(free: np.ndarray, size: int, rng: np.random.Generator, near: np.ndarray | None = None) -> tuple[int, int] | None:
+def _free_spot(
+    free: np.ndarray, size: int, rng: np.random.Generator, near: np.ndarray | None = None
+) -> tuple[int, int] | None:
     """A centre where a size x size square lies in free ground (and touches `near` when given)."""
     k = np.ones((size | 1, size | 1), np.uint8)
     ok = cv2.erode(free.astype(np.uint8), k).astype(bool)
@@ -138,8 +149,9 @@ class Donors:
         return np.rot90(crop, k).copy(), np.rot90(m, k).copy()
 
 
-def make(v: View, donors: Donors, sun: dict[str, dict[str, float]], rng: np.random.Generator,
-         p_clean: float = 0.3) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:  # fmt: skip
+def make(
+    v: View, donors: Donors | None, sun: dict[str, dict[str, float]], rng: np.random.Generator, p_clean: float = 0.3
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """(2023 RGBN float, 2025 RGBN float, class map for 'new in 2025' semantics, parcel mask)."""
     a, b = (x.astype(np.float32) for x in read_pair(v))
     shape = a.shape[:2]
@@ -155,17 +167,27 @@ def make(v: View, donors: Donors, sun: dict[str, dict[str, float]], rng: np.rand
     free = par & ~cv2.dilate(bld.astype(np.uint8), np.ones((15, 15), np.uint8)).astype(bool)
     for _ in range(int(rng.integers(1, 3))):
         kind = rng.choice(["building", "pool", "flat", "gone", "site"], p=[0.34, 0.22, 0.22, 0.14, 0.08])
-        _paste(kind, a, b, lab, free, bld, donors, sun, rng, mpp)
+        paste(kind, a, b, lab, free, bld, donors, sun, rng, mpp)
     return a, b, lab, par
 
 
-def _paste(kind: str, a: np.ndarray, b: np.ndarray, lab: np.ndarray, free: np.ndarray, bld: np.ndarray,
-           donors: Donors, sun: dict[str, dict[str, float]], rng: np.random.Generator, mpp: float) -> None:  # fmt: skip
+def paste(
+    kind: str,
+    a: np.ndarray,
+    b: np.ndarray,
+    lab: np.ndarray,
+    free: np.ndarray,
+    bld: np.ndarray,
+    donors: Donors | None,
+    sun: dict[str, dict[str, float]],
+    rng: np.random.Generator,
+    mpp: float,
+) -> None:
     shape = lab.shape
     tgt, t = (a, "a") if kind == "gone" else (b, "b")
     cls = CLASSES.index(kind)
     if kind in ("building", "gone"):
-        if not donors.items[t]:
+        if donors is None or not donors.items[t]:
             return
         crop, m = donors.pick(t, rng)
         h, w = m.shape
@@ -201,7 +223,9 @@ def _paste(kind: str, a: np.ndarray, b: np.ndarray, lab: np.ndarray, free: np.nd
         shape_k = rng.choice(["rect", "rounded", "kidney"], p=[0.55, 0.25, 0.2])
         surround = rng.random() < 0.6
         if surround:
-            sm = _shape_mask(shape, c[0], c[1], L + rng.uniform(1.5, 4) / mpp, W + rng.uniform(1.5, 4) / mpp, ang, "rect")
+            sm = _shape_mask(
+                shape, c[0], c[1], L + rng.uniform(1.5, 4) / mpp, W + rng.uniform(1.5, 4) / mpp, ang, "rect"
+            )
             _blend(b, _texture("pavers" if rng.random() < 0.6 else "gravel", shape, rng, mpp), _feather(sm, 0.7))
             lab[sm] = CLASSES.index("flat")
         cop = _shape_mask(shape, c[0], c[1], L + 0.8 / mpp, W + 0.8 / mpp, ang, shape_k)
@@ -243,8 +267,10 @@ def _paste(kind: str, a: np.ndarray, b: np.ndarray, lab: np.ndarray, free: np.nd
         if c is None:
             return
         m = np.zeros(shape, np.uint8)
-        pts = [(c[0] + r * rng.uniform(0.6, 1.2) * np.cos(t2), c[1] + r * rng.uniform(0.6, 1.2) * np.sin(t2))
-               for t2 in np.linspace(0, 2 * np.pi, 9)[:-1]]  # fmt: skip
+        pts = [
+            (c[0] + r * rng.uniform(0.6, 1.2) * np.cos(t2), c[1] + r * rng.uniform(0.6, 1.2) * np.sin(t2))
+            for t2 in np.linspace(0, 2 * np.pi, 9)[:-1]
+        ]
         cv2.fillPoly(m, [np.round(np.array(pts)).astype(np.int32)], 1)
         m = m.astype(bool) & ~bld
         _blend(b, _texture("sand", shape, rng, mpp), _feather(m, 2.0))

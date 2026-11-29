@@ -44,7 +44,8 @@ def estimate(n: int = 300) -> dict[str, dict[str, float]]:
         md = cv2.dilate(m, np.ones((9, 9), np.uint8))
         da, db = 1 - brightness(a), 1 - brightness(b)
         for i, (dx, dy) in enumerate(offs):
-            sh = cv2.warpAffine(m, np.float32([[1, 0, dx], [0, 1, dy]]), (w, h)) & (1 - md)
+            moved = cv2.warpAffine(m, np.array([[1, 0, dx], [0, 1, dy]], np.float32), (w, h))
+            sh = np.asarray(moved, np.uint8) & (1 - md)
             k = sh.astype(bool)
             if k.sum() < 50:
                 continue

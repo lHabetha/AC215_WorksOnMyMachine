@@ -2,6 +2,8 @@
 
     python evaluate.py tune  <labels.jsonl> <frozen.json> A=out/a.jsonl B=out/b.jsonl ...   # dev only: thresholds
     python evaluate.py test  <labels.jsonl> <frozen.json> <results.json> A=... B=...        # test, once, frozen
+    python evaluate.py devreport ...                                         # the same report on dev
+    python evaluate.py md   <results.json> <results.md>
 
 Definitions (all weighted with the label `weight`, so they estimate the 4,000-parcel random frame):
 - A view is a positive when its verdict is `change` (at least one `sure` entry). `unclear` views are left out of the
@@ -74,25 +76,32 @@ def truth(rows: list[dict], kind: str | None) -> np.ndarray:
     return np.array([any(c.get("sure") and c["kind"] == kind for c in r.get("changes", [])) for r in rows])
 
 
+def ranked(y: np.ndarray, s: np.ndarray, w: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Cumulative (positive weight, total weight) down the ranking. Equal scores form ONE step (no lucky file order)."""
+    _, g = np.unique(-s, return_inverse=True)
+    return np.cumsum(np.bincount(g, w * y)), np.cumsum(np.bincount(g, w))
+
+
 def wap(y: np.ndarray, s: np.ndarray, w: np.ndarray) -> float:
-    """Weighted average precision (step interpolation over the ranking)."""
+    """Weighted average precision; views with equal scores count as one step."""
     if w[y].sum() == 0:
         return float("nan")
-    o = np.argsort(-s, kind="stable")
-    y, w = y[o], w[o]
-    tp = np.cumsum(w * y)
-    fp = np.cumsum(w * ~y)
-    prec = tp / np.maximum(tp + fp, 1e-12)
-    return float((prec * (w * y)).sum() / (w * y).sum())
+    tp, tot = ranked(y, s, w)
+    return float((tp / tot * np.diff(tp, prepend=0.0)).sum() / tp[-1])
 
 
 def prf(y: np.ndarray, s: np.ndarray, w: np.ndarray, thr: float) -> dict[str, float]:
     p = s >= thr
     tp, fp, fn, tn = (w * (p & y)).sum(), (w * (p & ~y)).sum(), (w * (~p & y)).sum(), (w * (~p & ~y)).sum()
     nan = float("nan")
-    return {"precision": tp / (tp + fp) if tp + fp else nan, "recall": tp / (tp + fn) if tp + fn else nan,
-            "f1": 2 * tp / (2 * tp + fp + fn) if tp else 0.0, "none_right": tn / (tn + fn) if tn + fn else nan,
-            "specificity": tn / (tn + fp) if tn + fp else nan, "flagged_share": (tp + fp) / w.sum()}  # fmt: skip
+    return {
+        "precision": tp / (tp + fp) if tp + fp else nan,
+        "recall": tp / (tp + fn) if tp + fn else nan,
+        "f1": 2 * tp / (2 * tp + fp + fn) if tp else 0.0,
+        "none_right": tn / (tn + fn) if tn + fn else nan,
+        "specificity": tn / (tn + fp) if tn + fp else nan,
+        "flagged_share": (tp + fp) / w.sum(),
+    }
 
 
 def best_thr(y: np.ndarray, s: np.ndarray, w: np.ndarray) -> float:
@@ -104,10 +113,11 @@ def best_thr(y: np.ndarray, s: np.ndarray, w: np.ndarray) -> float:
 
 
 def keep_recall(y: np.ndarray, s: np.ndarray, w: np.ndarray, share: float) -> float:
-    o = np.argsort(-s, kind="stable")
-    cw = np.cumsum(w[o]) / w.sum()
-    k = o[: int(np.searchsorted(cw, share) + 1)]
-    return float((w[k] * y[k]).sum() / max((w * y).sum(), 1e-12))
+    """Recall when the top `share` (by weight) is kept; a group of equal scores is kept in part, at random."""
+    tp, tot = ranked(y, s, w)
+    if tp[-1] == 0:
+        return float("nan")
+    return float(np.interp(share * tot[-1], np.append(0.0, tot), np.append(0.0, tp)) / tp[-1])
 
 
 def located(rows: list[dict], out: dict[str, dict], thr: float, mpk: dict[str, float]) -> tuple[np.ndarray, np.ndarray]:
@@ -151,7 +161,7 @@ def sizes(rows: list[dict], out: dict[str, dict], mpk: dict[str, float]) -> tupl
     return np.array(ratio), np.array(wt)
 
 
-def boot(fn: Callable[[np.ndarray], float], n: int) -> list[float]:
+def boot(fn: Callable[[np.ndarray], float], n: int) -> list[float | None]:
     """90 % percentile interval of fn over view resamples (fn gets an index array)."""
     vals = [fn(RNG.integers(0, n, n)) for _ in range(B)]
     vals = [v for v in vals if v == v]
@@ -187,21 +197,27 @@ def report(labels: str, frozen: str, result: str, outs: dict[str, str], split: s
     rows = [r for r in allv if r["verdict"] != "unclear"]
     w = np.array([r.get("weight", 1.0) for r in rows])
     n = len(rows)
-    rep: dict[str, Any] = {"split": split, "views": len(allv), "unclear": len(allv) - n,
-                           "positives": int(truth(rows, None).sum()), "methods": {}}  # fmt: skip
+    rep: dict[str, Any] = {
+        "split": split,
+        "views": len(allv),
+        "unclear": len(allv) - n,
+        "positives": int(truth(rows, None).sum()),
+        "methods": {},
+    }
     for name, out in res.items():
         m: dict[str, Any] = {}
         y, s, thr = truth(rows, None), view_scores(rows, out, None), fr[name]["any"]
         a = prf(y, s, w, thr)
         m["any"] = {k: r4(v) for k, v in a.items()} | {"threshold": thr, "ap": r4(wap(y, s, w))}
         for k in ("precision", "recall", "none_right"):
-            m["any"][f"{k}_ci"] = boot(lambda i, k=k: prf(y[i], s[i], w[i], thr)[k], n)
-        m["any"]["ap_ci"] = boot(lambda i: wap(y[i], s[i], w[i]), n)
+            m["any"][f"{k}_ci"] = boot(lambda i, k=k, y=y, s=s, thr=thr: prf(y[i], s[i], w[i], thr)[k], n)
+        m["any"]["ap_ci"] = boot(lambda i, y=y, s=s: wap(y[i], s[i], w[i]), n)
         m["prefilter"] = {}
         for sh in (0.3, 0.5, 0.7):
             m["prefilter"][f"keep_{int(sh * 100)}"] = {
                 "recall": r4(keep_recall(y, s, w, sh)),
-                "ci": boot(lambda i, sh=sh: keep_recall(y[i], s[i], w[i], sh), n)}  # fmt: skip
+                "ci": boot(lambda i, sh=sh, y=y, s=s: keep_recall(y[i], s[i], w[i], sh), n),
+            }
         hit, hw = located(rows, out, thr, mpk)
         m["located_recall"] = r4((hit * hw).sum() / hw.sum()) if len(hw) else None
         m["kinds"] = {}
@@ -213,16 +229,25 @@ def report(labels: str, frozen: str, result: str, outs: dict[str, str], split: s
                 continue
             sk, tk = view_scores(rows, out, k), fr[name].get(k, 1.01)
             q = prf(yk, sk, w, tk)
-            m["kinds"][k] = {"attempted": True, "positives": int(yk.sum()), "threshold": tk,
-                             "precision": r4(q["precision"]), "recall": r4(q["recall"]), "ap": r4(wap(yk, sk, w)),
-                             "precision_ci": boot(lambda i, yk=yk, sk=sk, tk=tk: prf(yk[i], sk[i], w[i], tk)["precision"], n),
-                             "recall_ci": boot(lambda i, yk=yk, sk=sk, tk=tk: prf(yk[i], sk[i], w[i], tk)["recall"], n)}  # fmt: skip
+            m["kinds"][k] = {
+                "attempted": True,
+                "positives": int(yk.sum()),
+                "threshold": tk,
+                "precision": r4(q["precision"]),
+                "recall": r4(q["recall"]),
+                "ap": r4(wap(yk, sk, w)),
+                "precision_ci": boot(lambda i, yk=yk, sk=sk, tk=tk: prf(yk[i], sk[i], w[i], tk)["precision"], n),
+                "recall_ci": boot(lambda i, yk=yk, sk=sk, tk=tk: prf(yk[i], sk[i], w[i], tk)["recall"], n),
+            }
         ratio, rw = sizes(rows, out, mpk)
         if len(ratio):
             err = np.abs(ratio - 1)
-            m["size"] = {"n": len(ratio), "median_abs_rel_error": r4(wmedian(err, rw)),
-                         "median_ratio": r4(wmedian(ratio, rw)),
-                         "median_abs_rel_error_ci": boot(lambda i: wmedian(err[i], rw[i]), len(ratio))}  # fmt: skip
+            m["size"] = {
+                "n": len(ratio),
+                "median_abs_rel_error": r4(wmedian(err, rw)),
+                "median_ratio": r4(wmedian(ratio, rw)),
+                "median_abs_rel_error_ci": boot(lambda i, err=err, rw=rw: wmedian(err[i], rw[i]), len(ratio)),
+            }
         rep["methods"][name] = m
     Path(result).write_text(json.dumps(rep, indent=1))
     print(json.dumps({k: v["any"] for k, v in rep["methods"].items()}, indent=1))
@@ -236,7 +261,80 @@ def wmedian(x: np.ndarray, w: np.ndarray) -> float:
     return float(x[o][np.searchsorted(c, c[-1] / 2)])
 
 
+def pct(x: float | None) -> str:
+    return "-" if x is None else f"{100 * x:.0f}"
+
+
+def ci(x: float | None, c: list[float | None]) -> str:
+    return pct(x) if x is None or c[0] is None else f"{pct(x)} ({pct(c[0])} to {pct(c[1])})"
+
+
+def markdown(result: str, out: str) -> None:
+    """Results JSON -> Markdown tables. All numbers in percent, with 90 % intervals."""
+    rep = json.loads(Path(result).read_text())
+    ms = rep["methods"]
+    t = [
+        f"Split `{rep['split']}`: {rep['views']} views, {rep['unclear']} unclear (left out), {rep['positives']} with a "
+        "change. Weighted to the 4,000-parcel random frame. Percent, with 90 % bootstrap intervals.",
+        "",
+        "## Any change",
+        "",
+        "| Method | Average precision | Precision | Recall | 'No change' right | Flagged | Located recall |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for n, m in ms.items():
+        a = m["any"]
+        t.append(
+            f"| {n} | {ci(a['ap'], a['ap_ci'])} | {ci(a['precision'], a['precision_ci'])} | "
+            f"{ci(a['recall'], a['recall_ci'])} | {ci(a['none_right'], a['none_right_ci'])} | "
+            f"{pct(a['flagged_share'])} | {pct(m['located_recall'])} |"
+        )
+    t += [
+        "",
+        "## Prefilter: recall of changed views when this share of views is kept",
+        "",
+        "| Method | keep 30 % | keep 50 % | keep 70 % |",
+        "|---|---|---|---|",
+    ]
+    for n, m in ms.items():
+        t.append(f"| {n} | " + " | ".join(ci(x["recall"], x["ci"]) for x in m["prefilter"].values()) + " |")
+    t += [
+        "",
+        "## Per kind: precision / recall / average precision (number of positive views)",
+        "",
+        "| Method | " + " | ".join(KINDS) + " |",
+        "|---" * (len(KINDS) + 1) + "|",
+    ]
+    for n, m in ms.items():
+        cells = []
+        for k in KINDS:
+            q = m["kinds"][k]
+            cells.append(
+                f"{pct(q['precision'])} / {pct(q['recall'])} / {pct(q['ap'])} ({q['positives']})"
+                if q["attempted"]
+                else f"not attempted ({q['positives']})"
+            )
+        t.append(f"| {n} | " + " | ".join(cells) + " |")
+    t += [
+        "",
+        "## Size of a located change (detector area against the labelled outline)",
+        "",
+        "| Method | Sizes compared | Median error | Median ratio |",
+        "|---|---|---|---|",
+    ]
+    for n, m in ms.items():
+        if "size" in m:
+            z = m["size"]
+            t.append(
+                f"| {n} | {z['n']} | {ci(z['median_abs_rel_error'], z['median_abs_rel_error_ci'])} | "
+                f"{z['median_ratio']:.2f} |"
+            )
+    Path(out).write_text("\n".join(t) + "\n")
+
+
 def main() -> None:
+    if sys.argv[1] == "md":
+        return markdown(sys.argv[2], sys.argv[3])
     mode, labels, frozen, *rest = sys.argv[1:]
     if mode == "tune":
         tune(labels, frozen, dict(a.split("=", 1) for a in rest))
