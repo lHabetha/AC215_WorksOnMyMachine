@@ -45,7 +45,7 @@ def estimate(n: int = 300) -> dict[str, dict[str, float]]:
         da, db = 1 - brightness(a), 1 - brightness(b)
         for i, (dx, dy) in enumerate(offs):
             moved = cv2.warpAffine(m, np.array([[1, 0, dx], [0, 1, dy]], np.float32), (w, h))
-            sh = np.asarray(moved, np.uint8) & (1 - md)
+            sh = np.minimum(np.asarray(moved, np.uint8), np.asarray(1 - md, np.uint8))
             k = sh.astype(bool)
             if k.sum() < 50:
                 continue
