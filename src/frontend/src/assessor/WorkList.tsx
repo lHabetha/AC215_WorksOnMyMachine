@@ -4,14 +4,7 @@
 // (HomePanel): the towns and kinds of change as ways in, built from /meta.
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import {
-  csvUrl,
-  NO_FILTERS,
-  type Card,
-  type Filters,
-  type Meta,
-  type Sort,
-} from "./api";
+import { csvUrl, NO_FILTERS, type Card, type Filters, type Meta, type Sort } from "./api";
 import { cropStyle, thumbCrop } from "./compare/view";
 import { filtersQuery, listPath, propertyPath, type ListQuery } from "./route";
 import type { ListState, Problem } from "./useData";
@@ -108,16 +101,7 @@ interface ListProps {
   onHover: (id: string | null) => void;
 }
 
-export default function WorkList({
-  list,
-  query,
-  meta,
-  years,
-  selected,
-  hovered,
-  onFilters,
-  onHover,
-}: ListProps) {
+export default function WorkList({ list, query, meta, years, selected, hovered, onFilters, onHover }: ListProps) {
   const filters = list.filters ?? (query.kind === "filters" ? query.filters : NO_FILTERS);
   const title = query.kind === "question" ? (list.words ?? query.q) : describe(filters, meta);
   const scroller = useRef<HTMLDivElement>(null);

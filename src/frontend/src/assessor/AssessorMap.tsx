@@ -20,7 +20,12 @@ const TILES = {
 // Background only: USDA/USGS The National Map orthoimagery, public domain. Never used to find changes.
 const BASE = "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}";
 const MAX_BOUNDS: [number, number, number, number] = [-75.5, 40.2, -68, 44];
-const FADE_IN = ["interpolate", ["linear"], ["zoom"], 11, 0, 12.5, 1] as ["interpolate", ["linear"], ["zoom"], ...number[]];
+const FADE_IN = ["interpolate", ["linear"], ["zoom"], 11, 0, 12.5, 1] as [
+  "interpolate",
+  ["linear"],
+  ["zoom"],
+  ...number[],
+];
 const CAPE_COD: LngLatBoundsLike = CAPE_COD_BOUNDS;
 // A box over the whole map with Cape Cod cut out of it: the dimmed area outside.
 const OUTSIDE = {
@@ -126,7 +131,10 @@ export default function AssessorMap(props: Props) {
               id: "outside",
               type: "fill",
               source: "outside",
-              paint: { "fill-color": "#10161c", "fill-opacity": ["interpolate", ["linear"], ["zoom"], 8, 0.74, 14, 0.5] },
+              paint: {
+                "fill-color": "#10161c",
+                "fill-opacity": ["interpolate", ["linear"], ["zoom"], 8, 0.74, 14, 0.5],
+              },
             },
             {
               id: "cape-line",

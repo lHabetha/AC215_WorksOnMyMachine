@@ -58,8 +58,7 @@ export function verdict(c: Pick<Card, "status" | "summary">): string {
   const t = tone(c.status);
   const said = (c.summary ?? "").trim();
   if (t === "none") return said || "No visible change.";
-  if (t === "unchecked")
-    return said && !NO_CHANGE.test(said) ? said : "Not checked. The two photos could not be compared here.";
+  if (t === "unchecked") return said && !NO_CHANGE.test(said) ? said : "Not checked yet.";
   return said && !NO_CHANGE.test(said)
     ? said
     : t === "unsure"

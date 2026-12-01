@@ -4,16 +4,7 @@
 import type { Meta, Property } from "./api";
 import { ringPath } from "./compare/view";
 import { FindingText, RecordTable } from "./PropertyPanel";
-import {
-  ATTRIBUTION,
-  checkedHow,
-  lotSize,
-  place,
-  STATUS_WORD,
-  sureness,
-  tone,
-  verdict,
-} from "./words";
+import { ATTRIBUTION, checkedHow, lotSize, place, STATUS_WORD, sureness, tone, verdict } from "./words";
 
 interface Props {
   p: Property;

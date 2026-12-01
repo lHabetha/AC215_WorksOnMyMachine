@@ -124,6 +124,25 @@ export function assessorHandlers(guard: Guard): HttpHandler[] {
         return HttpResponse.json({ ...s.property, review: reviews()[s.property.id] ?? null });
       }),
     ),
+    http.post(
+      `${BASE}/properties/:id/ai-check`,
+      api(async ({ params }) => {
+        const s = world(size()).byId.get(String(params.id));
+        if (!s) return fail(404, "not_found", "No such property.");
+        await delay(1500);
+        return HttpResponse.json({
+          verdict: "change",
+          summary: "A new in-ground pool behind the house and a larger patio. (Mock answer: no AI was asked.)",
+          changes: [
+            { kind: "pool", label: "Pool", what: "in-ground pool behind the house", sure: true, view: 0 },
+            { kind: "deck", label: "Deck, porch or patio", what: "patio grew toward the pool", sure: false, view: 0 },
+          ],
+          model: "mock",
+          at: new Date().toISOString(),
+          views: 1,
+        });
+      }),
+    ),
     http.put(
       `${BASE}/properties/:id/review`,
       api(async ({ params, request }) => {

@@ -1,6 +1,7 @@
 // Everything about one property beside its photos: the address, the one or two sentences about what changed, how
 // sure the tool is, each finding with a "Look here" button, and what the town's record says (with the record's
 // year). A value the record does not have is left out or shown as a dash, never guessed.
+import AiCheckBox from "./AiCheckBox";
 import type { Finding, Meta, Property } from "./api";
 import {
   checkedHow,
@@ -190,6 +191,10 @@ export default function PropertyPanel({ p, meta, view, active, onActive, onLook,
             })}
           </ol>
         </section>
+      )}
+
+      {(p.views?.length ?? 0) > 0 && (
+        <AiCheckBox key={p.id} id={p.id} initial={p.ai_check ?? null} prominent={t === "unchecked"} />
       )}
 
       <RecordTable p={p} />

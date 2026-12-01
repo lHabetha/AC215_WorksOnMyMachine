@@ -7,14 +7,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { getSession, SessionExpired, signOut, type UserInfo } from "../api/client";
 import { EARTH } from "../components/Bits";
 import ModeSwitch from "../components/ModeSwitch";
-import {
-  getMeta,
-  NO_FILTERS,
-  type Filters,
-  type Finding,
-  type Meta,
-  type Rect,
-} from "./api";
+import { getMeta, NO_FILTERS, type Filters, type Finding, type Meta, type Rect } from "./api";
 import AssessorMap from "./AssessorMap";
 import Compare, { type CompareHandle, type Mode } from "./compare/Compare";
 import { bboxOfRings } from "./compare/view";
@@ -172,7 +165,6 @@ export default function AssessorPage() {
   const startAt = (shown && shown.id === id ? shown.startAt : null) ?? openAt;
   // A property without photos (not checked yet): the map takes the photos' place, with both flights to switch.
   const mapOnly = !!id && !!property && !photo;
-  const unchecked = !!property && tone(property.status) === "unchecked";
   // The small map beside a property: on where the window is tall enough for the facts and the map together.
   const [locator, setLocator] = useState(() => window.innerHeight >= 960);
   // The numbers on the photo are the numbers in the list of findings.

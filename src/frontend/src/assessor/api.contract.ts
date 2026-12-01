@@ -28,6 +28,7 @@ export type Answers = [
   Ok<Fits<Less<S["AssessorFinding"], "shape">, Less<A.Finding, "shape">>>,
   Ok<Fits<S["AssessorRecord"], A.TownRecord>>,
   Ok<Fits<S["AssessorChecked"], A.Property["checked"]>>,
+  Ok<Fits<S["AssessorAiCheck"], A.AiCheck>>,
   Ok<
     Fits<
       Less<S["AssessorProperty"], "bbox" | "geometry" | "views" | "findings">,
@@ -58,7 +59,8 @@ export type Requests = [
   Ok<Fits<keyof FilterQuery, keyof NonNullable<operations["getAssessorChangePoints"]["parameters"]["query"]>>>,
   Ok<Fits<keyof FilterQuery, keyof NonNullable<operations["getAssessorChangesCsv"]["parameters"]["query"]>>>,
   Ok<Fits<{ status: A.ReviewStatus | null; note: string }, S["AssessorReviewPut"]>>,
-  // the review PUT must carry the client header
+  // the review PUT and the AI check POST must carry the client header
+  Ok<Fits<"X-Earthgrep-Client", keyof operations["postAssessorAiCheck"]["parameters"]["header"]>>,
   Ok<Fits<"X-Earthgrep-Client", keyof operations["putAssessorReview"]["parameters"]["header"]>>,
   Ok<Fits<"q", keyof NonNullable<operations["searchAssessorChanges"]["parameters"]["query"]>>>,
   Ok<Same<keyof operations["getAssessorAt"]["parameters"]["query"], "lon" | "lat">>,

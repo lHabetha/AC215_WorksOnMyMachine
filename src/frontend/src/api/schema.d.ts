@@ -609,6 +609,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/assessor/properties/{parcel_id}/ai-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ai Check
+         * @description A live AI quick check of this property's photos (assessor_check.py). Cached per release and property.
+         */
+        post: operations["postAssessorAiCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/assessor/properties/{parcel_id}/review": {
         parameters: {
             query?: never;
@@ -1729,6 +1749,46 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** AssessorAiChange */
+        AssessorAiChange: {
+            /** Kind */
+            kind: string;
+            /** Label */
+            label: string;
+            /** What */
+            what: string;
+            /** Sure */
+            sure: boolean;
+            /** View */
+            view: number;
+        };
+        /**
+         * AssessorAiCheck
+         * @description A live AI quick check of one property (POST .../ai-check): a single look at both photos, not the release's method, never written into the release.
+         */
+        AssessorAiCheck: {
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "change" | "none" | "unclear";
+            /** Summary */
+            summary: string;
+            /** Changes */
+            changes: components["schemas"]["AssessorAiChange"][];
+            /** Model */
+            model: string;
+            /**
+             * At
+             * @description ISO 8601 time of the check, UTC
+             */
+            at: string;
+            /**
+             * Views
+             * @description How many photo pairs were looked at
+             */
+            views: number;
+        };
         /** AssessorAt */
         AssessorAt: {
             /** Items */
@@ -2026,6 +2086,8 @@ export interface components {
             findings: components["schemas"]["AssessorFinding"][];
             record: components["schemas"]["AssessorRecord"];
             checked: components["schemas"]["AssessorChecked"];
+            /** @description A live AI quick check, if one was asked for */
+            ai_check?: components["schemas"]["AssessorAiCheck"] | null;
         };
         /** AssessorRecord */
         AssessorRecord: {
@@ -3373,6 +3435,38 @@ export interface operations {
             403: components["responses"]["Error"];
             422: components["responses"]["Error"];
             503: components["responses"]["Error"];
+        };
+    };
+    postAssessorAiCheck: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Earthgrep-Client": components["parameters"]["ClientHeader"];
+            };
+            path: {
+                parcel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssessorAiCheck"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+            504: components["responses"]["Error"];
         };
     };
     putAssessorReview: {

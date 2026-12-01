@@ -123,7 +123,9 @@ def test_draw_outline_keeps_a_jpeg_and_shrinks_it():
     im = Image.open(io.BytesIO(out))
     assert im.format == "JPEG"
     assert max(im.size) == 1024
-    r, g, b = im.getpixel((int(0.2 * im.size[0]), int(0.5 * im.size[1])))
+    px = im.getpixel((int(0.2 * im.size[0]), int(0.5 * im.size[1])))
+    assert isinstance(px, tuple)
+    r, g, b = px[:3]
     assert r > 200
     assert g > 180
     assert b < 80

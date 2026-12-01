@@ -1314,6 +1314,48 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
+  /assessor/properties/{parcel_id}/ai-check:
+    post:
+      tags:
+      - assessor
+      summary: Ai Check
+      description: A live AI quick check of this property's photos (assessor_check.py). Cached per release and property.
+      operationId: postAssessorAiCheck
+      parameters:
+      - name: parcel_id
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 64
+          examples:
+          - F_977391_2719529
+          title: Parcel Id
+      - $ref: '#/components/parameters/ClientHeader'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssessorAiCheck'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '502':
+          $ref: '#/components/responses/Error'
+        '504':
+          $ref: '#/components/responses/Error'
   /assessor/properties/{parcel_id}/review:
     put:
       summary: Put Review
@@ -3527,6 +3569,70 @@ components:
       - app_url
       - created_at
       - key
+    AssessorAiChange:
+      properties:
+        kind:
+          type: string
+          title: Kind
+        label:
+          type: string
+          title: Label
+        what:
+          type: string
+          title: What
+        sure:
+          type: boolean
+          title: Sure
+        view:
+          type: integer
+          title: View
+      type: object
+      required:
+      - kind
+      - label
+      - what
+      - sure
+      - view
+      title: AssessorAiChange
+    AssessorAiCheck:
+      properties:
+        verdict:
+          type: string
+          enum:
+          - change
+          - none
+          - unclear
+          title: Verdict
+        summary:
+          type: string
+          title: Summary
+        changes:
+          items:
+            $ref: '#/components/schemas/AssessorAiChange'
+          type: array
+          title: Changes
+        model:
+          type: string
+          title: Model
+        at:
+          type: string
+          title: At
+          description: ISO 8601 time of the check, UTC
+        views:
+          type: integer
+          title: Views
+          description: How many photo pairs were looked at
+      type: object
+      required:
+      - verdict
+      - summary
+      - changes
+      - model
+      - at
+      - views
+      title: AssessorAiCheck
+      description: 'A live AI quick check of one property (POST .../ai-check): a single look at both photos, not the
+        release''s method, never written into the release.'
     AssessorAt:
       properties:
         items:
@@ -4078,6 +4184,11 @@ components:
           $ref: '#/components/schemas/AssessorRecord'
         checked:
           $ref: '#/components/schemas/AssessorChecked'
+        ai_check:
+          description: A live AI quick check, if one was asked for
+          oneOf:
+          - $ref: '#/components/schemas/AssessorAiCheck'
+          - type: 'null'
       type: object
       required:
       - id
