@@ -6,11 +6,11 @@ import { describe, expect, it } from "vitest";
 import { cardOf, listOf, metaOf, world } from "../mocks/assessor/data";
 import { NO_FILTERS, type Property } from "./api";
 import PrintSheet from "./PrintSheet";
-import PropertyPanel, { ReviewBar } from "./PropertyPanel";
+import PropertyPanel from "./PropertyPanel";
 import SearchBox from "./SearchBox";
 import type { ListState } from "./useData";
 import WorkList, { HomePanel, ProblemNote } from "./WorkList";
-import { ATTRIBUTION, ON_SITE } from "./words";
+import { ATTRIBUTION } from "./words";
 
 const w = world();
 const meta = metaOf(w);
@@ -52,7 +52,6 @@ const list = (state: ListState) =>
       years={["2023", "2025"]}
       selected={null}
       hovered={null}
-      reviewOf={(c) => c.review}
       onFilters={noop}
       onHover={noop}
     />,
@@ -71,14 +70,14 @@ describe("the one input", () => {
 });
 
 describe("one property", () => {
-  it("a change: the sentence, how sure, the finding, the record with its year, the on-site line", () => {
+  it("a change: the sentence, how sure, the finding, the record with its year, no on-site line", () => {
     const p = w.samples.find((s) => s.property.kinds.includes("pool") && s.property.status === "changed")!.property;
     const h = panel(p);
     expect(h).toContain(p.summary);
     expect(h).toContain("Change found · High confidence");
     expect(h).toContain("Look here");
     expect(h).toMatch(/Town record <span>fiscal year 20\d\d<\/span>/);
-    expect(h).toContain(ON_SITE);
+    expect(h).not.toContain("on site");
     expect(h).not.toMatch(/no visible change/i);
   });
   it("no change: said plainly, with how sure, and nothing else", () => {
@@ -86,7 +85,6 @@ describe("one property", () => {
     expect(h).toContain("No visible change.");
     expect(h).toContain("High confidence");
     expect(h).not.toContain("Change found");
-    expect(h).not.toContain(ON_SITE);
     expect(h).not.toContain("Look here");
   });
   it("uncertain: marked as uncertain", () => {
@@ -113,26 +111,36 @@ describe("one property", () => {
     const p = w.samples.find((s) => s.property.record.records > 1)!.property;
     expect(panel(p)).toContain(`Sums of ${p.record.records} records`);
   });
-  it("the three marks are toggle buttons; the note comes with a mark", () => {
-    const none = html(<ReviewBar review={null} saving="idle" onReview={noop} />);
-    expect(none.match(/aria-pressed="false"/g)).toHaveLength(3);
-    expect(none).toContain("Not reviewed");
-    expect(none).not.toContain("<textarea");
-    const done = html(
-      <ReviewBar
-        review={{ status: "follow_up", note: "Call the owner's builder", by: "Dev", at: "2026-11-28T10:00:00Z" }}
-        saving="idle"
-        onReview={noop}
-      />,
-    );
-    expect(done).toMatch(/aria-pressed="true"[^>]*>Follow up/);
-    expect(done).toContain("<textarea");
-    expect(done).toContain("Follow up, by Dev, Nov 28, 2026");
-    expect(html(<ReviewBar review={null} saving="failed" onReview={noop} />)).toContain("Not saved");
+  it("has no review marks", () => {
+    const h = panel(byStatus("changed"));
+    for (const gone of ["Confirmed", "Not a change", "Follow up", "Not reviewed"]) expect(h).not.toContain(gone);
   });
-  it("on paper: address, both photos, findings, record, credit and the on-site line", () => {
+  it("offers the AI check on a property that was not checked, and prominently", () => {
+    const h = panel(byStatus("not_checked"));
+    expect(h).toContain("Check with AI");
+    expect(h).toContain('data-prominent="true"');
+  });
+  it("shows an AI check that was already made, apart from the release's result", () => {
+    const p = {
+      ...byStatus("not_checked"),
+      ai_check: {
+        verdict: "change" as const,
+        summary: "A new pool behind the house.",
+        changes: [{ kind: "pool", label: "Pool", what: "behind the house", sure: true, view: 0 }],
+        model: "claude-opus-5-5",
+        at: "2026-12-01T12:00:00Z",
+        views: 1,
+      },
+    };
+    const h = panel(p);
+    expect(h).toContain("Change seen");
+    expect(h).toContain("A new pool behind the house.");
+    expect(h).toContain("not checked by a person");
+    expect(h).not.toContain("Check with AI");
+  });
+  it("on paper: address, both photos, findings, record and credit; no review, no on-site line", () => {
     const p = byStatus("changed");
-    const h = html(<PrintSheet p={p} meta={meta} view={p.views[0].view} review={null} names={names} />);
+    const h = html(<PrintSheet p={p} meta={meta} view={p.views[0].view} names={names} />);
     expect(h).toContain(p.address);
     expect(h).toContain(p.views[0].before_url.replace(/&/g, "&amp;"));
     expect(h).toContain(p.views[0].after_url.replace(/&/g, "&amp;"));
@@ -140,8 +148,8 @@ describe("one property", () => {
     expect(h).toContain("Spring 2025");
     expect(h).toContain("Town record");
     expect(h).toContain(ATTRIBUTION);
-    expect(h).toContain(ON_SITE);
-    expect(h).toContain("Not reviewed");
+    expect(h).not.toContain("on site");
+    expect(h).not.toContain("Not reviewed");
   });
 });
 
@@ -162,14 +170,14 @@ describe("the work list", () => {
     const state = listState();
     expect(list(state)).toContain(`href="/assessor/p/${state.items[0].id}?all=1"`);
   });
-  it("shows a review mark on the row", () => {
+  it("shows no review mark on the row", () => {
     const state = listState();
     const first = state.items[0];
     const items = [
       { ...first, review: { status: "confirmed" as const, note: "", by: "Dev", at: "" } },
       ...state.items.slice(1),
     ];
-    expect(list({ ...state, items })).toContain('data-review="confirmed">Confirmed<');
+    expect(list({ ...state, items })).not.toContain("data-review");
   });
   it("nothing found, loading, and trouble each say so in a few words", () => {
     const none = { total: 0, likely: 0, items: [], next: null };
@@ -263,22 +271,14 @@ describe("a property the comparison has not reached (the API's answer without ph
     expect(h).toMatch(/<dt>Other structures<\/dt><dd>\$0<\/dd>/);
     expect(h).toMatch(/<dt>Total<\/dt><dd>\$17,001,400<\/dd>/);
   });
-  it("offers only Follow up: there is nothing to confirm or dismiss", () => {
-    const h = html(<ReviewBar review={null} saving="idle" onReview={noop} only="follow_up" />);
-    expect(h).toContain("Follow up");
-    expect(h).not.toContain("Confirmed");
-    expect(h).not.toContain("Not a change");
-  });
 });
 
 describe("how a property was checked", () => {
   const p = byStatus("changed");
   const with_ = (method: string, status = p.status, whole = true) =>
     panel({ ...p, status, checked: { ...p.checked, method, whole } });
-  it("is one quiet line, and stands out when only a part was checked", () => {
-    expect(with_("Claude first look, then a close-up check")).toContain(
-      '<p class="verdict-how">Checked: Claude first look, then a close-up check.</p>',
-    );
+  it("says nothing for a full check, and stands out when only a part was checked", () => {
+    expect(with_("Claude first look, then a close-up check")).not.toContain("verdict-how");
     // the API's flag decides, not the wording
     expect(with_("Only likely spots were checked here, not the whole property")).not.toContain("data-partial");
     expect(with_("Only likely spots were checked here, not the whole property", p.status, false)).toContain(

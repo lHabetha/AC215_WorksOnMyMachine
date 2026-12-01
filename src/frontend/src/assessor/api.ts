@@ -187,6 +187,18 @@ export interface Property extends Card {
   record: TownRecord;
   /** `whole: false`: only single spots were looked at, so other changes can be missing. */
   checked: { method: string; whole?: boolean; before: string; after: string };
+  /** A live AI quick check, if someone asked for one (POST .../ai-check); never part of the release. */
+  ai_check?: AiCheck | null;
+}
+
+/** A live AI quick check: one look at both photos by Claude, not the release's checked method. */
+export interface AiCheck {
+  verdict: "change" | "none" | "unclear";
+  summary: string;
+  changes: { kind: string; label: string; what: string; sure: boolean; view: number }[];
+  model: string;
+  at: string;
+  views: number;
 }
 
 /** What a point of /changes.geojson carries. Only `id` is needed; the rest draws and names the dot. */
@@ -293,6 +305,8 @@ export function assessorClient(fetchFn: typeof fetch = (...a) => fetch(...a)) {
       request<List>(withQuery(`${BASE}/changes`, { ...filterQuery(f), limit, offset: offset || null }), { signal }),
     changePoints: (f: Filters, signal?: AbortSignal) =>
       request<ChangePoints>(withQuery(`${BASE}/changes.geojson`, filterQuery(f)), { signal }),
+    aiCheck: (id: string) =>
+      request<AiCheck>(`${BASE}/properties/${encodeURIComponent(id)}/ai-check`, { method: "POST" }),
     putReview: (id: string, status: ReviewStatus | null, note: string) =>
       request<Review | null>(`${BASE}/properties/${encodeURIComponent(id)}/review`, {
         method: "PUT",
@@ -302,7 +316,8 @@ export function assessorClient(fetchFn: typeof fetch = (...a) => fetch(...a)) {
   };
 }
 
-export const { getMeta, suggest, getProperty, at, search, changes, changePoints, putReview } = assessorClient();
+export const { getMeta, suggest, getProperty, at, search, changes, changePoints, putReview, aiCheck } =
+  assessorClient();
 
 /** The list as a file; a plain link downloads it with the session cookie. */
 export const csvUrl = (f: Filters) => withQuery(`${BASE}/changes.csv`, filterQuery(f));

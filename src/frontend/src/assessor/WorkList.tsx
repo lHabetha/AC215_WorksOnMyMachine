@@ -4,16 +4,7 @@
 // (HomePanel): the towns and kinds of change as ways in, built from /meta.
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import {
-  csvUrl,
-  NO_FILTERS,
-  type Card,
-  type Filters,
-  type Meta,
-  type Review,
-  type ReviewFilter,
-  type Sort,
-} from "./api";
+import { csvUrl, NO_FILTERS, type Card, type Filters, type Meta, type Sort } from "./api";
 import { cropStyle, thumbCrop } from "./compare/view";
 import { filtersQuery, listPath, propertyPath, type ListQuery } from "./route";
 import type { ListState, Problem } from "./useData";
@@ -26,8 +17,6 @@ import {
   kindLabel,
   place,
   resultCount,
-  REVIEW,
-  REVIEW_FILTERS,
   SIZES,
   SORTS,
   sqft,
@@ -108,22 +97,11 @@ interface ListProps {
   years: [string, string];
   selected: string | null;
   hovered: string | null;
-  reviewOf: (c: Card) => Review | null;
   onFilters: (f: Filters) => void;
   onHover: (id: string | null) => void;
 }
 
-export default function WorkList({
-  list,
-  query,
-  meta,
-  years,
-  selected,
-  hovered,
-  reviewOf,
-  onFilters,
-  onHover,
-}: ListProps) {
+export default function WorkList({ list, query, meta, years, selected, hovered, onFilters, onHover }: ListProps) {
   const filters = list.filters ?? (query.kind === "filters" ? query.filters : NO_FILTERS);
   const title = query.kind === "question" ? (list.words ?? query.q) : describe(filters, meta);
   const scroller = useRef<HTMLDivElement>(null);
@@ -214,7 +192,6 @@ export default function WorkList({
           <ol className="rows" aria-label={title}>
             {list.items.map((c, i) => {
               const t = tone(c.status);
-              const review = reviewOf(c);
               const facts = [sureness(c), sqft(c.area_sqft)].filter(Boolean);
               return (
                 <li key={c.id}>
@@ -239,11 +216,6 @@ export default function WorkList({
                     <span className="row-text">
                       <span className="row-top">
                         <span className="row-address">{c.address}</span>
-                        {review && (
-                          <span className="tag" data-review={review.status}>
-                            {REVIEW[review.status]?.done ?? review.status}
-                          </span>
-                        )}
                       </span>
                       <span className="row-place">{place(c)}</span>
                       <span className="row-summary">
@@ -340,19 +312,6 @@ function FilterBar(props: { filters: Filters; meta: Meta | null; onFilters: (f: 
         {sizes.map((s) => (
           <option key={s.value} value={s.value}>
             {s.label}
-          </option>
-        ))}
-      </select>
-      <select
-        aria-label="Review state"
-        value={f.review ?? ""}
-        disabled={disabled}
-        data-set={!!f.review || undefined}
-        onChange={(e) => set({ review: (e.target.value as ReviewFilter) || null })}
-      >
-        {REVIEW_FILTERS.map((r) => (
-          <option key={r.value} value={r.value}>
-            {r.label}
           </option>
         ))}
       </select>

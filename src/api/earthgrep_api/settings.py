@@ -40,6 +40,8 @@ class ApiSettings(Settings):
     assessor_photo_cache_mb: int = Field(64, ge=0)  # in-process LRU of photo bytes
     assessor_model: str = "claude-haiku-5-5"  # GET /assessor/search reads the question with this model
     assessor_llm_timeout_s: float = Field(4.0, gt=0, le=30)
+    assessor_check_model: str = "claude-opus-5-5"  # POST /assessor/properties/{id}/ai-check looks with this model
+    assessor_check_timeout_s: float = Field(90.0, gt=0, le=300)
     require_search: bool = True  # POST /jobs answers 503 search_unavailable while search is not up
     frontend_dist: Path = Path("/app/frontend/dist")  # the built SPA (src/frontend), served if index.html exists
     # Feature flags for GET /session (SessionFeatures): the agent worker's env names (AgentSettings), same compose env

@@ -1,9 +1,8 @@
 // Everything about one property beside its photos: the address, the one or two sentences about what changed, how
-// sure the tool is, each finding with a "Look here" button, what the town's record says (with the record's year),
-// and the three review marks with an optional note. A value the record does not have is left out or shown as a
-// dash, never guessed.
-import { useState, type Ref } from "react";
-import type { Finding, Meta, Property, Review, ReviewStatus } from "./api";
+// sure the tool is, each finding with a "Look here" button, and what the town's record says (with the record's
+// year). A value the record does not have is left out or shown as a dash, never guessed.
+import AiCheckBox from "./AiCheckBox";
+import type { Finding, Meta, Property } from "./api";
 import {
   checkedHow,
   dollars,
@@ -11,12 +10,8 @@ import {
   flights,
   LEVEL_WORD,
   lotSize,
-  ON_SITE,
   place,
   RECORD_CHECK,
-  REVIEW,
-  REVIEW_ORDER,
-  reviewedAt,
   sqft,
   STATUS_WORD,
   sureness,
@@ -24,76 +19,6 @@ import {
   tone,
   verdict,
 } from "./words";
-
-export type Saving = "idle" | "saving" | "failed";
-
-export function ReviewBar(props: {
-  review: Review | null;
-  saving: Saving;
-  onReview: (status: ReviewStatus | null, note: string) => void;
-  noteRef?: Ref<HTMLTextAreaElement>;
-  only?: ReviewStatus; // a property that was not checked has nothing to confirm or dismiss
-}) {
-  const { review, saving, onReview, noteRef, only } = props;
-  const [draft, setDraft] = useState(review?.note ?? "");
-  const dirty = !!review && draft !== review.note;
-  return (
-    <div className="review" role="group" aria-label="Your review">
-      <div className="review-marks">
-        {REVIEW_ORDER.filter((s) => !only || s === only || review?.status === s).map((status) => (
-          <button
-            key={status}
-            type="button"
-            aria-pressed={review?.status === status}
-            onClick={() => onReview(review?.status === status ? null : status, draft)}
-          >
-            {REVIEW[status].label}
-            <kbd aria-hidden="true">{REVIEW[status].key}</kbd>
-          </button>
-        ))}
-      </div>
-      {review && (
-        <div className="review-note">
-          <label className="sr" htmlFor="review-note">
-            Note
-          </label>
-          <textarea
-            id="review-note"
-            ref={noteRef}
-            rows={2}
-            maxLength={2000}
-            placeholder="Note (optional)"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onBlur={() => dirty && onReview(review.status, draft)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) e.currentTarget.blur();
-              if (e.key === "Escape") {
-                e.stopPropagation();
-                e.currentTarget.blur();
-              }
-            }}
-          />
-        </div>
-      )}
-      <p className="review-state" role="status">
-        {saving === "failed"
-          ? "Not saved. Try again."
-          : saving === "saving"
-            ? "Saving"
-            : review
-              ? [
-                  `${REVIEW[review.status]?.done ?? review.status}`,
-                  review.by && `by ${review.by}`,
-                  reviewedAt(review.at),
-                ]
-                  .filter(Boolean)
-                  .join(", ")
-              : "Not reviewed"}
-      </p>
-    </div>
-  );
-}
 
 const DASH = (
   <span className="dash" aria-label="not in the record">
@@ -216,10 +141,9 @@ export default function PropertyPanel({ p, meta, view, active, onActive, onLook,
           </p>
         )}
         {t === "unsure" && <p className="verdict-hint">The tool is not sure. Look at the photos before you decide.</p>}
-        {(t === "changed" || t === "unsure") && <p className="verdict-hint">{ON_SITE}</p>}
-        {how && (
-          <p className="verdict-how" data-partial={how.partial || undefined}>
-            {how.partial ? how.text : `Checked: ${how.text}`}
+        {how?.partial && (
+          <p className="verdict-how" data-partial>
+            {how.text}
           </p>
         )}
         {mapOnly && (
@@ -267,6 +191,10 @@ export default function PropertyPanel({ p, meta, view, active, onActive, onLook,
             })}
           </ol>
         </section>
+      )}
+
+      {(p.views?.length ?? 0) > 0 && (
+        <AiCheckBox key={p.id} id={p.id} initial={p.ai_check ?? null} prominent={t === "unchecked"} />
       )}
 
       <RecordTable p={p} />

@@ -2092,3 +2092,111 @@
     font-weight: 600;
   }
 }
+
+/* ---- the AI check (a live look by Claude, on request) ---- */
+.asr .ai-check {
+  margin-top: 18px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: rgb(255 255 255 / 0.03);
+}
+.asr .ai-check[data-prominent] {
+  border-color: rgb(52 245 109 / 0.45);
+  background: rgb(52 245 109 / 0.05);
+}
+.asr .ai-check h2 {
+  margin-bottom: 6px;
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+.asr .ai-intro,
+.asr .ai-running {
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.asr .ai-go {
+  margin-top: 10px;
+  border-color: var(--green);
+  color: var(--green);
+}
+.asr .ai-failed {
+  margin-top: 6px;
+  color: var(--bad);
+  font-size: 13px;
+}
+.asr .ai-running {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.asr .ai-spin {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--line-2);
+  border-top-color: var(--green);
+  border-radius: 50%;
+  animation: ai-spin 0.9s linear infinite;
+}
+@keyframes ai-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .asr .ai-spin {
+    animation: none;
+  }
+}
+.asr .ai-verdict {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+.asr .ai-verdict .mark {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--ink-3);
+}
+.asr .ai-result[data-verdict="change"] .ai-verdict .mark {
+  background: var(--change);
+}
+.asr .ai-result[data-verdict="none"] .ai-verdict .mark {
+  background: var(--green);
+}
+.asr .ai-summary {
+  margin-top: 4px;
+  color: var(--ink);
+  font-size: 14px;
+}
+.asr .ai-changes {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.asr .ai-changes li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding: 5px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13.5px;
+}
+.asr .ai-kind {
+  font-weight: 600;
+}
+.asr .ai-what {
+  color: var(--ink-2);
+}
+.asr .ai-unsure {
+  color: var(--change);
+}
+.asr .ai-note {
+  margin-top: 8px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}

@@ -31,6 +31,7 @@ from earthgrep_api import apikeys as ak
 from earthgrep_api import assessor_release as arel
 from earthgrep_api import assessor_reviews as arev
 from earthgrep_api import chats as ch
+from earthgrep_api.assessor_check import AiChecker
 from earthgrep_api.assessor_llm import ClaudeAreaReader, ledger_writer
 from earthgrep_api.errors import ApiError
 from earthgrep_api.models import (
@@ -148,6 +149,7 @@ def create_app(
     assessor_release: arel.AssessorRelease | None = None,
     assessor_reviews: arev.ReviewStore | None = None,
     assessor_claude: ClaudeAreaReader | None = None,
+    assessor_checker: AiChecker | None = None,
 ) -> FastAPI:
     """`redis`, `enqueue`, `http`, `accounts`, `chats` and `mailer` are injectable for tests; by default they come from
     the settings (accounts and chats: Postgres at DATABASE_URL; without one nobody can log in, chats stay in memory)."""
@@ -181,6 +183,8 @@ def create_app(
             v1.state.assessor_reviews = arev.PgReviews(pg.pool)
         if assessor_claude is None and pg is not None:
             asvc.claude.book = ledger_writer(pg.pool, settings.assessor_model)
+        if assessor_checker is None and pg is not None:
+            asvc.checker.book = ledger_writer(pg.pool, settings.assessor_check_model)
         asvc.release.start()  # background thread: the API serves at once, /assessor answers 503 until it is ready
         yield
         asvc.release.stop()
@@ -878,7 +882,10 @@ def create_app(
         settings.assessor_photo_cache_mb,
     )  # fmt: skip
     claude = assessor_claude or ClaudeAreaReader(settings.assessor_model, settings.assessor_llm_timeout_s)
-    asvc = assessor.install(v1, release=release, reviews=lambda: v1.state.assessor_reviews, claude=claude)
+    checker = assessor_checker or AiChecker(settings.assessor_check_model, settings.assessor_check_timeout_s)
+    asvc = assessor.install(
+        v1, release=release, reviews=lambda: v1.state.assessor_reviews, claude=claude, checker=checker
+    )
     v1.state.assessor = asvc
 
     @v1.api_route("/{path:path}", methods=["GET", "POST", "DELETE", "PUT", "PATCH"], include_in_schema=False)

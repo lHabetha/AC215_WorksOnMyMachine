@@ -1,9 +1,8 @@
-// Every word assessor mode shows, and how it writes numbers: sq ft, US dollars, short plain sentences.
+// Every word the change explorer shows, and how it writes numbers: sq ft, US dollars, short plain sentences.
 // The two flights are "spring 2023" and "spring 2025" (MassGIS's photo index has no flight day, so none is shown).
-import type { Card, Filters, Finding, Meta, Property, ReviewFilter, ReviewStatus, Sort } from "./api";
+import type { Card, Filters, Finding, Meta, Property, Sort } from "./api";
 
 export const ATTRIBUTION = "MassGIS (Bureau of Geographic Information), Commonwealth of Massachusetts";
-export const ON_SITE = "A person must check this finding on site before any assessment changes.";
 
 const int = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 export const count = (n: number) => int.format(n);
@@ -59,8 +58,7 @@ export function verdict(c: Pick<Card, "status" | "summary">): string {
   const t = tone(c.status);
   const said = (c.summary ?? "").trim();
   if (t === "none") return said || "No visible change.";
-  if (t === "unchecked")
-    return said && !NO_CHANGE.test(said) ? said : "Not checked. The two photos could not be compared here.";
+  if (t === "unchecked") return said && !NO_CHANGE.test(said) ? said : "Not checked yet.";
   return said && !NO_CHANGE.test(said)
     ? said
     : t === "unsure"
@@ -83,21 +81,6 @@ export const RECORD_CHECK: Record<string, string> = {
   unknown: "The record cannot tell",
 };
 
-export const REVIEW: Record<ReviewStatus, { label: string; done: string; key: string }> = {
-  confirmed: { label: "Confirmed", done: "Confirmed", key: "1" },
-  dismissed: { label: "Not a change", done: "Not a change", key: "2" },
-  follow_up: { label: "Follow up", done: "Follow up", key: "3" },
-};
-export const REVIEW_ORDER: ReviewStatus[] = ["confirmed", "dismissed", "follow_up"];
-
-export const REVIEW_FILTERS: { value: ReviewFilter | ""; label: string }[] = [
-  { value: "", label: "Any review" },
-  { value: "none", label: "Not reviewed" },
-  { value: "reviewed", label: "Reviewed" },
-  { value: "confirmed", label: "Confirmed" },
-  { value: "dismissed", label: "Not a change" },
-  { value: "follow_up", label: "Follow up" },
-];
 export const SORTS: { value: Sort; label: string }[] = [
   { value: "best", label: "Most certain first" },
   { value: "size", label: "Largest first" },
@@ -128,14 +111,8 @@ export function resultCount(total: number, likely: number): string {
   return unsure > 0 && likely > 0 ? `${n}: ${count(likely)} likely, ${count(unsure)} uncertain` : n;
 }
 
-export function reviewedAt(at: string): string {
-  const d = new Date(at);
-  if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-}
-
 export const TEXT = {
-  product: "Assessor",
+  product: "Change Explorer",
   inputLabel: "Address or question",
   inputHint: "Type an address, or what to look for and where",
   openProperty: "Open property",
@@ -150,7 +127,7 @@ export const TEXT = {
   retry: "Try again",
   offline: "Cannot reach Earthgrep. Check the connection.",
   failed: "Something went wrong on our side.",
-  notHere: "Assessor mode is not available on this server.",
+  notHere: "The change explorer is not available on this server.",
   noRelease: "The photo comparison is not loaded yet. Try again in a few minutes.",
   expired: "Your session has ended.",
   signIn: "Sign in",
