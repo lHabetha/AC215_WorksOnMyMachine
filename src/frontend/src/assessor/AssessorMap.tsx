@@ -1,10 +1,13 @@
-// The map of assessor mode: MassGIS's own aerial tiles (spring 2025, with a switch to spring 2023) and nothing else,
-// the changes as dots (grouped when zoomed out, so 5,000 stay readable), the open property's parcel line, and a click
+// The map of the change explorer: MassGIS's own aerial tiles (spring 2025, with a switch to spring 2023) on top of the
+// USGS National Map imagery (public domain) as a seamless background, so the MassGIS tiles never end in black steps
+// at sea. Everything outside Cape Cod (Barnstable County, the area the comparison covers) is dimmed behind one clean
+// outline, and the view starts there. The changes as dots (grouped when zoomed out, so 5,000 stay readable), the open property's parcel line, and a click
 // on any parcel to open it. The same map is the large pane beside the list and the small locator beside a property.
 import { useEffect, useRef, useState } from "react";
 import { MapLibreMap, Marker, setWorkerUrl, type GeoJSONSource, type LngLatBoundsLike } from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { at, type ChangePoints, type Meta, type Property } from "./api";
+import { CAPE_COD_BOUNDS, CAPE_COD_RING } from "./capeCod";
 import { kindLabel, STATUS_WORD, TEXT } from "./words";
 
 setWorkerUrl(workerUrl);
@@ -14,7 +17,34 @@ const TILES = {
   after: `${SERVICES}/Massachusetts_Aerial_Imagery_2025/MapServer/tile/{z}/{y}/{x}`,
   before: `${SERVICES}/orthos2023/MapServer/tile/{z}/{y}/{x}`,
 } as const;
-const MASSACHUSETTS: LngLatBoundsLike = [-73.55, 41.2, -69.85, 42.92];
+// Background only: USDA/USGS The National Map orthoimagery, public domain. Never used to find changes.
+const BASE = "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}";
+const MAX_BOUNDS: [number, number, number, number] = [-75.5, 40.2, -68, 44];
+const FADE_IN = ["interpolate", ["linear"], ["zoom"], 11, 0, 12.5, 1] as ["interpolate", ["linear"], ["zoom"], ...number[]];
+const CAPE_COD: LngLatBoundsLike = CAPE_COD_BOUNDS;
+// A box over the whole map with Cape Cod cut out of it: the dimmed area outside.
+const OUTSIDE = {
+  type: "Feature" as const,
+  properties: {},
+  geometry: {
+    type: "Polygon" as const,
+    coordinates: [
+      [
+        [MAX_BOUNDS[0], MAX_BOUNDS[1]],
+        [MAX_BOUNDS[2], MAX_BOUNDS[1]],
+        [MAX_BOUNDS[2], MAX_BOUNDS[3]],
+        [MAX_BOUNDS[0], MAX_BOUNDS[3]],
+        [MAX_BOUNDS[0], MAX_BOUNDS[1]],
+      ],
+      CAPE_COD_RING,
+    ],
+  },
+};
+const CAPE_LINE = {
+  type: "Feature" as const,
+  properties: {},
+  geometry: { type: "LineString" as const, coordinates: CAPE_COD_RING },
+};
 const CLICK_ZOOM = 15; // from here on a click opens the parcel under it
 export const CHANGE = "#ffc53d";
 
@@ -64,6 +94,9 @@ export default function AssessorMap(props: Props) {
         style: {
           version: 8,
           sources: {
+            base: { type: "raster", tiles: [BASE], tileSize: 256, minzoom: 6, maxzoom: 16 },
+            outside: { type: "geojson", data: OUTSIDE },
+            capeLine: { type: "geojson", data: CAPE_LINE },
             after: { type: "raster", tiles: [TILES.after], tileSize: 256, minzoom: 7, maxzoom: 20 },
             before: { type: "raster", tiles: [TILES.before], tileSize: 256, minzoom: 7, maxzoom: 20 },
             changes: {
@@ -77,9 +110,30 @@ export default function AssessorMap(props: Props) {
             parcel: { type: "geojson", data: EMPTY },
           },
           layers: [
-            { id: "ground", type: "background", paint: { "background-color": "#10161c" } },
-            { id: "after", type: "raster", source: "after" },
-            { id: "before", type: "raster", source: "before", layout: { visibility: "none" } },
+            // Open sea where no background tile exists: about the colour of the water in the USGS imagery.
+            { id: "ground", type: "background", paint: { "background-color": "#23415a" } },
+            { id: "base", type: "raster", source: "base", paint: { "raster-saturation": -0.15 } },
+            // The MassGIS photos fade in from about street level; zoomed out, the seamless background is enough.
+            { id: "after", type: "raster", source: "after", paint: { "raster-opacity": FADE_IN } },
+            {
+              id: "before",
+              type: "raster",
+              source: "before",
+              layout: { visibility: "none" },
+              paint: { "raster-opacity": FADE_IN },
+            },
+            {
+              id: "outside",
+              type: "fill",
+              source: "outside",
+              paint: { "fill-color": "#10161c", "fill-opacity": ["interpolate", ["linear"], ["zoom"], 8, 0.74, 14, 0.5] },
+            },
+            {
+              id: "cape-line",
+              type: "line",
+              source: "capeLine",
+              paint: { "line-color": "rgba(255,255,255,0.55)", "line-width": 1.2 },
+            },
             {
               id: "parcel-case",
               type: "line",
@@ -116,8 +170,9 @@ export default function AssessorMap(props: Props) {
             },
           ],
         },
-        bounds: MASSACHUSETTS,
-        maxBounds: [-75.5, 40.2, -68, 44],
+        bounds: CAPE_COD,
+        fitBoundsOptions: { padding: 24 },
+        maxBounds: MAX_BOUNDS,
         minZoom: 7,
         maxZoom: 21,
         maxPitch: 0,

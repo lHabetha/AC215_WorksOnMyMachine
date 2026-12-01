@@ -24,6 +24,7 @@ from earthgrep.assessor.question import REVIEWS, AreaFilters, AreaReader
 from earthgrep.assessor.schema import AFTER_YEAR, ATTRIBUTION, BEFORE_YEAR, KIND_LABELS, confidence_label
 from earthgrep.assessor.store import Filters, ReleaseStore, focus_box
 from earthgrep.runlog import get_logger
+from earthgrep_api.assessor_check import AiChecker, CheckError, CheckResult, ViewPair
 from earthgrep_api.assessor_llm import ClaudeAreaReader, Vocab
 from earthgrep_api.assessor_release import AssessorRelease, ReleaseError
 from earthgrep_api.assessor_reviews import NOTE_MAX, Review, ReviewStatus, ReviewStore
@@ -215,6 +216,26 @@ class AssessorChecked(BaseModel):
     after: str
 
 
+class AssessorAiChange(BaseModel):
+    kind: str
+    label: str
+    what: str
+    sure: bool
+    view: int
+
+
+class AssessorAiCheck(BaseModel):
+    """A live AI quick check of one property (POST .../ai-check): a single look at both photos, not the release's
+    method, never written into the release."""
+
+    verdict: Literal["change", "none", "unclear"]
+    summary: str
+    changes: list[AssessorAiChange]
+    model: str
+    at: str = Field(description="ISO 8601 time of the check, UTC")
+    views: int = Field(description="How many photo pairs were looked at")
+
+
 class AssessorProperty(AssessorCard):
     bbox: list[float]
     geometry: dict[str, Any] = Field(description="GeoJSON Polygon or MultiPolygon, WGS84")
@@ -223,6 +244,7 @@ class AssessorProperty(AssessorCard):
     findings: list[AssessorFinding]
     record: AssessorRecord
     checked: AssessorChecked
+    ai_check: AssessorAiCheck | None = Field(default=None, description="A live AI quick check, if one was asked for")
 
 
 class AssessorAt(BaseModel):
@@ -289,8 +311,15 @@ def _parse_bbox(bbox: str | None) -> tuple[float, float, float, float] | None:
 class Service:
     """The assessor endpoints' state: the release, the reviews and the readers of area questions."""
 
-    def __init__(self, release: AssessorRelease, reviews: Callable[[], ReviewStore], claude: ClaudeAreaReader) -> None:
+    def __init__(
+        self,
+        release: AssessorRelease,
+        reviews: Callable[[], ReviewStore],
+        claude: ClaudeAreaReader,
+        checker: AiChecker | None = None,
+    ) -> None:
         self.release, self.reviews, self.claude = release, reviews, claude
+        self.checker = checker if checker is not None else AiChecker()
         self._reader: tuple[str, AreaReader] | None = None
 
     def store(self) -> ReleaseStore:
@@ -433,9 +462,10 @@ def install(
     release: AssessorRelease,
     reviews: Callable[[], ReviewStore],
     claude: ClaudeAreaReader,
+    checker: AiChecker | None = None,
 ) -> Service:
     """Mount the assessor endpoints on the /api/v1 app."""
-    svc = Service(release, reviews, claude)
+    svc = Service(release, reviews, claude, checker)
     tags: list[str | Enum] = ["assessor"]
 
     def pid_ok(pid: str) -> str:
@@ -577,6 +607,7 @@ def install(
                 checked=AssessorChecked(
                     method=method, whole=method == st.method, before=_year_label(b), after=_year_label(a)
                 ),
+                ai_check=_ai(hit) if (hit := svc.checker.cached(st.release, pid)) is not None else None,
             )
 
         return await run_in_threadpool(work)
@@ -802,6 +833,43 @@ def install(
             source=source,
         )
 
+    @v1.post(
+        f"{PREFIX}/properties/{{parcel_id}}/ai-check",
+        operation_id="postAssessorAiCheck",
+        tags=tags,
+        responses={**COMMON_ERR, 404: ERR, 429: ERR, 502: ERR, 504: ERR},
+    )
+    async def ai_check(parcel_id: ParcelId, caller: LoggedIn, x_earthgrep_client: ClientHeader) -> AssessorAiCheck:
+        """A live AI quick check of this property's photos (assessor_check.py). Cached per release and property."""
+        st = svc.store()
+        pid = pid_ok(parcel_id)
+        hit = svc.checker.cached(st.release, pid)
+        if hit is not None:
+            return _ai(hit)
+        if await run_in_threadpool(st.parcel, pid) is None:
+            raise ApiError(404, "not_found", "No such property.")
+        photos = await run_in_threadpool(st.photos, pid)
+
+        def read_pairs() -> list[ViewPair]:
+            pairs = []
+            for ph in photos[: svc.checker.max_views]:
+                before = svc.release.photo(ph["before_pack"], ph["before_off"], ph["before_len"])
+                after = svc.release.photo(ph["after_pack"], ph["after_off"], ph["after_len"])
+                pairs.append(ViewPair(int(ph["view"]), before, after, json.loads(ph["outline"])))
+            return pairs
+
+        try:
+            pairs = await asyncio.to_thread(read_pairs)
+        except Exception as e:
+            log.error("assessor ai-check: photos unreadable", extra={"parcel_id": pid, "error": repr(e)})
+            raise ApiError(503, "assessor_unavailable", "Photos are not readable right now.", retry_after_s=10) from None
+        b, a = int(st.meta.get("before_year", BEFORE_YEAR)), int(st.meta.get("after_year", AFTER_YEAR))
+        try:
+            result = await svc.checker.check(st.release, pid, pairs, b, a, caller.user_id)
+        except CheckError as e:
+            raise ApiError(e.status, e.code, e.message, retry_after_s=e.retry_after_s) from None
+        return _ai(result)
+
     @v1.put(
         f"{PREFIX}/properties/{{parcel_id}}/review",
         operation_id="putAssessorReview",
@@ -821,6 +889,20 @@ def install(
         return _review(r)
 
     return svc
+
+
+def _ai(r: CheckResult) -> AssessorAiCheck:
+    return AssessorAiCheck(
+        verdict=r.verdict,  # type: ignore[arg-type]  # to_result keeps it to the three values
+        summary=r.summary,
+        changes=[
+            AssessorAiChange(kind=c.kind, label=KIND_LABELS.get(c.kind, c.kind), what=c.what, sure=c.sure, view=c.view)
+            for c in r.changes
+        ],
+        model=r.model,
+        at=r.at,
+        views=r.views,
+    )
 
 
 def _merge(parcel: Any, result: Any | None) -> dict[str, Any] | Any:

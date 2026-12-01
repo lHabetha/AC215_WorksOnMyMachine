@@ -10,25 +10,21 @@ import ModeSwitch from "../components/ModeSwitch";
 import {
   getMeta,
   NO_FILTERS,
-  putReview,
-  type Card,
   type Filters,
   type Finding,
   type Meta,
   type Rect,
-  type Review,
-  type ReviewStatus,
 } from "./api";
 import AssessorMap from "./AssessorMap";
 import Compare, { type CompareHandle, type Mode } from "./compare/Compare";
 import { bboxOfRings } from "./compare/view";
 import PrintSheet from "./PrintSheet";
-import PropertyPanel, { ReviewBar, type Saving } from "./PropertyPanel";
+import PropertyPanel from "./PropertyPanel";
 import { listPath, parseList, propertyPath, ROOT } from "./route";
 import SearchBox from "./SearchBox";
 import { problemOf, useList, usePoints, useProperty, warmProperty, type Problem } from "./useData";
 import WorkList, { HomePanel, ProblemNote } from "./WorkList";
-import { ATTRIBUTION, count, flights, place, REVIEW_ORDER, TEXT, tone, verdict } from "./words";
+import { ATTRIBUTION, count, flights, place, TEXT, tone, verdict } from "./words";
 import "./assessor.css";
 
 const WIDE = "(min-width: 1000px)";
@@ -149,32 +145,6 @@ export default function AssessorPage() {
   const problems = [metaState.problem, list?.problem, prop?.problem];
   if (!expired && problems.includes("expired")) setExpired(true);
 
-  // ---- reviews: shown at once, saved behind; a failed save goes back to what was there ----
-  const [marks, setMarks] = useState<Record<string, Review | null>>({});
-  const [saving, setSaving] = useState<{ id: string; state: Saving } | null>(null);
-  const reviewOf = useCallback((c: Pick<Card, "id" | "review">) => (c.id in marks ? marks[c.id] : c.review), [marks]);
-  const review = property ? reviewOf(property) : null;
-  const mark = useCallback(
-    (target: string, was: Review | null, status: ReviewStatus | null, note: string) => {
-      const now: Review | null = status
-        ? { status, note, by: was?.by ?? user?.name ?? "", at: new Date().toISOString() }
-        : null;
-      setMarks((m) => ({ ...m, [target]: now }));
-      setSaving({ id: target, state: "saving" });
-      putReview(target, status, note)
-        .then((saved) => {
-          setMarks((m) => ({ ...m, [target]: status ? (saved ?? now) : null }));
-          setSaving({ id: target, state: "idle" });
-        })
-        .catch((e: unknown) => {
-          setMarks((m) => ({ ...m, [target]: was }));
-          setSaving({ id: target, state: "failed" });
-          if (e instanceof SessionExpired) setExpired(true);
-        });
-    },
-    [user],
-  );
-
   // ---- the open property: which picture, how to compare ----
   // A wide window opens with the two photos side by side, so a change is seen at once, before and after; a
   // phone opens with the divider, which runs through the finding. The assessor's own choice then stays.
@@ -185,7 +155,6 @@ export default function AssessorPage() {
   const [hovered, setHovered] = useState<string | null>(null);
   const [pane, setPane] = useState<"list" | "map">("list");
   const compare = useRef<CompareHandle>(null);
-  const note = useRef<HTMLTextAreaElement>(null);
 
   const views = property?.views ?? [];
   const firstView = property?.findings?.[0]?.view ?? views[0]?.view ?? 0;
@@ -267,15 +236,6 @@ export default function AssessorPage() {
       else if (k === "k") previous();
       else if (k === "o") setOutlines(outlines === "on" ? "off" : "on");
       else if (k === "m" && id && wide && !mapOnly) setLocator((on) => !on);
-      else if (id && property && ["1", "2", "3"].includes(k)) {
-        const status = REVIEW_ORDER[Number(k) - 1];
-        // Nothing was found on a property that was not checked: there is nothing to confirm or dismiss.
-        if (unchecked && status !== "follow_up") return;
-        mark(id, review, review?.status === status ? null : status, review?.note ?? "");
-      } else if (k === "n" && review) {
-        e.preventDefault();
-        note.current?.focus();
-      }
     };
   });
   useEffect(() => {
@@ -294,7 +254,7 @@ export default function AssessorPage() {
   }, [id, property]);
 
   useEffect(() => {
-    document.title = property && id ? `${property.address} · Earthgrep Assessor` : "Earthgrep Assessor";
+    document.title = property && id ? `${property.address} · Earthgrep Change Explorer` : "Earthgrep Change Explorer";
     return () => {
       document.title = "Earthgrep";
     };
@@ -316,7 +276,7 @@ export default function AssessorPage() {
       data-locator={locator ? "on" : "off"}
     >
       <header className="top">
-        <Link to={ROOT} className="brand" aria-label="Earthgrep Assessor, first view">
+        <Link to={ROOT} className="brand" aria-label="Earthgrep Change Explorer, first view">
           <svg viewBox="34 36 344 152" aria-hidden="true">
             <polyline points="84,77 48,121 84,165" />
             <path d={EARTH} />
@@ -385,7 +345,6 @@ export default function AssessorPage() {
                 years={years}
                 selected={id}
                 hovered={hovered}
-                reviewOf={reviewOf}
                 onFilters={(filters) => navigate(listPath({ kind: "filters", filters }))}
                 onHover={setHovered}
               />
@@ -491,14 +450,6 @@ export default function AssessorPage() {
                     onLook={look}
                     mapOnly={mapOnly}
                   />
-                  <ReviewBar
-                    key={property.id}
-                    only={unchecked ? "follow_up" : undefined}
-                    review={review}
-                    saving={saving?.id === property.id ? saving.state : "idle"}
-                    onReview={(status, text) => mark(property.id, review, status, text)}
-                    noteRef={note}
-                  />
                 </>
               ) : problemHere ? (
                 <div className="facts-body">
@@ -558,7 +509,7 @@ export default function AssessorPage() {
         {meta?.attribution || ATTRIBUTION}
       </footer>
 
-      {property && id && <PrintSheet p={property} meta={meta} view={photo?.view ?? 0} review={review} names={names} />}
+      {property && id && <PrintSheet p={property} meta={meta} view={photo?.view ?? 0} names={names} />}
     </div>
   );
 }
