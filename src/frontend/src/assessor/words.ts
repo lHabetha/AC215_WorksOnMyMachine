@@ -1,6 +1,6 @@
 // Every word the change explorer shows, and how it writes numbers: sq ft, US dollars, short plain sentences.
 // The two flights are "spring 2023" and "spring 2025" (MassGIS's photo index has no flight day, so none is shown).
-import type { Card, Filters, Finding, Meta, Property, Sort } from "./api";
+import type { AiCheck, Card, Filters, Finding, Meta, Property, Ring, Sort } from "./api";
 
 export const ATTRIBUTION = "MassGIS (Bureau of Geographic Information), Commonwealth of Massachusetts";
 
@@ -25,6 +25,25 @@ export function findingSize(f: Pick<Finding, "area_sqft" | "area_low" | "area_hi
       : "";
   return `About ${int.format(f.area_sqft)} sq ft${range}`;
 }
+
+/** A live AI check's changes as findings, so the photos and the list show them like the saved ones. */
+export const aiFindings = (ai: AiCheck): Finding[] =>
+  ai.changes.map((c, i) => ({
+    id: `ai-${i}`,
+    kind: c.kind,
+    label: c.label,
+    level: c.sure ? "likely" : "possible",
+    summary: c.what,
+    confidence: (c.certainty ?? 0) / 100,
+    confidence_label: "",
+    area_sqft: c.area_sqft ?? null,
+    area_low: null,
+    area_high: null,
+    view: c.view,
+    shape: (c.shape as Ring | null | undefined) ?? null,
+    record_check: "unknown",
+    record_text: typeof c.certainty === "number" ? `AI certainty: ${c.certainty}%` : null,
+  }));
 
 export const place = (c: Pick<Card, "village" | "town">) =>
   c.village && c.village !== c.town ? `${c.village}, ${c.town}` : c.town;

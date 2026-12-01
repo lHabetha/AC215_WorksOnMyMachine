@@ -2,7 +2,7 @@
 // sure the tool is, each finding with a "Look here" button, and what the town's record says (with the record's
 // year). A value the record does not have is left out or shown as a dash, never guessed.
 import AiCheckBox from "./AiCheckBox";
-import type { Finding, Meta, Property } from "./api";
+import type { AiCheck, Finding, Meta, Property } from "./api";
 import {
   checkedHow,
   dollars,
@@ -107,10 +107,13 @@ interface Props {
   active: string | null;
   onActive: (id: string | null) => void;
   onLook: (f: Finding) => void;
+  ai?: "ai" | "saved" | null; // whose findings `p` holds, when there is an AI check
+  onAi?: (result: AiCheck) => void;
+  onSource?: (source: "ai" | "saved") => void;
   mapOnly?: boolean; // no photos of this property: the map beside this panel shows both flights
 }
 
-export default function PropertyPanel({ p, meta, view, active, onActive, onLook, mapOnly }: Props) {
+export default function PropertyPanel({ p, meta, view, active, onActive, onLook, ai, onAi, onSource, mapOnly }: Props) {
   const names = flights(meta);
   const how = checkedHow(p);
   const t = tone(p.status);
@@ -154,6 +157,15 @@ export default function PropertyPanel({ p, meta, view, active, onActive, onLook,
         )}
       </section>
 
+      {ai && (
+        <p className="ai-source">
+          <span>{ai === "ai" ? "Showing the new AI check" : "Showing the saved result"}</span>
+          <button type="button" className="btn small" onClick={() => onSource?.(ai === "ai" ? "saved" : "ai")}>
+            {ai === "ai" ? "Show saved result" : "Show AI check"}
+          </button>
+        </p>
+      )}
+
       {findings.length > 0 && (
         <section className="findings" aria-labelledby="findings-title">
           <h2 id="findings-title">{findings.length === 1 ? "Finding" : `${findings.length} findings`}</h2>
@@ -194,7 +206,7 @@ export default function PropertyPanel({ p, meta, view, active, onActive, onLook,
       )}
 
       {(p.views?.length ?? 0) > 0 && (
-        <AiCheckBox key={p.id} id={p.id} initial={p.ai_check ?? null} prominent={t === "unchecked"} />
+        <AiCheckBox key={p.id} id={p.id} initial={p.ai_check ?? null} prominent={t === "unchecked"} onResult={onAi} />
       )}
 
       <RecordTable p={p} />

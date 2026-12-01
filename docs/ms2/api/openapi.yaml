@@ -3586,6 +3586,28 @@ components:
         view:
           type: integer
           title: View
+        certainty:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Certainty
+          description: 0 to 100, Claude's own number (not calibrated)
+        shape:
+          anyOf:
+          - items:
+              items:
+                type: number
+              type: array
+            type: array
+          - type: 'null'
+          title: Shape
+          description: Outline in fractions of the picture `view`
+        area_sqft:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Area Sqft
+          description: Size of the outline on the ground
       type: object
       required:
       - kind

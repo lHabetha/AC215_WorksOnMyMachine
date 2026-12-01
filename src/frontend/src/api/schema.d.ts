@@ -1761,6 +1761,21 @@ export interface components {
             sure: boolean;
             /** View */
             view: number;
+            /**
+             * Certainty
+             * @description 0 to 100, Claude's own number (not calibrated)
+             */
+            certainty?: number | null;
+            /**
+             * Shape
+             * @description Outline in fractions of the picture `view`
+             */
+            shape?: number[][] | null;
+            /**
+             * Area Sqft
+             * @description Size of the outline on the ground
+             */
+            area_sqft?: number | null;
         };
         /**
          * AssessorAiCheck

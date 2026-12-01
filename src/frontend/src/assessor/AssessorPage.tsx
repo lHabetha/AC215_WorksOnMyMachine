@@ -7,7 +7,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { getSession, SessionExpired, signOut, type UserInfo } from "../api/client";
 import { EARTH } from "../components/Bits";
 import ModeSwitch from "../components/ModeSwitch";
-import { getMeta, NO_FILTERS, type Filters, type Finding, type Meta, type Rect } from "./api";
+import { getMeta, NO_FILTERS, type AiCheck, type Filters, type Finding, type Meta, type Rect } from "./api";
 import AssessorMap from "./AssessorMap";
 import Compare, { type CompareHandle, type Mode } from "./compare/Compare";
 import { bboxOfRings } from "./compare/view";
@@ -17,7 +17,7 @@ import { listPath, parseList, propertyPath, ROOT } from "./route";
 import SearchBox from "./SearchBox";
 import { problemOf, useList, usePoints, useProperty, warmProperty, type Problem } from "./useData";
 import WorkList, { HomePanel, ProblemNote } from "./WorkList";
-import { ATTRIBUTION, count, flights, place, TEXT, tone, verdict } from "./words";
+import { aiFindings, ATTRIBUTION, count, flights, place, TEXT, tone, verdict } from "./words";
 import "./assessor.css";
 
 const WIDE = "(min-width: 1000px)";
@@ -128,12 +128,21 @@ export default function AssessorPage() {
   const prop = useProperty(id);
   // Opened from a list of one kind (pools): that finding comes first and is number 1, as the list's card said.
   const listKinds = list?.filters?.kinds;
-  const property = useMemo(() => {
+  const saved = useMemo(() => {
     const p = prop?.property ?? null;
     if (!p || !listKinds?.length || !p.findings?.length) return p;
     const hit = (f: Finding) => (listKinds.includes(f.kind) ? 0 : 1);
     return { ...p, findings: [...p.findings].sort((a, b) => hit(a) - hit(b)) };
   }, [prop?.property, listKinds]);
+  // A new AI check shows its own findings and outlines at once; the saved ones stay one click away.
+  const [aiNew, setAiNew] = useState<Record<string, AiCheck>>({});
+  const [savedFor, setSavedFor] = useState<string | null>(null);
+  const ai = saved ? (aiNew[saved.id] ?? saved.ai_check ?? null) : null;
+  const aiShown = !!ai && savedFor !== saved?.id;
+  const property = useMemo(
+    () => (saved && ai ? { ...saved, ai_check: ai, findings: aiShown ? aiFindings(ai) : saved.findings } : saved),
+    [saved, ai, aiShown],
+  );
 
   const problems = [metaState.problem, list?.problem, prop?.problem];
   if (!expired && problems.includes("expired")) setExpired(true);
@@ -440,6 +449,18 @@ export default function AssessorPage() {
                     active={active}
                     onActive={setActive}
                     onLook={look}
+                    ai={ai ? (aiShown ? "ai" : "saved") : null}
+                    onAi={(result) => {
+                      setAiNew((all) => ({ ...all, [property.id]: result }));
+                      setSavedFor(null);
+                      setShown(null);
+                      setActive(null);
+                    }}
+                    onSource={(source) => {
+                      setSavedFor(source === "saved" ? property.id : null);
+                      setShown(null);
+                      setActive(null);
+                    }}
                     mapOnly={mapOnly}
                   />
                 </>
@@ -501,7 +522,7 @@ export default function AssessorPage() {
         {meta?.attribution || ATTRIBUTION}
       </footer>
 
-      {property && id && <PrintSheet p={property} meta={meta} view={photo?.view ?? 0} names={names} />}
+      {saved && id && <PrintSheet p={saved} meta={meta} view={photo?.view ?? 0} names={names} />}
     </div>
   );
 }
