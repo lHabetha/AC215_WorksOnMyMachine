@@ -23,13 +23,13 @@ import time
 from collections import OrderedDict, deque
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 from earthgrep.runlog import get_logger
-
 from earthgrep_api.assessor_llm import Book
 
 log = get_logger("api.assessor")
+Verdict = Literal["change", "none", "unclear"]
 
 KINDS = {
     "new_building": "a new main building on a lot without one, or one that replaced a demolished main building",
@@ -119,7 +119,7 @@ class CheckChange:
 
 @dataclass(frozen=True)
 class CheckResult:
-    verdict: str  # change | none | unclear
+    verdict: Verdict
     summary: str
     changes: list[CheckChange]
     model: str
@@ -136,10 +136,14 @@ class CheckError(Exception):
 
 
 def draw_outline(jpeg: bytes, outline: Sequence[Sequence[Sequence[float]]], max_px: int = 1024) -> bytes:
-    """The JPEG with the lot line drawn in yellow, at most `max_px` on a side (fewer image tokens)."""
-    from PIL import Image, ImageDraw
+    """The JPEG with the lot line drawn in yellow, at most `max_px` on a side (fewer image tokens). A picture PIL
+    cannot read goes out as it is."""
+    from PIL import Image, ImageDraw, UnidentifiedImageError
 
-    im = Image.open(io.BytesIO(jpeg)).convert("RGB")
+    try:
+        im = Image.open(io.BytesIO(jpeg)).convert("RGB")
+    except UnidentifiedImageError, OSError:
+        return jpeg
     if max(im.size) > max_px:
         im.thumbnail((max_px, max_px))
     w, h = im.size
@@ -156,7 +160,8 @@ def draw_outline(jpeg: bytes, outline: Sequence[Sequence[Sequence[float]]], max_
 
 def to_result(reply: dict[str, Any], model: str, views: int) -> CheckResult:
     """Claude's reply -> a result, keeping only what the schema allows."""
-    verdict = reply.get("verdict") if reply.get("verdict") in ("change", "none", "unclear") else "unclear"
+    said = reply.get("verdict")
+    verdict: Verdict = "change" if said == "change" else "none" if said == "none" else "unclear"
     changes = [
         CheckChange(
             kind=str(c.get("kind")),
@@ -231,10 +236,12 @@ class AiChecker:
     def _params(self, pairs: Sequence[ViewPair], before: int, after: int) -> dict[str, Any]:
         content: list[dict[str, Any]] = []
         for p in pairs:
-            content.append({"type": "text", "text": f"Photo pair {p.view}: spring {before} first, spring {after} second."})
+            text = f"Photo pair {p.view}: spring {before} first, spring {after} second."
+            content.append({"type": "text", "text": text})
             for jpeg in (p.before, p.after):
                 data = base64.b64encode(draw_outline(jpeg, p.outline)).decode()
-                content.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": data}})
+                source = {"type": "base64", "media_type": "image/jpeg", "data": data}
+                content.append({"type": "image", "source": source})
         content.append({"type": "text", "text": "Compare the two years of this property and fill the JSON fields."})
         kinds = "\n".join(f"- {k}: {v}" for k, v in KINDS.items())
         return {
@@ -256,7 +263,8 @@ class AiChecker:
             except TimeoutError:
                 raise CheckError(504, "ai_timeout", "The AI check took too long. Try again.") from None
             except anthropic.RateLimitError:
-                raise CheckError(429, "rate_limited", "The AI is busy. Try again in a minute.", retry_after_s=60) from None
+                msg = "The AI is busy. Try again in a minute."
+                raise CheckError(429, "rate_limited", msg, retry_after_s=60) from None
             except anthropic.APIStatusError as e:
                 log.warning("assessor ai-check refused", extra={"status": e.status_code})
                 raise CheckError(503, "ai_unavailable", "The AI check is not available right now.") from None

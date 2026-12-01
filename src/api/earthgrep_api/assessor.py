@@ -862,7 +862,8 @@ def install(
             pairs = await asyncio.to_thread(read_pairs)
         except Exception as e:
             log.error("assessor ai-check: photos unreadable", extra={"parcel_id": pid, "error": repr(e)})
-            raise ApiError(503, "assessor_unavailable", "Photos are not readable right now.", retry_after_s=10) from None
+            msg = "Photos are not readable right now."
+            raise ApiError(503, "assessor_unavailable", msg, retry_after_s=10) from None
         b, a = int(st.meta.get("before_year", BEFORE_YEAR)), int(st.meta.get("after_year", AFTER_YEAR))
         try:
             result = await svc.checker.check(st.release, pid, pairs, b, a, caller.user_id)
@@ -893,7 +894,7 @@ def install(
 
 def _ai(r: CheckResult) -> AssessorAiCheck:
     return AssessorAiCheck(
-        verdict=r.verdict,  # type: ignore[arg-type]  # to_result keeps it to the three values
+        verdict=r.verdict,
         summary=r.summary,
         changes=[
             AssessorAiChange(kind=c.kind, label=KIND_LABELS.get(c.kind, c.kind), what=c.what, sure=c.sure, view=c.view)
