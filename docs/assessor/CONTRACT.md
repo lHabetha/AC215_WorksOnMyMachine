@@ -82,6 +82,7 @@ town's record year (`fy`) differs. So the words stay careful, and the year is al
 - `GET /changes.geojson?...same filters` -> all matching points for the map
 - `GET /changes.csv?...same filters` -> the same list as a file (addresses, findings, record values, the user's review)
 - `PUT /properties/{id}/review` `{status: "confirmed" | "dismissed" | "follow_up" | null, note}` -> `Review`
+- `POST /properties/{id}/ai-check` -> `AiCheck` (a live AI quick check of the property's photos; see "AI check" below)
   (kept per account in Postgres, across releases)
 
 ```ts
@@ -165,3 +166,18 @@ What the first implementation fixes where the lines above leave room. Additive; 
   the current picture, with `Cache-Control: private, no-cache`.
 - **Search.** The answer also has `source`: `claude`, `rules` (the deterministic reader) or `none` (nothing
   understood: every change, ranked `best`). `words` is made from the filters, not by the model.
+
+## AI check (added 1 Dec 2026)
+
+`POST /properties/{id}/ai-check` (needs the `X-Earthgrep-Client` header) sends the property's spring 2023 and spring
+2025 pictures (at most 3 views, lot line drawn in yellow) to Claude (`EARTHGREP_ASSESSOR_CHECK_MODEL`, default
+`claude-opus-5-5`) with the labelling rules of `experiments/ma-assessor/eval/LABELING.md` in short form, and answers
+`AiCheck {verdict: "change" | "none" | "unclear", summary, changes: [{kind, label, what, sure, view}], model, at,
+views}`. It is a single look, not the release's method: it is never written into the release and never counted in the
+evaluation. Answers are kept in memory per release and property (asking again is free) and appear as `ai_check` on
+`GET /properties/{id}` while the API process keeps them. Spend: only `ANTHROPIC_API_KEY`, never the fallback key; at
+most 2 calls at a time and 40 per user per hour; 90 s timeout; each call is booked in `llm_calls`. Errors: 503
+`ai_unavailable` (no key, or the API refused), 429 `rate_limited`, 504 `ai_timeout`, 502 `ai_bad_answer`, 404 for an
+unknown property or one without photos. The interface (now called "Change Explorer", a research tool) offers it on every
+property with photos, prominently where nothing has checked yet. The review marks are no longer shown in the
+interface; the review endpoints stay.
