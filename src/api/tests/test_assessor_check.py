@@ -1,5 +1,6 @@
 """POST /api/v1/assessor/properties/{id}/ai-check on the synthetic release, with a fake Claude client."""
 
+import asyncio
 import io
 import json
 
@@ -11,7 +12,7 @@ from PIL import Image
 from earthgrep.assessor import synthetic
 from earthgrep_api import assessor_release as arel
 from earthgrep_api.app import create_app
-from earthgrep_api.assessor_check import AiChecker, draw_outline, to_result
+from earthgrep_api.assessor_check import AiChecker, ViewPair, draw_outline, to_result
 from earthgrep_api.assessor_llm import ClaudeAreaReader
 from earthgrep_api.assessor_reviews import MemoryReviews
 from earthgrep_api.settings import ApiSettings
@@ -104,6 +105,32 @@ def test_ai_check_bad_answer_and_rate_limit(tmp_path, folder):
     pid = with_photos(c)
     err(c.post(f"{A}/properties/{pid}/ai-check", headers=H), 502, "ai_bad_answer")
     err(c.post(f"{A}/properties/{pid}/ai-check", headers=H), 429, "rate_limited")
+
+
+def test_ai_check_looks_at_every_view():
+    """A large lot has up to 8 views: skipping some would make "No visible change" a claim about photos nobody saw."""
+    fake = FakeMessages(answer=reply({"verdict": "none", "summary": "No visible change.", "changes": []}))
+    pairs = [ViewPair(v, b"before", b"after") for v in range(8)]
+    r = asyncio.run(AiChecker(client=client_of(fake)).check("r", "P_1", pairs, 2023, 2025, "u"))
+    assert r.views == 8
+    content = fake.calls[0]["messages"][0]["content"]
+    assert sum(b["type"] == "image" for b in content) == 16
+    assert fake.calls[0]["max_tokens"] >= 8000  # Opus always thinks, and thinking counts toward max_tokens
+
+
+def test_outline_pixels_become_picture_fractions_and_a_size():
+    buf = io.BytesIO()
+    Image.new("RGB", (2048, 2048)).save(buf, "JPEG")  # Claude gets it at 1024 px, and answers in those pixels
+    pair = ViewPair(3, buf.getvalue(), buf.getvalue(), [], (200.0, 100.0))
+    square = [[256, 256], [512, 256], [512, 512], [256, 512]]
+    change = {"kind": "pool", "what": "pool", "sure": True, "certainty": 90, "view": 3, "outline": square}
+    off = {**change, "outline": [[0, 0], [5000, 0], [5000, 5000]]}
+    r = to_result({"verdict": "change", "summary": "A pool.", "changes": [change, off]}, "m", 1, [pair])
+    assert r.changes[0].shape == [[0.25, 0.25], [0.5, 0.25], [0.5, 0.5], [0.25, 0.5]]
+    assert r.changes[0].area_sqft in (1240, 1250)  # 50 x 25 ft, rounded to 10
+    assert r.changes[0].certainty == 90
+    assert r.changes[1].shape is None
+    assert r.changes[1].area_sqft is None
 
 
 def test_to_result_keeps_only_known_values():

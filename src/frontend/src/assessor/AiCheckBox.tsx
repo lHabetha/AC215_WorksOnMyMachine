@@ -21,17 +21,6 @@ export function AiResult({ result }: { result: AiCheck }) {
         {VERDICT[result.verdict]}
       </p>
       <p className="ai-summary">{result.summary}</p>
-      {result.changes.length > 0 && (
-        <ul className="ai-changes">
-          {result.changes.map((c, i) => (
-            <li key={`${c.kind}-${i}`}>
-              <span className="ai-kind">{c.label}</span>
-              {c.what && <span className="ai-what">{c.what}</span>}
-              {!c.sure && <span className="ai-unsure">not sure</span>}
-            </li>
-          ))}
-        </ul>
-      )}
       <p className="ai-note">Quick AI look at both photos, not checked by a person.</p>
     </div>
   );
@@ -41,16 +30,21 @@ export default function AiCheckBox({
   id,
   initial,
   prominent,
+  onResult,
 }: {
   id: string;
   initial: AiCheck | null;
   prominent: boolean;
+  onResult?: (result: AiCheck) => void;
 }) {
   const [state, setState] = useState<State>(initial ? { phase: "done", result: initial } : { phase: "idle" });
   const run = () => {
     setState({ phase: "running" });
     aiCheck(id)
-      .then((result) => setState({ phase: "done", result }))
+      .then((result) => {
+        setState({ phase: "done", result });
+        onResult?.(result);
+      })
       .catch((e: unknown) =>
         setState({
           phase: "failed",
@@ -71,7 +65,7 @@ export default function AiCheckBox({
       ) : state.phase === "running" ? (
         <p className="ai-running" role="status">
           <span className="ai-spin" aria-hidden="true" />
-          The AI is comparing the 2023 and 2025 photos. This takes about half a minute.
+          The AI is comparing the 2023 and 2025 photos. This usually takes about 10 seconds.
         </p>
       ) : (
         <>

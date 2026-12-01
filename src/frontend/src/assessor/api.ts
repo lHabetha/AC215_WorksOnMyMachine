@@ -195,7 +195,16 @@ export interface Property extends Card {
 export interface AiCheck {
   verdict: "change" | "none" | "unclear";
   summary: string;
-  changes: { kind: string; label: string; what: string; sure: boolean; view: number }[];
+  changes: {
+    kind: string;
+    label: string;
+    what: string;
+    sure: boolean;
+    view: number;
+    certainty?: number | null; // 0 to 100, Claude's own number
+    shape?: number[][] | null;
+    area_sqft?: number | null;
+  }[];
   model: string;
   at: string;
   views: number;

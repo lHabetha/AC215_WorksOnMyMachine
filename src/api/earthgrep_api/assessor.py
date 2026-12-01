@@ -222,6 +222,9 @@ class AssessorAiChange(BaseModel):
     what: str
     sure: bool
     view: int
+    certainty: int | None = Field(default=None, description="0 to 100, Claude's own number (not calibrated)")
+    shape: list[list[float]] | None = Field(default=None, description="Outline in fractions of the picture `view`")
+    area_sqft: float | None = Field(default=None, description="Size of the outline on the ground")
 
 
 class AssessorAiCheck(BaseModel):
@@ -855,7 +858,8 @@ def install(
             for ph in photos[: svc.checker.max_views]:
                 before = svc.release.photo(ph["before_pack"], ph["before_off"], ph["before_len"])
                 after = svc.release.photo(ph["after_pack"], ph["after_off"], ph["after_len"])
-                pairs.append(ViewPair(int(ph["view"]), before, after, json.loads(ph["outline"])))
+                ground = ((ph["east"] - ph["west"]) * FT_PER_M, (ph["north"] - ph["south"]) * FT_PER_M)
+                pairs.append(ViewPair(int(ph["view"]), before, after, json.loads(ph["outline"]), ground))
             return pairs
 
         try:
@@ -897,7 +901,16 @@ def _ai(r: CheckResult) -> AssessorAiCheck:
         verdict=r.verdict,
         summary=r.summary,
         changes=[
-            AssessorAiChange(kind=c.kind, label=KIND_LABELS.get(c.kind, c.kind), what=c.what, sure=c.sure, view=c.view)
+            AssessorAiChange(
+                kind=c.kind,
+                label=KIND_LABELS.get(c.kind, c.kind),
+                what=c.what,
+                sure=c.sure,
+                view=c.view,
+                certainty=c.certainty,
+                shape=c.shape,
+                area_sqft=c.area_sqft,
+            )
             for c in r.changes
         ],
         model=r.model,

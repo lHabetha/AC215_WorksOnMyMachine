@@ -70,7 +70,12 @@ Answer with the JSON fields:
 - summary: one or two short plain sentences for a reader who sees the photos, e.g. "A new in-ground pool behind the
   house and a larger patio." or "No visible change."
 - changes: each change once: kind, what (a few words: what and where on the lot), sure (true if you would expect to be
-  right 9 times out of 10), view (the number of the photo pair where it shows)."""
+  right 9 times out of 10), certainty (0 to 100: how likely it is a real, lasting change that counts), view (the number
+  of the photo pair where it shows best) and outline.
+- outline: 4 to 16 points [x, y] along the edge of the changed part only, traced carefully on the {after} photo of that
+  pair (on the {before} photo for something that is gone). Use PIXELS of that photo: x from its left edge, y from its
+  top edge; its size in pixels is given before the photos. Leave out shadows; for an addition or a bigger deck trace
+  only the new part. The size shown to the reader is computed from it."""
 
 
 def output_schema() -> dict[str, Any]:
@@ -86,12 +91,14 @@ def output_schema() -> dict[str, Any]:
                 "items": {
                     "type": "object",
                     "additionalProperties": False,
-                    "required": ["kind", "what", "sure", "view"],
+                    "required": ["kind", "what", "sure", "certainty", "view", "outline"],
                     "properties": {
                         "kind": {"type": "string", "enum": sorted(KINDS)},
                         "what": {"type": "string"},
                         "sure": {"type": "boolean"},
+                        "certainty": {"type": "integer"},
                         "view": {"type": "integer"},
+                        "outline": {"type": "array", "items": {"type": "array", "items": {"type": "number"}}},
                     },
                 },
             },
@@ -107,6 +114,7 @@ class ViewPair:
     before: bytes
     after: bytes
     outline: list[list[list[float]]] = field(default_factory=list)
+    ground_ft: tuple[float, float] | None = None  # how wide and high the picture is on the ground
 
 
 @dataclass(frozen=True)
@@ -115,6 +123,9 @@ class CheckChange:
     what: str
     sure: bool
     view: int
+    certainty: int | None = None
+    shape: list[list[float]] | None = None  # in picture fractions, like a finding's shape
+    area_sqft: float | None = None
 
 
 @dataclass(frozen=True)
@@ -158,19 +169,68 @@ def draw_outline(jpeg: bytes, outline: Sequence[Sequence[Sequence[float]]], max_
     return out.getvalue()
 
 
-def to_result(reply: dict[str, Any], model: str, views: int) -> CheckResult:
-    """Claude's reply -> a result, keeping only what the schema allows."""
+def picture_size(jpeg: bytes, max_px: int = 1024) -> tuple[int, int] | None:
+    """The size in pixels that Claude gets (see draw_outline)."""
+    from PIL import Image, UnidentifiedImageError
+
+    try:
+        im = Image.open(io.BytesIO(jpeg))
+    except UnidentifiedImageError, OSError:
+        return None
+    if max(im.size) > max_px:
+        im.thumbnail((max_px, max_px))
+    return im.size
+
+
+def to_shape(outline: Any, size: tuple[int, int] | None) -> list[list[float]] | None:
+    """An outline in pixels -> picture fractions, or None when it cannot be one (too few points, off the picture)."""
+    if size is None or not isinstance(outline, list) or len(outline) < 3:
+        return None
+    pts = []
+    for p in outline[:60]:
+        if not isinstance(p, list) or len(p) != 2 or not all(isinstance(v, int | float) for v in p):
+            return None
+        x, y = p[0] / size[0], p[1] / size[1]
+        if not (-0.03 <= x <= 1.03 and -0.03 <= y <= 1.03):
+            return None
+        pts.append([round(min(max(x, 0.0), 1.0), 5), round(min(max(y, 0.0), 1.0), 5)])
+    return pts if _area(pts) > 0 else None
+
+
+def _area(pts: list[list[float]]) -> float:
+    pairs = zip(pts, [*pts[1:], pts[0]], strict=True)
+    return abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in pairs)) / 2
+
+
+def _change(c: dict[str, Any], pairs: dict[int, ViewPair]) -> CheckChange:
+    view = c["view"] if isinstance(c.get("view"), int) else 0
+    if pairs and view not in pairs:  # an unknown picture: keep the change, without an outline
+        view, shape = next(iter(pairs)), None
+    else:
+        shape = to_shape(c.get("outline"), picture_size(pairs[view].after)) if pairs else None
+    ground = pairs[view].ground_ft if pairs else None
+    area = None
+    if shape and ground and c["kind"] not in ("demolition", "site_work", "other"):
+        area = float(round(_area(shape) * ground[0] * ground[1], -1))
+    certainty = c.get("certainty")
+    return CheckChange(
+        kind=str(c["kind"]),
+        what=str(c.get("what") or "").strip()[:300],
+        sure=bool(c.get("sure")),
+        view=view,
+        certainty=min(max(certainty, 0), 100) if isinstance(certainty, int) else None,
+        shape=shape,
+        area_sqft=area,
+    )
+
+
+def to_result(reply: dict[str, Any], model: str, views: int, pairs: Sequence[ViewPair] = ()) -> CheckResult:
+    """Claude's reply -> a result, keeping only what the schema allows. `pairs`: the pictures it looked at."""
+    by_view = {p.view: p for p in pairs}
     said = reply.get("verdict")
     verdict: Verdict = "change" if said == "change" else "none" if said == "none" else "unclear"
     changes = [
-        CheckChange(
-            kind=str(c.get("kind")),
-            what=str(c.get("what") or "").strip()[:300],
-            sure=bool(c.get("sure")),
-            view=int(c.get("view") or 0) if isinstance(c.get("view"), int) else 0,
-        )
-        for c in reply.get("changes") or []
-        if isinstance(c, dict) and c.get("kind") in KINDS
+        _change(c, by_view) for c in reply.get("changes") or [] if isinstance(c, dict) and c.get("kind") in KINDS
     ][:12]
     if verdict == "change" and not any(c.sure for c in changes):
         verdict = "unclear"
@@ -196,7 +256,7 @@ class AiChecker:
         timeout_s: float = 90.0,
         client: Any = None,
         book: Book | None = None,
-        max_views: int = 3,
+        max_views: int = 8,  # the most a property has: a skipped view could hide a change
         concurrent: int = 2,
         per_user_hour: int = 40,
         cache_size: int = 2048,
@@ -237,6 +297,9 @@ class AiChecker:
         content: list[dict[str, Any]] = []
         for p in pairs:
             text = f"Photo pair {p.view}: spring {before} first, spring {after} second."
+            size = picture_size(p.after)
+            if size is not None:
+                text += f" Each photo is {size[0]} pixels wide and {size[1]} pixels high."
             content.append({"type": "text", "text": text})
             for jpeg in (p.before, p.after):
                 data = base64.b64encode(draw_outline(jpeg, p.outline)).decode()
@@ -246,7 +309,7 @@ class AiChecker:
         kinds = "\n".join(f"- {k}: {v}" for k, v in KINDS.items())
         return {
             "model": self.model,
-            "max_tokens": 2000,
+            "max_tokens": 16000,  # a cap, not a target: Opus always thinks, and thinking counts toward it
             "system": SYSTEM.format(before=before, after=after, kinds=kinds),
             "messages": [{"role": "user", "content": content}],
             "output_config": {"effort": "medium", "format": {"type": "json_schema", "schema": output_schema()}},
@@ -284,7 +347,7 @@ class AiChecker:
             reply = None
         if not isinstance(reply, dict):
             raise CheckError(502, "ai_bad_answer", "The AI gave no usable answer. Try again.")
-        return to_result(reply, str(getattr(resp, "model", None) or self.model), len(pairs))
+        return to_result(reply, str(getattr(resp, "model", None) or self.model), len(pairs), pairs)
 
     async def check(
         self, release: str, parcel_id: str, pairs: Sequence[ViewPair], before: int, after: int, user_id: str

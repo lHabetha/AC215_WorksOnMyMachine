@@ -170,9 +170,10 @@ What the first implementation fixes where the lines above leave room. Additive; 
 ## AI check (added 1 Dec 2026)
 
 `POST /properties/{id}/ai-check` (needs the `X-Earthgrep-Client` header) sends the property's spring 2023 and spring
-2025 pictures (at most 3 views, lot line drawn in yellow) to Claude (`EARTHGREP_ASSESSOR_CHECK_MODEL`, default
+2025 pictures (every view, at most 8, lot line drawn in yellow) to Claude (`EARTHGREP_ASSESSOR_CHECK_MODEL`, default
 `claude-opus-5-5`) with the labelling rules of `experiments/ma-assessor/eval/LABELING.md` in short form, and answers
-`AiCheck {verdict: "change" | "none" | "unclear", summary, changes: [{kind, label, what, sure, view}], model, at,
+`AiCheck {verdict: "change" | "none" | "unclear", summary, changes: [{kind, label, what, sure, view,
+certainty, shape, area_sqft}], model, at,
 views}`. It is a single look, not the release's method: it is never written into the release and never counted in the
 evaluation. Answers are kept in memory per release and property (asking again is free) and appear as `ai_check` on
 `GET /properties/{id}` while the API process keeps them. Spend: only `ANTHROPIC_API_KEY`, never the fallback key; at
