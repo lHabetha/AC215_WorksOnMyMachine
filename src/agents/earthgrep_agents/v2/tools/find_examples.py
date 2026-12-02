@@ -31,7 +31,7 @@ import math
 import random
 import re
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -107,7 +107,7 @@ _STAGES: contextvars.ContextVar[dict[str, list[float]] | None] = contextvars.Con
 
 
 @asynccontextmanager
-async def _stage(name: str) -> AsyncIterator[None]:
+async def _stage(name: str) -> AsyncGenerator[None]:
     t0 = time.monotonic()
     try:
         yield
