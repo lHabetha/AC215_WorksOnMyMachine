@@ -272,7 +272,11 @@ async def fetch_admin(conn: Any, query: str, country: str | None, regions: list[
         for t, i, n, lvl, a, reg in rows
         if t == "R"
     ]
-    got = pick_admin(cands, query)
+    # admin_sql keeps every boundary that touches the named regions, so a county on the state line ("Escambia
+    # County, Florida" also finds Escambia County, Alabama) came back as a second candidate and the agent asked the
+    # user. A candidate whose inside lies in the named regions wins; only when none does are all of them kept.
+    inside = [c for c in cands if regions and c.region in regions]
+    got = pick_admin(inside or cands, query)
     log.info("admin lookup", extra={"query": query, "country": country, "candidates": len(cands)})
     if got is None:
         return PartGeom(0, note=f"no admin boundary named {query!r}")

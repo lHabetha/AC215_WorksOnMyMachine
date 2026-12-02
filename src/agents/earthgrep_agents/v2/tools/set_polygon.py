@@ -208,7 +208,8 @@ async def fetch_part(db: ScopeDb, p: PolygonPart) -> PartGeom:
     # web_list: every name as an admin boundary or named area; names not found are listed
     got, missing = [], []
     for name in p.names or [p.query]:
-        g = await db.admin(name, country, None)
+        n, c, regions = _within(name, country)  # "Escambia County, Florida": the state narrows it, as in admin
+        g = await db.admin(n, c, regions)
         (got if g.geometry is not None else missing).append((name, g))
     geoms = [g.geometry for _, g in got]
     part = PartGeom(len(geoms), scope_geom.combine(geoms) if geoms else None)

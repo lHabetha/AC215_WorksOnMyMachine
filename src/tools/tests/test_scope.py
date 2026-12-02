@@ -218,6 +218,19 @@ def test_fetch_admin_ambiguous_and_missing():
     assert asyncio.run(fetch_admin(FakeConn({}), "Atlantis", "US")).found == 0
 
 
+def test_fetch_admin_named_state_settles_a_border_county():
+    # "Escambia County, Florida": the Alabama county touches Florida, so the SQL finds both; the named state decides
+    rows = [("R", 1, "Escambia County", "6", 2.4e9, "US-FL"), ("R", 2, "Escambia County", "6", 2.5e9, "US-AL")]
+    conn = FakeConn({"ST_PointOnSurface": rows,
+                     "osm_type = 'R' AND p.osm_id = 1": [("Escambia County", {}, shapely.to_wkb(CAPE))]})  # fmt: skip
+    part = asyncio.run(fetch_admin(conn, "Escambia County", "US", ["US-FL"]))
+    assert part.found == 1
+    assert "US-FL" in (part.note or "")
+    # no state named, or a state none of them lies in: still ask
+    assert len(asyncio.run(fetch_admin(conn, "Escambia County", "US")).candidates) == 2
+    assert len(asyncio.run(fetch_admin(conn, "Escambia County", "US", ["US-GA"])).candidates) == 2
+
+
 def test_fetch_theme_osm_and_padus():
     conn = FakeConn({'"osm_polygons"': [(3, shapely.to_wkb(CAPE))], '"padus"': [(63, shapely.to_wkb(CAPE))]})
     osm = asyncio.run(fetch_theme(conn, "national_parks", "DE"))

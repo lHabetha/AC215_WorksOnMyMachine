@@ -187,6 +187,9 @@ async def test_strategies(monkeypatch: pytest.MonkeyPatch) -> None:
     web = await fetch_part(db, PolygonPart(strategy="web_list", query="list", names=["Worcester", "Nowhere"]))
     assert web.found == 1
     assert "Nowhere" in (web.note or "")
+    panhandle = PolygonPart(strategy="web_list", query="Panhandle", country="US", names=["Escambia County, Florida"])
+    await fetch_part(db, panhandle)
+    assert db.calls[-1] == ("admin", "Escambia County", "US", ["US-FL"])  # the state after the comma narrows each name
 
     async def fake_count(qid: str, region: str) -> WikidataCount:
         return WikidataCount(class_qid=qid, region=region, country_qid="Q30", count=15, exact=True, method="country",
