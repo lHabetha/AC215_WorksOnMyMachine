@@ -63,7 +63,7 @@ test runs on each code merge to `main`, and the slowest suites run weekly (D48).
 | Docker Compose | the stack for the system tests; a throwaway `postgres:16` for the Postgres tests | `docker-compose.yml`, `infra/compose/laptop.yml`, `infra/compose/laptop-v2.yml`, `src/common/earthgrep/testing.py` |
 | shell and Python scripts | drive the stack through the public API, then check rows by SQL | `scripts/smoke.sh`, `scripts/e2e_laptop.sh` + `e2e_query.py`, `scripts/e2e_v2.sh` + `e2e_v2.py` |
 | gitleaks (Docker image `v8.30.0`) | secret scan of the branch's commits | `scripts/ci/gitleaks.sh`, `.gitleaksignore` |
-| Playwright | browser runs by hand; installed in a scratch folder outside the repo, not a dependency | `scripts/e2e_browser.mjs`, `scripts/e2e_app2.mjs` |
+| Playwright (`@playwright/test` 1.63, Chromium) | the browser tests of the web app on the laptop v2 stack (`make e2e-web`); also two older scripts run by hand from a scratch folder | `src/frontend/playwright.config.ts`, `src/frontend/e2e/`; `scripts/e2e_browser.mjs`, `scripts/e2e_app2.mjs` |
 | GitHub Actions | CI | `.github/workflows/` (below) |
 
 ## What to run when
@@ -194,13 +194,14 @@ docker compose --profile geo down -v   # removes it again, with its volume
 
 ### The system tests
 
-They need Docker. The first three bring the stack up and take it down again; `KEEP=1 make e2e` and `KEEP=1 make e2e-v2`
-leave it running.
+They need Docker. The first four bring the stack up and take it down again; `KEEP=1` leaves it running.
 
 ```bash
 make smoke    # compose up, page + health + 401 checks through the proxy, compose down
 make e2e      # laptop stack with the fake agent: one query through the public API, rows checked by SQL
 make e2e-v2   # laptop stack with the v2 agent on the scripted model; needs make sync (imports earthgrep_agents)
+make e2e-web  # laptop v2 stack, then Playwright drives the web app in Chromium; needs Node 22 and
+              # `npx playwright install chromium` once in src/frontend (NO_UP=1 when make up-v2 already runs)
 make build    # every image
 ```
 
@@ -231,7 +232,7 @@ The course asks for unit, integration and system tests. We draw the lines like t
 |---|---|---|
 | unit | one module, with what it calls replaced by fakes or synthetic data, in one process | de-quantisation, the LR library, the exact scan against brute force, one v2 tool on fakes, the frontend's state and formatting code |
 | integration | several of our modules together in one process, or our code against a real Postgres or PostGIS | an API route through FastAPI `TestClient` with the real app, middleware and in-memory stores; the agent loop with its real tools, gates and meter on fakes; the search service on an index in the real file format; migrations and stores on `postgres:16` |
-| system | the whole stack in containers, driven only through the public API, plus the browser runs by hand | `make smoke`, `make e2e`, `make e2e-v2`, `scripts/e2e_browser.mjs` |
+| system | the whole stack in containers, driven through the public API or through the web app in a browser (Playwright) | `make smoke`, `make e2e`, `make e2e-v2`, `make e2e-web` |
 
 Unit and integration tests live in the same `tests/` folders and run in the same `uv run pytest`; the line is drawn
 per file in the table below, not counted.
@@ -258,7 +259,8 @@ test functions, then the collected count where it differs.
 ### Frontend
 
 `src/frontend`: 32 `*.test.ts(x)` files, 230 tests, run by Vitest in Node (no jsdom, no testing-library). The 6
-`.tsx` tests render components to a string with `react-dom/server`. All are unit tests.
+`.tsx` tests render components to a string with `react-dom/server`. All are unit tests. The browser tests in `src/frontend/e2e/`
+(Playwright, files end in `.e2e.ts` so Vitest skips them) are system tests; see "System tests" below.
 
 | folder | files | what they cover |
 |---|---|---|
@@ -282,14 +284,16 @@ The public API is checked against [`ms2/api/openapi.yaml`](ms2/api/openapi.yaml)
 
 ### System tests
 
-All three need Docker and build the images first. `make e2e` and `make smoke` run in `system.yml` on each code merge
-to `main`, and in `full.yml` (the stack job) when it is run by hand or on a milestone push.
+All four need Docker and build the images first. `make e2e` and `make smoke` run in `system.yml` on each code merge
+to `main`. All three of `make e2e`, `make smoke` and `make e2e-web` run in `full.yml` (the stack job) when it is run
+by hand or on a milestone push.
 
 | test | brings up | asserts |
 |---|---|---|
 | `make smoke` (`scripts/smoke.sh`) | `docker compose up -d --build --wait` | the page at `:3000` has the title "Earthgrep"; `/api/health` through the nginx proxy says `ok`; the session endpoint says not authenticated; a protected endpoint answers 401; compose down |
 | `make e2e` (`scripts/e2e_laptop.sh`, `scripts/e2e_query.py`) | the laptop stack (`infra/compose/laptop.yml`, `EARTHGREP_FAKES=1`) | creates the first admin and logs in, posts "golf courses in Massachusetts" to `/api/v1/jobs` and polls it to done; then by SQL: the newest `query_runs` row is done and has a user, an `agent_traces` row exists, and its gzipped trace file reads in the worker |
 | `make e2e-v2` (`scripts/e2e_v2.sh`, `scripts/e2e_v2.py`) | the laptop stack plus `infra/compose/laptop-v2.yml` (v2 agent, scripted model, fake search and checker) | sends "golf courses in Middlesex County, Massachusetts"; the tools run in the order set_scope, set_polygon, find_examples, search, check, search, check, show, with an initial and a refine round, a polygon and at least one place shown; `earthgrep_agents.v2.evals.rules` on the events, the chat and the `llm_calls` ledger rows; then by SQL: one user and one finished agent message, and `agent_steps` rows. In no workflow |
+| `make e2e-web` (`scripts/e2e_web.sh`, `src/frontend/e2e/app2.e2e.ts`) | the same v2 stack; Playwright with Chromium at 1440 × 900 | in the browser: a new account (the first admin on a fresh stack, else self-signup), the empty state with example questions, one question, the summary card with check results, the results pane, the scope line, CSV export, the map canvas, one place opened with its verdict, the chat in the chat list after a reload; and a wrong password shows an error and no app. On failure the HTML report and traces are uploaded |
 
 **By hand, not in CI** (they need a deployed stack, a browser, a password or money):
 
@@ -365,7 +369,7 @@ cancels the running one (except `system.yml`, which queues).
 | `docs.yml` | ready PRs touching `docs/` or `*.md` | ruff format (Markdown), gitleaks | ~1 |
 | `monitoring.yml` | ready PRs touching `infra/aws/monitoring*` | isolated monitoring checks, no AWS credentials (D36) | ~5 |
 | `system.yml` | each push to `main` that changes code, compose, Dockerfiles or the stack scripts (not docs- or tests-only); manual | system test: builds the stack, `make e2e` (fake agent, one query end to end) + `make smoke` | ~5 |
-| `full.yml` | weekly, Sunday 08:00 UTC (3 AM Boston), on what `main` changed that week; manual; `milestone*` pushes | PostGIS (~4) and all 10 images (~12), each only when its files changed; the e2e + smoke job only on manual and milestone runs | 1–20 |
+| `full.yml` | weekly, Sunday 08:00 UTC (3 AM Boston), on what `main` changed that week; manual; `milestone*` pushes | PostGIS (~4) and all 10 images (~12), each only when its files changed; the e2e + smoke + browser tests job (~8) only on manual and milestone runs | 1–28 |
 
 **Draft PRs get no CI** (D45). Open a PR as a draft while working, run `make ci-local` yourself, and mark it ready for
 review when it is done: that runs the jobs once. A merge to `main` runs only the system test, and only when code
@@ -399,8 +403,8 @@ If the budget is still too small, that is the repo owner's decision. A self-host
 ## Open
 
 - `make e2e-v2` runs in no workflow: the v2 agent on the stack is checked only when someone runs it.
-- No browser-level test runs in CI. The Playwright scripts are run by hand; the frontend's automated tests are unit
-  tests in Node, without a DOM.
+- The browser tests (`make e2e-web`) run in `full.yml` only, not on every PR: they need the whole stack (a few minutes
+  more). The frontend's per-PR tests are unit tests in Node, without a DOM.
 - The frontend has no coverage measurement.
 - The PostGIS test in `src/agents/tests/test_v2_truth_osm.py` and the `infra/aws/pipeline` tests run in no workflow.
 - `test_keeps_the_served_build_only` fails on macOS (`df --output` in `prune-builds.sh`); it passes on Linux (2 Dec).

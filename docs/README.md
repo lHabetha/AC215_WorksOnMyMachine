@@ -4,6 +4,7 @@
 
 | doc | what it is | read it when |
 |---|---|---|
+| [`ms4/`](ms4/README.md) | MS4 entry point: rubric map, how to run the app locally, the design document ([`design.md`](ms4/design.md)), screenshots | you want to grade or present MS4 |
 | [`ms5/recluster.md`](ms5/recluster.md) | the full recluster of Nov 2026 (retraining at world scale with a quality gate): steps, gate, outputs, disk, cost | you check on the recluster or write MS5 |
 | [`ms5/kubernetes.md`](ms5/kubernetes.md) | the app on Kubernetes (k3s on the App VMs): rollout, scaling demo with logs, open points | you write the MS5 deployment and scaling part |
 | [`ms3/`](ms3/) | MS3 entry point: what changed since MS2, rubric map, how to reproduce, deploy and call the API | you want to grade or present MS3 |

@@ -2,7 +2,8 @@ name: Full
 
 # The slow suites, kept out of the per-PR check to save Actions minutes (see ci.yml, D48):
 #   postgis  osm_find against a local PostGIS built from the Geofabrik Rhode Island extract (~4 min)
-#   stack    compose e2e with the fake agent, then the compose smoke test, in one job so images build once (~5 min)
+#   stack    compose e2e with the fake agent, the compose smoke test, then the browser tests (Playwright) on the v2
+#            stack, in one job so images build once (~8 min)
 #   images   docker build of all 10 Dockerfiles in one job, sharing BuildKit's layer and uv caches (~12 min)
 # When it runs, and which suites (scope job, from the changed files):
 #   weekly, Sunday 08:00 UTC = 3 AM Boston (EST; 4 AM during EDT): PostGIS and the image builds, only if what main
@@ -49,7 +50,7 @@ jobs:
           stackfiles=$app; [ "$EVENT" = schedule ] && stackfiles=""
           {
             echo "postgis=$(hit '^(ALL$|src/(tools|common)/|infra/geo/|docker-compose\.yml$|pyproject\.toml$|uv\.lock$|scripts/ci/|\.github/workflows/full\.yml$)' "$files")"
-            echo "stack=$(hit '^(ALL$|src/(common|api|agents|search|tools|frontend)/|docker-compose\.yml$|infra/compose/|scripts/(smoke\.sh|e2e_laptop\.sh|e2e_query\.py|ci/)|pyproject\.toml$|uv\.lock$|\.dockerignore$|\.github/workflows/full\.yml$)' "$stackfiles")"
+            echo "stack=$(hit '^(ALL$|src/(common|api|agents|search|tools|frontend)/|docker-compose\.yml$|infra/compose/|scripts/(smoke\.sh|e2e_laptop\.sh|e2e_query\.py|e2e_web\.sh|ci/)|pyproject\.toml$|uv\.lock$|\.dockerignore$|\.github/workflows/full\.yml$)' "$stackfiles")"
             echo "images=$(hit '^(ALL$|.*Dockerfile$|\.dockerignore$|pyproject\.toml$|uv\.lock$|src/[^/]+/pyproject\.toml$|src/frontend/(package(-lock)?\.json|nginx\.conf)$|scripts/ci/|\.github/workflows/full\.yml$)' "$files")"
           } | tee -a "$GITHUB_OUTPUT"
 
@@ -70,16 +71,25 @@ jobs:
         env: { EARTHGREP_TEST_OSM_DSN: "postgresql://osm_reader:dev-only-reader@127.0.0.1:5433/osm" }
 
   stack:
-    name: end-to-end (fake agent) + compose smoke test
+    name: end-to-end (fake agent) + compose smoke test + browser tests
     needs: scope
     if: needs.scope.outputs.stack == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - run: scripts/e2e_laptop.sh
       # Same images, already built by the e2e step.
       - run: scripts/smoke.sh
+      # The web app in a real browser (Playwright, Chromium) on the v2 stack: sign up, ask, map and list, one place.
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: src/frontend/package-lock.json }
+      - run: npm ci --no-audit --no-fund && npx playwright install --with-deps chromium
+        working-directory: src/frontend
+      - run: scripts/e2e_web.sh
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: playwright-report, path: "src/frontend/playwright-report\nsrc/frontend/test-results" }
 
   images:
     name: build all 10 images

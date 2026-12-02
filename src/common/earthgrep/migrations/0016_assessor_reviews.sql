@@ -1,6 +1,5 @@
--- Assessor mode reviews (docs/assessor/CONTRACT.md, PUT /assessor/properties/{id}/review): one row per account and
--- parcel. The parcel id is MassGIS LOC_ID, which stays the same from one release to the next, so reviews survive a new
--- release (no foreign key to any release table). Clearing a review deletes its row.
+-- Review marks from a withdrawn experiment (D44 in docs/decisions.md). Its endpoints and code are gone; the table
+-- stays because databases that ran this migration already have it. Nothing reads or writes it now.
 CREATE TABLE IF NOT EXISTS assessor_reviews (
     user_id    text NOT NULL REFERENCES users (id),
     parcel_id  text NOT NULL,
