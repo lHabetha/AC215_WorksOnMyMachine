@@ -169,17 +169,6 @@ export const CHAT_WORDS = {
     })[why] ?? "Ended.",
 } as const;
 
-/** The agent picker in the composer (like a model picker): which agent a new chat talks to. */
-export const AGENT_WORDS = {
-  pick: "Agent",
-  name: { default: "Earthgrep", massachusetts: "Massachusetts" },
-  about: {
-    default: "Searches the whole map",
-    massachusetts: "Only Massachusetts, with MassGIS aerial photos and parcels",
-  },
-  locked: "Each chat keeps its agent. Start a new chat to switch.",
-} as const;
-
 /** The process panel's name for each tool call (unknown tools show their own name). */
 export const TOOL_WORDS: Record<string, string> = {
   set_scope: "Scope",
@@ -191,8 +180,6 @@ export const TOOL_WORDS: Record<string, string> = {
   find_feedback: "Feedback",
   make_file: "File",
   look: "Look",
-  massgis_look: "MassGIS photos",
-  parcel_info: "Parcels",
   web_search: "Web search",
   web_fetch: "Web page",
 };

@@ -243,16 +243,11 @@ def test_ms2_harness_refuses(tmp_path, accounts):
         assert_error(ask(client, key), 503, "agent_unavailable")
 
 
-def test_massachusetts_agent_and_its_chat(api):
+def test_only_the_default_agent(api):
+    """The Massachusetts agent was removed: only `default` is accepted."""
     client, _, _ = api
     key = make_key(client)
-    r = ask(client, key, agent="massachusetts")
+    assert ask(client, key, agent="massachusetts").status_code == 422
+    r = ask(client, key, agent="default")
     assert r.status_code == 202, r.text
-    q = r.json()
-    assert q["agent"] == "massachusetts"
-    meta = call(client, store.get_meta, client.app.state.v1.state.redis, q["message_id"])
-    assert meta["agent"] == "massachusetts"  # the worker runs the chat's agent
-    finish(client, q["message_id"])
-    # the first message fixed the chat's agent: a follow-up for another agent is refused, and nothing is queued
-    assert_error(ask(client, key, chat_id=q["chat_id"]), 409, "agent_mismatch")
-    assert ask(client, key, agent="massachusetts", chat_id=q["chat_id"]).status_code == 202
+    assert r.json()["agent"] == "default"

@@ -637,28 +637,9 @@ names the agent (`agent`, required; only `default` now, `massachusetts` comes fr
 - API messages are ordinary jobs and chats of the account (same queue, limits and chat list), so the app can open
   them (`app_url`). Details: `docs/api-keys.md`.
 
-## D44. Agents per chat: the search agent and a Massachusetts agent; MassGIS aerials archived on S3 [decision, 26 Nov 2026 (Linus)]
+## D44. Withdrawn: image-only agent experiment
 
-Linus: a second agent that knows Massachusetts in depth, picked "like a model picker" in the composer, and all
-MassGIS aerial years kept in our own S3 (never deleted there).
-- **One agent per chat.** `JobCreate.agent` / `AgentMessageCreate.agent` (`default`, `massachusetts`); the first
-  message fixes it (`chats.agent`, migration `0015_chat_agent.sql`), another agent in that chat is 409
-  `agent_mismatch`. Clients that leave it out get the chat's agent, so old clients keep working. Reason: one history
-  per agent; a switch mid-chat would mix tools and prompts.
-- **Massachusetts agent v1** (`earthgrep_agents.v2.agents`): the same loop and tools plus `massgis_look` (MassGIS
-  aerial photos of up to 4 points, flights 1990–2025, 15–30 cm, from MassGIS's public tile caches) and `parcel_info`
-  (the tax parcel under a point; owner fields are never read). Gate G8 keeps `set_scope` and `set_polygon` inside
-  Massachusetts. Prompt addendum `prompts/massachusetts.md` (DRAFT). What it does with high-res imagery beyond
-  looking is open (Linus decides later).
-- **MassGIS raw archive:** all 10 aerial sets (~0.96 TB JP2/SID) copied server side to
-  `s3://earthgrep-data-094028239533-usw2/massgis/raw/` (STANDARD_IA, `infra/aws/massgis/`). S3 is the durable copy;
-  the search box NVMe gets a copy only after the recluster frees room (`to-nvme.sh`, not started). A `massgis`
-  database on the data box (parcels, assessor, building outlines) is a later step.
-- **Rejected:** a per-message agent switch; copying MassGIS onto the search box now (587 GB free, live index there).
-- **27 Nov (Linus):** all JP2/SID sets go onto the search box NVMe now (`to-nvme.sh`, after the recluster switch).
-  The search service reads the JP2 zips in place (`POST /v1/massgis/chip`, `earthgrep_search.massgis`) and
-  `massgis_look` uses them first, MassGIS's web tiles as the fallback (MrSID years, not copied yet, box down).
-  Rejected for now: unzipping or converting to COG (doubles the disk use; JP2 windows read in under 1 s).
+D44/D47: withdrawn. Linus and Nic tried an experiment: could agentic search generalize from image data alone, with one-shot searches by strong LLMs (a Massachusetts agent and a property change search on aerial photos)? It was too costly, not good enough and did not scale, so it was removed (Dec 2026).
 
 ## D45. CI: no runs on draft PRs, a local mirror of CI [decision, 27 Nov 2026 (Anthony, PR #337; adapted 28 Nov: no self-hosted runner)]
 
@@ -679,8 +660,8 @@ Agent sessions push often, and every push to a PR was a run.
 
 ## D46. dev follows main; admin roles get a delete guard [decision, 28 Nov 2026 (Linus)]
 
-Linus and Nic build the Massachusetts agent together by merging to `main` (Linus: "the easiest solution just may be
-actually deploying on main"). Guide: [`agent/massachusetts-dev.md`](agent/massachusetts-dev.md).
+The team builds on dev together by merging to `main` (Linus: "the easiest solution just may be actually deploying on
+main").
 - **Auto-dev:** the ops runner (`infra/aws/ops/ops-runner.sh`) deploys the newest `main` to dev.earthgrep.com when a
   merge changes a file dev is built from (`DEV_PATHS`). Pause/resume with go-steps `auto-dev off|on`. The runner
   updates itself from `main` (only if the new file passes `bash -n`), so later runner changes need no paste.
@@ -694,40 +675,6 @@ actually deploying on main"). Guide: [`agent/massachusetts-dev.md`](agent/massac
 - **Not done:** search box deploys stay manual (`infra/aws/search/deploy.sh`), because that box also serves app.
 
 
-## D47. Assessor mode: a cheap first look, then a close-up check [decision, 29 Nov 2026 (overnight session)]
+## D47. Withdrawn
 
-Assessor mode on dev finds property changes between MassGIS's spring 2023 and spring 2025 photos, for Cape Cod's 15 towns.
-Contract: [`assessor/CONTRACT.md`](assessor/CONTRACT.md). Numbers and limits:
-[`EVALUATION.md`](../experiments/ma-assessor/EVALUATION.md). The method was set on the DEV half. The TEST half (349 properties,
-all in Barnstable) was scored once, after that.
-- **Method:** Claude Haiku looks at the whole property and points at possible changes. A close-up check (Claude Opus agents
-  on contact sheets, 6,992 so far) decides and traces the outline. MassGIS's building outlines drawn from the 2025 photo are extra
-  pointers.
-- **Why this one:** "likely" findings must be right, because an assessor acts on them. On TEST they have a precision of 0.99 (0.97-1.00)
-  and a recall of 0.48 (0.37-0.59). On DEV, with a precision of at least 95 %, this method finds 53 % of the changes, every
-  other method at most 9 %. **It is not the best at ranking:** its TEST average precision (0.61) is not clearly
-  different from one Sonnet look (0.66), a Sonnet close-up check (0.60) or the best mix of classic and trained models (0.61). The
-  two Sonnet methods find 71 % of the changes, but only 49 % and 63 % of what they flag is right.
-- **Say only what was checked.** "No visible change" needs a first look at every view and a close-up check of every pointer at
-  50+. It was right for 90 % on TEST (86-93 %), so about 1 in 10 of those properties has a change. A property where
-  only building outlines were checked is "spot checked", never "checked", and lists say how much of a town was checked.
-  Possible changes rank lower and are marked, never hidden. Findings under a probability of 0.2 are not listed.
-- **One offset map for the two flights** instead of an offset per property (shadows fool it). Sizes come from the traced
-  outlines (TEST: median error 10 %, 78 % within 30 %).
-- **Results are made in advance** and served from a read-only, versioned release (SQLite and photo packs on S3, checked by
-  SHA-256). All releases share one photo folder. Nothing is overwritten. Reviews live in Postgres, so they survive a new
-  release. The record comparison uses totals and the fiscal year only, and never claims that an item is or is not on
-  the record.
-- **dev only:** `dev.env` sets the release, and `app.env` keeps the mode off on app.earthgrep.com until Linus decides.
-- **Rejected:** differencing photos (shadows); the non-LLM methods as the first look (on DEV, the best mix missed two
-  thirds of the changed views when 10 % were kept; TEST gave about the same, 32 % kept); asking the parcel service per
-  request (30-60 s); MassGIS's `parcel_backup/` folder (internal database backups, not a published product; never
-  opened).
-- **Added later the same day (release `ma-20261129g`):** where no first look ran, the model mix points at places and the same close-up
-  check decides. Only spot checks: never "checked", never "No visible change". The calibration and all 700 evaluated
-  properties are unchanged. This puts a trained model (ImageNet-started weights) into the pipeline as a pointer, so legal should look
-  at it before a paid launch.
-- **Open:** a first look for two thirds of Barnstable and the other 14 towns (the Anthropic workspace is at its usage limit until
-  1 Dec); more recall; a close-up check that can be priced and run unattended; and a check by people who know the
-  properties. Using the
-  model mix as extra pointers where a first look did run is untested. It needs new labels, because TEST has been used.
+D44/D47: withdrawn (see D44).

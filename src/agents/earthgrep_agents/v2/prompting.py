@@ -30,15 +30,10 @@ def strip_comments(text: str) -> str:
     return _COMMENT.sub("", text).strip()
 
 
-AGENT_PROMPTS = {AgentName.massachusetts: "massachusetts.md"}  # added after system.md (v2/agents.py)
-
-
 @cache
 def system_prompt(agent: AgentName = AgentName.default) -> str:
-    text = strip_comments((PROMPTS / "system.md").read_text())
-    if (extra := AGENT_PROMPTS.get(agent)) is not None:
-        text += "\n\n" + strip_comments((PROMPTS / extra).read_text())
-    return text
+    """The system prompt of an agent (v2/agents.py); the default agent, the only one, uses system.md."""
+    return strip_comments((PROMPTS / "system.md").read_text())
 
 
 def prompt_files() -> list[Path]:

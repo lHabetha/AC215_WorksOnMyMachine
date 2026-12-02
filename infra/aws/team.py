@@ -8,7 +8,7 @@ person's access touches nothing else (delete the entry below and apply).
 Nic Bohm (nicbohm@g.harvard.edu): full admin, approved by Linus on 1 Nov 2026, to build the monitoring dashboard.
 Sign-in as in research/README.md §1-2, with role eg-admin-nic.
 
-Guard (Linus, 28 Nov 2026: Nic builds the Massachusetts agent with him; "never delete from S3"): every admin role also
+Guard (Linus, 28 Nov 2026: Nic builds Earthgrep with him; "never delete from S3"): every admin role also
 gets eg-admin-<name>-guard, an explicit Deny that wins over AdministratorAccess. It blocks deleting S3 objects or
 buckets in the earthgrep-* buckets, lifecycle rules that would expire them, terminating the Pulumi-managed boxes, and
 changing the guard itself. It is a seat belt against mistakes, not a wall: an admin could still remove it on purpose.

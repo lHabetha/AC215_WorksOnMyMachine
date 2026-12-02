@@ -13,7 +13,7 @@ and Europe. On 25 Nov the team changed the regions:
 
 - **Dropped:** Romania and Greece.
 - **Added:** Iceland, Luxembourg, Estonia, Latvia, Lithuania, Slovenia, Slovakia and Ukraine (41 regions).
-- **Hot and cold:** the US, the 26 European countries and Massachusetts imagery stay on the search box disk ("hot").
+- **Hot and cold:** the US, the 26 European countries and other data stay on the search box disk ("hot").
   Canada and Latin America move to S3 only ("cold": still searchable, but slower).
 
 A new region set means new training data, so we retrain the model on all regions at once and rebuild everything
@@ -148,7 +148,7 @@ From the run log above, `gate-l40-tol.md`, the store's `manifest.json` and the s
 | index build time | (not logged) | about 7 h 20 min (VM start 3:13 PM to `DONE` 10:34 PM ET, 26 Nov) |
 | change store | `history-tau0.90-k262144-20261105T182442Z` | `history-tau0.90-k262144-20261127T124911Z`: 7.789 B rows, 4.56 TB, build 474 min |
 | on the search box NVMe | everything (index 1.8 TB, store 4.0 TB) | hot regions only (store 2.2 TB); 275 cold regions read from S3 |
-| free space on the NVMe | about 0.6 TB | 2.2 TB (before the MassGIS copy) |
+| free space on the NVMe | about 0.6 TB | 2.2 TB (before other data) |
 
 ## The switch (step 40)
 
@@ -194,7 +194,7 @@ new countries from the first day.
 Search box `/mnt/index` (i7ie.3xlarge NVMe, 6.9 TB): 6.3 TB used today. That is the 2025 40 m index for all regions
 (1.8 TB), the change store (4.0 TB), 320 m layers for 9 years (0.26 TB), scope grids (0.15 TB) and the S3 cache
 (22 GB). After the switch, roughly: the hot index is ~0.65 TB, the hot change store is ~2.0 TB, plus the same 0.45 TB
-of other files and ~1.5 TB of MassGIS imagery as COG. That is ~4.6 TB used and ~2.3 TB free. Linus decided on 25 Nov
+of other files and ~1.5 TB of other data as COG. That is ~4.6 TB used and ~2.3 TB free. Linus decided on 25 Nov
 to stay on this box for now.
 
 ## Cost (rough, list prices)

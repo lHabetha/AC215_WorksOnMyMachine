@@ -22,17 +22,14 @@ from redis.asyncio import ConnectionPool, Redis
 from redis.exceptions import RedisError
 
 from earthgrep import jobs as store
+from earthgrep.agent_schemas import AgentName
 from earthgrep.chats import ChatStore
 from earthgrep.regions import us_states
 from earthgrep.runlog import get_logger
 from earthgrep_api import accounts as acc
-from earthgrep_api import agent_api, assessor, errors, mail, ops_status, ratelimit
+from earthgrep_api import agent_api, errors, mail, ops_status, ratelimit
 from earthgrep_api import apikeys as ak
-from earthgrep_api import assessor_release as arel
-from earthgrep_api import assessor_reviews as arev
 from earthgrep_api import chats as ch
-from earthgrep_api.assessor_check import AiChecker
-from earthgrep_api.assessor_llm import ClaudeAreaReader, ledger_writer
 from earthgrep_api.errors import ApiError
 from earthgrep_api.models import (
     ChatDetail,
@@ -146,10 +143,6 @@ def create_app(
     mailer: mail.Mailer | None = None,
     api_keys: ak.ApiKeyStore | None = None,
     ops_source: ops_status.OpsSource | None = None,
-    assessor_release: arel.AssessorRelease | None = None,
-    assessor_reviews: arev.ReviewStore | None = None,
-    assessor_claude: ClaudeAreaReader | None = None,
-    assessor_checker: AiChecker | None = None,
 ) -> FastAPI:
     """`redis`, `enqueue`, `http`, `accounts`, `chats` and `mailer` are injectable for tests; by default they come from
     the settings (accounts and chats: Postgres at DATABASE_URL; without one nobody can log in, chats stay in memory)."""
@@ -179,15 +172,7 @@ def create_app(
                 v1.state.api_keys = ak.PgApiKeys(pg.pool)
         own_chats = chats is None
         v1.state.chats = chats or await ch.open_store(settings.database_url)
-        if assessor_reviews is None and pg is not None:
-            v1.state.assessor_reviews = arev.PgReviews(pg.pool)
-        if assessor_claude is None and pg is not None:
-            asvc.claude.book = ledger_writer(pg.pool, settings.assessor_model)
-        if assessor_checker is None and pg is not None:
-            asvc.checker.book = ledger_writer(pg.pool, settings.assessor_check_model)
-        asvc.release.start()  # background thread: the API serves at once, /assessor answers 503 until it is ready
         yield
-        asvc.release.stop()
         close = getattr(v1.state.chats, "close", None) if own_chats else None
         if close is not None:
             await close()
@@ -285,7 +270,6 @@ def create_app(
         thinking_display=settings.thinking_display,
         polygons=settings.polygons,
         lr=settings.lr,
-        assessor=bool(settings.assessor_dir or settings.assessor_s3),
     )
 
     @v1.get("/session", operation_id="getSession", openapi_extra={"security": []})
@@ -652,7 +636,7 @@ def create_app(
         try:
             chat = await ch.start_turn(
                 chats_(), uid, body.conversation_id, body.client_msg_id, job_id, body.text,
-                body.options.search_id if body.options else None, body.agent,
+                body.options.search_id if body.options else None, AgentName(body.agent.value) if body.agent else None,
             )  # fmt: skip
         except ApiError:
             await r.delete(store.idem_key(sid, cmid))
@@ -874,19 +858,6 @@ def create_app(
 
     agent_api.install(v1, settings=settings, redis=r, enqueue=do_enqueue, keys=api_keys_, chats=chats_)
     ops_status.install(v1, settings=settings, current_caller=current_caller, source=ops_source)
-
-    # assessor mode (docs/assessor/CONTRACT.md): reviews in Postgres when there is one (set in lifespan), else memory
-    v1.state.assessor_reviews = assessor_reviews or arev.MemoryReviews()
-    release = assessor_release or arel.from_settings(
-        settings.assessor_dir, settings.assessor_s3, settings.assessor_s3_region, settings.assessor_cache_dir,
-        settings.assessor_photo_cache_mb,
-    )  # fmt: skip
-    claude = assessor_claude or ClaudeAreaReader(settings.assessor_model, settings.assessor_llm_timeout_s)
-    checker = assessor_checker or AiChecker(settings.assessor_check_model, settings.assessor_check_timeout_s)
-    asvc = assessor.install(
-        v1, release=release, reviews=lambda: v1.state.assessor_reviews, claude=claude, checker=checker
-    )
-    v1.state.assessor = asvc
 
     @v1.api_route("/{path:path}", methods=["GET", "POST", "DELETE", "PUT", "PATCH"], include_in_schema=False)
     async def unknown(path: str) -> Response:

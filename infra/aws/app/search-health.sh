@@ -40,11 +40,6 @@ mem = h.get("memory") or {}  # RAM and load (earthgrep_search.memload): would a 
 print("memory host:", json.dumps(mem.get("host")))
 print("memory container:", json.dumps(mem.get("container")), "fit_64gb:", json.dumps(mem.get("fit_64gb")))
 print("load:", json.dumps(mem.get("load")))
-print("massgis:", json.dumps(h.get("massgis")))  # MassGIS photo sets on the NVMe (#345); null on an older build
-try:
-    print("massgis years:", json.dumps(call("/v1/massgis")))
-except Exception as e:
-    print("massgis years: error", repr(e)[:200])
 for region in ("CA-QB", "US-RI"):
     v = [random.gauss(0, 1) for _ in range(64)]
     t = time.time()

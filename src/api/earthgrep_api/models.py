@@ -9,11 +9,10 @@ from enum import StrEnum
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, RootModel, WithJsonSchema
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, RootModel, WithJsonSchema
 
 from earthgrep.agent_schemas import (
     MAX_POTENTIAL,
-    AgentName,
     CheckResultData,
     CostData,
     ExamplesData,
@@ -36,6 +35,20 @@ from earthgrep.agent_schemas import (
     ToolEnd,
     ToolStart,
 )
+
+
+class ApiAgent(StrEnum):
+    """Which agent answers: `default` is the only one the API accepts."""
+
+    default = "default"
+
+
+def _known_agent(v: Any) -> Any:
+    """Old chats may still name a removed agent (e.g. "massachusetts" in the DB): they read as `default`."""
+    return v if v in (None, *ApiAgent) else ApiAgent.default
+
+
+ReadAgent = Annotated[ApiAgent, BeforeValidator(_known_agent)]  # for responses: never fails on an old row
 
 
 class _Open(BaseModel):
@@ -95,7 +108,6 @@ class SessionFeatures(_Open):
     thinking_display: Literal["summarized", "omitted"] = "summarized"  # AGENT_THINKING_DISPLAY
     polygons: bool = False  # AGENT_POLYGONS: polygon scopes (set_polygon) on
     lr: bool = True  # AGENT_LR: refine rounds (LR) on
-    assessor: bool = False  # EARTHGREP_ASSESSOR_S3 or _DIR is set: the app offers the assessor mode
 
 
 class Session(_Open):
@@ -198,9 +210,8 @@ class JobCreate(_Closed):
     text: str = Field(min_length=1, max_length=500)
     conversation_id: UUID
     client_msg_id: UUID
-    # Which agent: fixed per chat, set by its first message (default when left out). In an existing chat, left out =
-    # the chat's agent; another agent than the chat's is a 409 agent_mismatch (start a new chat to switch).
-    agent: AgentName | None = None
+    # Which agent: fixed per chat, set by its first message (default when left out). Only `default` is accepted.
+    agent: ApiAgent | None = None
     # The contract writes options inline as `type: [object, "null"]`; the model validates the same thing.
     options: Annotated[
         JobOptions | None,
@@ -404,7 +415,7 @@ class Job(_Open):
 class ChatSummary(_Open):
     id: UUID
     title: str
-    agent: AgentName = AgentName.default
+    agent: ReadAgent = ApiAgent.default
     active_search_id: UUID | None = None
     created_at: datetime
     updated_at: datetime
@@ -464,13 +475,6 @@ class StepDetail(_Open):
 # ---- API keys and the agent API (1.3.12, earthgrep_api.apikeys, docs/api-keys.md) ---------------------------------
 
 
-class ApiAgent(StrEnum):
-    """Which agent answers an API message: the same names as earthgrep.agent_schemas.AgentName (D44)."""
-
-    default = "default"
-    massachusetts = "massachusetts"
-
-
 class ApiKeyInfo(_Open):
     """The account's API key, without the key itself (only its first characters)."""
 
@@ -490,8 +494,8 @@ class ApiKeyCreated(ApiKeyInfo):
 class AgentMessageCreate(_Closed):
     agent: ApiAgent = Field(
         description=(
-            "Which agent answers. Required; `default` is the search agent, `massachusetts` the Massachusetts agent. A"
-            " follow-up (chat_id) must name the chat's agent (409 agent_mismatch)."
+            "Which agent answers. Required; `default` (the search agent) is the only one. A follow-up (chat_id) must"
+            " name the chat's agent (409 agent_mismatch)."
         )
     )
     text: str = Field(min_length=1, max_length=500, examples=["solar farms in Arizona"])
@@ -552,7 +556,7 @@ class AgentKeySpend(_Open):
 class AgentReply(_Open):
     message_id: str = Field(description="Poll GET /agent/messages/{message_id} while status is queued or running")
     chat_id: UUID
-    agent: ApiAgent
+    agent: ReadAgent
     status: JobStatus
     text: str | None = Field(None, description="The agent's final answer, once done")
     kind: str | None = Field(None, description="results | reply | question | cant_answer | error | cancelled")

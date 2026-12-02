@@ -4,7 +4,7 @@
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { useNavigate, useParams } from "react-router";
 import { deleteChat, listChats, renameChat, SessionExpired, type ChatSummary } from "../api/client";
-import { PANE_WORDS, AGENT_WORDS } from "../lib/words";
+import { PANE_WORDS } from "../lib/words";
 import { cleanTitle, groupChats } from "./chats";
 import { AccountWheel } from "./AccountMenu";
 import { IconNew } from "./icons";
@@ -150,11 +150,6 @@ function ChatRow(props: {
             title={chat.title}
             onClick={props.onOpen}
           >
-            {chat.agent === "massachusetts" && (
-              <span className="agent-tag" title={AGENT_WORDS.name.massachusetts}>
-                MA
-              </span>
-            )}
             {chat.title || "Untitled chat"}
           </button>
           <button
