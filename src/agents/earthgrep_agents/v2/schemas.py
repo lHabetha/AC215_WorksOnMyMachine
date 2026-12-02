@@ -215,6 +215,9 @@ class FindExamplesOut(ToolOut):
     # the year it must be in (gained: the later year), which methods new_thing and a_then_b can use ...
     existed: int | None = None
     existed_both: int | None = None  # ... change: and those that were the thing in both years (method same_thing)
+    # examples counted as accepted although the photo check was only unsure or had no image, because too few passed
+    # (results over an empty map); the answer must say the results are uncertain
+    unverified: int = 0
 
 
 # ---- search ----------------------------------------------------------------------------------------------------------

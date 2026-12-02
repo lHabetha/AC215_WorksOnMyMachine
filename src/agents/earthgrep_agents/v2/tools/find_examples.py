@@ -69,6 +69,11 @@ log = get_logger("agents")
 DUPLICATE_M = 200.0
 AREA_DEG = 0.25
 ACCEPT = (CheckLabel.sure_yes, CheckLabel.likely_yes)
+UNVERIFIED_NEXT = (
+    "The photo check could not confirm enough examples, so {n} unsure or unchecked ones count as examples (results "
+    "over an empty map). Search now: search(search_id='{handle}', type='initial'), then check and show as usual. In "
+    "the answer, say plainly that the examples were not confirmed, so the results are uncertain."
+)
 
 
 @dataclass
@@ -815,6 +820,8 @@ class FindExamplesTool:
         labels = latest_labels(await ctx.store.labels_for_search(search.id))
         accepted = [p for p in examples if p.accepted]
         warnings = [found.note] if found.note else []
+        unverified = await self._unverified_fallback(ctx, examples, accepted, labels)
+        accepted += unverified
         existed, both = await self._existed(ctx, scope, accepted, warnings)
         usable = [p for p in accepted if existed is None or p.id in existed]
         n_areas = areas(usable)
@@ -847,13 +854,36 @@ class FindExamplesTool:
                 )
             )
         nxt = _next(status, len(usable), n_areas, inp.source, search.handle, scope.time_kind == "change")
+        if unverified and status is not ToolStatus.cannot:
+            nxt = UNVERIFIED_NEXT.format(n=len(unverified), handle=search.handle)
         return FindExamplesOut(
             status=status, next=nxt[:300],
             budget=await ctx.budget(), warnings=warnings, search_id=search.handle, added=len(new),
             accepted=sum(bool(p.accepted) for p in new), total_accepted=len(accepted), areas=n_areas,
             exists_in_scope=found.exists if in_scope else None, expected_results=expected, examples=briefs,
-            existed=len(usable) if existed is not None else None, existed_both=both,
+            existed=len(usable) if existed is not None else None, existed_both=both, unverified=len(unverified),
         )  # fmt: skip
+
+    async def _unverified_fallback(
+        self, ctx: ToolContext, examples: list[Place], accepted: list[Place], labels: dict[UUID, Label]
+    ) -> list[Place]:
+        """Results over an empty map (Linus): when fewer than MIN_EXAMPLES examples passed the photo check but enough
+        were only unsure or could not be checked (no image), those count as accepted, so the search still runs. A
+        "no" (sure or likely) never counts. Returns the examples newly accepted this way (empty when not needed)."""
+        if len(accepted) >= MIN_EXAMPLES:
+            return []
+        maybe = [
+            p for p in examples
+            if not p.accepted and (p.id not in labels or labels[p.id].label is CheckLabel.unsure)
+        ]  # fmt: skip
+        if len(accepted) + len(maybe) < MIN_EXAMPLES:
+            return []
+        for p in maybe:
+            p.accepted = True
+            await ctx.store.update_place(p.id, accepted=True)
+        extra = {"run_id": ctx.run_id, "job_id": ctx.job_id, "accepted": len(accepted), "unverified": len(maybe)}
+        log.info("v2 find_examples unverified fallback", extra=extra)
+        return maybe
 
     async def _existed(
         self, ctx: ToolContext, scope: Scope, accepted: list[Place], warnings: list[str]
