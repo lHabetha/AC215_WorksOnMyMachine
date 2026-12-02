@@ -117,9 +117,12 @@ Python 3.14.7, Docker not running):
 
 The one failure is `src/search/tests/test_prune_builds.py::test_keeps_the_served_build_only`. It runs
 `infra/aws/search/vm/prune-builds.sh`, which calls `df --output=avail -B1` (lines 13 and 30). macOS `df` has no
-`--output`, so the script exits 64. The script is written for the Linux search VM. Whether the test passes on Linux
-was not checked on 1 Dec; a `ci.yml` run on `ubuntu-latest` would show it. Until then `make test` and `make ci-local`
-end red on a Mac.
+`--output`, so the script exits 64. The script is written for the Linux search VM, and the test passes on Linux (2 Dec
+2026, below). On a Mac, `make test` and `make ci-local` end red on this one test.
+
+Re-run on Linux on 2 Dec 2026 (`main` at abfb6c1, Python 3.14.6, a local `postgres:16` with `EARTHGREP_TEST_PG_DSN`
+set, no Docker): **1,181 passed, 17 skipped, 44 deselected**, coverage 90.62 %. The 17 skips are the 8 PostGIS tests,
+the 8 Rhode Island sample tests and the one memory-store concurrency test. `make check` passes.
 
 The 40 skips, by the reason pytest prints:
 
@@ -387,7 +390,6 @@ If the budget is still too small, that is the repo owner's decision. A self-host
   tests in Node, without a DOM.
 - The frontend has no coverage measurement.
 - The PostGIS test in `src/agents/tests/test_v2_truth_osm.py` and the `infra/aws/pipeline` tests run in no workflow.
-- `test_keeps_the_served_build_only` fails on macOS (`df --output` in `prune-builds.sh`); not checked on Linux on
-  1 Dec.
+- `test_keeps_the_served_build_only` fails on macOS (`df --output` in `prune-builds.sh`); it passes on Linux (2 Dec).
 - Thin spots: `mcp` is a stub with 2 tests; `ingest` is at 67 %.
 - Coverage is statement coverage only, and the report is an XML artifact on the CI run, not published anywhere else.
