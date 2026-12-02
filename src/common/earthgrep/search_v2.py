@@ -335,28 +335,6 @@ class ChangeResponse(_Out):
     stats: ChangeStats
 
 
-class MassgisChipRequest(BaseModel):
-    """POST /v1/massgis/chip: a MassGIS aerial photo from the search box NVMe (earthgrep_search.massgis)."""
-
-    model_config = ConfigDict(extra="forbid")
-    lon: float = Field(ge=-74, le=-69.5)
-    lat: float = Field(ge=41, le=43.1)
-    year: int  # a flight year on the box (GET /v1/massgis lists them); others answer 404
-    size_m: float = Field(120, ge=10, le=3000)
-    px: int = Field(768, ge=64, le=2048)
-
-
-class MassgisChipResponse(_Out):
-    jpeg_b64: str
-    year: int
-    set: str  # MassGIS's set name, e.g. coq2025_jp2
-    crs: str
-    m_per_px: float
-    native_m_per_px: float
-    size_m: float
-    tiles: list[str] = Field(default_factory=list)  # the MassGIS zips read
-
-
 class SearchV2(Protocol):
     """What the v2 agent calls (earthgrep_agents.v2: HTTP client and FakeSearch implement it)."""
 

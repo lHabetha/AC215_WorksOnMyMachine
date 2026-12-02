@@ -234,7 +234,7 @@ class ToolContext:
     images: PlaceImages | None = None  # the tool `look` answers "not available" without
     seen: dict[UUID, Sight] = field(default_factory=dict)  # places `look` showed the agent in this message
     look_images: int = 0  # images `look` sent the agent in this message
-    agent: AgentName = AgentName.default  # the chat's agent (v2/agents.py): its prompt, tools and area
+    agent: AgentName = AgentName.default  # the chat's agent (v2/agents.py): its prompt and tools
 
     def call(self, purpose: LlmPurpose) -> CallContext:
         return CallContext(

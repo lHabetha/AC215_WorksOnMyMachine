@@ -6,7 +6,7 @@
 # (its first line), run ONCE, in name order, one at a time, from a checkout of that main commit. Only commands on the
 # allowlist below run, with checked arguments; anything else is marked "refused". Everything else (release to app,
 # Pulumi, IAM, deletes) stays with Linus.
-# Auto-deploy (Linus, 28 Nov 2026: he and Nic build the Massachusetts agent by merging to main): after the go-steps,
+# Auto-deploy (Linus, 28 Nov 2026: he and Nic build on dev by merging to main): after the go-steps,
 # when main has changed files that the dev stack is built from (DEV_PATHS) since the last dev deploy, it runs
 # `deploy.sh dev <that main commit>` as step auto-dev-<UTC time>-<sha>. Many merges during one deploy give one deploy
 # of the newest main. Pause with a go-step `auto-dev off`, resume with `auto-dev on`.

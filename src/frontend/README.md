@@ -39,15 +39,6 @@ EARTHGREP_DEV_BACKEND=http://localhost:9000 npm run dev
 Only `VITE_USE_MOCKS` and `VITE_APP_VERSION` may be `VITE_` variables: Vite copies those into the browser bundle.
 `EARTHGREP_DEV_BACKEND` is read by `vite.config.ts` in Node and never shipped.
 
-## Assessor mode
-
-`/assessor` is the second mode of the app (Search is the first): a town assessor compares the spring 2023 and spring
-2025 aerial photos of a property. The code is in `src/assessor/`, its API is `docs/assessor/CONTRACT.md`
-(`/api/v1/assessor`, typed by hand in `src/assessor/api.ts`). `npm run dev:mock` serves it with invented sample
-properties and painted sample pictures (`src/mocks/assessor/`). To try a case, set
-`sessionStorage["eg.mock.assessor"]` to `empty`, `one`, `many` (5,000 changes), `offline`, `error`, `norelease`,
-`slow` or `photofail` in the browser's console and reload.
-
 ## Layout
 
 - `src/api/`: `schema.d.ts` (generated, never edited by hand), `client.ts` (every call; an answer that is not JSON,

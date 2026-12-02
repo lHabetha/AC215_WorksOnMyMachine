@@ -109,9 +109,6 @@ class ToolSettings(BaseSettings):
     esri_tile_url: str = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile"
     esri_timeout_s: float = Field(20, gt=0)
     esri_max_concurrency: int = Field(8, ge=1)  # tile requests in flight per process
-    # MassGIS's parcel service (massgis.parcel_at / parcel_by_address): an attribute query it has not cached takes
-    # 20-55 s (measured 27 Nov 2026), so the Esri tile timeout above is too short for it
-    massgis_parcel_timeout_s: float = Field(90, gt=0)
     # Esri World Imagery Wayback (esri.wayback_chip): the list of releases, with each one's tile and metadata URLs.
     wayback_config_url: str = "https://s3-us-west-2.amazonaws.com/config.maptiles.arcgis.com/waybackconfig.json"
     # Wayback metadata (a photo's capture date per release; up to 10 asked at once per chip): one attempt each with a

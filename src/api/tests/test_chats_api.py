@@ -1,6 +1,7 @@
 """v2 chats in the API (P12, P13): POST /jobs writes the chat turn, /chats, cancel, steps, job history after Redis."""
 
 import uuid
+import warnings
 from datetime import UTC, datetime
 
 from earthgrep import agent_schemas as a
@@ -390,26 +391,22 @@ def test_job_history_keeps_the_files(env):
     assert client.get(d["url"]).content == b"%PDF-1.3 report"
 
 
-def test_agent_is_fixed_per_chat(env):
-    """The first message sets the chat's agent; left out later = the chat's; another agent is a 409."""
+def test_agent_is_default_only(env):
+    """Only `default` is accepted; an old chat whose row still names the removed agent reads as `default`."""
     client, _, _ = env
     login(client)
-    ma, plain = uuid.uuid4(), uuid.uuid4()
-    body = {"text": "pools in Barnstable", "conversation_id": str(ma), "client_msg_id": str(uuid.uuid4()),
-            "agent": "massachusetts"}  # fmt: skip
+    cid = uuid.uuid4()
+    body = {"text": "pools in Barnstable", "conversation_id": str(cid), "client_msg_id": str(uuid.uuid4()),
+            "agent": "default"}  # fmt: skip
     r = client.post(f"{V1}/jobs", json=body, headers=H)
     assert r.status_code == 202
-    meta = call(client, store.get_meta, client.app.state.redis, r.json()["job_id"])
-    assert meta["agent"] == "massachusetts"
-    assert "agent" not in client.get(f"{V1}/jobs/{r.json()['job_id']}").json()
-    assert job_in(client, ma, text="and in Falmouth").status_code == 202  # agent left out: the chat's
-    later = call(client, chats(client).list_messages, ma)[-1].job_id
-    assert call(client, store.get_meta, client.app.state.redis, later)["agent"] == "massachusetts"
-    other = body | {"client_msg_id": str(uuid.uuid4()), "agent": "default"}
-    assert_error(client.post(f"{V1}/jobs", json=other, headers=H), 409, "agent_mismatch")
-    assert job_in(client, plain).status_code == 202  # no agent: the default one
-    by_id = {c["id"]: c["agent"] for c in client.get(f"{V1}/chats").json()["chats"]}
-    assert by_id == {str(ma): "massachusetts", str(plain): "default"}
-    assert client.get(f"{V1}/chats/{ma}").json()["chat"]["agent"] == "massachusetts"
-    bad = body | {"client_msg_id": str(uuid.uuid4()), "agent": "mars"}
-    assert client.post(f"{V1}/jobs", json=bad, headers=H).status_code == 422
+    assert call(client, store.get_meta, client.app.state.redis, r.json()["job_id"])["agent"] == "default"
+    for bad in ("massachusetts", "mars"):
+        other = body | {"client_msg_id": str(uuid.uuid4()), "agent": bad}
+        assert client.post(f"{V1}/jobs", json=other, headers=H).status_code == 422
+    old = chats(client).chats[cid]
+    old.__dict__["agent"] = "massachusetts"  # as an old DB row may hold it (migration 0015)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")  # pydantic warns when it dumps the raw string
+        assert client.get(f"{V1}/chats").json()["chats"][0]["agent"] == "default"
+        assert client.get(f"{V1}/chats/{cid}").json()["chat"]["agent"] == "default"

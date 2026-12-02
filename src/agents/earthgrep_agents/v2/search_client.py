@@ -15,8 +15,6 @@ from earthgrep.search_v2 import (
     ChangeResponse,
     LrRequest,
     LrResponse,
-    MassgisChipRequest,
-    MassgisChipResponse,
     SampleRequest,
     SampleResponse,
     ScopeCreate,
@@ -115,17 +113,6 @@ class HttpSearchV2:
         """POST /v1/change (the change store); can take a minute over big areas."""
         j = await self._send("POST", "/v1/change", req, timeout_s=self.change_timeout_s)
         return ChangeResponse.model_validate(j)
-
-    async def massgis_chip(self, req: MassgisChipRequest) -> MassgisChipResponse | None:
-        """POST /v1/massgis/chip: a MassGIS photo from the search box NVMe; None where the box has none (404: that
-        year not copied yet, no tile there, or a box without the endpoint)."""
-        try:
-            j = await self._send("POST", "/v1/massgis/chip", req, timeout_s=30.0)
-        except SearchError as e:
-            if e.status == 404:
-                return None
-            raise
-        return MassgisChipResponse.model_validate(j)
 
     async def aclose(self) -> None:
         await self.client.aclose()

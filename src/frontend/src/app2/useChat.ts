@@ -8,7 +8,6 @@ import {
   getChat,
   replayJob,
   SessionExpired,
-  type AgentName,
   type ChatMessage,
   type JobEvent,
 } from "../api/client";
@@ -139,16 +138,6 @@ export function shownView(turns: Turn[], key: string | null = shownTurnKey(turns
   return t ? foldTurn(t.events as TurnEvent[]) : null;
 }
 
-const AGENT_KEY = "eg.agent"; // the agent picked for new chats, per browser (a convenience; the chat keeps its own)
-
-function rememberedAgent(): AgentName {
-  try {
-    return localStorage.getItem(AGENT_KEY) === "massachusetts" ? "massachusetts" : "default";
-  } catch {
-    return "default";
-  }
-}
-
 export function useChat(
   chatId: string | null,
   { onCreated, onSessionLost }: { onCreated: (id: string) => void; onSessionLost: () => void },
@@ -157,9 +146,6 @@ export function useChat(
   const [loading, setLoading] = useState(!!chatId);
   const [missing, setMissing] = useState(false);
   const [picked, setPickedState] = useState<Pick | null>(null); // shown as a chip in the composer
-  const [newAgent, setNewAgent] = useState<AgentName>(rememberedAgent); // the picker's choice for a new chat
-  const [loadedAgent, setLoadedAgent] = useState<{ id: string; agent: AgentName } | null>(null); // an opened chat's
-  const agent = loadedAgent && loadedAgent.id === chatId ? loadedAgent.agent : newAgent;
   const pickRef = useRef<Pick | null>(null); // what the next send takes
   const setPicked = useCallback((p: Pick | null) => {
     pickRef.current = p;
@@ -224,7 +210,6 @@ export function useChat(
       .then((d) => {
         const ts = turnsOf(d.messages);
         setTurns(ts);
-        setLoadedAgent({ id: chatId, agent: d.chat.agent ?? "default" });
         for (const t of ts) if (t.jobId) poll(t.key, t.jobId);
       })
       .catch((e: unknown) => {
@@ -260,7 +245,7 @@ export function useChat(
       setTurns((ts) => [...ts, turn]);
       const options = takePick(pickRef); // a click counts for this message only
       setPickedState(null);
-      sendMessage({ text, conversation_id: id, client_msg_id: key, options, agent })
+      sendMessage({ text, conversation_id: id, client_msg_id: key, options })
         .then((job) => {
           if (stopped.current.has(key)) {
             void cancelQuietly(cancelJob, job.job_id); // stopped before the job was made: stop it there too
@@ -280,18 +265,8 @@ export function useChat(
           patch(key, () => ({ sending: false, error: msg }));
         });
     },
-    [chatId, patch, poll, agent],
+    [chatId, patch, poll],
   );
-
-  /** Pick the agent of a new chat (a chat with messages keeps its own). */
-  const chooseAgent = useCallback((a: AgentName) => {
-    setNewAgent(a);
-    try {
-      localStorage.setItem(AGENT_KEY, a);
-    } catch {
-      // private window or blocked storage: the pick holds for this page only
-    }
-  }, []);
 
   /** End a turn here at once: no more polling, the composer is free again. The server is asked to cancel the job, and
    * whatever it answers (or if it never does) does not matter to the app. */
@@ -370,20 +345,5 @@ export function useChat(
     (id: string | null) => setPicked(id ? describeSearch(turnsRef.current, id) : null),
     [setPicked],
   );
-  const agentLocked = turns.length > 0 || loading;
-  return {
-    turns,
-    loading,
-    missing,
-    busy: !!running,
-    send,
-    stop,
-    retry,
-    reload,
-    picked,
-    pickSearch,
-    agent,
-    agentLocked,
-    chooseAgent,
-  };
+  return { turns, loading, missing, busy: !!running, send, stop, retry, reload, picked, pickSearch };
 }
