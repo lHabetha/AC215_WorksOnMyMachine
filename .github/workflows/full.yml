@@ -1,39 +1,23 @@
 name: Full
 
-# The slow suites, kept out of the per-PR check to save Actions minutes (see ci.yml):
+# The slow suites, kept out of the per-PR check to save Actions minutes (see ci.yml, D48):
 #   postgis  osm_find against a local PostGIS built from the Geofabrik Rhode Island extract (~4 min)
-#   stack    compose e2e with the fake agent, then the compose smoke test, in one job so images build once (~6 min)
-#   images   docker build of all 10 Dockerfiles in one job, sharing BuildKit's layer and uv caches (~5 min)
+#   stack    compose e2e with the fake agent, then the compose smoke test, in one job so images build once (~5 min)
+#   images   docker build of all 10 Dockerfiles in one job, sharing BuildKit's layer and uv caches (~12 min)
 # When it runs, and which suites (scope job, from the changed files):
-#   nightly at 08:00 UTC = 3 AM Boston (EST; 4 AM during EDT): only the suites whatever main changed in the last day
-#     touches; a day without merges costs one 1-minute scope job.
-#   pull requests that touch build or stack files (paths below): the suites their diff touches.
-#   manual ("Run workflow" on any branch, or the API) and milestone pushes: everything.
+#   weekly, Sunday 08:00 UTC = 3 AM Boston (EST; 4 AM during EDT): PostGIS and the image builds, only if what main
+#     changed in the last 8 days touches them. The stack is left out: system.yml runs it on every code merge to main.
+#     A quiet week costs one 1-minute scope job.
+#   manual ("Run workflow" on any branch, or the API) and milestone pushes: everything. Run it by hand on a PR that
+#     changes compose, a Dockerfile, uv.lock or infra/geo before merging it.
+# Until 2 Dec 2026 this ran nightly and on PRs touching build files; at ~24 billed minutes a run that was half of
+# December's first two days of minutes.
 on:
   schedule:
-    - cron: "0 8 * * *"
+    - cron: "0 8 * * 0"
   workflow_dispatch:
   push:
     branches: ["milestone*"]
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - docker-compose.yml
-      - infra/compose/**
-      - infra/geo/**
-      - "**/Dockerfile"
-      - .dockerignore
-      - pyproject.toml
-      - uv.lock
-      - "src/*/pyproject.toml"
-      - "src/frontend/package*.json"
-      - src/frontend/nginx.conf
-      - scripts/smoke.sh
-      - scripts/e2e_laptop.sh
-      - scripts/e2e_query.py
-      - scripts/ci/**
-      - src/tools/tests/postgis_ri.sh
-      - .github/workflows/full.yml
 
 concurrency:
   group: full-${{ github.ref }}
@@ -44,15 +28,13 @@ jobs:
     name: which suites
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     outputs:
       postgis: ${{ steps.scope.outputs.postgis }}
       stack: ${{ steps.scope.outputs.stack }}
       images: ${{ steps.scope.outputs.images }}
     env:
       EVENT: ${{ github.event_name }}
-      BASE_SHA: ${{ github.event.pull_request.base.sha }}
-      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      SINCE: 8 days ago
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -63,9 +45,11 @@ jobs:
           # The stack images leave tests out (.dockerignore), so test-only changes do not need the stack.
           app=$(grep -v '/tests/' <<<"$files" || true)
           hit() { grep -qE "$1" <<<"$2" && echo true || echo false; }
+          # On the weekly run the stack is left out: system.yml already ran it on each code merge to main.
+          stackfiles=$app; [ "$EVENT" = schedule ] && stackfiles=""
           {
             echo "postgis=$(hit '^(ALL$|src/(tools|common)/|infra/geo/|docker-compose\.yml$|pyproject\.toml$|uv\.lock$|scripts/ci/|\.github/workflows/full\.yml$)' "$files")"
-            echo "stack=$(hit '^(ALL$|src/(common|api|agents|search|tools|frontend)/|docker-compose\.yml$|infra/compose/|scripts/(smoke\.sh|e2e_laptop\.sh|e2e_query\.py|ci/)|pyproject\.toml$|uv\.lock$|\.dockerignore$|\.github/workflows/full\.yml$)' "$app")"
+            echo "stack=$(hit '^(ALL$|src/(common|api|agents|search|tools|frontend)/|docker-compose\.yml$|infra/compose/|scripts/(smoke\.sh|e2e_laptop\.sh|e2e_query\.py|ci/)|pyproject\.toml$|uv\.lock$|\.dockerignore$|\.github/workflows/full\.yml$)' "$stackfiles")"
             echo "images=$(hit '^(ALL$|.*Dockerfile$|\.dockerignore$|pyproject\.toml$|uv\.lock$|src/[^/]+/pyproject\.toml$|src/frontend/(package(-lock)?\.json|nginx\.conf)$|scripts/ci/|\.github/workflows/full\.yml$)' "$files")"
           } | tee -a "$GITHUB_OUTPUT"
 

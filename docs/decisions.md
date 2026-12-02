@@ -678,3 +678,20 @@ main").
 ## D47. Withdrawn
 
 D44/D47: withdrawn (see D44).
+
+## D48. CI: system test on merges to main, slow suites weekly [decision, 2 Dec 2026 (Linus)]
+
+Amends D34 and D45. Linus, 2 Dec: keep CI on for ready PRs (not drafts) but trim it so the free minutes last, with a
+real setup to show for the course. Milestone 4 asks for build, lint, unit, integration and system tests on pushes or
+PRs, with coverage reported. [fact] 1–2 Dec 2026 billed about 120 minutes; two `full.yml` runs (nightly and on a PR,
+~24 minutes each: images ~12, e2e + smoke ~5, PostGIS ~4) were about 50 of them.
+- **`full.yml`**: weekly (Sunday 08:00 UTC) on what `main` changed in the last 8 days, plus manual and milestone pushes.
+  No longer nightly, no longer on PRs. The weekly run leaves out the stack job.
+- **`system.yml`** (new): the system test (`scripts/e2e_laptop.sh` + `scripts/smoke.sh`, fake agent, ~5 minutes) on each
+  push to `main` that changes code, compose, Dockerfiles or the stack scripts. `cancel-in-progress: false`, so a burst
+  of merges collapses to the running run plus the newest waiting one, and no started run is thrown away.
+- **`ci.yml`**: unchanged checks; adds `--junitxml` and writes test counts and coverage per component to the job
+  summary (`scripts/ci/test_summary.py`); uploads `coverage.xml` + `pytest.xml` as "test-reports".
+- [calc] About 1,000–1,200 billed minutes a month at the early-December pace (`docs/testing.md`, "The minutes budget").
+- Trade-off: a PR that breaks the stack build is caught after its merge, not before; run Full by hand on such PRs.
+- **Rejected:** the system test on every ready PR (~5 extra minutes per PR push, ~2,000 a month on its own).
