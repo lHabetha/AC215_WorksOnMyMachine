@@ -100,8 +100,8 @@ async def test_sentinel2_unsure_examples_seed_the_search(on):
         assert all(lab.label is CheckLabel.likely_yes and lab.raw_label is CheckLabel.unsure for lab in labs.values())
         assert all(e.label is CheckLabel.likely_yes for e in ctx.events.of(EventType.check_result))
         assert (await SearchTool().run(ctx, SearchIn(search_id="s1", type=SearchType.initial))).output.round == 1
-    else:
-        assert out.total_accepted == 0
+    else:  # the labels stay unsure, but the examples still seed the search (results over an empty map)
+        assert out.total_accepted == out.unverified == 10
         assert all(lab.label is CheckLabel.unsure for lab in labs.values())
 
 
