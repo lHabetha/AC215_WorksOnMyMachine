@@ -636,3 +636,11 @@ async def test_unsure_examples_still_search_when_none_passed(label, used):
         assert out.unverified == 0
         assert not accepted
         assert out.status is ToolStatus.cannot
+
+
+def test_stages_note_sums_each_stage_over_names_slowest_first():
+    from earthgrep_agents.v2.tools.find_examples import stages_note
+
+    note = stages_note([{"nominatim": [0.8], "osm_near": [10.2]}, {"nominatim": [1.1], "osm_near": [9.9]}, {}])
+    assert note == "lookup time per stage, summed over names: osm_near 20 s (2x), nominatim 2 s (2x)"
+    assert stages_note([{}]) is None
