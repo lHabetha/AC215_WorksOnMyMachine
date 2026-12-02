@@ -23,7 +23,6 @@ export type InviteInfo = Schemas["InviteInfo"];
 export type InviteCreated = Schemas["InviteCreated"];
 export type SessionFeatures = Schemas["SessionFeatures"];
 export type ChatSummary = Schemas["ChatSummary"];
-export type AgentName = Schemas["AgentName"];
 export type ChatDetail = Schemas["ChatDetail"];
 export type ChatMessage = Schemas["Message"];
 export type Step = Schemas["Step"];

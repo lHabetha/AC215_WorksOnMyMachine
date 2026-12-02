@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Once, from the Mac, after `aws login --profile earthgrep-mgmt`, from a checkout of the latest main:
 #   bash infra/aws/ops/setup-team-dev.sh
-# Gets dev.earthgrep.com ready for Linus and Nic to build the Massachusetts agent by merging to main (28 Nov 2026):
+# Gets dev.earthgrep.com ready for Linus and Nic to build by merging to main (28 Nov 2026):
 # 1. Targeted `pulumi up` (infra/aws/team.py), 1 to create, nothing else:
 #      eg-admin-nic-guard   Deny on Nic's admin role: no S3 deletes in the earthgrep-* buckets, no lifecycle expiry,
 #                           no terminating Pulumi-managed boxes, no removing the guard. Answer "yes" only if the

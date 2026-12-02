@@ -33,8 +33,8 @@ export default function Try() {
   const state = useLocation().state as { next?: unknown; verified?: unknown } | null;
   const asked = state?.next;
   const justVerified = state?.verified === true;
-  // Only back into the app: its search mode ("/app...") or its assessor mode ("/assessor...").
-  const next = typeof asked === "string" && /^\/(app|assessor)(\/|\?|$|2)/.test(asked) ? asked : "/app";
+  // Only back into the app ("/app...").
+  const next = typeof asked === "string" && /^\/app(\/|\?|$|2)/.test(asked) ? asked : "/app";
   const [checking, setChecking] = useState(true);
   const [waiting, setWaiting] = useState<UserInfo | null>(null);
   const [setup, setSetup] = useState(false);

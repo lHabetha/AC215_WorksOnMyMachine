@@ -25,7 +25,6 @@ answers 503 until it is loaded.
 """
 
 import asyncio
-import base64
 import dataclasses
 import hmac
 import json
@@ -51,8 +50,6 @@ from earthgrep.search_v2 import (
     Cell,
     LrRequest,
     LrResponse,
-    MassgisChipRequest,
-    MassgisChipResponse,
     SampleRequest,
     SampleResponse,
     ScopeCreate,
@@ -67,7 +64,6 @@ from earthgrep_search.change import ChangeResult, Condition, RowIndex, change_se
 from earthgrep_search.history.scope import StoreScopes
 from earthgrep_search.history.store import HistoryStore
 from earthgrep_search.index import NONE_REGION, Build, Plan, Scanner, load_build, plan, resolve_build_dir
-from earthgrep_search.massgis import MassgisPhotos
 from earthgrep_search.remote import (
     LAYER_RE,
     CacheFull,
@@ -315,7 +311,6 @@ class State:
             int(settings.mirror_max_gb * 1e9), int(settings.mirror_min_free_gb * 1e9), root=settings.mirror_root
         )
         self.layer_lock = threading.Lock()
-        self.massgis = MassgisPhotos(settings.massgis_dir) if settings.massgis_dir else None
         self.error: str | None = None
         self.readers: dict[str, VectorReader] = {}
         self.readers_lock = threading.Lock()
@@ -585,8 +580,6 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     threading.Thread(target=state.load, name="index-load", daemon=True).start()
     threading.Thread(target=state.load_history, name="history-load", daemon=True).start()
     threading.Thread(target=state.trim_other_blocks, name="block-trim", daemon=True).start()
-    if state.massgis is not None:  # index the MassGIS sets on the NVMe, again every 10 min while the copy runs
-        threading.Thread(target=state.massgis.refresh_loop, args=(state.stop,), name="massgis", daemon=True).start()
     if settings.prefetch_tile_index:
         threading.Thread(target=state.prefetch_tiles, name="tile-index", daemon=True).start()
     yield
@@ -650,8 +643,6 @@ def health() -> dict:
         hist["cold_regions"] = len(h.cold)
     if st.remote or st.cold or (h and h.cold):
         out["mirror"] = st.mirrors.stats()
-    if st.massgis is not None:
-        out["massgis"] = dict(st.massgis.status)
     host, cont = memload.host_memory(), memload.container_memory()
     out["memory"] = {"host": host, "container": cont, "load": LOAD.summary(), "fit_64gb": memload.fit_small(host, cont)}
     if st.error and not b:
@@ -1088,35 +1079,6 @@ def v1_vectors(req: V1VectorsRequest) -> V1VectorsResponse:
     stats = {k: round(after[k] - before[k], 3) for k in after} | {"ms": round((time.perf_counter() - t0) * 1e3, 1)}
     log.info("vectors", extra=stats | {"points": len(req.points), "polygons": len(req.polygons)})
     return V1VectorsResponse(items=[VectorItem(**i) for i in items], layer=layer, stats=stats)
-
-
-# ---- MassGIS aerial photos on the NVMe (the Massachusetts agent's massgis_look) ----
-
-
-@app.get("/v1/massgis", dependencies=[Depends(require_token)])
-def v1_massgis() -> dict[str, Any]:
-    """The flight years whose photos are on this box, and each set's state."""
-    m = _state().massgis
-    if m is None:
-        raise HTTPException(404, "MassGIS photos are not on this box (EARTHGREP_MASSGIS_DIR)")
-    return {"years": m.years(), "sets": dict(m.status)}
-
-
-@app.post("/v1/massgis/chip", dependencies=[Depends(require_token)])
-def v1_massgis_chip(req: MassgisChipRequest) -> MassgisChipResponse:
-    """A JPEG of the size_m square around a point from one flight year. 404: that year is not on the box (yet), or
-    no tile covers the point; the agent then uses MassGIS's web tiles."""
-    m = _state().massgis
-    if m is None:
-        raise HTTPException(404, "MassGIS photos are not on this box (EARTHGREP_MASSGIS_DIR)")
-    t0 = time.perf_counter()
-    got = m.chip(req.lon, req.lat, req.year, req.size_m, req.px)
-    if got is None:
-        raise HTTPException(404, f"no MassGIS {req.year} photo at this point on this box")
-    ms = round((time.perf_counter() - t0) * 1e3, 1)
-    log.info("massgis chip", extra={"year": req.year, "size_m": req.size_m, "tiles": len(got["tiles"]), "ms": ms})
-    jpeg = got.pop("jpeg")
-    return MassgisChipResponse(jpeg_b64=base64.b64encode(jpeg).decode(), **got)
 
 
 # ---- v2 (contract P07, earthgrep.search_v2): models fixed, endpoints answer 501 until agents 3 and 4 build them ----

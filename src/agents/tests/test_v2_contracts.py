@@ -31,8 +31,6 @@ def test_every_tool_has_models_and_a_draft_doc() -> None:
         "show",
         "find_feedback",
         "make_file",
-        "massgis_look",
-        "parcel_info",
     }
     for name, (inp, out) in schemas.TOOLS.items():
         json.dumps(inp.model_json_schema())  # usable as the tool's input_schema

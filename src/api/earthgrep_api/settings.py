@@ -31,17 +31,6 @@ class ApiSettings(Settings):
     # GET /api/v1/ops/status (ops_status.py): runner state for cloud threads; unset bucket = the endpoint does not exist
     ops_status_bucket: str | None = None  # EARTHGREP_OPS_STATUS_BUCKET: the ops bucket (status/ops/*.json)
     ops_token_sha256: str | None = None  # EARTHGREP_OPS_TOKEN_SHA256: hex SHA-256 of the X-Ops-Token (not the token)
-    # Assessor mode (earthgrep_api.assessor, docs/assessor/CONTRACT.md): the release comes from a local folder or S3;
-    # neither set = the /assessor endpoints answer 503 assessor_unavailable
-    assessor_dir: Path | None = None  # EARTHGREP_ASSESSOR_DIR: folder with manifest.json, assessor.sqlite, packs
-    assessor_s3: str | None = None  # EARTHGREP_ASSESSOR_S3: s3://bucket/prefix/ of one release
-    assessor_s3_region: str = "us-west-2"
-    assessor_cache_dir: Path | None = None  # where the S3 copy of assessor.sqlite is kept (default: system temp)
-    assessor_photo_cache_mb: int = Field(64, ge=0)  # in-process LRU of photo bytes
-    assessor_model: str = "claude-haiku-5-5"  # GET /assessor/search reads the question with this model
-    assessor_llm_timeout_s: float = Field(4.0, gt=0, le=30)
-    assessor_check_model: str = "claude-opus-5-5"  # POST /assessor/properties/{id}/ai-check looks with this model
-    assessor_check_timeout_s: float = Field(90.0, gt=0, le=300)
     require_search: bool = True  # POST /jobs answers 503 search_unavailable while search is not up
     frontend_dist: Path = Path("/app/frontend/dist")  # the built SPA (src/frontend), served if index.html exists
     # Feature flags for GET /session (SessionFeatures): the agent worker's env names (AgentSettings), same compose env

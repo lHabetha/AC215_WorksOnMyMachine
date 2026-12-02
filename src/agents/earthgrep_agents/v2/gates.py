@@ -43,7 +43,6 @@ log = get_logger("agents")
 NEEDS_SCOPE = {"find_examples", "search", "check", "show", "make_file"}
 READS_ONLY = {"find_feedback", "look", "make_file"}  # change no search: G5 lets them through on an earlier search
 WRAP_UP_TOOLS = {"show", "make_file"}  # still allowed while wrapping up (G7)
-NO_SEARCH = {"massgis_look", "parcel_info"}  # take coordinates, not a search: G1 lets them run in a chat without one
 
 
 class Phase(StrEnum):
@@ -77,8 +76,6 @@ class G1:
     gate = Gate.G1
 
     async def __call__(self, ctx: ToolContext, tool: str, inp: ToolIn) -> GateVerdict | None:
-        if tool in NO_SEARCH:
-            return None
         if not await ctx.store.list_searches(ctx.chat_id):
             if tool == "set_scope" and getattr(inp, "search_id", None) == "new":
                 return None
@@ -213,30 +210,7 @@ class G7:
         return None
 
 
-class G8:
-    """The chat's agent covers one area only (v2/agents.py; the Massachusetts agent: US-MA): a set_scope whose region
-    terms name index regions outside it is refused before it opens or changes a search. Terms that need a polygon
-    pass here; the Massachusetts agent's set_polygon refuses a polygon outside its area after building it."""
-
-    gate = Gate.G8
-
-    async def __call__(self, ctx: ToolContext, tool: str, inp: ToolIn) -> GateVerdict | None:
-        from earthgrep_agents.v2.agents import OUTSIDE_MA, area_regions
-
-        allowed = area_regions(ctx.agent)
-        if allowed is None or tool != "set_scope":
-            return None
-        from earthgrep_tools import aliases
-
-        terms = [str(t) for t in getattr(inp, "regions", [])]
-        outside = [m.term for m in aliases.resolve_all(terms)
-                   if m.status == "outside" or (m.status == "regions" and not set(m.regions) <= allowed)]  # fmt: skip
-        if not outside:
-            return None
-        return _refuse(Gate.G8, f"{OUTSIDE_MA[0]} ({', '.join(outside[:5])})", OUTSIDE_MA[1])
-
-
-GATES: tuple[GateCheck, ...] = (G7(), G8(), G1(), G5(), G2G3(), G4(), G6())
+GATES: tuple[GateCheck, ...] = (G7(), G1(), G5(), G2G3(), G4(), G6())
 
 
 def default_gates() -> list[GateCheck]:

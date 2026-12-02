@@ -74,7 +74,7 @@ profile_app = _profile(
             _list(data, "index/", "imagery/", "massgis/"),
             _objects(data, "index/", write=False),
             _objects(data, "imagery/", write=False),  # NAIP footprint index (imagery/naip-index/)
-            _objects(data, "massgis/", write=False),  # Massachusetts agent imagery (infra/aws/massgis/README.md)
+            _objects(data, "massgis/", write=False),  # MassGIS imagery (read only)
             {  # password reset mail (src/api/earthgrep_api/mail.py), only as noreply@earthgrep.com
                 "Effect": "Allow",
                 "Action": "ses:SendEmail",
@@ -95,7 +95,7 @@ profile_search = _profile(
             _list(data, "index/", "history/", "massgis/"),
             _objects(data, "index/", write=False),
             _objects(data, "history/", write=False),
-            _objects(data, "massgis/", write=False),  # MassGIS imagery -> /mnt/index/massgis (massgis/to-nvme.sh)
+            _objects(data, "massgis/", write=False),  # MassGIS imagery (read only)
             _list(ops, "logs/search/"),
             _objects(ops, "logs/search/", write=True),
         ]
@@ -117,7 +117,7 @@ profile_data = _profile(
             _objects(ops, "logs/data/", write=True),
             _list(data, "index/", "massgis/"),
             _objects(data, "index/", write=True),
-            _objects(data, "massgis/", write=True),  # MassGIS archive copy (infra/aws/massgis/copy-raw.sh)
+            _objects(data, "massgis/", write=True),  # MassGIS archive copy
             # MassGIS's public bucket (us-east-1): a server-side copy needs read on the source in our own policy too
             {"Effect": "Allow", "Action": "s3:ListBucket", "Resource": f"arn:aws:s3:::{MASSGIS_BUCKET}"},
             {

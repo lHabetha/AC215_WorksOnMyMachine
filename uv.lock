@@ -610,7 +610,6 @@ name = "earthgrep-api"
 version = "0.1.0"
 source = { editable = "src/api" }
 dependencies = [
-    { name = "anthropic" },
     { name = "argon2-cffi" },
     { name = "arq" },
     { name = "boto3" },
@@ -624,7 +623,6 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "anthropic", specifier = ">=1.15,<2" },
     { name = "argon2-cffi", specifier = ">=23.1" },
     { name = "arq", specifier = ">=0.26" },
     { name = "boto3", specifier = ">=1.35" },

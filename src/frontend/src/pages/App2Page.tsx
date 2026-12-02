@@ -101,9 +101,6 @@ export default function App2Page() {
             onRetry={chat.retry}
             onReload={chat.reload}
             about={chat.picked}
-            agent={chat.agent}
-            agentLocked={chat.agentLocked}
-            onPickAgent={chat.chooseAgent}
           />
         }
         map={<MapPane />}
