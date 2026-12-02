@@ -22,6 +22,11 @@ and says how to run everything on one machine. MS3 material stays in [`docs/ms3/
 | Objective 4, deliverable 4: automated tests | unit, integration and system tests for the API, the agent, the search service and the frontend, including browser tests with Playwright (`src/frontend/e2e/`); coverage report in CI, floor 70 % (the course asks 50 %) | [`../testing.md`](../testing.md) |
 | Deliverable 5: test documentation | tools, strategy, how to run each suite by hand | [`../testing.md`](../testing.md) |
 
+CI runs to look at: a ready PR with unit and integration tests and coverage per component
+([run 46993535019](https://github.com/lHabetha/AC215_WorksOnMyMachine/actions/runs/46993535019): 1,158 passed,
+coverage about 89 %), and the system test after a merge to `main`
+([run 46994146177](https://github.com/lHabetha/AC215_WorksOnMyMachine/actions/runs/46994146177), 4 min 55 s).
+
 ## Run it locally
 
 You need Docker, uv 0.12 or newer and Node 22 (Node only for frontend work).
