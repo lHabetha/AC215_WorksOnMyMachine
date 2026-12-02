@@ -41,6 +41,7 @@ Status: `ready` (at least 8 accepted from at least 3 areas: search now), `can_se
 |---|---|---|
 | Land use with a mapped outline: golf courses, quarries, solar farms, landfills, stadiums | `osm` | The outline is the thing. Solar: `plant:source=solar`, not the `power=plant` project boundary |
 | Parts of infrastructure: runways, piers, dams | `osm` with the precise tag | `aeroway=runway`, not `aeroway=aerodrome` (mostly grass) |
+| A kind of thing with a property: floating, on a roof, underground | `osm`, the thing's tag plus the property's tag joined by `,` (all must hold) | Floating solar: `generator:source=solar,floating=yes` (OSM marks about 13,000 floating generators); faster and surer than looking up names |
 | Named, notable things with a class: dams, power stations by fuel, ski resorts, race tracks, mines; "largest", operator or brand | `wikidata` | Points only |
 | Recent builds newer than OSM, company or brand lists, things nobody tags | web search, then `places` | Names are geocoded |
 | Rare things, fewer than 8 known anywhere | any source, anywhere | 3 to 5 accepted examples are enough |

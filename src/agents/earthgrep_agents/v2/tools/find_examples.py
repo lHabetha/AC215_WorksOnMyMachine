@@ -26,10 +26,13 @@ seed the direction (search.example_items).
 """
 
 import asyncio
+import contextvars
 import math
 import random
 import re
 import time
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
@@ -97,6 +100,32 @@ NEAR_MAX_DEG2 = 6.0  # a "near" larger than this (a state) is no quick OSM name 
 OSM_NAME_MAX_DEG2 = 50.0  # no OSM name search over larger boxes (a big state is ~ 50 square degrees)
 WIKIDATA_TIMEOUT_S = 60.0  # the query service stops at 60 s; a whole continent can need that
 OSM_MAX_COUNTRIES = 4  # a multi-country scope: OSM samples this many of its countries
+
+# Seconds per lookup stage of one named place (ToolSources.geocode), summed by _geocode_all into the call's note, so
+# the step output on dev shows where a slow places lookup spent its time ("nominatim 3 s, osm_near 40 s").
+_STAGES: contextvars.ContextVar[dict[str, list[float]] | None] = contextvars.ContextVar("lookup_stages", default=None)
+
+
+@asynccontextmanager
+async def _stage(name: str) -> AsyncIterator[None]:
+    t0 = time.monotonic()
+    try:
+        yield
+    finally:
+        if (d := _STAGES.get()) is not None:
+            d.setdefault(name, []).append(time.monotonic() - t0)
+
+
+def stages_note(per_place: list[dict[str, list[float]]]) -> str | None:
+    """'lookup time per stage, summed over names: osm_near 41 s (4x), nominatim 6 s (12x)', slowest first."""
+    total: dict[str, list[float]] = {}
+    for d in per_place:
+        for k, v in d.items():
+            total.setdefault(k, []).extend(v)
+    if not total:
+        return None
+    parts = sorted(total.items(), key=lambda kv: -sum(kv[1]))
+    return "lookup time per stage, summed over names: " + ", ".join(f"{k} {sum(v):.0f} s ({len(v)}x)" for k, v in parts)
 
 
 class ExampleSources(Protocol):
@@ -194,19 +223,28 @@ class ToolsExampleSources:
             country = whole[0].country  # a whole country ("US", "Germany"): restrict, no viewbox
         text = f"{name}, {near}" if near else (f"{name}, {reg.name}" if reg else None)
         if text:
-            g = await t.geocode_feature(text, viewbox=box, country=country)
+            async with _stage("nominatim"):
+                g = await t.geocode_feature(text, viewbox=box, country=country)
             if g:
                 return Candidate(name, g.osm_id, g.lon, g.lat, region=g.region_id)
-        if hit := await self._wikidata_name(name, box, country):
+        async with _stage("wikidata"):
+            hit = await self._wikidata_name(name, box, country)
+        if hit:
             return hit
-        if near and (area := await self._near_box(near, country)):
-            hit = await self._osm_name(name, None, area, overpass_fallback=True)
-            if hit:
-                return hit
-        g = await t.geocode_feature(name, viewbox=box, bounded=box is not None, country=country)
+        if near:
+            async with _stage("near_box"):
+                area = await self._near_box(near, country)
+            if area:
+                async with _stage("osm_near"):
+                    hit = await self._osm_name(name, None, area, overpass_fallback=True)
+                if hit:
+                    return hit
+        async with _stage("nominatim_bare"):
+            g = await t.geocode_feature(name, viewbox=box, bounded=box is not None, country=country)
         if g:
             return Candidate(name, g.osm_id, g.lon, g.lat, region=g.region_id)
-        return await self._osm_name(name, region if reg else None, None if reg else bbox)
+        async with _stage("osm_scope"):
+            return await self._osm_name(name, region if reg else None, None if reg else bbox)
 
     async def best_gsd(self, lon: float, lat: float) -> float:
         import earthgrep_tools.sources as sources
@@ -287,7 +325,7 @@ class ToolsExampleSources:
             from earthgrep_tools.osm import osm_find_overpass
 
             try:
-                async with asyncio.timeout(OVERPASS_NAME_TIMEOUT_S):
+                async with _stage("overpass"), asyncio.timeout(OVERPASS_NAME_TIMEOUT_S):
                     more = (await osm_find_overpass([f"name~{patterns[0]}"], bbox=bbox, limit=10)).places
                 places = more + places
             except Exception as e:  # Overpass busy or slow: keep what PostGIS had
@@ -559,11 +597,14 @@ class FindExamplesTool:
         then is used, the rest is named in the note so the agent can call again with them. Never blocks a turn."""
         places = inp.places[: inp.limit]
         sem = asyncio.Semaphore(PLACES_PARALLEL)
+        per_place: list[dict[str, list[float]]] = []
 
         async def one(p: WebPlace) -> Candidate | None:
             async with sem:
                 if ctx.cancel.is_set():  # Stop pressed: start no new lookups
                     return None
+                per_place.append({})
+                _STAGES.set(per_place[-1])  # this task's own context: the stages of this name only
                 try:
                     async with asyncio.timeout(PLACE_TIMEOUT_S):
                         return await src.geocode(p.name, p.near, region, bbox)
@@ -597,6 +638,8 @@ class FindExamplesTool:
             notes.append(f"{why} (call again with these): {', '.join(late)}")
         if len(inp.places) > len(places):
             notes.append(f"only the first {len(places)} places were looked up (limit)")
+        if timing := stages_note(per_place):
+            notes.append(timing)
         return Found([h for h in hits if h is not None], None, "; ".join(notes) or None)
 
     async def _run(self, ctx: ToolContext, inp: FindExamplesIn) -> ToolResult:
