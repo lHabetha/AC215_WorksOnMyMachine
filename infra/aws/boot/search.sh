@@ -28,7 +28,8 @@ if ! echo "$COMPOSE_SHA256  $COMPOSE" | sha256sum -c --status 2>/dev/null; then
 fi
 aws configure set default.s3.preferred_transfer_client crt
 
-# Instance store: every NVMe disk that is not EBS. One disk on i7ie.3xlarge; RAID 0 if a larger size has several.
+# Instance store: every NVMe disk that is not EBS. One disk on i7ie.3xlarge; RAID 0 where a size has several
+# (i7ie.2xlarge: two).
 cat >/opt/earthgrep/mount-nvme.sh <<'MOUNT'
 #!/usr/bin/env bash
 set -euo pipefail

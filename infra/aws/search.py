@@ -1,6 +1,8 @@
-"""Search box: i7ie.3xlarge (12 CPUs, 96 GB, 7.5 TB instance-store NVMe at /mnt/index). The NVMe holds the current
-year at 40 m and every year at 320 m, refilled from s3://<data_bucket>/index/ at each boot (boot/search.sh); older 40 m
-years are read from S3 on demand. The search gate listens on 9200 (from eg-app only, X-Internal-Token).
+"""Search box: i7ie.2xlarge (8 CPUs, 64 GB, 5 TB instance-store NVMe in RAID 0 at /mnt/index); an i7ie.3xlarge (96 GB,
+7.5 TB) until Dec 2026, downsized to cut cost (hot regions + 320 m layers need ~3.5 TB). The NVMe holds the current
+year at 40 m (hot regions) and every year at 320 m, refilled from s3://<data_bucket>/ at each boot (boot/search.sh);
+older 40 m years and cold regions are read from S3 on demand. The search gate listens on 9200 (from eg-app only,
+X-Internal-Token).
 
 Nothing on this box is unique: a replacement rebuilds itself from S3.
 """
@@ -19,7 +21,7 @@ search_token = generated_secret("SEARCH_INTERNAL_TOKEN", length=64)
 search_box = aws.ec2.Instance(
     "eg-search",
     ami=AMI_X86,
-    instance_type="i7ie.3xlarge",
+    instance_type="i7ie.2xlarge",
     subnet_id=subnet.id,
     private_ip=SEARCH_IP,
     vpc_security_group_ids=[sg_search.id],
