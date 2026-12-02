@@ -599,3 +599,40 @@ def test_too_few_on_a_change_search_points_at_the_concept_card() -> None:
     assert len(change) <= 300
     ready = _next(ToolStatus.ready, 10, 4, ExampleSource.osm, "s3", change=True)
     assert "concept card" not in ready
+
+
+class _AllSame:
+    """A checker that gives every place the same label on a sharp image (so the lenient rule leaves unsure alone)."""
+
+    def __init__(self, label: CheckLabel) -> None:
+        self.label = label
+        self.requests: list = []
+
+    async def check(self, call, req, on_verdict=None):
+        from earthgrep_agents.v2.api import CheckVerdict
+
+        out = []
+        for it in req.items:
+            v = CheckVerdict(place_id=it.place_id, label=self.label, raw_label=self.label, image_source="naip",
+                             image_gsd_m=0.6, reason="cannot tell the crop")  # fmt: skip
+            if on_verdict is not None:
+                await on_verdict(v)
+            out.append(v)
+        return out
+
+
+@pytest.mark.parametrize(("label", "used"), [(CheckLabel.unsure, True), (CheckLabel.likely_no, False)])
+async def test_unsure_examples_still_search_when_none_passed(label, used):
+    # Results over an empty map: corn in the Florida Panhandle, every OSM example "unsure" -> search with them anyway
+    ctx, s = await _ctx()
+    ctx.checker = _AllSame(label)
+    out = (await FindExamplesTool(FakeExampleSources()).run(ctx, FindExamplesIn(**OSM, limit=10))).output
+    accepted = [p for p in await ctx.store.get_places(s.id) if p.origin is PlaceOrigin.example and p.accepted]
+    if used:
+        assert out.unverified == len(accepted) == 10
+        assert out.status in (ToolStatus.can_search, ToolStatus.ready)
+        assert "not confirmed" in out.next
+    else:  # a "no" never counts
+        assert out.unverified == 0
+        assert not accepted
+        assert out.status is ToolStatus.cannot
