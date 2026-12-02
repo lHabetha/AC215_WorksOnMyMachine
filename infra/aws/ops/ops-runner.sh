@@ -50,7 +50,7 @@ if [ -z "${EG_OPS_AWS_CONFIG_KEEP:-}" ]; then
   export AWS_CONFIG_FILE=$WORK/aws-config AWS_SHARED_CREDENTIALS_FILE=/dev/null
 fi
 
-# allowed <words...>: exit 0 if the command is on the allowlist (deploy.sh subcommands, confirm-email.sh)
+# allowed <words...>: exit 0 if the command is on the allowlist (deploy.sh subcommands, confirm-email.sh, chat-report.sh)
 allowed() {
   local n='^[1-8]$'
   case "$*" in
@@ -61,10 +61,19 @@ allowed() {
   [ "$1 ${2:-} ${3:-}" = "deploy k8s-scale api" ] && [ $# = 4 ] && [[ $4 =~ $n ]] && return 0
   [ "$1 ${2:-} ${3:-}" = "deploy k8s-scale agents" ] && [ $# = 4 ] && [[ $4 =~ $n || $4 = auto ]] && return 0
   [ "$1" = confirm-email ] && [ $# = 3 ] && [[ $2 =~ ^(dev|app)$ && $3 =~ ^[a-z0-9._+-]+-probe@earthgrep\.local$ ]] && return 0
+  # chat-report <dev|app> timings <1-4 words> | new <days> [page]: read-only chat report (infra/aws/ops/chat-report.sh)
+  if [ "$1" = chat-report ] && [[ ${2:-} =~ ^(dev|app)$ ]]; then
+    if [ "${3:-}" = timings ] && [ $# -ge 4 ] && [ $# -le 7 ]; then
+      local w
+      for w in "${@:4}"; do [[ $w =~ ^[A-Za-z0-9]{2,30}$ ]] || return 1; done
+      return 0
+    fi
+    [ "${3:-}" = new ] && [ $# -ge 4 ] && [ $# -le 5 ] && [[ $4 =~ ^[0-9]{1,2}$ && ${5:-1} =~ ^[1-9]$ ]] && return 0
+  fi
   return 1
 }
 script_for() { case $1 in deploy) echo infra/aws/app/deploy.sh ;; confirm-email) echo infra/aws/app/confirm-email.sh ;;
-  search-health) echo infra/aws/app/search-health.sh ;; esac; }
+  search-health) echo infra/aws/app/search-health.sh ;; chat-report) echo infra/aws/ops/chat-report.sh ;; esac; }
 
 # status <step> <state> <commit> <command> <rc> <started> [log file]: the step's JSON, redacted, to S3
 status() {

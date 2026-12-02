@@ -108,4 +108,16 @@ SELF=1 run
 grep -q "restarting with the new copy" "$T/runner.log" || fail "good runner did not restart"
 tail -n 1 "$T/jobs/ops-runner.sh" | grep -qx '# new version' || fail "running copy not replaced"
 ok "changed ops-runner.sh on main: runner replaces itself"
+# The allowlist itself: chat-report takes only a stack, a mode and plain words or numbers.
+eval "$(sed -n '/^allowed() {/,/^}/p' "$HERE/ops-runner.sh")"
+for good in "chat-report dev timings netherlands lakes" "chat-report app new 7" "chat-report app new 7 2"; do
+  # shellcheck disable=SC2086
+  allowed $good || fail "allowlist refused: $good"
+done
+for bad in "chat-report prod new 7" "chat-report app timings" "chat-report app timings a'b" "chat-report app new x" \
+  "chat-report app new 7 0" "chat-report app timings a b c d e" "chat-report app drop 7"; do
+  # shellcheck disable=SC2086
+  ! allowed $bad || fail "allowlist took: $bad"
+done
+ok "chat-report: allowlist checks stack, mode and words"
 echo "all ops-runner checks passed"

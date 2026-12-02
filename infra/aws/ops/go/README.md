@@ -17,6 +17,7 @@ Allowed first lines (anything else is refused):
 | `confirm-email <dev or app> <name>-probe@earthgrep.local` | mark a probe test account's email as confirmed |
 | `auto-dev off` / `auto-dev on` | pause / resume the automatic dev deploy (below); `on` deploys what changed meanwhile |
 | `search-health` | `infra/aws/app/search-health.sh`: the search box's /health (cold regions, S3 mirror) and two small test searches (cold CA-QB, hot US-RI) with their S3 stats; read only |
+| `chat-report <dev or app> timings <1-4 words>` / `chat-report <dev or app> new <days> [page]` | `../chat-report.sh`: read only. `timings`: messages with all the words (last 30 days), seconds to the answer, cost and seconds per tool. `new`: every message of the accounts made in the last `<days>` days, with the tools the agent called (34 lines a page) |
 
 **Automatic dev deploy (since 28 Nov 2026):** after the steps, the runner deploys the newest `main` to dev
 (`deploy.sh dev <sha>`, step `auto-dev-<UTC time>-<sha>`) whenever `main` changed a file the dev stack is built from
