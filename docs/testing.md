@@ -105,14 +105,15 @@ make ci-frontend   # npm ci, generated types up to date, tsc, ESLint + Prettier,
 make ci-local      # in place of check + test: lock, ruff, ty, API contract, gitleaks, tests + coverage
 ```
 
-What came out on 1 Dec 2026 (commit e0603d4, M-series Mac, Python 3.14.7, Docker not running):
+What came out on 1 Dec 2026 (`main` at 8d12820, the commit that removed the Massachusetts mode; M-series Mac,
+Python 3.14.7, Docker not running):
 
 | command | result |
 |---|---|
-| `uv run pytest --collect-only -q` | 1,394 tests collected; 46 deselected (`network`), 1,348 selected |
-| `make test` (`uv run pytest --cov`) | **1,305 passed, 42 skipped, 1 failed, 46 deselected in 101 s**; total coverage 89.53 %, "Required test coverage of 70.0% reached" |
+| `uv run pytest --collect-only -q` | 1,238 tests collected; 44 deselected (`network`), 1,194 selected |
+| `make test` (`uv run pytest --cov`) | **1,153 passed, 40 skipped, 1 failed, 44 deselected in 89 s**; total coverage 89.24 %, "Required test coverage of 70.0% reached" |
 | `uv lock --check`, `uv run ruff check .`, `uv run ruff format --check .`, `uv run ty check` | pass on the tracked files |
-| `make ci-frontend` | passes: Vitest 39 test files, **324 tests, all passed**, in about 2.5 s; then `vite build` |
+| `make ci-frontend` | passes: Vitest 32 test files, **230 tests, all passed**, in about 1.5 s; then `vite build` |
 
 The one failure is `src/search/tests/test_prune_builds.py::test_keeps_the_served_build_only`. It runs
 `infra/aws/search/vm/prune-builds.sh`, which calls `df --output=avail -B1` (lines 13 and 30). macOS `df` has no
@@ -120,12 +121,12 @@ The one failure is `src/search/tests/test_prune_builds.py::test_keeps_the_served
 was not checked on 1 Dec; a `ci.yml` run on `ubuntu-latest` would show it. Until then `make test` and `make ci-local`
 end red on a Mac.
 
-The 42 skips, by the reason pytest prints:
+The 40 skips, by the reason pytest prints:
 
 | tests | reason | to run them |
 |---|---|---|
 | 17 | "no postgres: set EARTHGREP_TEST_PG_DSN or start docker" | start Docker, or set the DSN (below) |
-| 8 | "EARTHGREP_TEST_PG_DSN not set" (the `src/api/tests/*_pg.py` files, which have no Docker fallback) | set the DSN |
+| 6 | "EARTHGREP_TEST_PG_DSN not set" (the two `src/api/tests/*_pg.py` files, which have no Docker fallback) | set the DSN |
 | 1 | "concurrency matters across connections" | none: a Postgres-only test, skipped on its memory-store parameter by design |
 | 8 | "set EARTHGREP_TEST_OSM_DSN (src/tools/tests/postgis_ri.sh)" | build the Rhode Island PostGIS (below) |
 | 8 | "Rhode Island sample index not found under data/sample/index (make sample)" | `make sample` (below) |
@@ -153,16 +154,16 @@ Set in `[tool.pytest.ini_options]` in `pyproject.toml`; counts from 1 Dec 2026.
 
 | Marker | Tests | Needs | Without it |
 |---|---|---|---|
-| `network` | 46 | internet (Source Cooperative, Overpass, Nominatim, ...) | deselected; `make test-network` runs only these |
-| `postgres` | 12 | an empty `postgres:16`: `EARTHGREP_TEST_PG_DSN`, else (in `src/common` only) a throwaway docker container | skipped when neither is there |
+| `network` | 44 | internet (Source Cooperative, Overpass, Nominatim, ...) | deselected; `make test-network` runs only these |
+| `postgres` | 10 | an empty `postgres:16`: `EARTHGREP_TEST_PG_DSN`, else (in `src/common` only) a throwaway docker container | skipped when neither is there |
 | `postgis` | 8 | the Rhode Island PostGIS (`src/tools/tests/postgis_ri.sh`, `EARTHGREP_TEST_OSM_DSN`) | skipped; `full.yml` runs the 7 in `src/tools` (`uv run pytest src/tools -m postgis`), the one in `src/agents/tests/test_v2_truth_osm.py` is in no workflow |
 
 More tests need Postgres than carry the marker: the chat store suite (`src/common/tests/test_chats.py`) runs once per
-store through a fixture, and its Postgres run is not marked. That is why 25 tests skip without Postgres (17 + 8 in the
-table above) while 12 carry the marker.
+store through a fixture, and its Postgres run is not marked. That is why 23 tests skip without Postgres (17 + 6 in the
+table above) while 10 carry the marker.
 
 **Postgres.** With Docker running and no DSN, the `src/common` tests start their own `postgres:16` container and
-remove it afterwards; the 8 API tests in `*_pg.py` still skip. To run all of them as CI does, start one server and
+remove it afterwards; the 6 API tests in `*_pg.py` still skip. To run all of them as CI does, start one server and
 point the DSN at it (the form is the one in `ci.yml`):
 
 ```bash
@@ -233,35 +234,34 @@ per file in the table below, not counted.
 
 ### Python, per component
 
-132 test files and 1,059 test functions under `src/`, 1,394 tests after parametrisation (1 Dec 2026). "Tests" is
+124 test files and 972 test functions under `src/`, 1,238 tests after parametrisation (1 Dec 2026). "Tests" is
 test functions, then the collected count where it differs.
 
 | component | test files | tests | what they cover | type |
 |---|---|---|---|---|
-| `agents` | 42 | 395 (about 477) | v1 harness: the pipeline on a scripted model, recorded Claude turns replayed, step, cost, time and image budgets. v2: the loop end to end on fakes (initial and refine round, can't answer, a gate refusal, Stop); one file per tool (`test_v2_tool_*.py`: set_scope, set_polygon, find_examples, search, refine, check, look, show, make_file); gates G1 to G8; the checker; meter and ledger; contracts of tool schemas and fakes; policy evals on the scripted model (10 cases); the eval drivers (rules, quality, LR quality and timing, check calibration, change); worker and sweeper on fakeredis. 2 network tests, 1 PostGIS test | unit, integration |
-| `api` | 10 | 128 (about 147) | All through FastAPI `TestClient`: the session flow, a forged cookie, the login rate limit per IP and job rate limits per user and per day, accounts (first admin, invites, sign-up, email verification, password reset, roles), API keys and the \$2 cap, jobs and chats (idempotent create, cancel, another user's job is 404), the routes against the contract's paths, assessor endpoints on a synthetic release with a fake Claude client, ops status. The three `*_pg.py` files run the account, API-key and review stores on real Postgres | integration |
-| `common` | 24 | 117 (about 197) | AEF reads and de-quantisation, the layer format, schemas and config, grid and levels, the LR library on synthetic vectors with a planted direction, the Redis job store on fakeredis, the `ChatStore` suite on memory and on Postgres, migrations 0001 to 0016 on `postgres:16`, the ledger, assessor address, records and store | unit, integration (Postgres) |
-| `search` | 24 | 153 (about 175) | The index file format and the exact scan against brute force, scopes and polygon masks, the change search against brute force, the change store, the cold tier read from a local stand-in for S3, the LR scan, the remote-layer mirror cache, MassGIS chips, `prune-builds.sh`; the service endpoints through `TestClient` on a synthetic index written in the real file format; 8 tests on the Rhode Island sample (`make sample`) | unit, integration |
-| `tools` | 23 | 219 (about 347) | Geocoding, Overpass/OSM and Wikidata on recorded HTTP; imagery sources (NAIP on synthetic COGs, Esri, Wayback, Sentinel-2, CBERS, OGC); scope and aliases; the cache. 39 network tests (29 of them live OGC points), 7 PostGIS tests (`test_osm_pg.py`) | unit, integration (PostGIS) |
-| `index` | 2 | 15 | Exact search against brute force, FAISS with re-rank against exact; the service endpoints through `TestClient` | unit, integration |
+| `agents` | 42 | 384 (462) | v1 harness: the pipeline on a scripted model, recorded Claude turns replayed, step, cost, time and image budgets. v2: the loop end to end on fakes (initial and refine round, can't answer, a gate refusal, Stop); one file per tool (`test_v2_tool_*.py`: set_scope, set_polygon, find_examples, search, refine, check, look, show, make_file); gates G1 to G7; the checker; meter and ledger; contracts of tool schemas and fakes; policy evals on the scripted model (10 cases); the eval drivers (rules, quality, LR quality and timing, check calibration, change); worker and sweeper on fakeredis. 1 PostGIS test | unit, integration |
+| `api` | 7 | 89 (100) | All through FastAPI `TestClient`: the session flow, a forged cookie, the login rate limit per IP and job rate limits per user and per day, accounts (first admin, invites, sign-up, email verification, password reset, roles), API keys and the \$2 cap, jobs and chats (idempotent create, cancel, another user's job is 404), the routes against the contract's paths, ops status. The two `*_pg.py` files run the account and API-key stores on real Postgres | integration |
+| `common` | 20 | 83 (106) | AEF reads and de-quantisation, the layer format, schemas and config, grid and levels, the LR library on synthetic vectors with a planted direction, the Redis job store on fakeredis, the `ChatStore` suite on memory and on Postgres, migrations 0001 to 0016 on `postgres:16`, the ledger | unit, integration (Postgres) |
+| `search` | 23 | 150 (172) | The index file format and the exact scan against brute force, scopes and polygon masks, the change search against brute force, the change store, the cold tier read from a local stand-in for S3, the LR scan, the remote-layer mirror cache, `prune-builds.sh`; the service endpoints through `TestClient` on a synthetic index written in the real file format; 8 tests on the Rhode Island sample (`make sample`) | unit, integration |
+| `tools` | 23 | 219 (347) | Geocoding, Overpass/OSM and Wikidata on recorded HTTP; imagery sources (NAIP on synthetic COGs, Esri, Wayback, Sentinel-2, CBERS, OGC); scope and aliases; the cache. 39 network tests (29 of them live OGC points), 7 PostGIS tests (`test_osm_pg.py`) | unit, integration (PostGIS) |
+| `index` | 2 | 15 (16) | Exact search against brute force, FAISS with re-rank against exact; the service endpoints through `TestClient` | unit, integration |
 | `eval` | 2 | 12 | The ANN benchmark on a synthetic layer; the registry evaluation's precision and recall on planted sites | unit |
 | `ingest` | 1 | 6 | Failures counted and resumed, read retries, CLI choices; one real tile at 320 m (network) | unit |
-| `labels` | 2 | 6 | USPVDB load and version check, the CLI from a cached zip, OSM solar extraction | unit |
+| `labels` | 2 | 6 (9) | USPVDB load and version check, the CLI from a cached zip, OSM solar extraction | unit |
 | `probes` | 1 | 6 | Training finds a planted concept and sets a threshold, an MLP on multi-scale features, the ensemble | unit |
 | `mcp` | 1 | 2 | The component is a stub: the CLI parses and says "not implemented yet" | unit |
 
 ### Frontend
 
-`src/frontend`: 39 `*.test.ts(x)` files, 324 tests, run by Vitest in Node (no jsdom, no testing-library). The 8
+`src/frontend`: 32 `*.test.ts(x)` files, 230 tests, run by Vitest in Node (no jsdom, no testing-library). The 6
 `.tsx` tests render components to a string with `react-dom/server`. All are unit tests.
 
 | folder | files | what they cover |
 |---|---|---|
 | `api` | 2 | the API client and jobs |
-| `app2` | 21 | the chat app at `/app2`: chats and turns, results, the places layer, search area, year imagery, export, file cards, the API key panel, the final message |
-| `assessor` | 5 | assessor mode: its API calls, route, rendering, wording, the compare view |
+| `app2` | 20 | the chat app at `/app2`: chats and turns, results, the places layer, search area, year imagery, export, file cards, the API key panel, the final message |
 | `lib` | 4 | imagery and status wording, imagery fill, Wayback |
-| `mocks` | 4 | the msw mock backend: its fixtures and handlers; fixtures and the jobs and refusals the scenarios produce validate against the OpenAPI contract (Ajv) |
+| `mocks` | 3 | the msw mock backend: its fixtures and handlers; fixtures and the jobs and refusals the scenarios produce validate against the OpenAPI contract (Ajv) |
 | `state` | 3 | conversations, events, places |
 
 ### The API contract
@@ -306,7 +306,7 @@ All three need Docker and build the images first. `make smoke` and `make e2e` ru
 | `ScriptedAnthropic` | the Anthropic messages API for the v2 loop: fixed scripts, picked by the user's text, with realistic usage so ledger rows have a cost | `src/agents/earthgrep_agents/v2/scripted.py` |
 | `FakeSearch`, `FakeChecker`, `FakeMeter`, `make_context()` | the v2 search service, the image checker, the metered client, and a tool context wired to all of them | `src/agents/earthgrep_agents/v2/fakes.py` |
 | fakeredis | Redis | `dev` group in `pyproject.toml` |
-| `MemoryAccounts` (and `MemoryApiKeys`, `MemoryReviews`) | the Postgres stores in the API tests; the `*_pg.py` files run the same checks on Postgres | `src/api/tests/conftest.py`, `src/api/earthgrep_api/` |
+| `MemoryAccounts` (and `MemoryApiKeys`) | the Postgres stores in the API tests; the `*_pg.py` files run the same checks on Postgres | `src/api/tests/conftest.py`, `src/api/earthgrep_api/` |
 | `STORE_FACTORIES`, `pg_server`, `pg_dsn` | the chat store suite runs once on `InMemoryChatStore` and once on Postgres; Postgres from the DSN or a throwaway container (`postgres_server`, `fresh_database`) | `src/common/tests/conftest.py`, `src/common/earthgrep/testing.py` |
 | `EARTHGREP_FAKES=1` | the whole agent on the laptop stack: scripted model, fake tools, fake search, no keys, no network | `infra/compose/laptop.yml` |
 | msw handlers | the backend, for `npm run dev:mock` | `src/frontend/src/mocks/` |
@@ -321,19 +321,19 @@ report lists only the files below 100 % (`skip_covered`), with their missed line
 run.
 
 The course asks for at least 50 % on API and backend code at Milestone 4. Our floor is 70 %, the course's Milestone 5
-target (the comment in `pyproject.toml`). This page recorded 90.1 % on 27 Nov 2026. On 1 Dec 2026 (e0603d4, no
-Docker) it was **89.53 %**: 22,811 statements, 2,388 missed.
+target (the comment in `pyproject.toml`). This page recorded 90.1 % on 27 Nov 2026. On 1 Dec 2026 (8d12820, no
+Docker) it was **89.24 %**: 20,192 statements, 2,172 missed.
 
 Per component, from that run (`uv run coverage report --include="src/<component>/*"`). These are lower bounds for a
 machine with Postgres, since the Postgres-backed tests were skipped:
 
 | component | statements | coverage |
 |---|---|---|
-| `agents` | 7,417 | 91 % |
-| `search` | 4,636 | 88 % |
-| `tools` | 3,504 | 88 % |
-| `common` | 3,378 | 89 % |
-| `api` | 2,586 | 91 % |
+| `agents` | 7,203 | 91 % |
+| `search` | 4,439 | 88 % |
+| `tools` | 3,379 | 90 % |
+| `common` | 2,309 | 86 % |
+| `api` | 1,572 | 90 % |
 | `eval` | 454 | 81 % |
 | `index` | 346 | 99 % |
 | `probes` | 214 | 91 % |
