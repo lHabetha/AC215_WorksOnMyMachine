@@ -4,8 +4,9 @@ How Earthgrep is tested: why the tests are built the way they are, the tools, wh
 on your own machine, and what GitHub Actions runs and when. This page is the test documentation for Milestone 4
 (deliverable 5); a developer who follows "Running the tests on your machine" should get the numbers quoted here. CI
 runs on a monthly minutes budget, so **the default place to run checks is your machine** (`make ci-local`), and GitHub
-re-checks a PR once it is ready for review. Decisions: D34 (4 Nov 2026, the minutes budget) and D45 (27 Nov 2026, no
-CI on drafts, local mirror of CI) in [`decisions.md`](decisions.md). [`ms2/ci.md`](ms2/ci.md) is the MS2 record (18
+re-checks a PR once it is ready for review. Decisions: D34 (4 Nov 2026, the minutes budget), D45 (27 Nov 2026, no
+CI on drafts, local mirror of CI) and D48 (2 Dec 2026, system test on merges to main, slow suites weekly) in
+[`decisions.md`](decisions.md). [`ms2/ci.md`](ms2/ci.md) is the MS2 record (18
 jobs per run) and is kept as submitted.
 
 ## Testing strategy
@@ -36,8 +37,8 @@ Five rules shape the tests. Each comes from a decision or a team rule, cited in 
   behaves: the right tools in the right order, gates, refusals, budgets, ledger rows.
 
 Two rules decide where the checks run. Hooks run on every commit but hold no tests (D10: too slow); the full check
-runs on your machine before pushing (`make ci-local`, D45), and CI re-checks a PR once it is ready for review, with
-the slow suites nightly (D34). The coverage floor is 70 %, raised and never lowered (D10).
+runs on your machine before pushing (`make ci-local`, D45), CI re-checks a PR once it is ready for review, the system
+test runs on each code merge to `main`, and the slowest suites run weekly (D48). The coverage floor is 70 %, raised and never lowered (D10).
 
 ## Testing tools
 
@@ -159,7 +160,7 @@ Set in `[tool.pytest.ini_options]` in `pyproject.toml`; counts from 1 Dec 2026.
 |---|---|---|---|
 | `network` | 44 | internet (Source Cooperative, Overpass, Nominatim, ...) | deselected; `make test-network` runs only these |
 | `postgres` | 10 | an empty `postgres:16`: `EARTHGREP_TEST_PG_DSN`, else (in `src/common` only) a throwaway docker container | skipped when neither is there |
-| `postgis` | 8 | the Rhode Island PostGIS (`src/tools/tests/postgis_ri.sh`, `EARTHGREP_TEST_OSM_DSN`) | skipped; `full.yml` runs the 7 in `src/tools` (`uv run pytest src/tools -m postgis`), the one in `src/agents/tests/test_v2_truth_osm.py` is in no workflow |
+| `postgis` | 8 | the Rhode Island PostGIS (`src/tools/tests/postgis_ri.sh`, `EARTHGREP_TEST_OSM_DSN`) | skipped; `full.yml` (weekly, manual) runs the 7 in `src/tools` (`uv run pytest src/tools -m postgis`), the one in `src/agents/tests/test_v2_truth_osm.py` is in no workflow |
 
 More tests need Postgres than carry the marker: the chat store suite (`src/common/tests/test_chats.py`) runs once per
 store through a fixture, and its Postgres run is not marked. That is why 23 tests skip without Postgres (17 + 6 in the
@@ -281,7 +282,8 @@ The public API is checked against [`ms2/api/openapi.yaml`](ms2/api/openapi.yaml)
 
 ### System tests
 
-All three need Docker and build the images first. `make smoke` and `make e2e` run in `full.yml` (the stack job).
+All three need Docker and build the images first. `make e2e` and `make smoke` run in `system.yml` on each code merge
+to `main`, and in `full.yml` (the stack job) when it is run by hand or on a milestone push.
 
 | test | brings up | asserts |
 |---|---|---|
@@ -320,8 +322,9 @@ How it is measured: `[tool.coverage.run]` in `pyproject.toml` sets `source = ["s
 Python file under `src/` counts and the tests themselves do not. It is statement coverage; branch coverage is not
 turned on. `pytest --cov` reads `fail_under = 70` from `[tool.coverage.report]` and fails under it; the terminal
 report lists only the files below 100 % (`skip_covered`), with their missed lines. In CI, `ci.yml` runs
-`uv run pytest --cov --cov-report=term --cov-report=xml` and uploads `coverage.xml` as the artifact "coverage" of the
-run.
+`uv run pytest --cov --cov-report=term --cov-report=xml --junitxml=pytest.xml`, writes the test counts and coverage
+per component to the run's summary page (`scripts/ci/test_summary.py`), and uploads `coverage.xml` and `pytest.xml`
+as the artifact "test-reports" of the run.
 
 The course asks for at least 50 % on API and backend code at Milestone 4. Our floor is 70 %, the course's Milestone 5
 target (the comment in `pyproject.toml`). This page recorded 90.1 % on 27 Nov 2026. On 1 Dec 2026 (8d12820, no
@@ -352,33 +355,43 @@ benchmark), `infra/` and `experiments/`. Tests outside `src/` are not in `testpa
 
 ## GitHub Actions
 
-Five workflows in `.github/workflows/`; each job runs only on the paths it covers, and a newer push to the same branch
-cancels the running one.
+Six workflows in `.github/workflows/`. Each job runs only on the paths it covers, and a newer push to the same branch
+cancels the running one (except `system.yml`, which queues).
 
 | Workflow | Runs on | Job | Billed minutes |
 |---|---|---|---|
-| `ci.yml` | PRs that are ready for review, except docs-only and frontend-only; `milestone*` pushes; manual | lock, ruff, ty, API contract, gitleaks over the PR's commits, unit tests + coverage (experiments/infra-only PRs: no tests) | ~3 |
-| `frontend.yml` | ready PRs touching `src/frontend/`, the API contract or `scripts/ci/` | gitleaks, schema diff, types, lint, Vitest, build | ~2 |
+| `ci.yml` | PRs that are ready for review, except docs-only and frontend-only; `milestone*` pushes; manual | lock, ruff, ty, API contract, gitleaks over the PR's commits, unit + integration tests with coverage; counts and coverage per component on the summary page (experiments/infra-only PRs: no tests) | ~4 |
+| `frontend.yml` | ready PRs touching `src/frontend/`, the API contract or `scripts/ci/` | gitleaks, schema diff, types, lint, Vitest, build | ~2–3 |
 | `docs.yml` | ready PRs touching `docs/` or `*.md` | ruff format (Markdown), gitleaks | ~1 |
 | `monitoring.yml` | ready PRs touching `infra/aws/monitoring*` | isolated monitoring checks, no AWS credentials (D36) | ~5 |
-| `full.yml` | nightly 08:00 UTC on what `main` changed that day; ready PRs touching compose, Dockerfiles, `uv.lock`, `pyproject.toml`, `infra/compose`, `infra/geo` or the stack scripts; manual; `milestone*` pushes | PostGIS (~4), e2e + smoke (~6), all 10 images (~10), each only when its files changed | 1–20 |
+| `system.yml` | each push to `main` that changes code, compose, Dockerfiles or the stack scripts (not docs- or tests-only); manual | system test: builds the stack, `make e2e` (fake agent, one query end to end) + `make smoke` | ~5 |
+| `full.yml` | weekly, Sunday 08:00 UTC (3 AM Boston), on what `main` changed that week; manual; `milestone*` pushes | PostGIS (~4) and all 10 images (~12), each only when its files changed; the e2e + smoke job only on manual and milestone runs | 1–20 |
 
 **Draft PRs get no CI** (D45). Open a PR as a draft while working, run `make ci-local` yourself, and mark it ready for
-review when it is done: that runs the jobs once. Pushes to `main` run nothing (the PR run checked the same code;
-`full.yml` re-checks `main` overnight). To run the slow suites on a risky branch: Actions, Full, Run workflow.
+review when it is done: that runs the jobs once. A merge to `main` runs only the system test, and only when code
+changed. Merges come in bursts, so `system.yml` runs one at a time and a newer merge replaces a run still waiting: five
+quick merges cost two runs. To run the slow suites on a risky branch (compose, a Dockerfile, `uv.lock`, `infra/geo`):
+Actions, Full, Run workflow.
+
+**Deployment.** GitHub holds no cloud credentials. The CD half runs on our side: the ops runner deploys the newest
+`main` to dev.earthgrep.com after each merge that changes a file dev is built from (D46), and `deploy.sh release`
+promotes exactly that commit to the app.
 
 ### The minutes budget
 
 The repo is private and owned by a GitHub Free account: **2,000 Actions minutes a month**, every job rounded up to a
 whole minute, charged to the owner's account. When they are gone, every job fails within seconds with "The job was not
-started because recent account payments have failed or your spending limit needs to be increased".
+started because recent account payments have failed or your spending limit needs to be increased". The count resets
+on the 1st of the month.
 
-From the Actions history (27 Nov 2026): the MS2 layout (18 jobs, on the PR and again on the merge) used about 9,200
-billed minutes from 20 Oct to 4 Nov, 4,260 of them on 30 Oct. 1–4 Nov used 2,097, so every run from 5 Nov on was
-refused; the D34 layout went live on 4 Nov and has not run a full month yet. At the pace of 5–27 Nov (113 code PR
-pushes, 100 docs pushes, 30 frontend, 20 full on PRs, 23 nightly) it would cost roughly 1,100–1,500 minutes a month,
-before D45 drops the draft runs. Pushing every small commit from an agent session is what spends the budget: push when
-a piece is done, after `make ci-local`.
+From the Actions history: the MS2 layout (18 jobs, on the PR and again on the merge) used about 9,200 billed minutes
+from 20 Oct to 4 Nov, 4,260 of them on 30 Oct. In November the D34 layout ran out by 28 Nov at the latest, and every
+job after that was refused until 1 Dec. On 1–2 Dec 2026 the jobs billed about 120 minutes, and about 50 of those were two `full.yml`
+runs (one nightly, one on a PR) at ~24 minutes each. D48 moved `full.yml` to weekly and manual and added the system
+test on merges. [calc] At the early-December pace (about 4 code PRs and 4–5 merges to `main` a day) that is roughly
+500 minutes for `ci.yml`, `frontend.yml` and `docs.yml`, 450–600 for `system.yml` and up to 100 for `full.yml`: about
+1,000–1,200 a month. Pushing every small commit to a ready PR is what spends the budget: push when a piece is done,
+after `make ci-local`.
 
 If the budget is still too small, that is the repo owner's decision. A self-hosted runner was proposed and rejected
 (D45, 28 Nov 2026): the workflows stay on GitHub's `ubuntu-latest` runners.

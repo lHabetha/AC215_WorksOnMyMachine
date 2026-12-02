@@ -1,0 +1,52 @@
+name: System test
+
+# The system test, once per merge to main: build the stack's images, bring up the `make up` stack with the fake agent
+# (scripts/e2e_laptop.sh: login, one query through the public API, poll to done, the query_runs and agent_traces rows),
+# then the compose smoke test on the same images (scripts/smoke.sh: page, /api/health and the API's 401s through the
+# proxy). About 5 billed minutes. No model, no key, no AWS: EARTHGREP_FAKES=1 in the laptop overlay.
+# Why on main and not on every PR: ci.yml already runs the unit and integration tests on each ready PR; the stack
+# build is the slow part, and merges come in bursts, so this runs on what main has become (D48).
+#   - merges that change only docs or tests do not run it (paths below);
+#   - a burst of merges queues: one run at a time, and a newer merge replaces the one still waiting, so a burst of
+#     five merges costs two runs, not five (cancel-in-progress: false, so a started run is never thrown away);
+#   - "Run workflow" runs it on any branch.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "!src/**/tests/**"
+      - "!**/*.md"
+      - docker-compose.yml
+      - "infra/compose/**"
+      - "**/Dockerfile"
+      - .dockerignore
+      - pyproject.toml
+      - uv.lock
+      - scripts/smoke.sh
+      - scripts/e2e_laptop.sh
+      - scripts/e2e_query.py
+      - .github/workflows/system.yml
+  workflow_dispatch:
+
+concurrency:
+  group: system-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  stack:
+    name: system test (compose e2e with the fake agent + smoke)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/e2e_laptop.sh
+      # Same images, already built by the e2e step.
+      - run: scripts/smoke.sh
+      - if: always()
+        run: |
+          {
+            echo "### System test"
+            echo
+            if [ "${{ job.status }}" = success ]; then echo "✅ compose e2e (fake agent, one query end to end) and smoke test passed on \`${GITHUB_SHA::7}\`"; else echo "❌ failed on \`${GITHUB_SHA::7}\`: see the step logs"; fi
+          } >> "$GITHUB_STEP_SUMMARY"
