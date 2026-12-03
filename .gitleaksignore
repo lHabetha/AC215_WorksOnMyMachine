@@ -1,3 +1,12 @@
 # gitleaks false positives, one fingerprint per line (commit:file:rule:line).
 # A browser storage slot name in the frontend; its constant is called STORAGE since.
 25326b7761d4286f4d3297ffae0be568ae5a3040:src/frontend/src/state/conversations.ts:generic-api-key:25
+# A made-up AWS key id in the redaction test of the ops status page.
+53612c6a3f5a8f399d650890fbde1ad37eeecd70:src/api/tests/test_ops_status.py:aws-access-token:100
+# The SHA-256 of the ops token, which the API compares against; the token itself is not in the repo.
+53612c6a3f5a8f399d650890fbde1ad37eeecd70:infra/aws/app/dev.env:generic-api-key:32
+# Pulumi's data key for the monitoring stack, wrapped by the KMS key alias/earthgrep-pulumi (secretsprovider awskms);
+# only someone with KMS decrypt rights can unwrap it. Pulumi keeps it in the stack file by design.
+131d72c02f5dd7b1bc1cd4393c2750d61cdd9723:infra/aws/monitoring/stack/Pulumi.prod.yaml:generic-api-key:17
+66c2639e2356bc9a5ea5ba883017d477e7c12503:infra/aws/monitoring/stack/Pulumi.prod.yaml:generic-api-key:18
+6f1882f3c68df0af760e8e7e7e10bf994699d4cb:infra/aws/monitoring/stack/Pulumi.prod.yaml:generic-api-key:18
