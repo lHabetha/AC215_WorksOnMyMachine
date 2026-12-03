@@ -13,9 +13,22 @@ the results, but they never touch the vectors.
 
 | Site | What runs there |
 |---|---|
-| https://app.earthgrep.com/app2 | the product, release `fcd5563` (12 Nov 2026) |
-| https://dev.earthgrep.com/app2 | the newest build from `main`, today the same release. Self-signup is open. |
+| https://app.earthgrep.com/app2 | the product, release `c5c6fc4` (17 Nov 2026) |
+| https://dev.earthgrep.com/app2 | the newest build from `main`, deployed after each merge. Self-signup is open. |
 | https://ops.earthgrep.com | monitoring (Grafana, email allowlist) |
+
+## Milestone 4
+
+**Start with [`docs/ms4/README.md`](docs/ms4/README.md).** It maps each MS4 item to the code and says how to run the
+whole app on one machine.
+
+| MS4 item | Where |
+|---|---|
+| Application design document | [`docs/ms4/design.md`](docs/ms4/design.md): wireframes, user flow, architecture, data flow, sequence diagram, API table, code layout |
+| APIs and frontend, in containers | `make up-v2`: web app at http://localhost:3000/app2, API at http://localhost:9000; screenshots in [`docs/ms4/screenshots/`](docs/ms4/screenshots/README.md) |
+| CI | GitHub Actions in [`.github/workflows/`](.github/workflows/): build, lint, types, API contract, secrets scan, tests with coverage |
+| Automated tests | unit, integration and system tests, including browser tests with Playwright (`make e2e-web`) |
+| Test documentation | [`docs/testing.md`](docs/testing.md) |
 
 ## Milestone 3
 
@@ -62,7 +75,7 @@ stays in [`docs/ms2/`](docs/ms2/README.md).
 | `src/ingest/`, `labels/`, `eval/`, `probes/`, `mcp/` | MS1 research tools and a stub; not in the serving path |
 | [`infra/aws/`](infra/aws/README.md) | Pulumi stacks and deploy scripts: VMs, network, data, search, OSM, lab, monitoring, SageMaker pipeline and Lambda (`pipeline/`) |
 | [`scripts/`](scripts/) | benchmark with W&B upload (`bench.py`), end-to-end and smoke tests, API contract check |
-| [`docs/`](docs/README.md) | write-ups and decisions (`decisions.md`); `docs/ms3/` is this milestone |
+| [`docs/`](docs/README.md) | write-ups and decisions (`decisions.md`); `docs/ms4/` is this milestone |
 | [`experiments/`](experiments/README.md) | finished research (feasibility tests, Experiments 1 to 5, multi-year New England); not imported by `src/` |
 
 `infra/README.md` and `infra/gcp/` are the retired MS2 setup on GCP.
@@ -78,6 +91,8 @@ make test      # unit tests, coverage floor 70 %
 make ci-local  # everything the per-PR CI job runs, before you push (docs/testing.md)
 make up        # the whole stack on a laptop with a fake agent and fake search: http://localhost:9000, password "dev"
 make e2e       # one query through the public API on that stack
+make up-v2     # the same stack with the chat app: http://localhost:3000/app2 (scripted agent, no keys needed)
+make e2e-web   # browser tests (Playwright) of the chat app on that stack
 ```
 
 Deploys need an AWS login and go through [`infra/aws/`](infra/aws/README.md). The commands are in
@@ -87,8 +102,8 @@ Deploys need an AWS login and go through [`infra/aws/`](infra/aws/README.md). Th
 
 - Each change is a branch and a pull request into `main`. `make ci-local` must pass before you push; draft PRs get no
   CI, and marking a PR ready for review runs GitHub Actions once. Then the PR is squash-merged. Actions runs on a
-  monthly minutes budget (used up until 1 Dec 2026); [`docs/testing.md`](docs/testing.md) has the suites, the
-  workflows and the budget.
+  monthly minutes budget of 2,000; [`docs/testing.md`](docs/testing.md) has the suites, the workflows and the
+  budget.
 - A `milestoneN` branch is cut from `main` at each submission. Nobody pushes to `main` or a milestone branch directly.
 - Secrets live in AWS Secrets Manager, never in the repo (gitleaks checks it).
 - Decisions are in [`docs/decisions.md`](docs/decisions.md).

@@ -1,12 +1,12 @@
 name: CI
 
-# The per-PR check: ONE job (about 3 billed minutes) with lock, ruff, ty, the API contract, gitleaks over the PR's own
-# commits, and the unit tests with the coverage floor. GitHub Free gives this private repo 2,000 Actions minutes a
-# month and bills every job rounded up to the whole minute, so the slow suites (PostGIS, compose e2e + smoke, the 10
-# image builds) live in full.yml: nightly on whatever main changed, on PRs that touch build or stack files, and on
-# demand. Merges to main do not re-run CI (the PR run checked the same code; full.yml re-checks main every night).
+# The per-PR check: ONE job (about 4 billed minutes) with lock, ruff, ty, the API contract, gitleaks over the PR's own
+# commits, and the unit and integration tests with the coverage floor. Test counts and coverage per component go to
+# the job summary; coverage.xml and pytest.xml are uploaded. GitHub Free gives this private repo 2,000 Actions minutes
+# a month and bills every job rounded up to the whole minute, so the slow suites live elsewhere: the system test (compose
+# e2e + smoke) runs once per merge to main (system.yml), PostGIS and the 10 image builds weekly and on demand (full.yml).
 # Draft PRs run nothing (since 27 Nov 2026, D45: `make ci-local` is the check while drafting); marking one ready for
-# review runs the whole job. See docs/testing.md.
+# review runs the whole job. See docs/testing.md and D48.
 # Skipped entirely: docs-only PRs (docs.yml) and frontend-only PRs (frontend.yml). The API contract under docs/ is
 # code, so changes to it always run CI.
 on:
@@ -61,7 +61,14 @@ jobs:
           echo "tests=$tests" | tee -a "$GITHUB_OUTPUT"
       # Network tests are deselected by default (pyproject.toml); the coverage floor is [tool.coverage.report].
       - if: steps.scope.outputs.tests == 'true'
-        run: uv run pytest --cov --cov-report=term --cov-report=xml
+        run: uv run pytest --cov --cov-report=term --cov-report=xml --junitxml=pytest.xml
+      # Test counts and coverage per component on the run's summary page (what the MS4 grader looks at).
+      - if: always() && steps.scope.outputs.tests == 'true'
+        run: python3 scripts/ci/test_summary.py pytest.xml coverage.xml >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always() && steps.scope.outputs.tests == 'true'
-        with: { name: coverage, path: coverage.xml }
+        with:
+          name: test-reports
+          path: |
+            coverage.xml
+            pytest.xml

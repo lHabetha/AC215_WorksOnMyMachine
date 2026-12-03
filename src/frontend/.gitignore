@@ -5,3 +5,5 @@ dist
 # The repo's Python ignores (../../.gitignore) skip every lib/ directory; this one is source.
 !src/lib/
 tsconfig.tsbuildinfo
+test-results
+playwright-report

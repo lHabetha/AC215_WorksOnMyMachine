@@ -81,6 +81,10 @@ up-v2:           ## `make up` with the v2 agent (AGENT_HARNESS=v2, scripted mode
 e2e-v2:          ## CP2 on the laptop: one v2 message (polygon, examples, search, check, LR, show), rules on events/chat/ledger
 	scripts/e2e_v2.sh
 
+.PHONY: e2e-web
+e2e-web:         ## `make up-v2` stack, then Playwright drives the web app in Chromium (src/frontend/e2e/)
+	scripts/e2e_web.sh
+
 openapi:         ## FastAPI's generated spec vs docs/ms2/api/openapi.yaml (oasdiff breaking + missing paths)
 	scripts/check_openapi.sh
 
