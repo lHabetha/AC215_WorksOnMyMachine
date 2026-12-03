@@ -61,7 +61,32 @@ Besides the deliverables, MS4 had two engineering goals: faster searches and a s
 
 ### Query speed
 
-Work in progress: measured numbers follow.
+Every number below comes from a real run: the dev chat report (`infra/aws/ops/chat-report.sh`, PRs #394 and #395,
+seconds per tool for each message on dev.earthgrep.com) or the test named in the PR. We ran no new searches for this
+page.
+
+Where the time of a search goes, "solar farms in Rhode Island" on dev, three runs from 26 Nov to 1 Dec 2026:
+
+| Part | Seconds |
+|---|---|
+| Whole message | 60 to 62 |
+| Photo checks (`check`, two rounds, about 200 places) | 31 to 36 |
+| Finding examples (`find_examples`) | 13 to 15 |
+| Model turns (Sonnet, about 8) | 10 to 15 |
+| Search over the index (`search`, two rounds) | 1 to 2 |
+
+The index search itself is the fast part. The time goes to the AI looking at photos and to finding good examples.
+So the MS4 work went there:
+
+| Change | PR | Before | After | Measured on |
+|---|---|---|---|---|
+| Fewer Esri Wayback date lookups for the older photo of a change search | #286, on for dev in #361 | 100 before/after photo pairs in 57 to 81 s | 44 s, same number of sharp photos (43 of 100) | 130 places in Ontario, research VM, empty cache each run |
+| Examples for floating things straight from an OpenStreetMap tag (`floating=yes`), time per lookup stage in the step output | #398 (with #397, #399) | "solar farms built on lakes in the Netherlands": 295 s, of which 187 s finding examples (1 Dec) | 168 s, of which 17 s finding examples (rerun on dev, 2 Dec) | dev |
+| A refine in a cold region reads only the sampled rows from S3, not whole clusters | #344 | "wind turbines in Quebec": the refine round failed (65 GB to read, cap 20 GB) | the sample reads under a third of the region (test `test_a_sample_of_a_cold_region_fetches_only_its_rows`) | test on synthetic data, then dev |
+
+After these changes the photo checks are the largest part of a search (129 of the 168 s in the Netherlands query,
+which needs two photos per place). The next step is more checks at once (16 now, `AGENT_HAIKU_CONCURRENCY` and
+`AGENT_VISION_CONCURRENCY`). We did not change that for MS4, because we could not measure it before the deadline.
 
 ### Cost reduction
 
