@@ -62,8 +62,7 @@ Besides the deliverables, MS4 had two engineering goals: faster searches and a s
 ### Query speed
 
 Every number below comes from a real run: the dev chat report (`infra/aws/ops/chat-report.sh`, PRs #394 and #395,
-seconds per tool for each message on dev.earthgrep.com) or the test named in the PR. We ran no new searches for this
-page.
+seconds per tool for each message on dev.earthgrep.com), the job events of the dev API, or the test named in the PR.
 
 Where the time of a search goes, "solar farms in Rhode Island" on dev, three runs from 26 Nov to 1 Dec 2026:
 
@@ -85,8 +84,23 @@ So the MS4 work went there:
 | A refine in a cold region reads only the sampled rows from S3, not whole clusters | #344 | "wind turbines in Quebec": the refine round failed (65 GB to read, cap 20 GB) | the sample reads under a third of the region (test `test_a_sample_of_a_cold_region_fetches_only_its_rows`) | test on synthetic data, then dev |
 
 After these changes the photo checks are the largest part of a search (129 of the 168 s in the Netherlands query,
-which needs two photos per place). The next step is more checks at once (16 now, `AGENT_HAIKU_CONCURRENCY` and
-`AGENT_VISION_CONCURRENCY`). We did not change that for MS4, because we could not measure it before the deadline.
+which needs two photos per place). So we tried more checks at once on dev: 32 instead of 16
+(`AGENT_HAIKU_CONCURRENCY` and `AGENT_VISION_CONCURRENCY`, PR #409), measured with fresh questions on 3 Dec 2026
+(9:09 PM to 10:17 PM ET):
+
+| Question | Checks at once | Whole message | Check time per place checked |
+|---|---|---|---|
+| solar farms in Rhode Island | 16 | 58 s | 204 ms (100 places) |
+| solar farms in Connecticut | 16 | 65 s | 161, 161, 204 ms (three rounds) |
+| golf courses in Delaware | 16 | 98 s | 303, 303 ms (two rounds) |
+| solar farms in New Jersey | 32 | 76 s | 166, 182 ms (two rounds) |
+| golf courses in Vermont | 32 | failed twice ("worker stopped") | |
+| golf courses in Vermont | 16 again | 51 s | 198 ms (98 places) |
+
+At 32 the checks were not faster per place, and two golf searches lost their worker in the middle of the job. The
+agent worker has a 2 GiB memory limit on dev, so twice as many photos in memory at once is the likely cause; we did
+not confirm it. We undid the change (PR #410) and the same Vermont question finished again. So raising this number
+alone does not make the checks faster.
 
 ### Cost reduction
 
