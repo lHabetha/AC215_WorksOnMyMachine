@@ -104,7 +104,21 @@ alone does not make the checks faster.
 
 ### Cost reduction
 
-Work in progress: measured numbers follow.
+Done on 2 Dec 2026 (9:26 to 11:28 PM ET), with Pulumi and checks before each step. The run report is a comment on
+PR #401. The dollar amounts are rough monthly list prices, not billed numbers. Cost Explorer shows the real drop only
+after a few days.
+
+| Change | Before | After | Rough saving per month |
+|---|---|---|---|
+| Search box | `i7ie.3xlarge` (x86, 96 GB RAM, 7.5 TB NVMe) | `im4gn.2xlarge` (ARM, 32 GB RAM, 3.75 TB NVMe) | ~$610 (~$1,140 to ~$530) |
+| S3 data bucket | old build scratch 4,401 GB, old change store 4,394 GB, old 2025 index 1,967 GB, MassGIS 1,009 GB | deleted: 87,053 objects, 11,771 GB | ~$270 |
+| Teammate VMs | `eg-research-anthony`, `eg-lab-luka`, 460 GB of root disks | deleted (their roles and logins stay) | ~$100 to $140 |
+| **Total** | roughly $2.6k to $3.0k per month | roughly $1.6k to $2.0k per month | **~$1.0k** |
+
+The new box serves the same index and change store. A search on it uses about 9.5 GB of RAM at peak, so 32 GB is
+enough. Before the switch: a cold search (Quebec, read from S3) took 7.9 s and a hot one (Rhode Island) 0.4 s. After
+the switch, "solar farms in Rhode Island" on dev gave 69 results in 34 s (3 Dec, 1:45 AM ET). The old box was deleted
+only after dev and app both used the new one. MassGIS files and their IAM rights left this project.
 
 ## Team
 
