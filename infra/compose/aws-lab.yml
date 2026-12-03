@@ -1,7 +1,7 @@
 # Agent lab overlay on docker-compose.yml (infra/aws/lab.py, runbook infra/aws/lab/README.md). One compose project,
 # eg-lab, on the lab VM: api + agents from the deployed branch, with their OWN Postgres and Redis on the same VM (the
 # base file's "data" services), so a lab never touches the accounts, chats or queues of app/dev. Shared with app/dev:
-# only the search box (10.40.1.10:9200, X-Internal-Token) and the read-only OSM database (data box :5433).
+# only the search box (10.40.1.12:9200, X-Internal-Token) and the read-only OSM database (data box :5433).
 # The api listens on 0.0.0.0:9000; the security group admits only the App VMs, whose cloudflared forwards
 # <name>.earthgrep.com here. .env: written by infra/aws/lab/vm/deploy-lab.sh.
 
