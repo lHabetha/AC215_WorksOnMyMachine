@@ -85,7 +85,7 @@ flowchart LR
 | Public API | `src/api/` | accounts, sessions, jobs, chats, chips, files, usage, API keys | App VMs (Kubernetes on dev, Docker Compose on app) |
 | Agent workers | `src/agents/` | the agent loop: one job per chat message | App VMs, 2 to 4 workers |
 | Agent tools | `src/tools/` | OpenStreetMap, imagery router and chips, geocoding, Wikidata, polygons | inside the agent workers |
-| Search service | `src/search/` | ranked places for a query vector, logistic regression, change search, polygon masks | search box (`i7ie.3xlarge`, NVMe) |
+| Search service | `src/search/` | ranked places for a query vector, logistic regression, change search, polygon masks | search box (`im4gn.2xlarge`, ARM, NVMe; `i7ie.3xlarge` until 2 Dec 2026) |
 | Index build | `src/index/`, `infra/aws/pipeline/`, `infra/aws/recluster/` | k-means training and cell assignment | SageMaker jobs |
 | Shared library | `src/common/` | AEF decoding, regions, settings, run logs, job store, chat store, SQL migrations | everywhere |
 | Data box | `infra/aws/data.py`, `infra/aws/osm/` | Postgres, Redis, PostGIS with OpenStreetMap | `r7i.xlarge` |
