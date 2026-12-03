@@ -389,8 +389,9 @@ started because recent account payments have failed or your spending limit needs
 on the 1st of the month.
 
 From the Actions history: the MS2 layout (18 jobs, on the PR and again on the merge) used about 9,200 billed minutes
-from 20 Oct to 4 Nov, 4,260 of them on 30 Oct. In November the D34 layout ran out by 28 Nov at the latest, and every
-job after that was refused until 1 Dec. On 1–2 Dec 2026 the jobs billed about 120 minutes, and about 50 of those were two `full.yml`
+from 20 Oct to 4 Nov, 4,260 of them on 30 Oct. 1–4 Nov used up November's 2,000 minutes, so every job from 5 Nov to
+30 Nov was refused (about 440 refused runs in the Actions history): CI was in effect off for most of November and the
+local run was the check. The D34 layout (4 Nov) and D45 (no drafts, 28 Nov) never ran a full month. On 1–2 Dec 2026 the jobs billed about 120 minutes, and about 50 of those were two `full.yml`
 runs (one nightly, one on a PR) at ~24 minutes each. D48 moved `full.yml` to weekly and manual and added the system
 test on merges. [calc] At the early-December pace (about 4 code PRs and 4–5 merges to `main` a day) that is roughly
 500 minutes for `ci.yml`, `frontend.yml` and `docs.yml`, 450–600 for `system.yml` and up to 100 for `full.yml`: about
