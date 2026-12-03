@@ -25,7 +25,9 @@ and says how to run everything on one machine. MS3 material stays in [`docs/ms3/
 CI runs to look at: a ready PR with unit and integration tests and coverage per component
 ([run 46993535019](https://github.com/lHabetha/AC215_WorksOnMyMachine/actions/runs/46993535019): 1,158 passed,
 coverage about 89 %), and the system test after a merge to `main`
-([run 46994146177](https://github.com/lHabetha/AC215_WorksOnMyMachine/actions/runs/46994146177), 4 min 55 s).
+([run 46994146177](https://github.com/lHabetha/AC215_WorksOnMyMachine/actions/runs/46994146177), 4 min 55 s), and
+the full run with the browser tests, all 10 images and PostGIS
+([run 47056201095](https://github.com/lHabetha/AC215_WorksOnMyMachine/actions/runs/47056201095), 3 Dec 2026, 12 min).
 
 ## Run it locally
 
