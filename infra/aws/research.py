@@ -105,33 +105,37 @@ user_data = data_bucket.bucket.apply(
     )
 )
 
-vm = aws.ec2.Instance(
-    NAME,
-    ami=ami.value,
-    instance_type=INSTANCE_TYPE,
-    availability_zone=AZ,
-    subnet_id=subnet.id,
-    vpc_security_group_ids=[sg_research.id],
-    iam_instance_profile=profile.name,
-    user_data=user_data,
-    user_data_replace_on_change=False,
-    instance_initiated_shutdown_behavior="stop",  # idle-stop.sh shuts down = stop (disk and data kept)
-    root_block_device=aws.ec2.InstanceRootBlockDeviceArgs(
-        volume_type="gp3",
-        volume_size=ROOT_GB,
-        throughput=250,  # MB/s (gp3 default 125): eg-fetch writes all 9 years of Germany (~145 GB) in ~10 min
-        encrypted=True,
-        delete_on_termination=True,
-        tags=tags(NAME, Owner="anthony"),
-    ),
-    metadata_options=aws.ec2.InstanceMetadataOptionsArgs(
-        http_tokens="required", http_put_response_hop_limit=2, http_endpoint="enabled"
-    ),
-    disable_api_termination=True,
-    tags=tags(NAME, Role="earthgrep-research", Owner="anthony"),
-    # instanceType: Anthony may resize his VM himself (stop, change type, start); Pulumi does not undo it.
-    opts=pulumi.ResourceOptions(ignore_changes=["ami", "userData", "instanceType"]),
-)
+# The VM was removed on Linus's decision (Dec 2026 AWS cost cut: "we don't need them anymore"). Its role, security group
+# and Anthony's login stay (osm.py uses the role and group); set KEEP_VM = True to create a fresh VM again.
+KEEP_VM = False
+if KEEP_VM:
+    vm = aws.ec2.Instance(
+        NAME,
+        ami=ami.value,
+        instance_type=INSTANCE_TYPE,
+        availability_zone=AZ,
+        subnet_id=subnet.id,
+        vpc_security_group_ids=[sg_research.id],
+        iam_instance_profile=profile.name,
+        user_data=user_data,
+        user_data_replace_on_change=False,
+        instance_initiated_shutdown_behavior="stop",  # idle-stop.sh shuts down = stop (disk and data kept)
+        root_block_device=aws.ec2.InstanceRootBlockDeviceArgs(
+            volume_type="gp3",
+            volume_size=ROOT_GB,
+            throughput=250,  # MB/s (gp3 default 125): eg-fetch writes all 9 years of Germany (~145 GB) in ~10 min
+            encrypted=True,
+            delete_on_termination=True,
+            tags=tags(NAME, Owner="anthony"),
+        ),
+        metadata_options=aws.ec2.InstanceMetadataOptionsArgs(
+            http_tokens="required", http_put_response_hop_limit=2, http_endpoint="enabled"
+        ),
+        disable_api_termination=True,
+        tags=tags(NAME, Role="earthgrep-research", Owner="anthony"),
+        # instanceType: Anthony may resize his VM himself (stop, change type, start); Pulumi does not undo it.
+        opts=pulumi.ResourceOptions(ignore_changes=["ami", "userData", "instanceType"]),
+    )
 
 # --- his login: Identity Center user + account access (us-east-1) -------------------------------------------------
 # The Identity Center instance has permission sets turned off: like Linus (role managed/AccountFullAccessRole), he
@@ -314,4 +318,5 @@ if email:
         ),
     )
 
-pulumi.export("research_instance_id", vm.id)
+if KEEP_VM:
+    pulumi.export("research_instance_id", vm.id)

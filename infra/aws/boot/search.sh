@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Search box first boot (cloud-init user data, rendered by infra/aws/search.py). Safe to re-run over SSM:
 #   sudo /opt/earthgrep/boot/search.sh
-# Formats the 7.5 TB instance-store NVMe at /mnt/index, installs Docker, writes the search token into a root-only
+# Formats the 3.75 TB instance-store NVMe at /mnt/index, installs Docker, writes the search token into a root-only
 # .env, and installs index-sync.service, which refills the NVMe from S3 at every boot (instance store is empty after
 # a stop/start). The search service itself is deployed over SSM (see infra/aws/README.md).
 set -euo pipefail
@@ -20,16 +20,20 @@ dnf install -y -q docker git xfsprogs mdadm
 systemctl enable --now docker
 mkdir -p /usr/local/lib/docker/cli-plugins
 COMPOSE=/usr/local/lib/docker/cli-plugins/docker-compose
-COMPOSE_SHA256=7af95166a730b87e172d4fc9aefea8725d3c6c7327d59149267b452114ddb7d4  # v2.39.4 release .sha256
+# v2.39.4 release .sha256 files; the box is ARM (Graviton) since Dec 2026, x86_64 before
+case $(uname -m) in
+  aarch64) COMPOSE_SHA256=49082844b87f03cdcd5f5bbef1ba8c9c897b7a2dfb80cea18d61ec8ca6117e0c ;;
+  *) COMPOSE_SHA256=7af95166a730b87e172d4fc9aefea8725d3c6c7327d59149267b452114ddb7d4 ;;
+esac
 if ! echo "$COMPOSE_SHA256  $COMPOSE" | sha256sum -c --status 2>/dev/null; then
-  curl -fsSL -o "$COMPOSE.tmp" https://github.com/docker/compose/releases/download/v2.39.4/docker-compose-linux-x86_64
+  curl -fsSL -o "$COMPOSE.tmp" "https://github.com/docker/compose/releases/download/v2.39.4/docker-compose-linux-$(uname -m)"
   echo "$COMPOSE_SHA256  $COMPOSE.tmp" | sha256sum -c --status || { echo "docker-compose checksum mismatch" >&2; exit 1; }
   chmod +x "$COMPOSE.tmp" && mv "$COMPOSE.tmp" "$COMPOSE"
 fi
 aws configure set default.s3.preferred_transfer_client crt
 
-# Instance store: every NVMe disk that is not EBS. One disk on i7ie.3xlarge; RAID 0 where a size has several
-# (i7ie.2xlarge: two).
+# Instance store: every NVMe disk that is not EBS. One disk on im4gn.2xlarge (and the earlier i7ie.3xlarge); RAID 0
+# where a size has several.
 cat >/opt/earthgrep/mount-nvme.sh <<'MOUNT'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -116,5 +120,7 @@ systemctl daemon-reload
 systemctl enable --now nvme-mount.service
 systemctl restart docker
 systemctl enable index-sync.service
-systemctl start --no-block index-sync.service
-echo "$(date -u +%FT%TZ) search boot done (index sync running: journalctl -u index-sync -f)"
+# Not started on the first boot: the copy above knows neither sources.env nor the hot/cold split, and on the 3.75 TB box
+# it would fill the disk with a whole old build. The first search deploy (infra/aws/search/deploy.sh) installs the
+# repo's vm/index-sync.sh in its place; start it after that (systemctl start index-sync). Later boots run that one.
+echo "$(date -u +%FT%TZ) search boot done (deploy search, then: systemctl start index-sync)"

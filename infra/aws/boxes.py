@@ -11,6 +11,7 @@ from common import tags
 
 # Amazon Linux 2023 (SSM agent and AWS CLI preinstalled). Read once at create; a newer AMI never replaces a box.
 AMI_X86 = aws.ssm.get_parameter(name="/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64").value
+AMI_ARM = aws.ssm.get_parameter(name="/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64").value
 
 BOOT = Path(__file__).parent / "boot"
 
