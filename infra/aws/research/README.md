@@ -1,5 +1,9 @@
 # Your Earthgrep research VM (Anthony)
 
+> **Deleted 2 Dec 2026** to cut the AWS bill: the VM `i-08442e83318bf1cc1` no longer exists. The login, role,
+> `research/` prefix and secrets stay. To get a VM again, set `KEEP_VM = True` in `infra/aws/research.py` and run a
+> targeted `pulumi up`; the new VM gets a new id, so the id below is out of date.
+
 One VM in the Earthgrep AWS account, Oregon (`us-west-2`): **`eg-research-anthony`**, r7i.2xlarge (8 vCPU, 64 GB RAM),
 300 GB disk, Ubuntu 24.04. It has no open ports and no SSH key: you connect through AWS Session Manager. It reads the
 whole data bucket and may write `s3://earthgrep-data-094028239533-usw2/research/`. **It stops itself after 12 hours
