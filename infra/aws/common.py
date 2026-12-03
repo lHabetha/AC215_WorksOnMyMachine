@@ -14,7 +14,7 @@ VPC_CIDR = "10.40.0.0/16"
 SUBNET_CIDR = "10.40.1.0/24"
 
 # Fixed private IPs: known before the boxes exist and kept when a box is replaced.
-SEARCH_IP = "10.40.1.10"
+SEARCH_IP = "10.40.1.12"  # the ARM search box since Dec 2026; the x86 one before it had 10.40.1.10
 DATA_IP = "10.40.1.11"
 APP_IPS = ("10.40.1.21", "10.40.1.22")
 

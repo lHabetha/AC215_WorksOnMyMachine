@@ -19,7 +19,7 @@ Cloudflare tunnel (cloudflared, host network, one per VM)
            |
    outside the cluster, unchanged VMs:
      data box 10.40.1.11  Postgres (earthgrep_dev), Redis (DB 1, job queue earthgrep:jobs), OSM PostGIS
-     search box 10.40.1.10:9200
+     search box 10.40.1.12:9200
 ```
 
 - **Pods.** The API image also serves the web app (`src/api/Dockerfile` builds the frontend into it), so the API

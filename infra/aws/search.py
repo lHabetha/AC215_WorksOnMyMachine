@@ -10,7 +10,7 @@ Nothing on this box is unique: a replacement rebuilds itself from S3.
 import pulumi
 import pulumi_aws as aws
 
-from boxes import AMI_ARM, boot_script, generated_secret
+from boxes import AMI_ARM, boot_script, generated_secret, instance_options
 from common import REGION, SEARCH_IP, tags
 from iam import profile_search
 from network import sg_search, subnet
@@ -18,8 +18,11 @@ from storage import CURRENT_YEAR, data_bucket
 
 search_token = generated_secret("SEARCH_INTERNAL_TOKEN", length=64)
 
+# Dec 2026 swap: a new resource next to the old x86 one ("eg-search", 10.40.1.10, i7ie.3xlarge), so the new box is
+# deployed and tested before the apps switch to it (vm.env EG_SEARCH_HOST + `infra/aws/app/deploy.sh refresh`); then
+# the old one is deleted with a targeted `pulumi up` (it is no longer in this program).
 search_box = aws.ec2.Instance(
-    "eg-search",
+    "eg-search-arm",
     ami=AMI_ARM,
     instance_type="im4gn.2xlarge",
     subnet_id=subnet.id,
@@ -38,10 +41,7 @@ search_box = aws.ec2.Instance(
     ),
     tags=tags("eg-search"),
     volume_tags=tags("eg-search-root"),
-    # Dec 2026 move to ARM: a new AMI and boot script must REPLACE this box, so unlike instance_options() nothing is
-    # ignored here, and the old box goes first (the new one takes the same private IP). Follow-up after the move:
-    # back to instance_options(search_token), so a newer AMI never replaces the box again.
-    opts=pulumi.ResourceOptions(protect=True, delete_before_replace=True, depends_on=[search_token]),
+    opts=instance_options(search_token),
 )
 
 pulumi.export("search_instance_id", search_box.id)

@@ -3,9 +3,6 @@
 40 m layers of every year but the current one move to Infrequent Access (half the price; S3 only allows that 30 days
 after upload, so copy jobs can also write them with --storage-class STANDARD_IA). 320 m layers stay Standard: they are
 small and read at every boot of the search box.
-
-Rollback copies replaced by the Nov 2026 recluster (docs/ms5/recluster.md) go to Deep Archive (ARCHIVED below): kept
-for a rollback, but a restore takes 12-48 h and they are billed for at least 180 days.
 """
 
 import json
@@ -18,11 +15,6 @@ from common import SUFFIX, tags
 config = pulumi.Config()
 CURRENT_YEAR = config.get_int("currentYear") or 2025
 IA_YEARS = range(2017, CURRENT_YEAR)
-# Rollback copies of the builds the Nov 2026 recluster replaced (live since 27 Nov 2026); nothing reads them.
-ARCHIVED = {
-    "old-store-20261105": "history/build/20261105T101341Z/",  # change store history-tau0.90-k262144-20261105T182442Z
-    "old-l40-2025-20261026": "index/l40-2025/aef-v1-2025-l40-k65536-ae-20261026T062643Z/",
-}
 
 
 def _bucket(name: str, versioned: bool) -> aws.s3.Bucket:
@@ -108,17 +100,6 @@ aws.s3.BucketLifecycleConfiguration(
                 ],
             )
             for year in IA_YEARS
-        ],
-        *[
-            aws.s3.BucketLifecycleConfigurationRuleArgs(
-                id=f"archive-{rule_id}",
-                status="Enabled",
-                filter=aws.s3.BucketLifecycleConfigurationRuleFilterArgs(prefix=prefix),
-                transitions=[
-                    aws.s3.BucketLifecycleConfigurationRuleTransitionArgs(days=0, storage_class="DEEP_ARCHIVE")
-                ],
-            )
-            for rule_id, prefix in ARCHIVED.items()
         ],
     ],
 )

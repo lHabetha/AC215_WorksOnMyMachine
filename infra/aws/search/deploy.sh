@@ -17,9 +17,11 @@ ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
 [ "$ACCOUNT" = 094028239533 ] || { echo "refusing: profile $AWS_PROFILE is account $ACCOUNT" >&2; exit 1; }
 cd "$(dirname "$0")"
 
-id=$(aws ec2 describe-instances --filters Name=tag:Name,Values=eg-search Name=instance-state-name,Values=running \
-  --query 'Reservations[].Instances[].InstanceId' --output text)
+# EG_SEARCH_ID=i-... picks one box while two run (a box swap: the new one is deployed and tested before the old goes)
+id=${EG_SEARCH_ID:-$(aws ec2 describe-instances --filters Name=tag:Name,Values=eg-search \
+  Name=instance-state-name,Values=running --query 'Reservations[].Instances[].InstanceId' --output text)}
 [ -n "$id" ] || { echo "the search box (tag Name=eg-search) is not running" >&2; exit 1; }
+[[ "$id" =~ ^i-[0-9a-f]+$ ]] || { echo "several search boxes run ($id): set EG_SEARCH_ID" >&2; exit 1; }
 
 run() {   # run <comment> <shell command>: on the box, wait, print the output; fail if the command failed
   local cmd_id status=0

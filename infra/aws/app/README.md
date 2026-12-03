@@ -9,7 +9,7 @@ stacks side by side ([`infra/compose/aws-app.yml`](../../compose/aws-app.yml)) a
 | `app` | app.earthgrep.com | 127.0.0.1:9000 | a release tag `vYYYY.MM.DD[.n]`; the "under development" page until the first release | `earthgrep_app` | 0 |
 | `dev` | dev.earthgrep.com | 127.0.0.1:9001 | any commit, normally the newest `main` | `earthgrep_dev` | 1 |
 
-Both stacks share the search box (10.40.1.10:9200) and the data box (10.40.1.11: Postgres, Redis). Each has its own
+Both stacks share the search box (10.40.1.12:9200) and the data box (10.40.1.11: Postgres, Redis). Each has its own
 database, queue, session secret and password, so a dev job never runs on the app stack's workers and a dev login
 never opens app. The password screen is the app's own (`src/api/earthgrep_api/session.py`), not Cloudflare.
 

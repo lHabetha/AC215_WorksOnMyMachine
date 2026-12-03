@@ -26,7 +26,7 @@ is retired.
 
 No NAT and no inbound rule from the internet: every box has a public IPv4 for outgoing traffic only. Shell access is
 SSM Session Manager (`aws ssm start-session --target <instance-id>`). Inside the VPC: search gate 9200 from `eg-app`;
-Postgres 5432 and Redis 6379 from `eg-app`. Fixed IPs: search 10.40.1.10, data 10.40.1.11, app 10.40.1.21/.22.
+Postgres 5432 and Redis 6379 from `eg-app`. Fixed IPs: search 10.40.1.12 (ARM box since Dec 2026; 10.40.1.10 before), data 10.40.1.11, app 10.40.1.21/.22.
 
 Secrets live in Secrets Manager as `earthgrep/<shared|app|dev>/<NAME>`; `eg-app` reads all three scopes, the search
 and data boxes read `shared` only.
@@ -81,4 +81,4 @@ infra/aws/search/deploy.sh status     # deployed commit, containers, index state
 ```
 
 The box clones the repo with the read-only deploy key `earthgrep/shared/GITHUB_DEPLOY_KEY_B64` (also used by the
-App VMs) and runs `infra/compose/aws-search.yml`: search on `127.0.0.1:9201`, the token gate on `10.40.1.10:9200`.
+App VMs) and runs `infra/compose/aws-search.yml`: search on `127.0.0.1:9201`, the token gate on `10.40.1.12:9200`.

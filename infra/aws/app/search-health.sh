@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The search box's state as the apps see it (from a laptop or the ops runner: `search-health` in infra/aws/ops/go/):
-#   infra/aws/app/search-health.sh
+#   infra/aws/app/search-health.sh            the search box the apps use (EG_SEARCH_HOST in the VM's vm.env)
+#   infra/aws/app/search-health.sh 10.40.1.N  another search box, e.g. a new one before the apps switch to it
 # Runs on ONE App VM through SSM (the data box may only send commands to App VMs): GET /health of the search service
 # (layers, cold_regions per layer, S3 mirror), then two small searches with a random vector, one in a cold region
 # (CA-QB, Quebec) and one in a hot one (US-RI), and prints their stats: the cold one should show s3_requests > 0
@@ -16,10 +17,14 @@ id=$(aws ec2 describe-instances --filters Name=tag:Role,Values=earthgrep-app-vm 
   --query 'Reservations[0].Instances[0].InstanceId' --output text)
 [ -n "$id" ] && [ "$id" != None ] || { echo "no running App VM (tag Role=earthgrep-app-vm)" >&2; exit 1; }
 
+host=${1:-}
+[ -z "$host" ] || [[ "$host" =~ ^10\.40\.1\.[0-9]{1,3}$ ]] || { echo "host must be 10.40.1.N" >&2; exit 1; }
+
 # POSIX sh: SSM's AWS-RunShellScript may run this with dash. The token stays on the VM (an env var of python3).
 read -r -d '' REMOTE <<'VM' || true
 set -eu
 . /opt/earthgrep/vm.env
+[ -z "${EG_HOST_OVERRIDE:-}" ] || EG_SEARCH_HOST=$EG_HOST_OVERRIDE
 T=$(aws secretsmanager get-secret-value --region "$AWS_REGION" --secret-id earthgrep/shared/SEARCH_INTERNAL_TOKEN --query SecretString --output text)
 export T EG_SEARCH_HOST
 python3 - <<'PY'
@@ -51,6 +56,7 @@ for region in ("CA-QB", "US-RI"):
     print(f"search {region}: {round(time.time() - t, 1)} s", json.dumps(out))
 PY
 VM
+REMOTE="EG_HOST_OVERRIDE='$host'"$'\n'"$REMOTE"
 
 cmd=$(aws ssm send-command --document-name AWS-RunShellScript --instance-ids "$id" --comment "search health" \
   --parameters "$(python3 -c 'import json,sys; print(json.dumps({"commands": [sys.argv[1]]}))' "$REMOTE")" \
