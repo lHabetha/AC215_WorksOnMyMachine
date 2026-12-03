@@ -1,6 +1,8 @@
-"""Search box: i7ie.3xlarge (12 CPUs, 96 GB, 7.5 TB instance-store NVMe at /mnt/index). The NVMe holds the current
-year at 40 m and every year at 320 m, refilled from s3://<data_bucket>/index/ at each boot (boot/search.sh); older 40 m
-years are read from S3 on demand. The search gate listens on 9200 (from eg-app only, X-Internal-Token).
+"""Search box: im4gn.2xlarge (8 ARM Graviton2 CPUs, 32 GB, 3.75 TB instance-store NVMe at /mnt/index). Until Dec 2026
+an i7ie.3xlarge (x86, 12 CPUs, 96 GB, 7.5 TB); moved to cut cost (~$530 vs ~$1,140 a month, rough): the search process
+peaked at ~10 GB, and the hot regions + 320 m layers + caches need ~3.4 TB. The NVMe holds the current year at 40 m (hot
+regions) and every year at 320 m, refilled from s3://<data_bucket>/ at each boot (boot/search.sh); older 40 m years and
+cold regions are read from S3 on demand. The search gate listens on 9200 (from eg-app only, X-Internal-Token).
 
 Nothing on this box is unique: a replacement rebuilds itself from S3.
 """
@@ -8,7 +10,7 @@ Nothing on this box is unique: a replacement rebuilds itself from S3.
 import pulumi
 import pulumi_aws as aws
 
-from boxes import AMI_X86, boot_script, generated_secret, instance_options
+from boxes import AMI_ARM, boot_script, generated_secret, instance_options
 from common import REGION, SEARCH_IP, tags
 from iam import profile_search
 from network import sg_search, subnet
@@ -16,10 +18,13 @@ from storage import CURRENT_YEAR, data_bucket
 
 search_token = generated_secret("SEARCH_INTERNAL_TOKEN", length=64)
 
+# Dec 2026 swap: a new resource next to the old x86 one ("eg-search", 10.40.1.10, i7ie.3xlarge), so the new box is
+# deployed and tested before the apps switch to it (vm.env EG_SEARCH_HOST + `infra/aws/app/deploy.sh refresh`); then
+# the old one is deleted with a targeted `pulumi up` (it is no longer in this program).
 search_box = aws.ec2.Instance(
-    "eg-search",
-    ami=AMI_X86,
-    instance_type="i7ie.3xlarge",
+    "eg-search-arm",
+    ami=AMI_ARM,
+    instance_type="im4gn.2xlarge",
     subnet_id=subnet.id,
     private_ip=SEARCH_IP,
     vpc_security_group_ids=[sg_search.id],

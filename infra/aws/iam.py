@@ -71,10 +71,9 @@ profile_app = _profile(
             _list(ops, "traces/", "logs/app/"),
             _objects(ops, "traces/", write=True),
             _objects(ops, "logs/app/", write=True),
-            _list(data, "index/", "imagery/", "massgis/"),
+            _list(data, "index/", "imagery/"),
             _objects(data, "index/", write=False),
             _objects(data, "imagery/", write=False),  # NAIP footprint index (imagery/naip-index/)
-            _objects(data, "massgis/", write=False),  # MassGIS imagery (read only)
             {  # password reset mail (src/api/earthgrep_api/mail.py), only as noreply@earthgrep.com
                 "Effect": "Allow",
                 "Action": "ses:SendEmail",
@@ -92,10 +91,9 @@ profile_search = _profile(
     _statements(
         lambda data, ops: [
             _read_secrets("shared"),
-            _list(data, "index/", "history/", "massgis/"),
+            _list(data, "index/", "history/"),
             _objects(data, "index/", write=False),
             _objects(data, "history/", write=False),
-            _objects(data, "massgis/", write=False),  # MassGIS imagery (read only)
             _list(ops, "logs/search/"),
             _objects(ops, "logs/search/", write=True),
         ]
@@ -105,7 +103,6 @@ profile_search = _profile(
 # Data box: writes Postgres dumps (create-only; old dumps expire by lifecycle, nothing is deleted from the box).
 # It is also where long jobs run (infra/aws/ops/run.sh): an instance role never expires, unlike the Mac's `aws login`
 # session. So it may write the index (copies, new builds) and read the world-build outputs in the test bucket.
-MASSGIS_BUCKET = "download.massgis.digital.mass.gov"  # public, owned by MassGIS (Massachusetts), not by us
 TEST_BUCKET = f"earthgrep-test-{SUFFIX}"  # world-build outputs (experiments/aws-320m), not managed by Pulumi
 profile_data = _profile(
     "eg-data",
@@ -115,22 +112,13 @@ profile_data = _profile(
             _list(ops, "backups/postgres/", "logs/data/"),
             _objects(ops, "backups/postgres/", write=True),
             _objects(ops, "logs/data/", write=True),
-            _list(data, "index/", "massgis/"),
+            _list(data, "index/"),
             _objects(data, "index/", write=True),
-            _objects(data, "massgis/", write=True),  # MassGIS archive copy
-            # MassGIS's public bucket (us-east-1): a server-side copy needs read on the source in our own policy too
-            {"Effect": "Allow", "Action": "s3:ListBucket", "Resource": f"arn:aws:s3:::{MASSGIS_BUCKET}"},
-            {
-                "Effect": "Allow",
-                "Action": ["s3:GetObject", "s3:GetObjectTagging"],
-                "Resource": f"arn:aws:s3:::{MASSGIS_BUCKET}/images/*",
-            },
             _list(TEST_BUCKET, "worldbuild/"),
             _objects(TEST_BUCKET, "worldbuild/", write=False),
             # aws s3 sync/cp copies object tags
             {"Effect": "Allow", "Action": "s3:GetObjectTagging", "Resource": f"arn:aws:s3:::{TEST_BUCKET}/*"},
             {"Effect": "Allow", "Action": "s3:PutObjectTagging", "Resource": f"arn:aws:s3:::{data}/index/*"},
-            {"Effect": "Allow", "Action": "s3:PutObjectTagging", "Resource": f"arn:aws:s3:::{data}/massgis/*"},
         ]
     ),
 )

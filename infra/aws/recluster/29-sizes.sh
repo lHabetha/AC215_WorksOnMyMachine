@@ -12,7 +12,7 @@ D=s3://$BUCKET
 T=$(mktemp -d)
 log "top level of $D: $(aws s3 ls "$D/" 2>&1 | awk '{print $NF}' | tr '\n' ' ' | head -c 250)"
 : >"$T/all.ls"
-for p in index history massgis imagery osm; do
+for p in index history imagery osm; do
   aws s3 ls --recursive "$D/$p/" >>"$T/all.ls" 2>"$T/$p.err" || echo "$p/: $(head -c 200 "$T/$p.err")"
 done
 # one line per kind of data (the tail of the step's log on the ops page shows 40 lines)

@@ -79,6 +79,9 @@ for rule, group, port, source in (
 
 # Ubuntu 24.04 LTS, pinned after the first create (ignore_changes below) as for the App VMs.
 ami = aws.ssm.get_parameter(name="/aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id")
+# The lab VMs were removed on Linus's decision (Dec 2026 AWS cost cut). Roles, secrets and logins stay; set
+# KEEP_VMS = True to create fresh VMs again.
+KEEP_VMS = False
 USER_DATA = (Path(__file__).parent / "lab" / "vm" / "user-data.sh").read_text()
 
 sso = aws.ssoadmin.get_instances(region=SSO_REGION)
@@ -154,41 +157,42 @@ for lab, (given, family, email, ip) in LABS.items():
     aws.iam.RolePolicy(name, role=vm_role.id, policy=data_bucket.bucket.apply(lambda b, lab=lab: _vm_policy(lab, b)))
     profile = aws.iam.InstanceProfile(name, name=name, role=vm_role.name, tags=tags(name, Owner=lab))
 
-    # The VM.
-    vm = aws.ec2.Instance(
-        name,
-        ami=ami.value,
-        instance_type=INSTANCE_TYPE,
-        availability_zone=AZ,
-        subnet_id=subnet.id,
-        private_ip=ip,
-        vpc_security_group_ids=[sg_lab.id],
-        iam_instance_profile=profile.name,
-        user_data=data_bucket.bucket.apply(
-            lambda b, lab=lab: (
-                USER_DATA.replace("@AWS_REGION@", REGION)
-                .replace("@LAB@", lab)
-                .replace("@EG_DATA_HOST@", DATA_IP)
-                .replace("@EG_SEARCH_HOST@", SEARCH_IP)
-                .replace("@EARTHGREP_STORE@", f"s3://{b}")
-            )
-        ),
-        user_data_replace_on_change=False,  # runs at the first boot only; lab/vm/boot.sh does the rest
-        root_block_device=aws.ec2.InstanceRootBlockDeviceArgs(
-            volume_type="gp3",
-            volume_size=ROOT_GB,
-            encrypted=True,
-            delete_on_termination=True,
-            tags=tags(name, Owner=lab),
-        ),
-        metadata_options=aws.ec2.InstanceMetadataOptionsArgs(
-            http_tokens="required", http_put_response_hop_limit=2, http_endpoint="enabled"
-        ),
-        disable_api_termination=True,
-        tags=tags(name, Role="earthgrep-lab", Owner=lab),
-        # instanceType: the owner may resize his VM himself (stop, change type, start); Pulumi does not undo it.
-        opts=pulumi.ResourceOptions(ignore_changes=["ami", "userData", "instanceType"]),
-    )
+    if KEEP_VMS:
+        # The VM.
+        vm = aws.ec2.Instance(
+            name,
+            ami=ami.value,
+            instance_type=INSTANCE_TYPE,
+            availability_zone=AZ,
+            subnet_id=subnet.id,
+            private_ip=ip,
+            vpc_security_group_ids=[sg_lab.id],
+            iam_instance_profile=profile.name,
+            user_data=data_bucket.bucket.apply(
+                lambda b, lab=lab: (
+                    USER_DATA.replace("@AWS_REGION@", REGION)
+                    .replace("@LAB@", lab)
+                    .replace("@EG_DATA_HOST@", DATA_IP)
+                    .replace("@EG_SEARCH_HOST@", SEARCH_IP)
+                    .replace("@EARTHGREP_STORE@", f"s3://{b}")
+                )
+            ),
+            user_data_replace_on_change=False,  # runs at the first boot only; lab/vm/boot.sh does the rest
+            root_block_device=aws.ec2.InstanceRootBlockDeviceArgs(
+                volume_type="gp3",
+                volume_size=ROOT_GB,
+                encrypted=True,
+                delete_on_termination=True,
+                tags=tags(name, Owner=lab),
+            ),
+            metadata_options=aws.ec2.InstanceMetadataOptionsArgs(
+                http_tokens="required", http_put_response_hop_limit=2, http_endpoint="enabled"
+            ),
+            disable_api_termination=True,
+            tags=tags(name, Role="earthgrep-lab", Owner=lab),
+            # instanceType: the owner may resize his VM himself (stop, change type, start); Pulumi does not undo it.
+            opts=pulumi.ResourceOptions(ignore_changes=["ami", "userData", "instanceType"]),
+        )
 
     # His login.
     user_role = aws.iam.Role(
@@ -234,4 +238,5 @@ for lab, (given, family, email, ip) in LABS.items():
                 )
             ),
         )
-    pulumi.export(f"lab_{lab}_instance_id", vm.id)
+    if KEEP_VMS:
+        pulumi.export(f"lab_{lab}_instance_id", vm.id)
