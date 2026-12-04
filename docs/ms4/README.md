@@ -5,7 +5,8 @@ and says how to run everything on one machine. MS3 material stays in [`docs/ms3/
 
 | Where | What |
 |---|---|
-| [`design.md`](design.md) | deliverable 1: the application design document (wireframes, user flow, architecture, data flow, sequence diagram, API table, code layout) |
+| [`design-document/Earthgrep-MS4-Design-Document.pdf`](design-document/Earthgrep-MS4-Design-Document.pdf) | deliverable 1: the application design document (wireframes, user flow, architecture, data flow, sequence diagram, API table, code layout) |
+| [`design.md`](design.md) | the same design in Markdown, with Mermaid diagrams |
 | [`screenshots/`](screenshots/README.md) | the web app working end to end on the local stack |
 | [`../testing.md`](../testing.md) | deliverable 5: test strategy, tools and how to run every test by hand |
 | https://dev.earthgrep.com/app2 | the newest build from `main`, on AWS. Self-signup is open. |
@@ -14,8 +15,8 @@ and says how to run everything on one machine. MS3 material stays in [`docs/ms3/
 
 | MS4 item | Our answer | Where |
 |---|---|---|
-| Objective 1, deliverable 1: app design, code organization | design document; one uv workspace with one folder per component, frontend, backend and data science code apart | [`design.md`](design.md) §3, §4, §8; [`src/README.md`](../../src/README.md) |
-| Objective 2, deliverable 2: APIs and frontend | public API `/api/v1` (FastAPI, OpenAPI 3.1) and the web app `/app2` (React, MapLibre), a chat next to a map; loading, error and empty states | [`design.md`](design.md) §2, §7; `src/api/`, `src/frontend/` |
+| Objective 1, deliverable 1: app design, code organization | design document; one uv workspace with one folder per component, frontend, backend and data science code apart | [design document](design-document/Earthgrep-MS4-Design-Document.pdf) §2, §3, §7; [`src/README.md`](../../src/README.md) |
+| Objective 2, deliverable 2: APIs and frontend | public API `/api/v1` (FastAPI, OpenAPI 3.1) and the web app `/app2` (React, MapLibre), a chat next to a map; loading, error and empty states | [design document](design-document/Earthgrep-MS4-Design-Document.pdf) §1, §6; `src/api/`, `src/frontend/` |
 | Containers, one command | every service has a Dockerfile; `make up-v2` starts Postgres, Redis, search, API, agent worker and web app | [Run it locally](#run-it-locally) |
 | Screenshot of the app working end to end | the local stack, one question from the browser to the map | [`screenshots/`](screenshots/README.md) |
 | Objective 3, deliverable 3: CI | GitHub Actions on every ready PR: lint and format (ruff, ESLint, Prettier), types (ty, tsc), lock check, API contract, secrets scan, unit and integration tests with test counts and coverage on the run page; frontend build. On each code merge to `main`: the system test (`system.yml`, builds the stack). On a milestone push: everything, including the browser tests (`full.yml`). Decisions D45, D48 | [`../testing.md`](../testing.md#github-actions), [`.github/workflows/`](../../.github/workflows/) |
