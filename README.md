@@ -24,7 +24,7 @@ whole app on one machine.
 
 | MS4 item | Where |
 |---|---|
-| Application design document | [`docs/ms4/design-document/Earthgrep-MS4-Design-Document.pdf`](docs/ms4/design-document/Earthgrep-MS4-Design-Document.pdf): wireframes, user flow, architecture, data flow, sequence diagram, API table, code layout (Markdown version: [`docs/ms4/design.md`](docs/ms4/design.md)) |
+| Application design document | [`docs/ms4/design-document/Earthgrep-MS4-Design-Document.pdf`](docs/ms4/design-document/Earthgrep-MS4-Design-Document.pdf): wireframes, user flow, architecture, data flow, sequence diagram, API table, code layout |
 | APIs and frontend, in containers | `make up-v2`: web app at http://localhost:3000/app2, API at http://localhost:9000; screenshots in [`docs/ms4/screenshots/`](docs/ms4/screenshots/README.md) |
 | CI | GitHub Actions in [`.github/workflows/`](.github/workflows/): build, lint, types, API contract, secrets scan, tests with coverage |
 | Automated tests | unit, integration and system tests, including browser tests with Playwright (`make e2e-web`) |
