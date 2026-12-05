@@ -4,7 +4,8 @@ MS5 asks for the app on a Kubernetes cluster, with scaling shown by hand. This f
 scripts that install the cluster and deploy to it live next to the VM scripts in [`infra/aws/app/`](../aws/app/).
 
 **Live:** dev.earthgrep.com runs here since 26 Nov 2026, 2:11 AM ET (no downtime). The rollout and the scaling log
-for the MS5 report: [`docs/ms5/kubernetes.md`](../../docs/ms5/kubernetes.md). app.earthgrep.com is still on compose.
+for the MS5 report: [`docs/ms5/kubernetes.md`](../../docs/ms5/kubernetes.md). app.earthgrep.com runs here since 4 Dec
+2026 (namespace eg-app, `deploy.sh to-k8s app`).
 
 ## What runs where
 

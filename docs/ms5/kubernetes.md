@@ -1,8 +1,8 @@
 # MS5: the app on Kubernetes, with scaling by hand and an autoscaler
 
-Status, 26 Nov 2026, 2:15 AM ET: dev.earthgrep.com runs on Kubernetes (k3s over the two App VMs) at commit
-`7a39c77`. app.earthgrep.com still runs on Docker Compose; moving it is one command (`to-k8s app`) and waits for the
-team. Design, files and the full command list: [`infra/k8s/README.md`](../../infra/k8s/README.md).
+Status, 4 Dec 2026, 10:08 PM ET: both sites run on Kubernetes (k3s over the two App VMs) at commit `ac40540`:
+dev.earthgrep.com since 26 Nov (namespace eg-dev) and app.earthgrep.com since 4 Dec (namespace eg-app, release
+`v2026.12.04`). Design, files and the full command list: [`infra/k8s/README.md`](../../infra/k8s/README.md).
 
 All times below are Boston time (EST).
 
@@ -37,6 +37,17 @@ Uptime check during the move and the demo: a loop asked `https://dev.earthgrep.c
 
 Real chat through the Kubernetes workers: "solar farms in Rhode Island" (a test account, sent with
 `scripts/e2e_query.py`) finished in 62 s with 73 sure solar farms among 100 places checked, for $0.18.
+
+### app.earthgrep.com (4 Dec 2026)
+
+`deploy.sh release` (tag `v2026.12.04` = `ac40540`, the commit dev ran), `copy-users.sh`, then `deploy.sh to-k8s app`
+(PR #417): preview on port 9010 beside compose, then 9000 moved to Kubernetes, then compose app stopped. Run from a
+laptop on 4 Dec; the app pods started around 9:28 PM ET (`release` pushes a git tag, so it is not an ops-runner step).
+
+Checked afterwards: `deploy k8s-status` (ops step `20261205-01-k8s-status-app`, 10:08 PM ET) shows eg-app with 2 API
+copies and 2 workers, one of each per VM, 0 restarts, next to eg-dev (2 API, 4 workers). Both nodes at 41 % and 51 %
+memory, lower than with compose app (78 % on eg-app-1 on 26 Nov). A real chat on app.earthgrep.com ("solar farms in
+Rhode Island", test account, `scripts/e2e_v2.py --expect results`) finished in 44 s with 64 solar farms, for $0.16.
 
 ## Scaling demo (manual up and down, then the autoscaler)
 
