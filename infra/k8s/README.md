@@ -28,7 +28,9 @@ Cloudflare tunnel (cloudflared, host network, one per VM)
   request, and any worker can take any job. So both scale freely.
 - **Same dev data.** Kubernetes dev uses the dev stack's database, Redis DB, secrets and flags (`/opt/earthgrep/dev/.env`,
   written by `deploy-stack.sh` from Secrets Manager and `infra/aws/app/dev.env`). Accounts and chats carry over.
-- **app.earthgrep.com stays on compose** for now. The `app` overlay (namespace eg-app, port 9000) is ready but unused.
+- **app.earthgrep.com** moves the same way, after a release: `deploy.sh to-k8s app` (namespace eg-app, its own
+  database, Redis DB 0, secrets and `app.env`; preview on 9010, then 9000). Both stacks then share the two nodes:
+  2 API copies and 2-4 workers each. `deploy.sh k8s-status` shows the memory; the VMs have 8 GB each.
 - **Why k3s, not EKS.** EKS costs about $75/month (rough, list price) for the control plane alone and needs a registry
   and a load balancer or ingress on top. k3s runs on the two App VMs we already pay for, at $0 extra. Memory is the
   limit: m7i.large has 8 GB per VM, shared with the app stack. `deploy.sh k8s-status` shows the use.
@@ -53,7 +55,7 @@ Cloudflare tunnel (cloudflared, host network, one per VM)
 | `base/api.yaml` | API Deployment (2 copies, spread over the nodes, `/health` probes) and the NodePort Service |
 | `base/agents.yaml` | worker Deployment (330 s grace period: workers drain), HPA 2-4 on CPU, PodDisruptionBudgets |
 | `overlays/dev/` | namespace `eg-dev`, port 9001 |
-| `overlays/app/` | namespace `eg-app`, port 9000 (not used yet) |
+| `overlays/app/` | namespace `eg-app`, port 9000 (`to-k8s app`, Dec 2026) |
 | [`../aws/app/vm/k3s-install.sh`](../aws/app/vm/k3s-install.sh) | on a VM: install k3s (pinned version), server or agent by IP |
 | [`../aws/app/vm/k8s-apply.sh`](../aws/app/vm/k8s-apply.sh) | on the server: wait for images, render overlay + tag + port + Secret, apply, wait |
 | [`../aws/app/vm/deploy-stack.sh`](../aws/app/vm/deploy-stack.sh) | builds and imports on every VM when `/opt/earthgrep/<stack>/RUNTIME` is `k8s` |
@@ -84,6 +86,9 @@ infra/aws/app/deploy.sh k8s-scale agents auto # back to the autoscaler (2-4 on C
 infra/aws/app/deploy.sh refresh               # after a secret changed: new Secret, pods roll
 infra/aws/app/deploy.sh keycheck              # Anthropic keys of a worker pod (last 4 chars) + API answer
 infra/aws/app/deploy.sh to-compose dev        # back to compose (one command); Kubernetes dev is deleted
+infra/aws/app/deploy.sh release               # app.earthgrep.com <- the commit dev runs (on Kubernetes once moved)
+infra/aws/app/deploy.sh to-k8s app            # once, after a release: app.earthgrep.com -> Kubernetes (preview 9010, then 9000)
+infra/aws/app/deploy.sh k8s-scale agents 3 app   # scaling takes the stack as last word (default dev)
 ```
 
 On a VM (`aws ssm start-session --target <id>`, then `sudo -i`): `k3s kubectl -n eg-dev get pods -o wide`,
@@ -134,5 +139,4 @@ Now it is a liveness probe once a minute, with no readiness probe (the workers h
   AWS role through OIDC (needs a Pulumi role, and GitHub minutes after 1 Dec), or a runner on an AWS box that watches
   main: the ops runner ([`infra/aws/ops/go/README.md`](../aws/ops/go/README.md)) already runs merged `deploy dev`
   steps, so a merge hook there is small. Nothing here needs to change for either.
-- **app.earthgrep.com on Kubernetes**: `to-k8s app` once dev has run there for a while (the overlay exists).
 - **Autoscaling on queue length** (KEDA), and a node autoscaler if we ever add VMs.

@@ -35,9 +35,10 @@ placeholder), then the tunnel (`infra/compose/tunnel.yml`). Logs: `/var/log/eart
 
 MS5: one k3s cluster over eg-app-1 (server) and eg-app-2 (agent). The dev stack can run there instead of compose, on
 the same port, database and secrets: [`infra/k8s/README.md`](../../k8s/README.md) has the design, the commands and the
-test record. In short: `deploy.sh k8s-install` once, then `deploy.sh to-k8s dev` (and `to-compose dev` to go back).
+test record. In short: `deploy.sh k8s-install` once, then `deploy.sh to-k8s dev` (and `to-compose dev` to go back);
+after a release, `deploy.sh to-k8s app` moves app.earthgrep.com the same way (preview on 9010, then 9000).
 After that, `deploy.sh dev`, `refresh`, `status` and `keycheck` work as before, and `k8s-status` / `k8s-scale` show
-and scale the pods. app.earthgrep.com stays on compose.
+and scale the pods.
 
 ## On the VM
 

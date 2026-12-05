@@ -10,13 +10,15 @@
 #   infra/aws/app/deploy.sh keycheck    each stack's agents: Anthropic key suffix (last 4 chars) and the API's answer
 # Kubernetes (k3s over both App VMs; infra/k8s/README.md). Run `deploy.sh dev` once first: it installs the VM scripts.
 #   infra/aws/app/deploy.sh k8s-install       install k3s: server on eg-app-1, agent on the others (idempotent)
-#   infra/aws/app/deploy.sh to-k8s dev        dev.earthgrep.com -> Kubernetes, same commit, no downtime: first on a
-#                                             spare port, then 127.0.0.1:9001, then compose dev stops
-#   infra/aws/app/deploy.sh to-compose dev    back to compose; Kubernetes dev is deleted
+#   infra/aws/app/deploy.sh to-k8s dev|app    that stack -> Kubernetes, same commit, no downtime: first on a spare
+#                                             port (dev 9011, app 9010), then its own port (dev 9001, app 9000), then
+#                                             its compose containers stop
+#   infra/aws/app/deploy.sh to-compose dev|app   back to compose; that stack's Kubernetes namespace is deleted
 #   infra/aws/app/deploy.sh k8s-status        nodes, pods (which VM), HPA, CPU/memory
 #   infra/aws/app/deploy.sh k8s-scale api <n>            scale the API by hand (the next deploy resets it to 2)
 #   infra/aws/app/deploy.sh k8s-scale agents <n|auto>    pin the workers to n copies, or back to the autoscaler (2-4)
-# With dev on Kubernetes, `deploy.sh dev [ref]` and `refresh` deploy there (deploy-stack.sh reads the stack's RUNTIME).
+# With a stack on Kubernetes, `deploy.sh dev [ref]`, `release`, `rollback` and `refresh` deploy there (deploy-stack.sh
+# reads the stack's RUNTIME).
 # Needs `aws login --profile earthgrep-mgmt` (or AWS_PROFILE). Never prints secrets.
 set -euo pipefail
 export AWS_PROFILE=${AWS_PROFILE:-earthgrep-mgmt} AWS_REGION=${AWS_REGION:-us-west-2} AWS_PAGER=""
@@ -146,23 +148,32 @@ case ${1:-} in
     targets=$server run "k3s nodes" "$KUBECTL wait --for=condition=Ready node --all --timeout=180s && $KUBECTL get nodes -o wide"
     ;;
   to-k8s)
-    [ "${2:-}" = dev ] || { echo "usage: deploy.sh to-k8s dev   (app stays on compose for now)" >&2; exit 2; }
-    # 1. Kubernetes dev on a spare port (127.0.0.1:9011) beside compose dev, same commit. Nothing changes for users.
-    run "k8s dev preview" "$need_k8s_scripts && EG_RUNTIME=k8s EG_K8S_PORT=9011 $VM dev --boot"
-    # 2. Service onto 127.0.0.1:9001. kube-proxy's NodePort rule catches loopback traffic before Docker's port
-    #    forward does, so dev.earthgrep.com moves to Kubernetes without a gap; compose dev is still running.
-    targets=$server run "k8s dev on 9001" "$BIN/k8s-apply.sh dev \$(cat /opt/earthgrep/dev/DEPLOYED) 9001"
-    run "check 9001" 'curl -fsS --max-time 5 http://127.0.0.1:9001/health'
-    # 3. Mark dev as k8s on every VM (deploy, refresh and boot follow it) and stop compose dev (its agents drain).
-    run "compose dev off" 'echo k8s >/opt/earthgrep/dev/RUNTIME && cd /opt/earthgrep/dev/repo && docker compose --profile app rm -sf api agents'
-    targets=$server tail_lines=40 run "k8s status" "$KUBECTL -n eg-dev get deploy,hpa,pods -o wide"
+    st=${2:-}
+    [[ $st =~ ^(dev|app)$ ]] || { echo "usage: deploy.sh to-k8s dev|app" >&2; exit 2; }
+    [ "$st" = app ] && port=9000 spare=9010 || port=9001 spare=9011
+    # app: only a released stack moves (the placeholder page has no Kubernetes form)
+    [ "$st" = dev ] || run "app release" '[ -s /opt/earthgrep/app/RELEASE ] && cat /opt/earthgrep/app/RELEASE' >/dev/null \
+      || { echo "app has no release yet: run  deploy.sh release  first" >&2; exit 1; }
+    # 1. Kubernetes <stack> on a spare port beside compose, same commit. Nothing changes for users; its workers already
+    #    take jobs from the stack's queue next to the compose ones.
+    run "k8s $st preview" "$need_k8s_scripts && EG_RUNTIME=k8s EG_K8S_PORT=$spare $VM $st --boot"
+    # 2. Service onto the stack's own port. kube-proxy's NodePort rule catches loopback traffic before Docker's port
+    #    forward does, so <stack>.earthgrep.com moves to Kubernetes without a gap; compose is still running.
+    targets=$server run "k8s $st on $port" "$BIN/k8s-apply.sh $st \$(cat /opt/earthgrep/$st/DEPLOYED) $port"
+    run "check $port" "curl -fsS --max-time 5 http://127.0.0.1:$port/health"
+    # 3. Mark the stack as k8s on every VM (deploy, refresh and boot follow it) and stop its compose containers (the
+    #    workers drain).
+    run "compose $st off" "echo k8s >/opt/earthgrep/$st/RUNTIME && cd /opt/earthgrep/$st/repo && docker compose --profile app rm -sf api agents"
+    targets=$server tail_lines=40 run "k8s status" "$KUBECTL -n eg-$st get deploy,hpa,pods -o wide"
     ;;
   to-compose)
-    [ "${2:-}" = dev ] || { echo "usage: deploy.sh to-compose dev" >&2; exit 2; }
-    # Compose dev first (same commit), then delete Kubernetes dev: its Service no longer catches 127.0.0.1:9001.
-    run "compose dev on" "rm -f /opt/earthgrep/dev/RUNTIME && $VM dev --boot"
-    targets=$server run "k8s dev off" "$KUBECTL delete namespace eg-dev --ignore-not-found --wait=true --timeout=10m"
-    run "check 9001" 'curl -fsS --max-time 5 http://127.0.0.1:9001/health'
+    st=${2:-}
+    [[ $st =~ ^(dev|app)$ ]] || { echo "usage: deploy.sh to-compose dev|app" >&2; exit 2; }
+    [ "$st" = app ] && port=9000 || port=9001
+    # Compose first (same commit), then delete the stack's namespace: its Service no longer catches the port.
+    run "compose $st on" "rm -f /opt/earthgrep/$st/RUNTIME && $VM $st --boot"
+    targets=$server run "k8s $st off" "$KUBECTL delete namespace eg-$st --ignore-not-found --wait=true --timeout=10m"
+    run "check $port" "curl -fsS --max-time 5 http://127.0.0.1:$port/health"
     ;;
   k8s-status)
     targets=$server tail_lines=60 run "k8s status" "$KUBECTL get nodes -o wide && echo && \
@@ -188,5 +199,5 @@ case ${1:-} in
     targets=$server tail_lines=40 run "k8s scale $what ${n:-auto}" "TZ=America/New_York date && $cmd && sleep 2 && $wait_n\
       TZ=America/New_York date && $KUBECTL -n eg-$stack get hpa && $KUBECTL -n eg-$stack get pods -l app.kubernetes.io/name=$what -o wide"
     ;;
-  *) sed -n '2,20p' "$0"; exit 2 ;;
+  *) sed -n '2,22p' "$0"; exit 2 ;;
 esac
