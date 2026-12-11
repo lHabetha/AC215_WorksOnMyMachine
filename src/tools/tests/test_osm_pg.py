@@ -134,6 +134,87 @@ def test_postgis_backend_reports_unavailable_without_dsn():
         asyncio.run(go())
 
 
+class SlowCountConnection:
+    """A fake psycopg connection: the counted step-1 query needs `count_ms` (QueryCanceled under a shorter
+    statement_timeout), the uncounted one answers at once with two points. Records every statement."""
+
+    def __init__(self, timeout_ms: int, count_ms: int) -> None:
+        self.timeout_ms, self.count_ms, self.log = timeout_ms, count_ms, []
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+    async def execute(self, stmt):
+        text = stmt if isinstance(stmt, str) else stmt.as_string(None)
+        self.log.append(text)
+        rows = []
+        if text.startswith("SET statement_timeout = "):
+            self.timeout_ms = int(text.rsplit(" ", 1)[1])
+        elif "count(*) OVER ()" in text:
+            if self.count_ms > self.timeout_ms:
+                raise psycopg.errors.QueryCanceled("canceling statement due to statement timeout")
+            rows = [("point", "N", 1, -71.4, 41.8, 2), ("point", "N", 2, -71.5, 41.7, 2)]
+        elif "NULL::bigint AS total" in text:
+            rows = [("point", "N", 1, -71.4, 41.8, None), ("point", "N", 2, -71.5, 41.7, None)]
+        elif "IN (VALUES" in text:
+            rows = [("N", 1, {"landuse": "residential"}, None, None), ("N", 2, {"landuse": "residential"}, None, None)]
+
+        class Cursor:
+            async def fetchall(self):
+                return rows
+
+            async def fetchone(self):
+                return rows[0] if rows else None
+
+        return Cursor()
+
+
+@pytest.mark.parametrize(
+    ("count_timeout_s", "count_ms", "complete", "note"),
+    [
+        (0, 30_000, False, "too many matches to count in 20 s"),  # off: counting gets the whole 20 s
+        (3, 30_000, False, "too many matches to count in 3 s"),  # on: given up after 3 s
+        (3, 1_000, True, None),  # on, and the count fits: exact total as before
+    ],
+)
+def test_count_timeout_cuts_the_counting_short(monkeypatch, count_timeout_s, count_ms, complete, note):
+    from earthgrep_tools.cache import Cache
+    from earthgrep_tools.context import ToolContext
+
+    settings = ToolSettings(
+        _env_file=None, redis_url=None, osm_backend="postgis", osm_dsn="postgresql://osm_reader:x@db:5433/osm",
+        osm_pg_tag_first_max=0, osm_pg_count_timeout_s=count_timeout_s,
+    )  # fmt: skip
+    conns = []
+
+    async def connect(dsn, options="", **kw):
+        conns.append(SlowCountConnection(int(options.rsplit("=", 1)[1]), count_ms))
+        return conns[-1]
+
+    monkeypatch.setattr(psycopg.AsyncConnection, "connect", connect)
+
+    async def go():
+        ctx = ToolContext(settings, cache=Cache(None))
+        try:
+            return await osm_find_postgis(["landuse=residential"], region="US-RI", limit=5, ctx=ctx)
+        finally:
+            await ctx.aclose()
+
+    res = asyncio.run(go())
+    assert res.complete is complete
+    assert res.total == 2
+    assert len(res.places) == 2
+    assert any(note in n for n in res.notes) if note else res.notes == []
+    sets = [t for t in conns[0].log if t.startswith("SET statement_timeout")]
+    # the short timeout covers the counted query only; everything after it runs with the full 20 s again
+    assert sets == ([] if not count_timeout_s else [f"SET statement_timeout = {count_timeout_s * 1000}",
+                                                    "SET statement_timeout = 20000"])  # fmt: skip
+    assert conns[0].timeout_ms == 20_000
+
+
 # --- against the local Rhode Island database ---------------------------------------------------------------------
 
 
@@ -229,6 +310,19 @@ def test_postgis_many_matches_are_sampled(replay_ctx):
     assert res.sampled
     assert len(res.places) == 10
     assert any("sample drawn from 1000" in n for n in res.notes)
+
+
+@needs_db
+@pytest.mark.postgis
+def test_postgis_count_timeout_falls_back_to_uncounted(replay_ctx):
+    # over 100,000 buildings in Rhode Island cannot be counted and sorted in 1 ms; the uncounted query still answers
+    (res,) = run_pg(
+        replay_ctx, (["building"], {"region": "US-RI", "limit": 10}), osm_pg_count_timeout_s=0.001,
+        osm_pg_max_candidates=1000,
+    )  # fmt: skip
+    assert not res.complete
+    assert len(res.places) == 10
+    assert any("too many matches to count in 0.001 s" in n for n in res.notes)
 
 
 @needs_db
