@@ -71,6 +71,10 @@ class AgentSettings(Settings):
     # check: Haiku unsure on an image it calls censored (pixelated site): one more look at twice the width (E1, 10 Nov)
     check_censored_retry: bool = Field(True, validation_alias="AGENT_CHECK_CENSORED_RETRY")
     lr_enabled: bool = Field(True, validation_alias="AGENT_LR")  # search(type="refine"); off = "not available"
+    # POST /v1/vectors answered once per message for the same request (v2.tools.common.vectors): find_examples reads
+    # the examples' vectors for both years of a change, then each search round reads them again (11 Dec 2026, New
+    # England chat: ~8 s per read). Off by default.
+    reuse_vectors: bool = Field(False, validation_alias="AGENT_REUSE_VECTORS")
     # change rounds: rank by the score change ("change") or by the score in the year the place must be the thing
     # ("thing"; POST /v1/change rank). "auto": gained by thing, lost by change. E5 (evals/change_rank.py, 10 Nov 2026,
     # Anthony's chat, top 20 per round, Haiku yes): gained rounds 31/60 by change vs 37/60 by thing (solar on farmland

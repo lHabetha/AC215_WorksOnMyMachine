@@ -235,6 +235,8 @@ class ToolContext:
     seen: dict[UUID, Sight] = field(default_factory=dict)  # places `look` showed the agent in this message
     look_images: int = 0  # images `look` sent the agent in this message
     agent: AgentName = AgentName.default  # the chat's agent (v2/agents.py): its prompt and tools
+    # POST /v1/vectors answers of this message, by request (AGENT_REUSE_VECTORS; v2.tools.common.vectors)
+    vectors: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     def call(self, purpose: LlmPurpose) -> CallContext:
         return CallContext(

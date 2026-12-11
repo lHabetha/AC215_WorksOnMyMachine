@@ -650,3 +650,57 @@ async def test_a_round_over_slower_storage_says_how_much_it_read() -> None:
     res = await SearchTool().run(ctx, SearchIn(search_id="s1", type=SearchType.initial))
     assert _out(res).slow_storage_mb is None
     assert "slower storage" not in res.summary
+
+
+# ---- AGENT_REUSE_VECTORS: the examples' vectors read once per message --------------------------------------------
+
+
+async def _examples_then_two_rounds(reuse: bool) -> tuple[list[Any], list[Any]]:
+    """find_examples' existed test, then two change rounds (the second by rank, so G4 lets it run), as in one message.
+    Returns the /v1/vectors requests sent and the change requests."""
+    from earthgrep_agents.v2.tools.find_examples import FindExamplesTool
+
+    ctx = await make_context(settings=AgentSettings(_env_file=None, reuse_vectors=reuse))
+    s = await seed_search(ctx, time_kind="change", year_from=2018, year=2025, direction="gained")
+    accepted = [p for p in await ctx.store.get_places(s.id) if p.accepted]
+    ctx.search = ChangedLater({str(accepted[0].id), str(accepted[1].id)})  # type: ignore[assignment]
+    scope = await ctx.store.get_scope(s.scope_id)  # type: ignore[arg-type]
+    await FindExamplesTool()._existed(ctx, scope, accepted, [])  # type: ignore[arg-type]
+    for inp in (SearchIn(search_id="s1", type=SearchType.initial), SearchIn(search_id="s1", type=SearchType.initial,
+                                                                            rank="change")):  # fmt: skip
+        out = _out(await SearchTool().run(ctx, inp))
+        assert out.status is ToolStatus.ok, out.warnings
+    calls = ctx.search.calls  # type: ignore[attr-defined]
+    return [c[1] for c in calls if c[0] == "vectors"], [c[1] for c in calls if c[0] == "change"]
+
+
+async def test_reuse_vectors_reads_each_example_request_once_per_message() -> None:
+    off_vectors, off_change = await _examples_then_two_rounds(reuse=False)
+    on_vectors, on_change = await _examples_then_two_rounds(reuse=True)
+    # off: find_examples 2 (means 2018, 2025), then per round existed_in 2 (the same) + change_lines 2 (cells)
+    assert len(off_vectors) == 2 + 2 * (2 + 2)
+    # on: the means once (find_examples), the cells once (round 1); round 2 sends nothing to /v1/vectors
+    assert len(on_vectors) == 4
+    assert {(r.layer, r.cell_vectors) for r in on_vectors} == {(f"l40-{y}", c) for y in (2018, 2025) for c in (0, 1)}
+    # round 2 (from kept answers when on) asks the change store exactly what round 1 asked, except the rank
+    for change in (off_change, on_change):
+        assert [(r.vector, r.line_from, r.line_to) for r in change[1:]] == [
+            (change[0].vector, change[0].line_from, change[0].line_to)
+        ]
+        assert [r.rank for r in change] == ["thing", "change"]
+
+
+async def test_vectors_key_ignores_order_and_the_cache_is_per_message() -> None:
+    from earthgrep.search_v2 import VectorsCellsRequest
+    from earthgrep_agents.v2.tools.common import vectors, vectors_key
+
+    a, b = {"id": "a", "lon": -71.0, "lat": 42.0}, {"id": "b", "lon": -71.1, "lat": 42.1}
+    req = VectorsCellsRequest(points=[a, b], layer="l40-2018", return_cells=False)
+    assert vectors_key(req) == vectors_key(req.model_copy(update={"points": [b, a]}))
+    assert vectors_key(req) != vectors_key(req.model_copy(update={"layer": "l40-2025"}))
+    assert vectors_key(req) != vectors_key(req.model_copy(update={"cell_vectors": True}))
+    settings = AgentSettings(_env_file=None, reuse_vectors=True)
+    one, two = await make_context(settings=settings), await make_context(settings=settings)
+    for ctx in (one, one, two):
+        await vectors(ctx, req)
+    assert [len(c.search.calls) for c in (one, two)] == [1, 1]  # type: ignore[attr-defined]
