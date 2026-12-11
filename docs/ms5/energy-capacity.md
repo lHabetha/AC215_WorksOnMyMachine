@@ -44,7 +44,9 @@ Year: "built after y" means `first_year > y` (the year the first generator of th
 
 1. **Database.** `energy.sh` and `energy.sql` are already in `infra/aws/osm/`. Add a build phase `do_energy` after
    `do_padus` in `build.sh`, the kit copy in `osm-rebuild.sh`, and a one-off apply script like `scopes-apply.sh` for the live
-   database. Put `energy_us.gpkg` at `s3://earthgrep-data-094028239533-usw2/osm/energy/2026-12/`. The full US load
+   database. Make `energy_us.gpkg` with `energy_fetch.sh data && python -I energy_build.py data energy_us.gpkg`
+   (about 5 minutes; checked to reproduce the tested file exactly) and copy it to
+   `s3://earthgrep-data-094028239533-usw2/osm/energy/2026-12/`. The full US load
    takes about 30 seconds.
 2. **Tool.** Add a v2 tool (for example `find_energy`) to `schemas.TOOLS` with an In model
    `{categories, min_mw, max_mw, year_after, year_before, status, include_estimates, strict, region, limit}`, a
@@ -90,6 +92,7 @@ Outlines: (c) OpenStreetMap contributors, ODbL.
 
 | File | What |
 |---|---|
+| `infra/aws/osm/energy_fetch.sh` | Downloads the public source files (EIA, USGS; no login) into a data folder |
 | `infra/aws/osm/energy_build.py` | Builds `energy_us.gpkg` (35 MB, not in git) from the public source files: EIA-860M Oct 2026, USPVDB v4.0, USWTDB V9.1, EIA-861M Sep 2026 |
 | `infra/aws/osm/energy.sh`, `energy.sql` | Loader, same pattern as `padus.sh` / `padus.sql` |
 | `infra/aws/osm/energy_queries.sql` | Query templates Q1-Q4 for the agent tool |
