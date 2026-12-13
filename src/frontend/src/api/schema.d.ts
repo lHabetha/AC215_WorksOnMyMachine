@@ -1096,6 +1096,29 @@ export interface components {
             rank: number;
             score: number;
         };
+        /**
+         * @description Energy asset categories of the US energy tables (infra/aws/osm/energy.sql, docs/ms5/energy-capacity.md).
+         * @enum {string}
+         */
+        EnergyCategory: "solar_pv" | "solar_thermal" | "wind_onshore" | "wind_offshore" | "battery" | "storage_other" | "pumped_storage" | "hydro" | "nuclear" | "coal" | "gas_combined_cycle" | "gas_turbine" | "gas_engine" | "gas_steam" | "gas_other" | "petroleum" | "geothermal" | "biomass" | "waste_to_energy" | "landfill_gas" | "other";
+        /** @description Capacity and build year of the energy asset a result shows (show with an energy filter, US only): registry (EIA-860M) or OSM, or estimated from the result's footprint (solar; estimate true, 80 % range in low/high). */
+        EnergyFacts: {
+            category: components["schemas"]["EnergyCategory"];
+            capacity_mw?: number | null;
+            capacity_low_mw?: number | null;
+            capacity_high_mw?: number | null;
+            storage_mwh?: number | null;
+            first_year?: number | null;
+            built_from?: number | null;
+            built_to?: number | null;
+            /** @default false */
+            estimate: boolean;
+            source: string;
+            name?: string | null;
+            asset_id?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /** @description A round's result as the app lists it. */
         ResultItem: {
             /** Format: uuid */
@@ -1113,6 +1136,8 @@ export interface components {
             area_m2?: number | null;
             region?: string | null;
             chip_id?: string | null;
+            /** @description Only when show ran with an energy filter (US power plants) */
+            energy?: components["schemas"]["EnergyFacts"] | null;
         } & {
             [key: string]: unknown;
         };
@@ -1500,6 +1525,25 @@ export interface components {
              * @default false
              */
             example: boolean;
+            /** @description MW AC of the plant the place shows (estimate: central value) */
+            capacity_mw?: number | null;
+            /** @description Estimate only: 80 % range, low */
+            capacity_low_mw?: number | null;
+            /** @description Estimate only: 80 % range, high */
+            capacity_high_mw?: number | null;
+            storage_mwh?: number | null;
+            /** @description Year the plant's first generator came online (registry) */
+            first_year?: number | null;
+            /** @description No registry year, change search: built between these years */
+            built_from?: number | null;
+            built_to?: number | null;
+            /** @description True: estimated from the place's footprint */
+            capacity_estimate?: boolean | null;
+            /** @example EIA-860M Oct 2026 */
+            capacity_source?: string | null;
+            plant_name?: string | null;
+            /** @description The place passed the show's energy filter */
+            energy_shown?: boolean | null;
         } & {
             [key: string]: unknown;
         };

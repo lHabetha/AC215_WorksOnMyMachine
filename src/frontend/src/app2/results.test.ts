@@ -3,7 +3,9 @@ import golf from "../mocks/fixtures/v2/golf-ma.json";
 import places500 from "../mocks/fixtures/v2/places-500.json";
 import { TIER_ORDER } from "../lib/words";
 import {
+  builtWords,
   byTier,
+  capacityWords,
   distanceKm,
   keeps,
   MAX_SHOWN,
@@ -108,5 +110,29 @@ describe("a found place's page", () => {
     const links = placeLinks({ lat: 42.1, lon: -71.3 });
     expect(links.google).toBe("https://www.google.com/maps/@42.10000,-71.30000,600m/data=!3m1!1e3");
     expect(links.osm).toContain("mlat=42.10000&mlon=-71.30000");
+  });
+});
+
+describe("energy words", () => {
+  const reg = {
+    category: "solar_pv" as const,
+    capacity_mw: 690,
+    first_year: 2024,
+    estimate: false,
+    source: "EIA-860M Oct 2026",
+  };
+  it("writes a registry capacity and its year", () => {
+    expect(capacityWords(reg)).toBe("690 MW");
+    expect(capacityWords({ ...reg, capacity_mw: 2055 })).toBe("2.1 GW");
+    expect(builtWords(reg)).toBe("2024");
+  });
+  it("marks an estimate and gives its range", () => {
+    const est = { ...reg, capacity_mw: 15.8, capacity_low_mw: 10.7, capacity_high_mw: 23.1, estimate: true };
+    expect(capacityWords(est)).toBe("about 15.8 MW (11–23)");
+  });
+  it("uses a change search's years without a registry year, and nothing without data", () => {
+    expect(builtWords({ ...reg, first_year: null, built_from: 2020, built_to: 2025 })).toBe("between 2020 and 2025");
+    expect(capacityWords(null)).toBeNull();
+    expect(builtWords({ ...reg, first_year: null })).toBeNull();
   });
 });

@@ -42,7 +42,16 @@ export const EXPORT_COLUMNS = [
   "resolution_m",
   "year",
 ] as const;
-type Row = Record<(typeof EXPORT_COLUMNS)[number], string | number | null>;
+/** Only when the round has energy facts (the agent's show ran with an energy filter). */
+export const ENERGY_COLUMNS = [
+  "capacity_mw",
+  "storage_mwh",
+  "first_year",
+  "capacity_estimate",
+  "capacity_source",
+] as const;
+type Row = Record<(typeof EXPORT_COLUMNS)[number], string | number | null> &
+  Partial<Record<(typeof ENERGY_COLUMNS)[number], string | number | boolean | null>>;
 
 export function exportRows(v: TurnView): Row[] {
   const round = shownRound(v);
@@ -62,6 +71,15 @@ export function exportRows(v: TurnView): Row[] {
     type: round.type,
     resolution_m: round.resolution_m,
     year: round.year,
+    ...(p.energy
+      ? {
+          capacity_mw: p.energy.capacity_mw ?? null,
+          storage_mwh: p.energy.storage_mwh ?? null,
+          first_year: p.energy.first_year ?? null,
+          capacity_estimate: p.energy.estimate ?? false,
+          capacity_source: p.energy.source,
+        }
+      : {}),
   }));
 }
 
@@ -72,9 +90,10 @@ const cell = (x: unknown) => {
 
 export function toRoundCSV(v: TurnView) {
   const rows = exportRows(v);
-  return (
-    [EXPORT_COLUMNS.join(","), ...rows.map((r) => EXPORT_COLUMNS.map((k) => cell(r[k])).join(","))].join("\n") + "\n"
-  );
+  const cols: readonly (keyof Row)[] = rows.some((r) => "capacity_source" in r)
+    ? [...EXPORT_COLUMNS, ...ENERGY_COLUMNS]
+    : EXPORT_COLUMNS;
+  return [cols.join(","), ...rows.map((r) => cols.map((k) => cell(r[k])).join(","))].join("\n") + "\n";
 }
 
 export function toRoundJSON(v: TurnView) {

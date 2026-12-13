@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import golf from "../mocks/fixtures/v2/golf-ma.json";
 import places500 from "../mocks/fixtures/v2/places-500.json";
 import {
+  ENERGY_COLUMNS,
   EXPORT_COLUMNS,
   exportName,
   exportRows,
@@ -49,6 +50,33 @@ describe("exportRound", () => {
     expect(lines).toHaveLength(exportRows(v).length + 1);
     const withComma = exportRows(v).find((r) => String(r.reason ?? "").includes(","));
     if (withComma) expect(toRoundCSV(v)).toContain(`"${withComma.reason}"`);
+  });
+
+  it("adds the capacity columns only when the round has energy facts", () => {
+    const v = view(golf);
+    expect(toRoundCSV(v).split("\n")[0]).not.toContain("capacity_mw");
+    const round = shownRound(v)!;
+    const first = round.results[0];
+    const energy = {
+      category: "solar_pv" as const,
+      capacity_mw: 42,
+      first_year: 2021,
+      estimate: false,
+      source: "EIA-860M Oct 2026",
+    };
+    const withEnergy = {
+      ...v,
+      rounds: {
+        ...v.rounds,
+        [round.round_id]: { ...round, results: [{ ...first, energy }, ...round.results.slice(1)] },
+      },
+    };
+    const lines = toRoundCSV(withEnergy).trimEnd().split("\n");
+    expect(lines[0]).toBe([...EXPORT_COLUMNS, ...ENERGY_COLUMNS].join(","));
+    const row = exportRows(withEnergy).find((r) => r.ref === first.place_id)!;
+    expect(row.capacity_mw).toBe(42);
+    expect(row.first_year).toBe(2021);
+    expect(row.capacity_estimate).toBe(false);
   });
 
   it("writes JSON with the round and the scope", () => {

@@ -10,7 +10,19 @@ import ChipViewer from "./ChipViewer";
 import { Thumb } from "./FindsCard";
 import { imageOf } from "./imageOf";
 import { previewOf } from "./preview";
-import { checkScore, coords, nearby, placeLinks, placeRef, signed, sizeWords, tierVar } from "./results";
+import {
+  builtWords,
+  capacityWords,
+  checkScore,
+  coords,
+  nearby,
+  placeLinks,
+  placeRef,
+  signed,
+  sizeWords,
+  sourceWords,
+  tierVar,
+} from "./results";
 import { draftMessage, setApp2, zoomToSelected } from "./store";
 import { usePlaceWords } from "./towns";
 import type { Listed } from "./turn";
@@ -126,6 +138,19 @@ export default function PlaceDetail({
           <span className="num">{at}</span> <CopyButton text={at} />
         </Fact>
         {sizeWords(p.area_m2) && <Fact label={FINDS_WORDS.size}>{sizeWords(p.area_m2)}</Fact>}
+        {p.energy?.name && <Fact label={FINDS_WORDS.plant}>{p.energy.name}</Fact>}
+        {capacityWords(p.energy) && (
+          <Fact label={FINDS_WORDS.capacity}>
+            <span className="num">{capacityWords(p.energy)}</span>
+          </Fact>
+        )}
+        {p.energy?.storage_mwh != null && (
+          <Fact label={FINDS_WORDS.storage}>
+            <span className="num">{Number(p.energy.storage_mwh.toPrecision(3))} MWh</span>
+          </Fact>
+        )}
+        {builtWords(p.energy) && <Fact label={FINDS_WORDS.built}>{builtWords(p.energy)}</Fact>}
+        {p.energy && <Fact label={FINDS_WORDS.source}>{sourceWords(p.energy)}</Fact>}
         {p.check?.seen && <Fact label={FINDS_WORDS.image}>{FINDS_WORDS.seen(p.check.seen)}</Fact>}
         {round && <Fact label={FINDS_WORDS.rank}>{FINDS_WORDS.rankOf(p.rank, round.n, round.type)}</Fact>}
         <Fact label={FINDS_WORDS.searchScore}>
