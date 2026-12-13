@@ -25,6 +25,21 @@ The place panel lists plant, capacity, storage, build year and source; exports c
 3. Merge the PR and deploy as usual (agent worker, API, frontend). Order does not matter: without the tables the
    filter warns; without the new code the tables are unused.
 
+### Load the data with the ops runner (no laptop needed)
+
+A merged go-step `infra/aws/ops/go/<date>-energy-load` with the line `energy-load 2026-12` makes the data box build
+the file in the uv image (`infra/aws/osm/energy-load.sh`, about 10 minutes), keep it in S3 and run
+`energy-apply.sh` on it. The step's log ends with "check: Gemini Solar Hybrid 690 MW".
+
+## Switch back (at any point)
+
+| What | How | Effect |
+|---|---|---|
+| dev back to the code before the merge, at once | go-steps `auto-dev off`, then `deploy dev <40-char sha of main before the merge>` | dev runs the old code; `auto-dev on` later deploys the newest `main` again |
+| the change gone from `main` | a PR that reverts the squash commit; auto-dev then deploys it to dev | as before the merge |
+| the data | nothing to do: the `energy_*` tables are new, and code without this change never reads them | none |
+| app.earthgrep.com | not touched by any of this; it changes only with a release (Linus) | none |
+
 ## How it is wired
 
 | Part | Where |

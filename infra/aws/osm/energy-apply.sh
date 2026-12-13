@@ -4,6 +4,7 @@
 # Runs ON the data box as root, with its instance role:
 #   infra/aws/ops/run.sh infra/aws/osm/energy-apply.sh [--ref REF] [--version 2026-12]
 #   infra/aws/ops/run.sh status energy-apply
+# ENERGY_GPKG=<local file>: load that file instead of the one in S3 (energy-load.sh, the ops step, passes its build).
 # Needs energy_us.gpkg at s3://<data>/osm/energy/<version>/ (docs/ms5/energy-capacity.md: energy_fetch.sh +
 # energy_build.py make it from public EIA/USGS files). Every monthly rebuild (build.sh phase energy) makes the same
 # tables, so this is only needed once, between a merge and the next rebuild. Idempotent: built in schema energy_build
@@ -33,8 +34,12 @@ flock -n 9 || { log "an OSM rebuild is running: try again after it"; exit 1; }
 
 # --- checks before touching anything --------------------------------------------------------------------------------
 docker exec osm-pg pg_isready -q -U osm_admin -d osm || { log "osm-pg is not ready"; exit 1; }
-aws s3 ls "s3://$BUCKET/osm/energy/$VERSION/energy_us.gpkg" >/dev/null ||
-  { log "no s3://$BUCKET/osm/energy/$VERSION/energy_us.gpkg: copy it there first (docs/ms5/energy-capacity.md)"; exit 1; }
+if [ -n "${ENERGY_GPKG:-}" ]; then
+  [ -s "$ENERGY_GPKG" ] || { log "ENERGY_GPKG=$ENERGY_GPKG is missing or empty"; exit 1; }
+else
+  aws s3 ls "s3://$BUCKET/osm/energy/$VERSION/energy_us.gpkg" >/dev/null ||
+    { log "no s3://$BUCKET/osm/energy/$VERSION/energy_us.gpkg: copy it there first (docs/ms5/energy-capacity.md)"; exit 1; }
+fi
 free_gb=$(df --output=avail -BG /osm | tail -1 | tr -dc 0-9)
 [ "$free_gb" -ge 5 ] || { log "only ${free_gb} GB free on /osm (need 5)"; exit 1; }
 
@@ -61,7 +66,7 @@ t0=$SECONDS
 docker build -q -t osm-tools "$R/infra/geo" >/dev/null   # gdal-bin (ogr2ogr) + psql, as on the import VM
 mkdir -p "$WORK"
 PSQL=$PSQL GDAL="docker run --rm -i -v $WORK:$WORK osm-tools" BUCKET=$BUCKET MWM=2GB ENERGY_VERSION=$VERSION \
-  bash "$R/infra/aws/osm/energy.sh" "$WORK"
+  ENERGY_GPKG=${ENERGY_GPKG:-} bash "$R/infra/aws/osm/energy.sh" "$WORK"
 rm -rf "$WORK/energy"
 # The lookup the agent's show runs, as osm_reader would: one asset near the Gemini solar plant (NV).
 docker exec osm-pg psql -X -qAt -U osm_admin -d osm -c \
