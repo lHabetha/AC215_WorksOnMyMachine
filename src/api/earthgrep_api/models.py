@@ -535,6 +535,18 @@ class AgentResultRow(_Open):
         False,
         description="An example place (ref e1, e2, ...) that the map shows with the round: its check was unsure",
     )
+    # Only when the round's last show had an energy filter (US power plants, docs/ms5/energy-capacity.md).
+    capacity_mw: float | None = Field(None, description="MW AC of the plant the place shows (estimate: central value)")
+    capacity_low_mw: float | None = Field(None, description="Estimate only: 80 % range, low")
+    capacity_high_mw: float | None = Field(None, description="Estimate only: 80 % range, high")
+    storage_mwh: float | None = None
+    first_year: int | None = Field(None, description="Year the plant's first generator came online (registry)")
+    built_from: int | None = Field(None, description="No registry year, change search: built between these years")
+    built_to: int | None = None
+    capacity_estimate: bool | None = Field(None, description="True: estimated from the place's footprint")
+    capacity_source: str | None = Field(None, examples=["EIA-860M Oct 2026"])
+    plant_name: str | None = None
+    energy_shown: bool | None = Field(None, description="The place passed the show's energy filter")
 
 
 class AgentResults(_Open):

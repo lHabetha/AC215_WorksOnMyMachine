@@ -387,10 +387,25 @@ class LookOut(ToolOut):
 # ---- show ------------------------------------------------------------------------------------------------------------
 
 
+EnergyKind = Literal["solar", "wind", "battery", "hydro", "nuclear", "coal", "gas", "oil", "geothermal", "bio"]
+
+
+class EnergyFilter(ToolIn):
+    """US power plants (show tool doc): capacity in MW AC, build years; estimates count unless include_estimates."""
+
+    kinds: list[EnergyKind] = Field(min_length=1, max_length=10)
+    min_mw: float | None = Field(None, ge=0)
+    max_mw: float | None = Field(None, ge=0)
+    built_after: int | None = Field(None, ge=1900, le=2030)
+    built_before: int | None = Field(None, ge=1900, le=2030)
+    include_estimates: bool = True
+
+
 class ShowIn(ToolIn):
     search_id: str = Field(pattern=HANDLE)
     round: int | None = Field(None, ge=1, description="Default: the latest round")
     filter: ShowFilter = Field(ShowFilter.default, description="Change only when the user asked")
+    energy: EnergyFilter | None = None
 
 
 class ShowOut(ToolOut):
@@ -401,6 +416,7 @@ class ShowOut(ToolOut):
     by_tier: dict[Tier, int] = Field(default_factory=dict)  # shown per tier
     note: str | None = None
     scope_line: str | None = None
+    energy: dict[str, int] | None = None  # with an energy filter: registry / estimated / unknown / kept
 
 
 # ---- find_feedback ---------------------------------------------------------------------------------------------------

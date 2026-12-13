@@ -19,6 +19,8 @@ refused or failed tool result ends the script with a plain reply instead of loop
 - in a chat with searches (routing without a click): follow_refine ("refine it": find_feedback twice, refine, check,
   show, on the active search), new_in_chat ("now solar farms in Vermont": a new search), unclear ("what about the
   other ones?": a question back). The script reads the newest <user_message> and "Active search: sN" of the state.
+- energy ("solar farms over 50 MW built after 2020"): a change search since the year, then show with an energy
+  filter (D49) and a final message with the counts;
 - file_request ("write a PDF report ..."): make_file (PDF and CSV) on the active search, then one line on the files;
   in a chat without results the tool refuses and the script ends with a plain reply.
 """
@@ -166,6 +168,28 @@ def _since_year(year: str) -> list[Step]:
     ]  # fmt: skip
 
 
+def _energy(min_mw: int, year: str) -> list[Step]:
+    """Capacity and build year (D49): a change search since the year, then show with an energy filter."""
+
+    def final(s: State) -> str:
+        e = s.last("energy") or {}
+        return (f"I found {s.last('shown', 0)} solar farms over {min_mw} MW built after {year}: "
+                f"{e.get('registry', 0)} matched a plant in the EIA registry, {e.get('estimated', 0)} estimated from "
+                f"their outline. Scope: {s.last('scope_line', '')}.")  # fmt: skip
+
+    return [
+        Step(f"Solar farms by capacity and build year: a change search since {year}, then show with an energy filter.",
+             "set_scope", _scope("Large new solar farms", f"solar farms over {min_mw} MW built after {year} in Texas",
+                                 ["Texas"], SOLAR_CARD, 50, kind="change", year_from=int(year), direction="gained")),
+        Step("Examples from OSM.", "find_examples", _h(source="osm", osm_tags=["power=plant", "plant:source=solar"])),
+        Step("Change search.", "search", _h(type="initial")),
+        Step("Check the results.", "check", _h(target="results")),
+        Step(f"Show only plants over {min_mw} MW built after {year}.", "show",
+             _h(energy={"kinds": ["solar"], "min_mw": min_mw, "built_after": int(year)})),
+        Step("Final message with the counts.", text=final),
+    ]  # fmt: skip
+
+
 FOLLOW_REFINE = [
     Step("A follow-up on the active search: first its record.", "find_feedback", _h()),
     Step("The user wants better matches; I diagnose before changing anything.", "find_feedback", _h(diagnosis={
@@ -223,6 +247,8 @@ def pick(user_text: str) -> tuple[str, list[Step]]:
         return "question", QUESTION
     if re.search(r"\b(pdf|report|spreadsheet|excel|file)\b", t):
         return "file_request", FILE_REQUEST
+    if m := re.search(r"\b(?:over|above|more than)\s+(\d+)\s*mw\b.*\bafter (20[12][0-9])\b", t):
+        return "energy", _energy(int(m.group(1)), m.group(2))
     if (m := re.search(r"\bsince (20[12][0-9])\b", t)) and m.group(1) != "2025":
         return "since_year", _since_year(m.group(1))
     if (m := re.search(r"\b(20[12][0-9])\b", t)) and m.group(1) != "2025":

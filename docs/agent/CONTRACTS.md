@@ -153,3 +153,11 @@ while wrapping up).
   `check_result`; no image is checked again. `recheck` checks them with Haiku against this search's concept card
   instead. The direction (initial mean, LR examples) uses a result example's best cells, not its bounding box, and LR
   counts a result that is also an example once (`search.example_items`, `search.copied_from`).
+- 1.3.10, energy capacity (Nic, 13 Dec): `ShowIn.energy` (`EnergyFilter`: kinds solar|wind|battery|hydro|nuclear|coal|gas|oil|geothermal|bio, min_mw, max_mw, built_after,
+  built_before, include_estimates; default None = show unchanged). With it, `show` looks up every result of the round
+  in the OSM database's `energy_query` table (one query, `earthgrep_tools.energy`, US only), attaches
+  `ResultItem.energy` (`EnergyFacts`: category, capacity_mw, low/high for estimates, storage_mwh, first_year,
+  built_from/built_to from a gained change round, estimate, source, name, asset_id), shows only the results that fit,
+  sends the round again with the facts, and returns `ShowOut.energy` (registry / estimated / unknown / kept / hidden).
+  Unreachable data is a warning, never an error. A replay re-applies the step's energy filter. Data, loader and
+  accuracy: `docs/ms5/energy-capacity.md`.

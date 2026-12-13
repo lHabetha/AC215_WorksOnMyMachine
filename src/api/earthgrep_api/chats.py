@@ -30,7 +30,7 @@ from earthgrep.agent_schemas import (
 )
 from earthgrep.chats import ChatStore, InMemoryChatStore, StoreError, latest_labels, utcnow
 from earthgrep.runlog import get_logger
-from earthgrep.showing import shown_examples
+from earthgrep.showing import energy_of_show, shown_examples
 from earthgrep_api.errors import ApiError
 from earthgrep_api.models import ChatDetail, ChatSummary, SearchDetail
 
@@ -128,6 +128,11 @@ async def shown(store: ChatStore, s: Search, detail: SearchDetail) -> ShowData |
         )
         if x
     )
+    energy = energy_of_show(shows, rnd.n)
+    if energy is not None:  # a show with an energy filter stored exactly what it showed (examples included)
+        stored = shows[-1].output or {}
+        return ShowData(search_id=s.id, round_id=rnd.id, filter=filt, place_ids=energy[0][:MAX_SHOWN],
+                        total=len(results), note=stored.get("note"), scope_line=line)  # fmt: skip
     note = f"{MAX_SHOWN} of {len(ids)} shown; the export has all" if len(ids) > MAX_SHOWN else None
     # The search's unsure examples come after the round's places, as the agent's `show` put them (earthgrep.showing).
     extra = [

@@ -5,9 +5,10 @@ that the check left unsure (Linus, 30 Oct 2026). The API answer must list the sa
 the rule from here.
 """
 
+from typing import Any
 from uuid import UUID
 
-from earthgrep.agent_schemas import MAX_POTENTIAL, MAX_SHOWN, CheckLabel, Label, Place, PlaceOrigin
+from earthgrep.agent_schemas import MAX_POTENTIAL, MAX_SHOWN, CheckLabel, Label, Place, PlaceOrigin, Step
 
 LENIENT_REASON = "lenient: trusted source on coarse imagery"
 
@@ -39,3 +40,43 @@ def shown_examples(places: list[Place], labels: dict[UUID, Label], round_ids: se
     room. `places`: all of the search's places; `round_ids`: the place ids of the round's results."""
     all_ex = [p for p in places if p.origin is PlaceOrigin.example]
     return [p for p in unsure_examples(all_ex, labels) if p.id not in round_ids][: example_room(n_items)]
+
+
+# ---- energy (show with an energy filter, US power plants; docs/ms5/energy-capacity.md) ----------------------------
+# `show` stores, next to its output (agent_steps.output, never sent to the model), the places it showed
+# ("energy_place_ids", display order) and each result's facts ("energy_facts", place id -> EnergyFacts as JSON). The
+# API and the files read them from here, so they list the same places and capacities as the map.
+
+ENERGY_COLUMNS = (
+    "capacity_mw", "capacity_low_mw", "capacity_high_mw", "storage_mwh", "first_year", "built_from", "built_to",
+    "capacity_estimate", "capacity_source", "plant_name",
+)  # fmt: skip
+
+
+def energy_columns(facts: dict[str, Any] | None) -> dict[str, Any]:
+    """Export columns of one result's facts (all None without facts)."""
+    f = facts or {}
+    return {
+        "capacity_mw": f.get("capacity_mw"), "capacity_low_mw": f.get("capacity_low_mw"),
+        "capacity_high_mw": f.get("capacity_high_mw"), "storage_mwh": f.get("storage_mwh"),
+        "first_year": f.get("first_year"), "built_from": f.get("built_from"), "built_to": f.get("built_to"),
+        "capacity_estimate": f.get("estimate") if facts else None, "capacity_source": f.get("source"),
+        "plant_name": f.get("name"),
+    }  # fmt: skip
+
+
+ShowEnergy = tuple[list[UUID], dict[UUID, dict[str, Any]]]  # shown place ids, facts per place id
+
+
+def energy_of_show(steps: list[Step], round_n: int | None = None) -> ShowEnergy | None:
+    """The last successful `show` among `steps` (of one search) when it had an energy filter, for `round_n` if
+    given: (shown place ids in display order, facts per place id). None otherwise."""
+    shows = [s for s in steps if s.name == "show" and s.status in (None, "ok") and s.output]
+    if not shows:
+        return None
+    out = shows[-1].output or {}
+    if "energy_place_ids" not in out or (round_n is not None and out.get("round") != round_n):
+        return None
+    ids = [UUID(x) for x in out["energy_place_ids"]]
+    facts = {UUID(k): v for k, v in (out.get("energy_facts") or {}).items()}
+    return ids, facts

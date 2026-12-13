@@ -7,12 +7,13 @@ Reads only through the ChatStore, so the API (download route) and the agent can 
 import csv
 import io
 import json
+from collections.abc import Mapping, Sequence
 from typing import Any
 from uuid import UUID
 
 from earthgrep.agent_schemas import MAX_POTENTIAL, tier_of
 from earthgrep.chats import ChatStore, latest_labels
-from earthgrep.showing import example_refs, shown_examples
+from earthgrep.showing import ENERGY_COLUMNS, energy_columns, energy_of_show, example_refs, shown_examples
 
 COLUMNS = (
     "search", "round", "type", "rank", "ref", "tier", "check_score", "search_score", "reason", "instead",
@@ -35,6 +36,8 @@ async def export_rows(store: ChatStore, search_id: UUID, round_n: int | None = N
     results = await store.results_for_round(rnd.id)
     places = {p.id: p for p in await store.get_places(search_id, [r.place_id for r in results])}
     labels = latest_labels(await store.labels_for_search(search_id))
+    # The round's last show had an energy filter: capacity columns, and `energy_shown` = it passed the filter.
+    energy = energy_of_show(await store.steps_for_search(search_id), rnd.n)
     rows = []
     for r in results:
         p, lab = places[r.place_id], labels.get(r.place_id)
@@ -46,7 +49,14 @@ async def export_rows(store: ChatStore, search_id: UUID, round_n: int | None = N
             "lon": round(p.lon, 6), "lat": round(p.lat, 6), "region": p.region, "area_m2": p.area_m2,
             "resolution_m": int(rnd.resolution_m), "year": rnd.year, "scope": scope.label if scope else None,
         })  # fmt: skip
+        if energy is not None:
+            rows[-1] |= energy_columns(energy[1].get(r.place_id)) | {"energy_shown": r.place_id in set(energy[0])}
     return rows
+
+
+def columns(rows: Sequence[Mapping[str, Any]]) -> tuple[str, ...]:
+    """COLUMNS, plus the capacity columns when the rows have them (a show with an energy filter)."""
+    return (*COLUMNS, *ENERGY_COLUMNS) if any("capacity_source" in r for r in rows) else COLUMNS
 
 
 async def shown_example_rows(store: ChatStore, search_id: UUID, round_n: int) -> list[dict[str, Any]]:
@@ -82,7 +92,7 @@ def to_json(rows: list[dict[str, Any]]) -> str:
 
 def to_csv(rows: list[dict[str, Any]]) -> str:
     buf = io.StringIO()
-    w = csv.DictWriter(buf, fieldnames=COLUMNS, lineterminator="\n")
+    w = csv.DictWriter(buf, fieldnames=columns(rows), lineterminator="\n", extrasaction="ignore")
     w.writeheader()
     w.writerows({k: ("" if v is None else v) for k, v in row.items()} for row in rows)
     return buf.getvalue()

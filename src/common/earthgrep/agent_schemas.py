@@ -745,6 +745,52 @@ class CheckResultData(EventData):
     before_captured: str | None = None
 
 
+class EnergyCategory(StrEnum):
+    """Energy asset categories of the US energy tables (infra/aws/osm/energy.sql, docs/ms5/energy-capacity.md)."""
+
+    solar_pv = "solar_pv"
+    solar_thermal = "solar_thermal"
+    wind_onshore = "wind_onshore"
+    wind_offshore = "wind_offshore"
+    battery = "battery"
+    storage_other = "storage_other"
+    pumped_storage = "pumped_storage"
+    hydro = "hydro"
+    nuclear = "nuclear"
+    coal = "coal"
+    gas_combined_cycle = "gas_combined_cycle"
+    gas_turbine = "gas_turbine"
+    gas_engine = "gas_engine"
+    gas_steam = "gas_steam"
+    gas_other = "gas_other"
+    petroleum = "petroleum"
+    geothermal = "geothermal"
+    biomass = "biomass"
+    waste_to_energy = "waste_to_energy"
+    landfill_gas = "landfill_gas"
+    other = "other"
+
+
+class EnergyFacts(EventData):
+    """Capacity and build year of the energy asset a result shows (show with an energy filter, US only).
+
+    From the registry (EIA-860M, matched by footprint or within 1 km), from OSM, or estimated from the result's own
+    footprint (solar only; `estimate` true, 80 % range in low/high). Shown in the app and the export."""
+
+    category: EnergyCategory
+    capacity_mw: float | None = None  # MW AC nameplate (estimate: central value)
+    capacity_low_mw: float | None = None  # estimate: 80 % range
+    capacity_high_mw: float | None = None
+    storage_mwh: float | None = None  # batteries
+    first_year: int | None = None  # year the first generator of this category came online
+    built_from: int | None = None  # no registry year, change round: built between these years
+    built_to: int | None = None
+    estimate: bool = False
+    source: str  # "EIA-860M Oct 2026", "OSM plant:output:electricity", "estimate from the footprint"
+    name: str | None = None  # plant name (registry / OSM); never sent to Haiku
+    asset_id: str | None = None  # "eia:63352:solar_pv", "osm:W123"
+
+
 class ResultItem(EventData):
     """A round's result as the app lists it."""
 
@@ -760,6 +806,7 @@ class ResultItem(EventData):
     area_m2: float | None = None
     region: str | None = None
     chip_id: str | None = None
+    energy: EnergyFacts | None = None  # only when `show` ran with an energy filter (US power plants)
 
 
 class RoundData(EventData):

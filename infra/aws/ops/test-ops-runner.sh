@@ -120,4 +120,10 @@ for bad in "chat-report prod new 7" "chat-report app timings" "chat-report app t
   ! allowed $bad || fail "allowlist took: $bad"
 done
 ok "chat-report: allowlist checks stack, mode and words"
+allowed energy-load 2026-12 || fail "allowlist refused: energy-load 2026-12"
+for bad in "energy-load" "energy-load 2026-13" "energy-load 2026-12 x" "energy-load ../x" "energy-load 2026-12;id"; do
+  # shellcheck disable=SC2086
+  ! allowed $bad || fail "allowlist took: $bad"
+done
+ok "energy-load: allowlist takes one YYYY-MM version only"
 echo "all ops-runner checks passed"

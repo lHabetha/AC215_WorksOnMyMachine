@@ -111,6 +111,30 @@ export function sizeWords(m2: number | null | undefined): string | null {
   return `${Math.round(m2)} m²`;
 }
 
+type Energy = NonNullable<Listed["energy"]>;
+
+/** "690 MW", "1.2 GW", "about 16 MW (11–23)" for an estimate; null without a capacity. */
+export function capacityWords(e: Energy | null | undefined): string | null {
+  if (e?.capacity_mw == null) return null;
+  const mw = (x: number) => (x >= 1000 ? `${(x / 1000).toFixed(1)} GW` : `${Number(x.toPrecision(3))} MW`);
+  if (!e.estimate) return mw(e.capacity_mw);
+  const range =
+    e.capacity_low_mw != null && e.capacity_high_mw != null
+      ? ` (${Number(e.capacity_low_mw.toPrecision(2))}–${Number(e.capacity_high_mw.toPrecision(2))})`
+      : "";
+  return `about ${mw(e.capacity_mw)}${range}`;
+}
+
+/** "2024", or "between 2020 and 2025" from a change search; null without a year. */
+export function builtWords(e: Energy | null | undefined): string | null {
+  if (e?.first_year != null) return String(e.first_year);
+  if (e?.built_from != null && e.built_to != null) return `between ${e.built_from} and ${e.built_to}`;
+  return null;
+}
+
+/** "EIA-860M Oct 2026", "estimate from the footprint". */
+export const sourceWords = (e: Energy) => (e.estimate ? "Estimated from the outline (about ±20 %)" : e.source);
+
 /** Great-circle distance in km. */
 export function distanceKm(a: Pick<Listed, "lat" | "lon">, b: Pick<Listed, "lat" | "lon">) {
   const r = Math.PI / 180;

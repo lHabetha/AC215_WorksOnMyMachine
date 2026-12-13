@@ -61,6 +61,8 @@ allowed() {
   [ "$1 ${2:-} ${3:-}" = "deploy k8s-scale api" ] && [ $# = 4 ] && [[ $4 =~ $n ]] && return 0
   [ "$1 ${2:-} ${3:-}" = "deploy k8s-scale agents" ] && [ $# = 4 ] && [[ $4 =~ $n || $4 = auto ]] && return 0
   [ "$1" = confirm-email ] && [ $# = 3 ] && [[ $2 =~ ^(dev|app)$ && $3 =~ ^[a-z0-9._+-]+-probe@earthgrep\.local$ ]] && return 0
+  # energy-load <YYYY-MM>: build and load the US energy tables (infra/aws/osm/energy-load.sh; new tables only)
+  [ "$1" = energy-load ] && [ $# = 2 ] && [[ $2 =~ ^20[0-9]{2}-(0[1-9]|1[0-2])$ ]] && return 0
   # chat-report <dev|app> timings <1-4 words> | new <days> [page]: read-only chat report (infra/aws/ops/chat-report.sh)
   if [ "$1" = chat-report ] && [[ ${2:-} =~ ^(dev|app)$ ]]; then
     if [ "${3:-}" = timings ] && [ $# -ge 4 ] && [ $# -le 7 ]; then
@@ -73,7 +75,8 @@ allowed() {
   return 1
 }
 script_for() { case $1 in deploy) echo infra/aws/app/deploy.sh ;; confirm-email) echo infra/aws/app/confirm-email.sh ;;
-  search-health) echo infra/aws/app/search-health.sh ;; chat-report) echo infra/aws/ops/chat-report.sh ;; esac; }
+  search-health) echo infra/aws/app/search-health.sh ;; chat-report) echo infra/aws/ops/chat-report.sh ;;
+  energy-load) echo infra/aws/osm/energy-load.sh ;; esac; }
 
 # status <step> <state> <commit> <command> <rc> <started> [log file]: the step's JSON, redacted, to S3
 status() {

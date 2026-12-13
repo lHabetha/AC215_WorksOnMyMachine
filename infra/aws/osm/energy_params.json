@@ -1,0 +1,125 @@
+{
+ "version": "2026-12-11",
+ "units": "capacity in MW AC unless stated; area in m2",
+ "solar_pv": {
+  "formula": "MWac = exp(b0 + b1*ln(area_40m_m2) + b2*single_axis + b3*dual_axis + b4*(build_year-2018)/5 + state_offset)",
+  "area_definition": "count of 40 m cells whose centre lies inside the footprint x 1600 m2 (Earthgrep 40 m grid)",
+  "coef": {
+   "b0": -8.8236,
+   "b1": 0.9164,
+   "b2_single_axis": -0.1587,
+   "b3_dual_axis": -0.246,
+   "b4_year5": 0.0836
+  },
+  "state_offset": {
+   "AR": -0.1682,
+   "AZ": 0.0791,
+   "CA": 0.0735,
+   "CO": -0.1366,
+   "CT": 0.1102,
+   "FL": 0.2333,
+   "GA": -0.0258,
+   "HI": 0.305,
+   "IL": -0.1751,
+   "IN": 0.0435,
+   "KS": -0.2072,
+   "MA": 0.0378,
+   "MD": 0.0099,
+   "ME": 0.038,
+   "MI": -0.1267,
+   "MN": -0.2758,
+   "MO": 0.0864,
+   "NC": 0.0018,
+   "NJ": 0.2644,
+   "NM": -0.1012,
+   "NV": 0.0661,
+   "NY": -0.052,
+   "OH": -0.0098,
+   "OR": -0.0603,
+   "PA": 0.1021,
+   "RI": 0.099,
+   "SC": -0.0839,
+   "TN": -0.086,
+   "TX": 0.033,
+   "UT": -0.0551,
+   "VA": 0.136,
+   "VT": -0.2079,
+   "WI": -0.0763
+  },
+  "state_offset_default": 0.0,
+  "interval_80pct_multipliers": [
+   0.675,
+   1.461
+  ],
+  "dc_over_ac_median": 1.3,
+  "detected_footprint_note": "Machine-detected footprints are ~1.42x hand-drawn outlines (TransitionZero test). If Earthgrep footprints are similarly loose, refit b0 on Earthgrep detections that overlap a USPVDB facility; TZ-SAM refit shifted b0 by -0.342",
+  "cv_median_ape_pct": {
+   "pooled": 19.3,
+   "with_state_offset": 17.0,
+   "detected_footprints_refit": 20.6
+  },
+  "fit_n": 6609,
+  "source": "USPVDB v4.0 (USGS/LBNL), 5-fold CV",
+  "outline_offset": {
+   "registry": 0.0,
+   "osm": -0.186,
+   "detected_provisional": -0.342
+  },
+  "outline_offset_note": "osm: median log ratio on 3,727 EIA solar plants with an OSM power=plant outline (ref:US:EIA); split-half median error 28.0% -> 20.0%. detected: TransitionZero refit; replace with a fit on Earthgrep detections."
+ },
+ "wind_turbine": {
+  "formula": "kW = exp(a0 + a1*ln(rotor_diameter_m) + a2*ln(hub_height_m)); without hub height use rotor-only coef",
+  "coef": {
+   "a0": -0.0074,
+   "a1": 1.355,
+   "a2": 0.3145
+  },
+  "coef_rotor_only": {
+   "a0": 0.6886,
+   "a1": 1.5059
+  },
+  "hub_height_default_m": 80.0,
+  "interval_80pct_multipliers": [
+   0.825,
+   1.241
+  ],
+  "mean_turbine_kw_by_build_year": {
+   "<=2005": 1094.0,
+   "2006-2010": 1707.0,
+   "2011-2015": 1966.0,
+   "2016-2020": 2434.0,
+   "2021+": 3338.0
+  },
+  "cv_median_ape_pct": {
+   "turbine": 9.6,
+   "project_sum": 10.7
+  },
+  "source": "USWTDB V9.1 (USGS/LBNL/ACP)"
+ },
+ "battery": {
+  "formula": "MWh = containers x MWh_per_container; MW = MWh / duration_h",
+  "mwh_per_container_default": 4.5,
+  "mwh_per_container_range": [
+   3.5,
+   5.0
+  ],
+  "duration_h_default": 2.0,
+  "note": "literature heuristic, no validation set; registry (EIA-860M MW and MWh) preferred",
+  "uncertainty": "MWh about +/-30 %, MW about +/-50 %"
+ },
+ "hydro": {
+  "formula": "MW = 9.81 * 1000 * Q_m3s * head_m * 0.85 / 1e6",
+  "uncertainty": "factor of 2",
+  "note": "registry preferred; EIA covers all plants >= 1 MW"
+ },
+ "thermal_nuclear_geothermal": {
+  "formula": null,
+  "note": "no footprint estimate; registry only (EIA-860M)"
+ },
+ "match_rules": {
+  "solar": "USPVDB polygon intersecting the detection; else nearest EIA solar plant within 1000 m",
+  "wind": "USWTDB turbines inside the detection or within 300 m; project MW = sum of t_cap",
+  "other": "nearest EIA plant of the same category within 1000 m (EIA points median 202 m off-site)",
+  "osm": "OSM power=plant outline with ref:US:EIA = plant id, else outline containing the EIA point"
+ }
+}

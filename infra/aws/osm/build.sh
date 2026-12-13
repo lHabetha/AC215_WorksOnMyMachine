@@ -7,7 +7,8 @@
 # Phases: download the Geofabrik extracts (+ md5) -> osmium merge -> osm2pgsql flex (--slim --drop: no middle
 # tables, no flat-node file kept, so no diff updates; we rebuild instead) -> GIN + key indexes -> regions (the 590
 # region outlines of the index, regions.parquet) -> osm_reader role -> scope tables (scopes.sql) -> PAD-US (padus.sh)
-# -> VACUUM ANALYZE -> timed checks -> clean stop.
+# -> US energy assets (energy.sh, after the OSM tables: it joins their outlines) -> VACUUM ANALYZE -> timed checks
+# -> clean stop.
 # Env (from the user data): BUILD_ID BUCKET OPS_BUCKET REGION OSM_VOLUME_ID PG_IMAGE [EXTRACTS] [UPLOAD_PBF=1]
 set -euo pipefail
 : "${BUILD_ID:?}" "${BUCKET:?}" "${OPS_BUCKET:?}" "${REGION:?}" "${OSM_VOLUME_ID:?}" "${PG_IMAGE:?}"
@@ -213,6 +214,18 @@ do_padus() {   # PAD-US (US public land) from s3://<data>/osm/padus/4.1/ (copied
   rm -rf "$SCRATCH/padus"
 }
 
+do_energy() {   # US energy assets (show's energy filter) from s3://<data>/osm/energy/<version>/ (docs/ms5/energy-capacity.md)
+  local v=2026-12
+  if ! aws s3 ls "s3://$BUCKET/osm/energy/$v/energy_us.gpkg" >/dev/null; then
+    log "energy_us.gpkg not in s3://$BUCKET/osm/energy/$v/: skipping (show's energy filter will warn: no capacity data)"
+    return 0
+  fi
+  PSQL="docker run --rm -i --network host -e PGHOST=127.0.0.1 -e PGPORT=5432 -e PGUSER=osm_admin -e PGDATABASE=osm \
+-e PGPASSWORD osm-tools psql -X -q" GDAL="docker run --rm -i -v $SCRATCH:$SCRATCH osm-tools" MWM=16GB ENERGY_VERSION=$v \
+    PGPASSWORD="$PG_ADMIN_PW" bash "$KIT/energy.sh" "$SCRATCH"
+  rm -rf "$SCRATCH/energy"
+}
+
 do_analyze() { tools vacuumdb --analyze --jobs 8 --dbname osm; }
 
 do_check() {
@@ -283,6 +296,7 @@ phase regions do_regions
 phase roles do_roles
 phase scopes do_scopes
 phase padus do_padus
+phase energy do_energy
 phase analyze do_analyze
 phase check do_check
 phase stop do_stop

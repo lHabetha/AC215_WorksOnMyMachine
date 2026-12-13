@@ -57,6 +57,9 @@ class ToolSettings(BaseSettings):
     osm_pg_max_candidates: int = Field(20000, ge=1)
     # Tag filters matching at most this many objects worldwide (per table) skip the geometry index: osm_pg.py
     osm_pg_tag_first_max: int = Field(100_000, ge=0)
+    # show's energy lookup (energy.py, US power plants): one query per round on the same database; on timeout the
+    # results are shown without capacities (a warning), never an error.
+    energy_pg_timeout_s: float = Field(5, gt=0)
 
     # Nominatim usage policy: at most 1 request/s, a real User-Agent, cache results.
     nominatim_url: str = "https://nominatim.openstreetmap.org"
