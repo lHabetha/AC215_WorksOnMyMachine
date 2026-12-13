@@ -46,6 +46,8 @@ from earthgrep.runlog import get_logger
 from earthgrep_agents.settings import AgentSettings
 from earthgrep_agents.v2.api import CheckItem
 from earthgrep_agents.v2.checker import ChipSource, chip_pixels, chip_width, outlined, taken
+from earthgrep_agents.v2.energy import EnergyDbFactory, fake_energy_db
+from earthgrep_agents.v2.schemas import EnergyFilter
 from earthgrep_agents.v2.tools.checking import chip_url
 from earthgrep_agents.v2.tools.common import scope_line
 from earthgrep_agents.v2.tools.show import shown_round
@@ -69,27 +71,32 @@ def _ok(status: Any) -> bool:
     return status is None or status == ToolStatus.ok or status == "ok"
 
 
-async def _shown_round(store: ChatStore, agent: Message, cutoff: datetime) -> tuple[Search, Round, ShowFilter] | None:
-    """The message's last successful `show` (search, round, filter); else its search's latest round then (default)."""
+async def _shown_round(
+    store: ChatStore, agent: Message, cutoff: datetime
+) -> tuple[Search, Round, ShowFilter, EnergyFilter | None] | None:
+    """The message's last successful `show` (search, round, filter, energy filter); else its search's latest round
+    then (default, no energy filter)."""
     shows = [s for s in await store.steps_for_message(agent.id) if s.name == "show" and _ok(s.status) and s.search_id]
     if shows:
         step = shows[-1]
         search = await store.get_search(step.search_id)  # ty: ignore[invalid-argument-type]
         n = (step.output or {}).get("round") or step.input.get("round")
         filt = ShowFilter(step.input.get("filter") or ShowFilter.default)
+        energy = EnergyFilter.model_validate(step.input["energy"]) if step.input.get("energy") else None
     else:
         search = await store.get_search(agent.search_id) if agent.search_id else None
-        n, filt = None, ShowFilter.default
+        n, filt, energy = None, ShowFilter.default, None
     if search is None:
         return None
     rounds = [r for r in await store.list_rounds(search.id) if r.created_at <= cutoff]
     rnd = next((r for r in rounds if r.n == n), None) if n else None
     rnd = rnd or (rounds[-1] if rounds else None)
-    return (search, rnd, filt) if rnd else None
+    return (search, rnd, filt, energy) if rnd else None
 
 
-async def snapshot(store: ChatStore, agent: Message) -> Snapshot:
-    """Rebuild what the agent message `agent` showed, from the chat store alone."""
+async def snapshot(store: ChatStore, agent: Message, energy_factory: EnergyDbFactory | None = None) -> Snapshot:
+    """Rebuild what the agent message `agent` showed, from the chat store (and, for a show with an energy filter, the
+    energy tables again: `energy_factory`, default the OSM database)."""
     snap = Snapshot()
     cutoff = agent.finished_at or utcnow()
     searches = [s for s in await store.list_searches(agent.chat_id) if s.created_at <= cutoff]
@@ -104,14 +111,14 @@ async def snapshot(store: ChatStore, agent: Message) -> Snapshot:
     snap.events.append((EventType.searches, SearchesData(active_search_id=active, searches=summaries)))
     line = None
     if found:
-        search, rnd, filt = found
+        search, rnd, filt, energy = found
         snap.search, snap.round = search, rnd
         scope = await store.get_scope(rnd.scope_id) or scopes.get(search.id)
         if scope is not None:
             line = scope_line(scope)
             snap.events.append((EventType.scope, ScopeData(search_id=search.id, scope=scope)))
             labels = latest_labels([lb for lb in await store.labels_for_search(search.id) if lb.created_at <= cutoff])
-            view = await shown_round(store, search, scope, rnd, filt, labels)
+            view = await shown_round(store, search, scope, rnd, filt, labels, energy, energy_factory)
             snap.events += [(EventType.round, view.round_data), (EventType.show, view.show)]
             card = search.concept_card
             for it in view.shown:
@@ -166,7 +173,7 @@ async def run_replay(
         await jobs.set_status(r, job_id, "failed")
         await jobs.append_event(r, job_id, "status", {"phase": "failed", "detail": "replay"})
         return "failed: no message"
-    snap = await snapshot(store, agent)
+    snap = await snapshot(store, agent, fake_energy_db if settings.fakes else None)
     for t, d in snap.events:
         await _emit(r, job_id, t, d)
     sem = asyncio.Semaphore(settings.vision_concurrency)

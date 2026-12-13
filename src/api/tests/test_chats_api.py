@@ -2,7 +2,7 @@
 
 import uuid
 import warnings
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from earthgrep import agent_schemas as a
 from earthgrep import jobs as store
@@ -410,3 +410,24 @@ def test_agent_is_default_only(env):
         warnings.simplefilter("ignore")  # pydantic warns when it dumps the raw string
         assert client.get(f"{V1}/chats").json()["chats"][0]["agent"] == "default"
         assert client.get(f"{V1}/chats/{cid}").json()["chat"]["agent"] == "default"
+
+
+def test_chat_detail_shows_what_an_energy_show_stored(env):
+    """A show with an energy filter stored the places it kept: the reopened chat lists exactly those."""
+    client, _, _ = env
+    login(client)
+    chat_id = uuid.uuid4()
+    job_id = job_in(client, chat_id).json()["job_id"]
+    s, ps, _ = seed_search(client, chat_id, job_id)
+    step = a.Step(
+        id=a.new_id(), job_id=job_id, user_id="u-ada", chat_id=chat_id, search_id=s.id, seq=2,
+        kind=a.StepKind.tool_call, name="show", input={"search_id": "s1", "energy": {"kinds": ["solar"], "min_mw": 50}},
+        output={"status": "ok", "round": 1, "shown": 1, "note": "energy (> 50 MW): 1 of 3 kept",
+                "energy_place_ids": [str(ps[3].id)], "energy_facts": {}},
+        status=a.ToolStatus.ok, started_at=now() + timedelta(seconds=1),
+    )  # fmt: skip
+    call(client, chats(client).add_step, step)
+    (sd,) = client.get(f"{V1}/chats/{chat_id}").json()["searches"]
+    assert sd["shown"]["place_ids"] == [str(ps[3].id)]  # not the tier rebuild (which would also keep ps[1])
+    assert sd["shown"]["note"] == "energy (> 50 MW): 1 of 3 kept"
+    assert sd["shown"]["total"] == 3

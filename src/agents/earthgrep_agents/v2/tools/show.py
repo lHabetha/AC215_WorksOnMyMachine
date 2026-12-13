@@ -39,7 +39,8 @@ from earthgrep.chats import ChatStore, latest_labels
 from earthgrep.runlog import get_logger
 from earthgrep.showing import shown_examples
 from earthgrep_agents.v2.api import ToolContext, ToolResult
-from earthgrep_agents.v2.schemas import ShowIn, ShowOut
+from earthgrep_agents.v2.energy import EnergyDbFactory, EnergyView, apply_energy, energy_db, fake_energy_db
+from earthgrep_agents.v2.schemas import EnergyFilter, ShowIn, ShowOut
 from earthgrep_agents.v2.tools.common import (
     ToolFail,
     changed_line,
@@ -103,17 +104,27 @@ class ShownRound:
     shown: list[ResultItem]
     round_data: RoundData
     show: ShowData
+    energy: EnergyView | None = None  # with an energy filter (US power plants)
 
 
 async def shown_round(
-    store: ChatStore, search: Search, scope: Scope, rnd: Round, filter: ShowFilter, labels: dict[UUID, Label]
-) -> ShownRound:
-    """The round's results with `labels` (latest per place), picked for `filter`, plus the always-shown examples."""
+    store: ChatStore, search: Search, scope: Scope, rnd: Round, filter: ShowFilter, labels: dict[UUID, Label],
+    energy: EnergyFilter | None = None, energy_factory: EnergyDbFactory | None = None,
+) -> ShownRound:  # fmt: skip
+    """The round's results with `labels` (latest per place), picked for `filter`, plus the always-shown examples.
+    With `energy`: every item gets its plant's capacity and year (one query), and only the ones that pass are shown."""
     rscope = await store.get_scope(rnd.scope_id) or scope
     results = await store.results_for_round(rnd.id)
     places = {p.id: p for p in await store.get_places(search.id, [r.place_id for r in results])}
     items = [result_item(r, places[r.place_id], labels.get(r.place_id)) for r in results]
-    shown, note = pick_shown(items, labels, rnd, filter)
+    ev = None
+    if energy is not None:
+        ev = await apply_energy(items, places, rnd, energy, energy_factory or energy_db)
+        items = ev.items
+        shown, note = pick_shown(ev.kept, labels, rnd, filter)
+        note = "; ".join(x for x in (ev.note, note) if x)
+    else:
+        shown, note = pick_shown(items, labels, rnd, filter)
     all_places = await store.get_places(search.id)
     always = shown_examples(all_places, labels, {it.place_id for it in items}, len(items))
     extra = example_items(always, labels, example_refs(all_places), rnd, len(items) + 1, len(always))
@@ -129,13 +140,16 @@ async def shown_round(
         search_id=search.id, round_id=rnd.id, filter=filter, place_ids=[it.place_id for it in shown],
         total=len(items), note=note, scope_line=scope_line(rscope),
     )  # fmt: skip
-    return ShownRound(items=items, extra=extra, shown=shown, round_data=round_data, show=show)
+    return ShownRound(items=items, extra=extra, shown=shown, round_data=round_data, show=show, energy=ev)
 
 
 class ShowTool:
     name = "show"
     input_model = ShowIn
     output_model = ShowOut
+
+    def __init__(self, energy_factory: EnergyDbFactory | None = None) -> None:
+        self.energy_factory = energy_factory  # None: fake_energy_db with EARTHGREP_FAKES, else energy_db
 
     async def run(self, ctx: ToolContext, inp: ShowIn) -> ToolResult:
         try:
@@ -153,8 +167,9 @@ class ShowTool:
             what = f"no round {inp.round}" if inp.round else "no round yet"
             raise ToolFail(ToolStatus.refused, what, f"Run search on {search.handle} first.")
         labels = latest_labels(await ctx.store.labels_for_search(search.id))
-        view = await shown_round(ctx.store, search, scope, rnd, inp.filter, labels)
-        if view.extra:  # the app lists only places of the round: send it again with the examples
+        factory = self.energy_factory or (fake_energy_db if ctx.settings.fakes else energy_db)
+        view = await shown_round(ctx.store, search, scope, rnd, inp.filter, labels, inp.energy, factory)
+        if view.extra or view.energy is not None:  # the app lists the round's items: send them again (examples, energy)
             await ctx.events.emit(EventType.round, view.round_data)
         await ctx.events.emit(EventType.show, view.show)
         shown, items, note, line = view.shown, view.items, view.show.note, view.show.scope_line
@@ -163,23 +178,37 @@ class ShowTool:
         for it in shown:
             by_tier[it.tier] = by_tier.get(it.tier, 0) + 1
         warnings = []
+        if view.energy is not None and view.energy.warning:
+            warnings.append(view.energy.warning)
         if by_tier.get(Tier.unchecked):
             warnings.append(f"{by_tier[Tier.unchecked]} shown places are not checked")
         if shown:
             nxt = f"Write the final message: name the scope ({line}) and, for a follow-up, say what changed."
+        elif view.energy is not None:
+            nxt = "No result fits the energy filter: say so with the counts, or show without it if the user agrees."
         else:
             nxt = "Nothing to show with this filter: refine, change the filter if the user asked, or say why."
         out = ShowOut(
             status=ToolStatus.ok, next=nxt, budget=await ctx.budget(), warnings=warnings, search_id=search.handle,
             round=rnd.n, shown=len(shown), total=len(items), by_tier=by_tier, note=note, scope_line=line,
+            energy=view.energy.counts if view.energy is not None else None,
         )  # fmt: skip
         log.info(
             "v2 show",
             extra={"run_id": ctx.run_id, "job_id": ctx.job_id, "search": str(search.id), "round": rnd.n,
-                   "filter": inp.filter.value, "shown": len(shown), "total": len(items)},
+                   "filter": inp.filter.value, "shown": len(shown), "total": len(items),
+                   "energy": view.energy.counts if view.energy is not None else None},
         )  # fmt: skip
         summary = f"{search.handle} round {rnd.n}: {len(shown)} of {len(items)} shown ({inp.filter.value})"
-        return ToolResult(output=out, summary=summary, search_id=search.id)
+        full = None
+        if view.energy is not None:  # stored with the step only (earthgrep.showing.energy_of_show), not for the model
+            full = out.model_dump(mode="json") | {
+                "energy_place_ids": [str(it.place_id) for it in shown],
+                "energy_facts": {str(it.place_id): it.energy.model_dump(mode="json", exclude_none=True)
+                                 for it in view.energy.items if it.energy is not None},
+            }  # fmt: skip
+            summary += f"; energy {view.energy.counts['kept']} kept"
+        return ToolResult(output=out, summary=summary, search_id=search.id, full=full)
 
 
 @dataclass

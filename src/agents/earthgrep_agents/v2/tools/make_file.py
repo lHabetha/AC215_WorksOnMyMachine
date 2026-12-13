@@ -54,6 +54,8 @@ class MakeFileTool:
         rows = await export_rows(ctx.store, search.id, rnd.n)
         tiers = SHOW_TIERS[inp.filter]
         keep = [r for r in rows if Tier(r["tier"]) in tiers]
+        if any("energy_shown" in r for r in keep):  # the round's last show had an energy filter: the same places
+            keep = [r for r in keep if r["energy_shown"]]
         made_at = utcnow()
         title = inp.title or search.title
         report = Report(

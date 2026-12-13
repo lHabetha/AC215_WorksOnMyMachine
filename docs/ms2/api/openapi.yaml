@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Earthgrep API
-  version: 1.6.0
+  version: 1.7.0
   description: >
     Contract between the Earthgrep frontend and the API (MS2). Additive changes only within v1.
     Clients must ignore unknown fields, event types and enum values.
@@ -47,6 +47,8 @@ info:
     1.5.0–1.5.2: experimental endpoints, removed in 1.6.0.
     1.6.0: removed the /assessor endpoints, their schemas and SessionFeatures.assessor, and the second agent:
     JobCreate.agent and ChatSummary.agent are ApiAgent (`default` only); AgentName is gone.
+    1.7.0: energy capacity (US power plants, docs/ms5/energy-capacity.md): ResultItem.energy (EnergyFacts,
+    EnergyCategory) when the agent's show ran with an energy filter; AgentResultRow gains the capacity columns.
 servers:
   - url: /api/v1
 security:
@@ -1878,6 +1880,83 @@ components:
       - rank
       - score
       description: One place in one round (rank 1 = best).
+    EnergyCategory:
+      type: string
+      enum:
+      - solar_pv
+      - solar_thermal
+      - wind_onshore
+      - wind_offshore
+      - battery
+      - storage_other
+      - pumped_storage
+      - hydro
+      - nuclear
+      - coal
+      - gas_combined_cycle
+      - gas_turbine
+      - gas_engine
+      - gas_steam
+      - gas_other
+      - petroleum
+      - geothermal
+      - biomass
+      - waste_to_energy
+      - landfill_gas
+      - other
+      description: Energy asset categories of the US energy tables (infra/aws/osm/energy.sql, docs/ms5/energy-capacity.md).
+    EnergyFacts:
+      properties:
+        category:
+          $ref: '#/components/schemas/EnergyCategory'
+        capacity_mw:
+          type:
+          - number
+          - 'null'
+        capacity_low_mw:
+          type:
+          - number
+          - 'null'
+        capacity_high_mw:
+          type:
+          - number
+          - 'null'
+        storage_mwh:
+          type:
+          - number
+          - 'null'
+        first_year:
+          type:
+          - integer
+          - 'null'
+        built_from:
+          type:
+          - integer
+          - 'null'
+        built_to:
+          type:
+          - integer
+          - 'null'
+        estimate:
+          type: boolean
+          default: false
+        source:
+          type: string
+        name:
+          type:
+          - string
+          - 'null'
+        asset_id:
+          type:
+          - string
+          - 'null'
+      additionalProperties: true
+      type: object
+      required:
+      - category
+      - source
+      description: 'Capacity and build year of the energy asset a result shows (show with an energy filter, US only):
+        registry (EIA-860M) or OSM, or estimated from the result''s footprint (solar; estimate true, 80 % range in low/high).'
     ResultItem:
       properties:
         place_id:
@@ -1920,6 +1999,11 @@ components:
           type:
           - string
           - 'null'
+        energy:
+          oneOf:
+          - $ref: '#/components/schemas/EnergyFacts'
+          - type: 'null'
+          description: Only when show ran with an energy filter (US power plants)
       additionalProperties: true
       type: object
       required:
@@ -2766,6 +2850,59 @@ components:
           type: boolean
           default: false
           description: 'An example place (ref e1, e2, ...) that the map shows with the round: its check was unsure'
+        capacity_mw:
+          type:
+          - number
+          - 'null'
+          description: 'MW AC of the plant the place shows (estimate: central value)'
+        capacity_low_mw:
+          type:
+          - number
+          - 'null'
+          description: 'Estimate only: 80 % range, low'
+        capacity_high_mw:
+          type:
+          - number
+          - 'null'
+          description: 'Estimate only: 80 % range, high'
+        storage_mwh:
+          type:
+          - number
+          - 'null'
+        first_year:
+          type:
+          - integer
+          - 'null'
+          description: Year the plant's first generator came online (registry)
+        built_from:
+          type:
+          - integer
+          - 'null'
+          description: 'No registry year, change search: built between these years'
+        built_to:
+          type:
+          - integer
+          - 'null'
+        capacity_estimate:
+          type:
+          - boolean
+          - 'null'
+          description: 'True: estimated from the place''s footprint'
+        capacity_source:
+          type:
+          - string
+          - 'null'
+          examples:
+          - EIA-860M Oct 2026
+        plant_name:
+          type:
+          - string
+          - 'null'
+        energy_shown:
+          type:
+          - boolean
+          - 'null'
+          description: The place passed the show's energy filter
       additionalProperties: true
       type: object
       required:

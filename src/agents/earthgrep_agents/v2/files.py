@@ -24,9 +24,8 @@ from fpdf.fonts import FontFace
 
 from earthgrep.agent_schemas import TIER_ORDER, FileFormat, ShowFilter, Tier
 from earthgrep.links import gmaps_link
-from earthgrep.results_export import ATTRIBUTION, COLUMNS
+from earthgrep.results_export import ATTRIBUTION, columns
 
-FILE_COLUMNS = (*COLUMNS, "google_maps")
 TIER_WORDS = {  # as the app says them (frontend lib/words.ts TIER_WORDS)
     Tier.sure_yes: "Sure",
     Tier.likely_yes: "Probably",
@@ -91,6 +90,17 @@ def facts_line(rep: Report) -> str:
     parts = [f"{rep.counts[t]} {TIER_WORDS[t].lower()}" for t in TIER_ORDER if rep.counts.get(t)]
     tail = f": {', '.join(parts)}" if parts else ""
     return f"Round {rep.round} ({kind}) has {rep.total} results{tail}."
+
+
+def capacity_text(r: Mapping[str, Any]) -> str:
+    """'690 MW (EIA-860M Oct 2026, 2024)' or '15.8 MW estimated (10.7-23.1)' for the PDF table."""
+    mw = float(r["capacity_mw"])
+    if r.get("capacity_estimate"):
+        lo, hi = r.get("capacity_low_mw"), r.get("capacity_high_mw")
+        rng = f" ({float(lo):.3g}-{float(hi):.3g})" if lo is not None and hi is not None else ""
+        return f"{mw:.3g} MW estimated{rng}"
+    year = f", {r['first_year']}" if r.get("first_year") else ""
+    return f"{mw:.4g} MW ({r.get('capacity_source') or 'registry'}{year})"
 
 
 def _fmt(x: Any, digits: int | None = None) -> str:
@@ -175,6 +185,8 @@ def to_pdf(rep: Report, compress: bool = True) -> bytes:
             row.cell(latin1(_fmt(r.get("region"))))
             row.cell("" if r.get("area_m2") is None else f"{float(r['area_m2']) / 10_000:.1f}")
             why = " ".join(str(r.get("reason") or "").split())
+            if r.get("capacity_mw") is not None:  # a show with an energy filter: the plant's capacity first
+                why = f"{capacity_text(r)}. {why}".strip()
             row.cell(latin1(why if len(why) <= 160 else why[:157] + "..."))
             row.cell("open", link=map_link(r))
     pdf.ln(4)
@@ -192,16 +204,19 @@ def to_pdf(rep: Report, compress: bool = True) -> bytes:
 
 def to_csv(rows: Sequence[Mapping[str, Any]]) -> bytes:
     buf = io.StringIO()
-    wr = csv.DictWriter(buf, fieldnames=FILE_COLUMNS, lineterminator="\n", extrasaction="ignore")
+    wr = csv.DictWriter(
+        buf, fieldnames=(*columns(list(rows)), "google_maps"), lineterminator="\n", extrasaction="ignore"
+    )
     wr.writeheader()
     wr.writerows({k: ("" if v is None else v) for k, v in {**r, "google_maps": map_link(r)}.items()} for r in rows)
     return buf.getvalue().encode()
 
 
 def to_geojson(rep: Report) -> bytes:
+    cols = columns(rep.rows)
     features = [
         {"type": "Feature", "geometry": {"type": "Point", "coordinates": [r["lon"], r["lat"]]},
-         "properties": {**{k: r.get(k) for k in COLUMNS if k not in ("lon", "lat")}, "google_maps": map_link(r)}}
+         "properties": {**{k: r.get(k) for k in cols if k not in ("lon", "lat")}, "google_maps": map_link(r)}}
         for r in rep.rows
     ]  # fmt: skip
     doc = {
