@@ -7,7 +7,8 @@
 --                       or, for solar, estimated from the outline (capacity_is_estimate = true, 80 % range).
 --   energy_turbines     every USWTDB turbine (kW, rotor, hub height, year)
 --   energy_state_totals rooftop solar and net-metered batteries per state (EIA-861M); totals only, never per home
---   energy_query        view over energy_assets + energy_osm_extra with one column set: what the agent filters on
+--   energy_query        energy_assets + energy_osm_extra with one column set (a table with gist indexes, so the
+--                       per-round lookup of the agent's show tool uses indexes): what the agent filters on
 -- Functions: energy_solar_mw(area_m2, state, mounting, build_year), energy_wind_kw(rotor_m, hub_m),
 --            energy_near(geom, radius_m) -> assets whose footprint intersects geom or whose point is within radius_m.
 \set ON_ERROR_STOP 1
@@ -23,7 +24,7 @@
 SET maintenance_work_mem = :'mwm';
 SET statement_timeout = 0;
 -- leftovers of an aborted run
-DROP TABLE IF EXISTS energy_build.cand, energy_build.pick, energy_build.cat_source, energy_build.osm_plants, energy_build.osm_eia, energy_build.energy_assets,
+DROP TABLE IF EXISTS energy_build.energy_query, energy_build.cand, energy_build.pick, energy_build.cat_source, energy_build.osm_plants, energy_build.osm_eia, energy_build.energy_assets,
   energy_build.energy_osm_extra, energy_build.energy_turbines, energy_build.energy_state_totals;
 
 -- ---------- estimation functions (parameters: energy_estimation_params.json, fitted 11 Dec 2026) ----------
@@ -197,28 +198,41 @@ CREATE INDEX energy_turbines_geom ON energy_build.energy_turbines USING gist (ge
 CREATE TABLE energy_build.energy_state_totals AS SELECT * FROM energy_build.state_totals_src;
 ALTER TABLE energy_build.energy_state_totals DROP COLUMN IF EXISTS geom;
 
--- ---------- swap into public ----------
-BEGIN;
-SET LOCAL lock_timeout = '5min';
-DROP FUNCTION IF EXISTS energy_near(geometry, double precision);
-DROP VIEW IF EXISTS public.energy_query;
-DROP TABLE IF EXISTS public.energy_assets, public.energy_osm_extra, public.energy_turbines, public.energy_state_totals;
-ALTER TABLE energy_build.energy_assets SET SCHEMA public;
-ALTER TABLE energy_build.energy_osm_extra SET SCHEMA public;
-ALTER TABLE energy_build.energy_turbines SET SCHEMA public;
-ALTER TABLE energy_build.energy_state_totals SET SCHEMA public;
--- One column set for the agent: registry rows first, then OSM-only rows. geom = footprint, else the point.
-CREATE VIEW public.energy_query AS
+-- ---------- one column set for the agent: registry rows, then OSM-only rows. geom = footprint, else the point ----------
+CREATE TABLE energy_build.energy_query AS
 SELECT asset_id AS id, 'registry'::text AS kind, category, name, state, status, capacity_mw, capacity_mw_dc, storage_mwh,
        capacity_mw AS capacity_low_mw, capacity_mw AS capacity_high_mw, capacity_is_estimate, capacity_source,
        first_year, latest_year, retired_year, eia_plant_id, osm_ref, area_m2, acres, length_ft, width_ft, footprint_source,
-       coalesce(geom_footprint, ST_Multi(ST_Buffer(geom_point::geography, 100)::geometry)) AS geom, geom_point
-FROM public.energy_assets
+       coalesce(geom_footprint, ST_Multi(ST_Buffer(geom_point::geography, 100)::geometry))::geometry(MultiPolygon, 4326) AS geom,
+       geom_point
+FROM energy_build.energy_assets
 UNION ALL
 SELECT extra_id, 'osm', category, name, state, 'operating', capacity_mw, NULL, NULL, capacity_low_mw, capacity_high_mw,
        capacity_is_estimate, capacity_source, start_year, start_year, NULL, NULL, osm_type || osm_id, area_m2,
        round((area_m2 / 4046.856)::numeric, 2)::double precision, NULL, NULL, 'OSM', geom, ST_PointOnSurface(geom)
-FROM public.energy_osm_extra;
+FROM energy_build.energy_osm_extra;
+ALTER TABLE energy_build.energy_query ADD PRIMARY KEY (id);
+CREATE INDEX energy_query_geom ON energy_build.energy_query USING gist (geom);
+CREATE INDEX energy_query_point ON energy_build.energy_query USING gist (geom_point);
+CREATE INDEX energy_query_cat ON energy_build.energy_query (category, status, capacity_mw, first_year);
+
+-- ---------- swap into public ----------
+BEGIN;
+SET LOCAL lock_timeout = '5min';
+DROP FUNCTION IF EXISTS energy_near(geometry, double precision);
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+             WHERE n.nspname = 'public' AND c.relname = 'energy_query' AND c.relkind = 'v') THEN
+    DROP VIEW public.energy_query;
+  END IF;
+END $$;
+DROP TABLE IF EXISTS public.energy_query, public.energy_assets, public.energy_osm_extra, public.energy_turbines,
+  public.energy_state_totals;
+ALTER TABLE energy_build.energy_assets SET SCHEMA public;
+ALTER TABLE energy_build.energy_osm_extra SET SCHEMA public;
+ALTER TABLE energy_build.energy_turbines SET SCHEMA public;
+ALTER TABLE energy_build.energy_state_totals SET SCHEMA public;
+ALTER TABLE energy_build.energy_query SET SCHEMA public;
 CREATE OR REPLACE FUNCTION energy_near(g geometry, radius_m double precision DEFAULT 1000)
 RETURNS SETOF public.energy_query LANGUAGE sql STABLE AS $$
   SELECT q.* FROM public.energy_query q
@@ -232,7 +246,7 @@ COMMENT ON TABLE public.energy_assets IS 'US energy assets (EIA-860M, USPVDB, US
 COMMIT;
 DROP TABLE energy_build.cat_source, energy_build.osm_plants, energy_build.osm_eia, energy_build.assets_src,
   energy_build.footprints_src, energy_build.turbines_src, energy_build.state_totals_src;
-ANALYZE public.energy_assets; ANALYZE public.energy_osm_extra; ANALYZE public.energy_turbines;
+ANALYZE public.energy_assets; ANALYZE public.energy_osm_extra; ANALYZE public.energy_turbines; ANALYZE public.energy_query;
 
 -- ---------- report ----------
 SELECT status, count(*), round(sum(capacity_mw)) AS mw FROM public.energy_assets GROUP BY 1;

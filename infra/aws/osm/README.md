@@ -113,6 +113,30 @@ Options: `--no-padus`, `--padus-only`, `--ref <git ref>`, `--key-indexes` (also 
 `osm_polygons`: full scans of the largest table, so off by default; the next rebuild adds them anyway). Both tables
 are built in schema `scopes_build` and swapped in at the end, so readers never see a half-built table.
 
+## US energy assets (show's energy filter)
+
+For `show` with an energy filter ("solar farms over 50 MW built after 2020"; `earthgrep_tools.energy`,
+`docs/ms5/energy-capacity.md`) the database also holds, US only, about 115 MB:
+
+| table | what | from |
+|---|---|---|
+| `energy_assets` | 20,837 EIA-860M plant x category rows (operating, planned, retired): MW, MWh, build year, footprint (USPVDB, OSM, turbine hull), acres, length x width | `energy.sh` + `energy.sql` |
+| `energy_osm_extra` | OSM power plants matching no EIA plant (mostly under 1 MW): MW from the tag or, for solar, estimated from the outline | `energy.sql` |
+| `energy_query` | both, one column set, gist-indexed: what the agent's lookup reads (one query per show) | `energy.sql` |
+| `energy_turbines`, `energy_state_totals` | USWTDB turbines; rooftop solar and home batteries per state (EIA-861M, totals only) | `energy.sh` |
+
+`energy_us.gpkg` comes from public EIA/USGS files (`energy_fetch.sh`, then `energy_build.py`, about 5 minutes) and
+is kept at `s3://earthgrep-data-094028239533-usw2/osm/energy/2026-12/`. Every rebuild loads it (`build.sh` phase
+`energy`, skipped with a log line when the file is not there). To add it to the live database once:
+
+```bash
+infra/aws/ops/run.sh infra/aws/osm/energy-apply.sh            # about a minute; --ref, --version
+infra/aws/ops/run.sh status energy-apply
+```
+
+Built in schema `energy_build` and swapped in at the end. Without these tables `show` still works: an energy filter
+then answers with a warning and shows the results without capacities.
+
 ## Diff updates (not used)
 
 OSM publishes minutely/hourly/daily change files. Applying them (`osm2pgsql-replication`) needs the middle tables and
