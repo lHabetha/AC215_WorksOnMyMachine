@@ -1,8 +1,46 @@
-# MS5: energy capacity for the US (data and query layer, ready to implement)
+# MS5: energy capacity for US power plants
 
-Status, 11 Dec 2026: data, loader, estimates and query templates are built and tested on a local PostGIS with the
-production OSM style. **Not yet in the live database or the agent.** The steps to wire it in are in "How it plugs
-into the app" below. Files: `infra/aws/osm/energy*` (table at the end).
+Status, 13 Dec 2026: implemented ([`decisions.md`](../decisions.md) D49) and tested on a local PostGIS with the
+production OSM style and the whole US. **Live once the data is in S3 and loaded** (see "To go live" below): until then
+an energy filter answers with a warning and shows the results without capacities; nothing else changes.
+
+A user asks "solar farms over 50 MW built after 2020 in Texas". The agent searches as always (set_scope with a
+change since 2020, examples, search, check) and then calls `show(energy={kinds: [solar], min_mw: 50, built_after:
+2020})`. `show` looks up every result of the round once in the OSM database, attaches the plant's capacity and build
+year (EIA registry, OSM, or a footprint estimate for unregistered solar), and puts only the fitting results on the map.
+The place panel lists plant, capacity, storage, build year and source; exports carry the same columns.
+
+## To go live
+
+1. Make the data file (public EIA/USGS files, about 5 minutes, reproduces the tested file exactly) and copy it to S3:
+   ```bash
+   bash infra/aws/osm/energy_fetch.sh data
+   uvx --with geopandas --with pyogrio --with openpyxl --with shapely --with pyproj \
+       python -I infra/aws/osm/energy_build.py data energy_us.gpkg
+   aws s3 cp energy_us.gpkg s3://earthgrep-data-094028239533-usw2/osm/energy/2026-12/
+   ```
+2. Load it into the live OSM database once (every monthly rebuild loads it afterwards, phase `energy`):
+   `infra/aws/ops/run.sh infra/aws/osm/energy-apply.sh`, then `infra/aws/ops/run.sh status energy-apply` (the log
+   ends with "check: Gemini Solar Hybrid 690 MW").
+3. Merge the PR and deploy as usual (agent worker, API, frontend). Order does not matter: without the tables the
+   filter warns; without the new code the tables are unused.
+
+## How it is wired
+
+| Part | Where |
+|---|---|
+| Tables `energy_assets`, `energy_osm_extra`, `energy_query`, `energy_turbines`, `energy_state_totals`; functions `energy_solar_mw`, `energy_wind_kw`, `energy_near` | `infra/aws/osm/energy.sql`, loaded by `energy.sh` (build phase `energy`, `energy-apply.sh`) |
+| One batched lookup per show, solar estimate, fake | `src/tools/earthgrep_tools/energy.py` (settings: `EARTHGREP_OSM_DSN`, `energy_pg_timeout_s` 5 s) |
+| Filter rules, kinds -> categories, change-round years | `src/agents/earthgrep_agents/v2/energy.py` |
+| `ShowIn.energy`, `ShowOut.energy`; doc for the model | `v2/schemas.py`, `v2/tools/show.py`, `v2/docs/show.md` |
+| `ResultItem.energy` (`EnergyFacts`), API contract 1.7.0 | `src/common/earthgrep/agent_schemas.py`, `docs/ms2/api/openapi.yaml` |
+| Stored selection (API, exports, make_file, replay show the same places) | `earthgrep.showing.energy_of_show`, `earthgrep.results_export`, `earthgrep_api.chats.shown`, `v2/replay.py` |
+| Place panel and export | `src/frontend/src/app2/PlaceDetail.tsx`, `results.ts`, `exportRound.ts` |
+| Tests | `src/tools/tests/test_energy.py` (PostGIS part with `EARTHGREP_TEST_OSM_DSN`), `src/agents/tests/test_v2_energy.py`, `src/api/tests/test_chats_api.py`, frontend `results.test.ts`, `exportRound.test.ts` |
+
+Speed and cost: nothing runs unless the agent passes `energy`. With it, one query of ~40 ms for 500 results (local,
+whole US). The tool definitions grow by ~1.7 k characters (~420 tokens), cached with the system prompt; no extra model
+call and no extra photo check.
 
 ## Tables after `infra/aws/osm/energy.sh` (in the OSM database, next to `osm_polygons`, `regions`, `padus`)
 
@@ -12,7 +50,7 @@ into the app" below. Files: `infra/aws/osm/energy*` (table at the end).
   `footprint_source`, `area_m2`, `acres`, `length_ft`, `width_ft`, `osm_ref`, `turbines`, `rotor_m`, `hub_m`, `mounting`.
 - **`energy_osm_extra`**: OSM power plants that match no EIA asset (mostly under 1 MW). MW from the OSM tag, or for
   ground-mounted solar estimated from the outline (`capacity_is_estimate`, `capacity_low_mw` / `capacity_high_mw` = 80 % range).
-- **`energy_query`** (view): both of the above with one column set. **This is what the agent filters.**
+- **`energy_query`** (a table with gist indexes): both of the above with one column set. **This is what `show` reads.**
 - **`energy_turbines`**, **`energy_state_totals`**.
 - Functions: `energy_solar_mw(area_m2, state, mounting, build_year, outline)` (outline = 'registry' | 'osm' | 'detected'), `energy_wind_kw(rotor_m, hub_m)`,
   `energy_near(geom, radius_m)`.
@@ -21,46 +59,24 @@ Footprint priority: USPVDB outline, then OSM outline tagged `ref:US:EIA` = plant
 source within 300 m, then (solar, wind, battery) within 2 km when the outline's size fits the registry MW, then the
 turbine hull for wind. Each OSM outline goes to at most one asset.
 
-## Query vocabulary (`category`)
+## Categories (`category`; the agent names coarse kinds that map to them)
 
-| User says | categories |
+| User says | `kinds` (show) -> categories (tables) |
 |---|---|
-| solar farm, solar plant, PV | `solar_pv` (+ `solar_thermal` for "solar thermal / CSP") |
-| wind farm, wind turbines | `wind_onshore`, `wind_offshore` |
-| battery, battery storage, BESS | `battery` |
-| gas plant, natural gas | `gas_combined_cycle`, `gas_turbine`, `gas_engine`, `gas_steam`, `gas_other` |
-| coal plant | `coal` |
-| nuclear plant | `nuclear` |
-| hydro, dam with power plant | `hydro`; pumped storage: `pumped_storage` |
-| oil / diesel plant | `petroleum` |
-| geothermal | `geothermal` |
-| biomass, waste-to-energy, landfill gas | `biomass`, `waste_to_energy`, `landfill_gas` |
-| "power plants" (any) | all of the above |
+| solar farm, solar plant, PV | solar -> `solar_pv`, `solar_thermal` |
+| wind farm, wind turbines | wind -> `wind_onshore`, `wind_offshore` |
+| battery, battery storage, BESS | battery -> `battery`, `storage_other` |
+| hydro, dam with a power plant, pumped storage | hydro -> `hydro`, `pumped_storage` |
+| nuclear plant | nuclear -> `nuclear` |
+| coal plant | coal -> `coal` |
+| gas plant, natural gas | gas -> `gas_combined_cycle`, `gas_turbine`, `gas_engine`, `gas_steam`, `gas_other` |
+| oil / diesel plant | oil -> `petroleum` |
+| geothermal | geothermal -> `geothermal` |
+| biomass, waste-to-energy, landfill gas | bio -> `biomass`, `waste_to_energy`, `landfill_gas` |
+| "power plants" (any) | all kinds |
 
 Year: "built after y" means `first_year > y` (the year the first generator of that technology came online, EIA).
 "Expanded after y" means `latest_year > y`. Planned projects carry their planned year and `status = 'planned'`; retired ones `status = 'retired'` and `retired_year`.
-
-## How it plugs into the app (the implementation step)
-
-1. **Database.** `energy.sh` and `energy.sql` are already in `infra/aws/osm/`. Add a build phase `do_energy` after
-   `do_padus` in `build.sh`, the kit copy in `osm-rebuild.sh`, and a one-off apply script like `scopes-apply.sh` for the live
-   database. Make `energy_us.gpkg` with `energy_fetch.sh data && python -I energy_build.py data energy_us.gpkg`
-   (about 5 minutes; checked to reproduce the tested file exactly) and copy it to
-   `s3://earthgrep-data-094028239533-usw2/osm/energy/2026-12/`. The full US load
-   takes about 30 seconds.
-2. **Tool.** Add a v2 tool (for example `find_energy`) to `schemas.TOOLS` with an In model
-   `{categories, min_mw, max_mw, year_after, year_before, status, include_estimates, strict, region, limit}`, a
-   `docs/find_energy.md`, and an implementation that runs `infra/aws/osm/energy_queries.sql` Q1 against the OSM DSN
-   (`ToolSettings.osm_dsn`, read-only role `osm_reader`). It returns places like `find_examples` does (ref = `asset_id`).
-   The planner uses it whenever the query names a capacity or build year. Test it with `@pytest.mark.postgis` on the
-   RI database plus `energy_us_RI.gpkg` (see Files), and with a Protocol fake for the no-database tests (pattern: `ScopeDb`).
-3. **Embedding search plus enrichment.** For "find solar farms ..." without numbers, the search stays as it is.
-   After `search`, call `energy_near` (Q2) per result to attach capacity, year and source. Results with no match and
-   a solar footprint get Q3, the estimate, labelled as an estimate with its range.
-4. **Result schema and UI.** Add `attributes: dict | None` to `ResultItem` (`src/common/earthgrep/agent_schemas.py`)
-   and `Place`; show `capacity_mw` (or MWh), `first_year`, the source and "estimated" in `PlaceDetail.tsx` Facts and
-   in the export columns.
-5. **Docs.** A decision entry (next number D49) and the CONTEXT status line v11; attribution text below.
 
 ## Accuracy (state it next to every estimate)
 
@@ -94,7 +110,7 @@ Outlines: (c) OpenStreetMap contributors, ODbL.
 |---|---|
 | `infra/aws/osm/energy_fetch.sh` | Downloads the public source files (EIA, USGS; no login) into a data folder |
 | `infra/aws/osm/energy_build.py` | Builds `energy_us.gpkg` (35 MB, not in git) from the public source files: EIA-860M Oct 2026, USPVDB v4.0, USWTDB V9.1, EIA-861M Sep 2026 |
-| `infra/aws/osm/energy.sh`, `energy.sql` | Loader, same pattern as `padus.sh` / `padus.sql` |
+| `infra/aws/osm/energy.sh`, `energy.sql`, `energy-apply.sh` | Loader, same pattern as `padus.sh` / `padus.sql` / `scopes-apply.sh` |
 | `infra/aws/osm/energy_queries.sql` | Query templates Q1-Q4 for the agent tool |
 | `infra/aws/osm/energy_validate.sql` | Coverage report and example queries, run after a load |
 | `infra/aws/osm/energy_params.json` | Estimation coefficients and their tested errors |

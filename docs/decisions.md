@@ -695,3 +695,24 @@ PRs, with coverage reported. [fact] 1–2 Dec 2026 billed about 120 minutes; two
 - [calc] About 1,000–1,200 billed minutes a month at the early-December pace (`docs/testing.md`, "The minutes budget").
 - Trade-off: a PR that breaks the stack build is caught after its merge, not before; run Full by hand on such PRs.
 - **Rejected:** the system test on every ready PR (~5 extra minutes per PR push, ~2,000 a month on its own).
+
+## D49. Energy capacity for US power plants: a filter on `show`, not a new tool [decision, 13 Dec 2026 (Nic)]
+
+Nic, 11-13 Dec: queries such as "solar farms over 50 MW built after 2020" should work for the US, without slowing
+down or making any other query more expensive. Data, loader and accuracy: `docs/ms5/energy-capacity.md`.
+- **Data**: US public-domain registries (EIA-860M Oct 2026, USPVDB v4.0, USWTDB V9.1, EIA-861M) joined to OSM
+  outlines, loaded into the OSM database like PAD-US (`infra/aws/osm/energy.sh`, build phase `energy`,
+  `energy-apply.sh` once). 89 % of operating US MW has a footprint. [calc] Full US load about 30 s, ~115 MB.
+- **Agent**: an optional `ShowIn.energy` (kinds, min/max MW, built after/before, include estimates). Only with it,
+  `show` looks up every result of the round in `energy_query` (one query, ~40 ms for 500 results [calc, local]),
+  attaches `ResultItem.energy`, shows the results that fit and stores the selection next to the step output (not sent
+  to the model), so the API, exports and replay show the same places. Unreachable data is a warning, never an error.
+- **Estimates**: unregistered solar gets MW from its own footprint (5-fold CV median error 19.3 %, 17.0 % with state
+  offsets; OSM outlines 20.0 %; machine-detected footprints 20.6 % after a refit). The 'detected' offset is
+  provisional [open]: refit on Earthgrep's own results that overlap a USPVDB facility. "Built since Y" uses a change
+  search; results without a registry year then count as built in those years.
+- **Cost**: the tool definitions grow by ~1.7 k characters (~420 tokens, cached with the system prompt); no extra
+  model call, no extra photo check. [calc]
+- **Rejected:** a new `find_energy` tool (a tenth tool: a larger prompt on every turn of every query, a new step in
+  the loop, and registry places would bypass the photo check); answering capacity queries from the registry alone
+  (misses unregistered plants, which is what the embeddings add).
