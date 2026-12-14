@@ -214,10 +214,10 @@ when PostGIS is unreachable, and the result says so (`result.fallback`, and `sum
 
 | | |
 |---|---|
-| Settings | `EARTHGREP_OSM_BACKEND` = `overpass` (default) or `postgis`; `EARTHGREP_OSM_DSN` (secret, `SecretStr`); `EARTHGREP_TOOLS_OSM_PG_TIMEOUT_S` (20), `…_OSM_PG_CONNECT_TIMEOUT_S` (5), `…_OSM_PG_MAX_CANDIDATES` (20,000) |
+| Settings | `EARTHGREP_OSM_BACKEND` = `overpass` (default) or `postgis`; `EARTHGREP_OSM_DSN` (secret, `SecretStr`); `EARTHGREP_TOOLS_OSM_PG_TIMEOUT_S` (20), `…_OSM_PG_CONNECT_TIMEOUT_S` (5), `…_OSM_PG_MAX_CANDIDATES` (20,000); `…_OSM_PG_COUNT_TIMEOUT_S` (0 = off; since Dec 2026, see Sampling) |
 | Tag filters | the same syntax; `k=v` → `tags @> '{"k":"v"}'` (GIN), `k` → `tags ? 'k'`, `k=a\|b` → either containment, `k~re` → `tags ? 'k' AND tags->>'k' ~ re`, `k!=v`/`k!~re` also match objects without the key (as in Overpass). Values are SQL literals. |
 | Areas | as in Overpass: state = centre (node, or bbox centre of a way/relation) inside the state outline; bbox = outline touches it; CONUS = centre in one of the 49 searchable regions, **in one query** (Overpass can only sample 3 boxes) |
-| Sampling | step 1: ids + centres of up to 20,000 matches in a seeded hash order with the exact total; step 2: `osm._sample` (ways/relations first, seeded), then tags + outlines of the sample only, simplified to ≤ 200 vertices (`osm.simplify_to`). If step 1 runs past the timeout (millions of matches), it is repeated without counting: `complete=False`, `total` is a lower bound. |
+| Sampling | step 1: ids + centres of up to 20,000 matches in a seeded hash order with the exact total; step 2: `osm._sample` (ways/relations first, seeded), then tags + outlines of the sample only, simplified to ≤ 200 vertices (`osm.simplify_to`). If step 1 runs past the timeout (millions of matches), it is repeated without counting: `complete=False`, `total` is a lower bound. Counting sorts every match, so `…_OSM_PG_COUNT_TIMEOUT_S` > 0 gives the counted query only that long, so a common tag over a large area moves on to the uncounted query sooner; off by default. |
 | Fallback | no DSN, connection refused or timed out, or no OSM tables → Overpass, with `fallback` set and a note. A query error or timeout after connecting is a `ToolError` (the agent sees it). |
 | `kind` | `polygon` (osm_polygons, with outline and `area_m2`), `line` (osm_lines, no outline, as in Overpass), `point` (nodes) |
 

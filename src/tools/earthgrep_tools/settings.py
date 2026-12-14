@@ -53,6 +53,10 @@ class ToolSettings(BaseSettings):
     )
     osm_pg_connect_timeout_s: int = Field(5, ge=1)
     osm_pg_timeout_s: float = Field(20, gt=0)  # per query; the role osm_reader also has a 60 s statement_timeout
+    # Time allowed for counting all matches (step 1 of osm_pg.py) before it is repeated without counting; 0 = off
+    # (count within osm_pg_timeout_s). Counting sorts every match, so a common tag over a large area (landuse=
+    # residential in New England) spends the whole 20 s before the fast uncounted query runs. Off by default.
+    osm_pg_count_timeout_s: float = Field(0, ge=0)
     # Matches fetched (centres only) before sampling; beyond this the sample comes from the first ones found.
     osm_pg_max_candidates: int = Field(20000, ge=1)
     # Tag filters matching at most this many objects worldwide (per table) skip the geometry index: osm_pg.py

@@ -17,7 +17,9 @@ falls back to Overpass on PostgisUnavailable. Same inputs and OsmFindResult as t
   Step 2 samples them with osm._sample (ways/relations first, seeded) and fetches tags and outlines of the sample only;
   outlines are simplified with osm.simplify_to (<= 200 vertices). When step 1 runs past osm_pg_timeout_s (millions of
   matches), it is repeated without counting: the sample then comes from the first matches found, `total` is a lower
-  bound and `complete` is False.
+  bound and `complete` is False. The counted query sorts every match (seeded order + count), the uncounted one stops
+  at the cap, so with osm_pg_count_timeout_s > 0 (off by default) the counting attempt gets only that long before
+  the uncounted query runs.
 - Rare tags go tag-first: the planner cannot estimate jsonb containment (it assumes 0.1 % of rows) and ANDs the tags
   GIN with the geometry GiST, whose scan over a large region (14.5 M entries for DE-BY) costs 15-50 s when cold
   (28 Oct 2026, 43-country database). So a probe first counts the matches of the tag filter alone, up to
@@ -189,6 +191,13 @@ def details_sql(table: str, ids: list[tuple[str, int]]) -> Any:
     ).format(t=sql.Identifier(table), v=values)
 
 
+def statement_timeout_sql(seconds: float) -> Any:
+    """SET statement_timeout for the following statements of the connection (whole milliseconds, at least 1)."""
+    from psycopg import sql
+
+    return sql.SQL("SET statement_timeout = {}").format(sql.Literal(max(1, int(1000 * seconds))))
+
+
 def _endpoint(dsn: str) -> str:
     from psycopg.conninfo import conninfo_to_dict
 
@@ -250,6 +259,10 @@ async def osm_find_postgis(
                 tag_first = n <= s.osm_pg_tag_first_max
                 if not tag_first:
                     await conn.execute("RESET enable_seqscan")
+            # osm_pg_count_timeout_s: a shorter statement timeout for the counted query only (off: 0)
+            count_s = s.osm_pg_count_timeout_s if 0 < s.osm_pg_count_timeout_s < s.osm_pg_timeout_s else 0.0
+            if count_s:
+                await conn.execute(statement_timeout_sql(count_s))
             try:
                 cur = await conn.execute(
                     candidates_sql(conds, area, keep, box, seed, cap, count=True, tag_first=tag_first)
@@ -259,6 +272,8 @@ async def osm_find_postgis(
                 if total > cap:
                     notes.append(f"{total} matches: sample drawn from {cap} of them (seeded)")
             except psycopg.errors.QueryCanceled:
+                if count_s:  # the uncounted query gets the full time again
+                    await conn.execute(statement_timeout_sql(s.osm_pg_timeout_s))
                 cur = await conn.execute(
                     candidates_sql(conds, area, keep, box, seed, cap, count=False, tag_first=tag_first)
                 )
@@ -266,9 +281,12 @@ async def osm_find_postgis(
                 total = len(rows)
                 complete = False
                 notes.append(
-                    f"too many matches to count in {s.osm_pg_timeout_s:.0f} s: total is a lower bound and the sample "
-                    "comes from the first matches found; narrow the region or the tags"
+                    f"too many matches to count in {count_s or s.osm_pg_timeout_s:g} s: total is a lower bound and the "
+                    "sample comes from the first matches found; narrow the region or the tags"
                 )
+            else:
+                if count_s:
+                    await conn.execute(statement_timeout_sql(s.osm_pg_timeout_s))
             if tag_first:
                 await conn.execute("RESET enable_seqscan")
             cands = [
