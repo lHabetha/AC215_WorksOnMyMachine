@@ -55,3 +55,26 @@ def test_fetch_cap(tmp_path, index_writer):
     with pytest.raises(TooMuchData):
         mirror.fetch(build, p, max_bytes=1000)
     assert mirror.fetch(build, p, max_bytes=10**9)["requests"] > 0  # nothing was marked fetched by the refusal
+
+
+def _open_fds() -> int:
+    import os
+
+    return len(os.listdir("/dev/fd"))
+
+
+def test_download_closes_every_descriptor(tmp_path, index_writer, monkeypatch):
+    """A file with several download jobs must not leak a descriptor per job (14 Dec 2026: ~22,000 left open on one
+    file of the search box, then "Too many open files")."""
+    index_writer(tmp_path / "store" / "index", layer="l40-2017")
+    mirror = Mirror(LocalStore(tmp_path / "store"), tmp_path / "mirror", "l40-2017", "test-k16-build")
+    build = load_build(mirror.materialize(), "l40-2017")
+    p = plan(build, np.eye(64, dtype=np.float32)[0], build.region_index(["ALL"]), scan_fraction=1, min_cells=0)
+    jobs: list = []
+    download = mirror._download
+    monkeypatch.setattr(mirror, "_download", lambda js: (jobs.extend(js), download(js))[1])
+    mirror.fetch(build, p)
+    assert jobs
+    before = _open_fds()
+    download(jobs * 5)  # five jobs per file, as a large region's file gets
+    assert _open_fds() == before
