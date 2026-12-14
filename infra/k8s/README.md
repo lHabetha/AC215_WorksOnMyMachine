@@ -7,6 +7,10 @@ scripts that install the cluster and deploy to it live next to the VM scripts in
 for the MS5 report: [`docs/ms5/kubernetes.md`](../../docs/ms5/kubernetes.md). app.earthgrep.com runs here since 4 Dec
 2026 (namespace eg-app, `deploy.sh to-k8s app`).
 
+Deploys: after each merge to `main` that touches the dev stack, the ops runner on the data box runs
+`deploy.sh dev` (decision D46, [`infra/aws/ops/go/README.md`](../aws/ops/go/README.md)). `deploy.sh release` then
+promotes the commit dev runs to app.
+
 ## What runs where
 
 ```
@@ -136,8 +140,4 @@ Now it is a liveness probe once a minute, with no readiness probe (the workers h
 
 ## Later
 
-- **Deploy on merge.** A job on every merge to main that runs `deploy.sh dev <sha>`. Either a GitHub Actions job with an
-  AWS role through OIDC (needs a Pulumi role, and GitHub minutes after 1 Dec), or a runner on an AWS box that watches
-  main: the ops runner ([`infra/aws/ops/go/README.md`](../aws/ops/go/README.md)) already runs merged `deploy dev`
-  steps, so a merge hook there is small. Nothing here needs to change for either.
 - **Autoscaling on queue length** (KEDA), and a node autoscaler if we ever add VMs.

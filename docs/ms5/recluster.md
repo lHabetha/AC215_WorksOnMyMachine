@@ -1,8 +1,9 @@
 # MS5: the full recluster of November 2026 (retraining run with a quality gate)
 
-Status, 26 Nov 2026, 3:30 PM ET: run v1 failed its quality gate (wrong regions file, see the run log). Run v3 is on its way. This
-file gets the measured numbers, logs and screenshots as the steps finish. Nothing below changes the live product
-until the switch (step 40), which needs Linus.
+Status, final (Dec 2026): done. Run v1 was stopped by the quality gate (wrong regions file). Run v3 passed it with two
+written tolerances and has been live since 27 Nov 2026, 10:59 PM ET: the search box serves
+`aef-v1-2025-l40-k65536-rc-20261126T201436Z` and the change store `history-tau0.90-k262144-20261127T124911Z`
+(581 regions, 275 of them cold). The run log, the gate and the switch are below.
 
 ## Why
 

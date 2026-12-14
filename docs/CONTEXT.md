@@ -30,13 +30,13 @@ Earthgrep is a search and query engine over the physical world, built on Google'
 ## 2. Course context
 
 - Course: Harvard AC215 / APCOMP 215, Advanced Practical Data Science (MLOps & LLMOps), Prof. Pavlos Protopapas, Fall 2026. **[fact]**
-- Team name: "Works on my Machine". Members: Linus Habetha (lHabetha) plus teammates — **[verify current roster in the repo README; GitHub handles seen so far: nicbohm, alvinekelund, asciola]**.
+- Team name: "Works on my Machine". Members: Linus Habetha (lHabetha), Anthony Sciola (asciola), Luca Grossmann (LucaGrossmann), Nic Bohm (nicliambohm), Alvin Ekelund (alvinekelund).
 - Milestones, all due 21:00 ET **[fact]**:
   - MS1 Project Proposal (SOW, 1–2 pages PDF on Canvas) — **29 Sep 2026** — 8 %
   - MS2 MLOps Infrastructure — **20 Oct** — 14 % — branch `milestone2`
   - MS3 Integration & Deployment — **12 Nov** — 18 % — branch `milestone3`
   - MS4 Design & Development — **1 Dec** — 18 % — branch `milestone4`
-  - MS5 Deployment & Final Delivery — **11 Dec** (showcase 10 Dec) — 24 % — `main`
+  - MS5 Deployment & Final Delivery — **15 Dec**, 10 PM ET (showcase 14 Dec) — 24 % — `main`
 - MS2–MS4 are graded as a 15-minute team presentation to the project TF plus Q&A on slides **and on the repo**; any member may be asked to navigate to specific files. "I didn't do that part" is not accepted. **[fact]** ⇒ every teammate must understand every component at least at the level of this document.
 - Course guideline essentials the proposal must satisfy **[fact]**: a specific user and unmet need; a substantive gap versus the closest existing solutions (a new name or UI is not enough); a named central technical or conceptual challenge and how progress is tested; the simplest appropriate design with a baseline; clear statement of what we built vs. used; evidence from actual runs; evaluation with hard cases and stated limitations; societal/ethical implications. Pitfalls to avoid: generic LLM wrappers, trivial apps, vague problems, over-scope, skipping the MLOps stack (DVC, Docker, CI/CD, cloud, Vertex/K8s).
 - MS1 SOW must contain: title & authors, background & motivation (2–4 paragraphs), problem statement (1–2 sentences), data sources with description/key attributes/relevance/quality concerns, scope & objectives, learning emphasis, application mock design (wireframes), references, limitations & risks, own milestone plan. Proposals without data or scope sections are rejected. **[fact]**

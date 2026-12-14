@@ -330,26 +330,47 @@ report lists only the files below 100 % (`skip_covered`), with their missed line
 per component to the run's summary page (`scripts/ci/test_summary.py`), and uploads `coverage.xml` and `pytest.xml`
 as the artifact "test-reports" of the run.
 
-The course asks for at least 50 % on API and backend code at Milestone 4. Our floor is 70 %, the course's Milestone 5
-target (the comment in `pyproject.toml`). This page recorded 90.1 % on 27 Nov 2026. On 1 Dec 2026 (8d12820, no
-Docker) it was **89.24 %**: 20,192 statements, 2,172 missed.
+The course asks for at least 70 % on API and backend code at Milestone 5 (50 % at Milestone 4). Our floor is 70 %
+(the comment in `pyproject.toml`). Earlier figures on this page: 90.1 % on 27 Nov 2026 and 89.24 % on 1 Dec 2026.
+The final run, on 14 Dec 2026 (`bfdc49d`, no Docker, so the Postgres and PostGIS tests skipped): **1,176 passed,
+41 skipped, 44 deselected; 89.24 %** coverage, 20,543 statements, 2,211 missed.
 
-Per component, from that run (`uv run coverage report --include="src/<component>/*"`). These are lower bounds for a
-machine with Postgres, since the Postgres-backed tests were skipped:
+Per component, from that run (`uv run coverage report --include="src/<component>/*"`). These are lower bounds: in
+`ci.yml` a `postgres:16` service runs the Postgres-backed tests too.
 
 | component | statements | coverage |
 |---|---|---|
-| `agents` | 7,203 | 91 % |
-| `search` | 4,439 | 88 % |
-| `tools` | 3,379 | 90 % |
-| `common` | 2,309 | 86 % |
-| `api` | 1,572 | 90 % |
+| `agents` | 7,401 | 91 % |
+| `search` | 4,442 | 88 % |
+| `tools` | 3,458 | 90 % |
+| `common` | 2,365 | 86 % |
+| `api` | 1,587 | 90 % |
 | `eval` | 454 | 81 % |
 | `index` | 346 | 99 % |
 | `probes` | 214 | 91 % |
 | `labels` | 155 | 81 % |
 | `ingest` | 107 | 67 % |
 | `mcp` | 14 | 93 % (a stub) |
+
+### Modules with little or no testing
+
+Every file under `src/` with at least 15 statements and less than 70 % coverage in the run above, and why:
+
+| file | coverage | why it is low |
+|---|---|---|
+| `common/earthgrep/chats_pg.py` | 30 % | the Postgres chat store. Its tests (the shared `ChatStore` suite) need Postgres and run in `ci.yml`; skipped without it |
+| `common/earthgrep/db.py` | 37 % | Postgres helpers (query runs, ledger, chat messages); tested against Postgres in `ci.yml` |
+| `tools/earthgrep_tools/osm_pg.py` | 56 % | OpenStreetMap queries on PostGIS; the PostGIS tests run in `full.yml` (weekly) against the Rhode Island extract |
+| `agents/earthgrep_agents/v2/evals/truth_osm.py` | 15 % | builds the benchmark's frozen OSM truth from PostGIS; run by hand when the truth is rebuilt |
+| `agents/earthgrep_agents/v2/evals/change_not.py`, `change_rank.py`, `check_calibration.py` | 36–50 % | evaluation drivers that call the live models; their rules are unit-tested, the paths that spend money are run by hand |
+| `search/earthgrep_search/bench.py` | 18 % | latency benchmark of the search service, run by hand on the search box |
+| `search/earthgrep_search/history/build.py` | 61 % | the change-store build; the parts that read the full AlphaEarth files run only on the build VM |
+| `common/earthgrep/aef.py` | 62 % | reads of the public AlphaEarth files over HTTPS; those tests are `network` tests and deselected by default |
+| `common/earthgrep/regions.py` | 56 % | named region boxes and AlphaEarth tile selection from the early feasibility tests; the paths that load the tile index are only used by the research tools |
+| `common/earthgrep/testing.py` | 56 % | test helpers; the part that starts a throwaway Postgres runs only where Docker or a Postgres is available |
+| `api/earthgrep_api/mail.py` | 57 % | sends mail through AWS SES; the SES call itself is not run in tests |
+| `api/earthgrep_api/accounts.py` | 69 % | the Postgres account store (`PgAccounts`); its tests run with Postgres in `ci.yml` |
+| `eval/earthgrep_eval/__main__.py`, `ingest/earthgrep_ingest/__main__.py` | 55–57 % | command-line entry points of research tools from the first weeks |
 
 Not in the figure: the frontend (Vitest runs without coverage), `scripts/` (the system test drivers and the
 benchmark), `infra/` and `experiments/`. Tests outside `src/` are not in `testpaths` either:

@@ -1,8 +1,8 @@
 # MS5: the app on Kubernetes, with scaling by hand and an autoscaler
 
-Status, 4 Dec 2026, 10:08 PM ET: both sites run on Kubernetes (k3s over the two App VMs) at commit `ac40540`:
-dev.earthgrep.com since 26 Nov (namespace eg-dev) and app.earthgrep.com since 4 Dec (namespace eg-app, release
-`v2026.12.04`). Design, files and the full command list: [`infra/k8s/README.md`](../../infra/k8s/README.md).
+Status, final (14 Dec 2026): both sites run on Kubernetes (k3s over the two App VMs): dev.earthgrep.com since
+26 Nov (namespace eg-dev) and app.earthgrep.com since 4 Dec (namespace eg-app). App runs release `v2026.12.14`
+(`bfdc49d`), dev the newest `main`. The sections below record the rollout of 26 Nov and 4 Dec. Design, files and the full command list: [`infra/k8s/README.md`](../../infra/k8s/README.md).
 
 All times below are Boston time (EST).
 
@@ -145,8 +145,11 @@ page (admins only).
   running: all four workers at 2 to 106m CPU, autoscaler at 28 % of target, still 4 copies inside its 10 min
   scale-down window. So the CPU signal does follow the load.
 - **A worker keeps about 1.7 GB after its first big job** (2:21 AM: the two older workers at 1.7 GB, the new ones at
-  0.1 GB, all idle). The limit is 2 GB. Worth a look if workers restart with OOMKilled.
+  0.1 GB, all idle). The limit was 2 GB. On 14 Dec workers on both sites were indeed OOMKilled (exit 137) during
+  large photo checks, which ended the running chat with "worker stopped". PR #428 raised the limit to 3 GB and
+  capped glibc's malloc arenas (`MALLOC_ARENA_MAX=2`) and GDAL's block cache (`GDAL_CACHEMAX=256`); it is in release
+  `v2026.12.14`.
 - **Memory is the limit on these VMs.** eg-app-1 also runs app.earthgrep.com on compose and was at 78 % of 8 GB at
   the peak. Workers have a 2 GB limit each. Four workers fit; more need bigger VMs or the app stack moved off.
-- **Deploy on merge** and **app.earthgrep.com on Kubernetes** are not done; see "Later" in
-  [`infra/k8s/README.md`](../../infra/k8s/README.md).
+- **Deploy on merge** is done by the ops runner on the data box: after each merge to `main` that touches the dev
+  stack, it runs `deploy.sh dev` (D46). **app.earthgrep.com** moved onto Kubernetes on 4 Dec (above).
