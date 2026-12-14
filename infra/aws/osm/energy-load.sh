@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Ops step `energy-load <YYYY-MM>` (infra/aws/ops/go): build energy_us.gpkg from the public EIA/USGS files, keep it at
 # s3://<data>/osm/energy/<version>/ (the monthly rebuild loads it from there), and load it into the LIVE OSM database
-# with energy-apply.sh. Runs ON the data box as root with its instance role (the ops runner's checkout).
+# with energy-apply.sh. Runs ON the data box as root with its instance role: as the ops step (the runner's checkout) or
+#   infra/aws/ops/run.sh infra/aws/osm/energy-load.sh 2026-12      (from a laptop; then it checks out origin/main)
 # The tables are new (energy_*); nothing that exists is changed, and code that does not ask for them never reads them.
 # The build runs in the uv image the app images use, so the box needs only docker. About 10 minutes.
 set -euo pipefail
@@ -9,6 +10,27 @@ export AWS_REGION=${AWS_REGION:-us-west-2} AWS_PAGER=""
 VERSION=${1:?usage: energy-load.sh <YYYY-MM>}
 [[ $VERSION =~ ^20[0-9]{2}-(0[1-9]|1[0-2])$ ]] || { echo "version must be YYYY-MM, got $VERSION" >&2; exit 2; }
 HERE=$(cd "$(dirname "$0")" && pwd)
+if [ ! -f "$HERE/energy_fetch.sh" ]; then
+  # Started alone (infra/aws/ops/run.sh sends only this file): use the rebuild's checkout of the repo at origin/main,
+  # as energy-apply.sh does (same directory, same read-only deploy key).
+  R=/opt/earthgrep/osm/repo
+  if [ ! -f /root/.ssh/earthgrep_deploy ]; then
+    install -d -m 700 /root/.ssh
+    aws secretsmanager get-secret-value --secret-id earthgrep/shared/GITHUB_DEPLOY_KEY_B64 --query SecretString \
+      --output text | base64 -d >/root/.ssh/earthgrep_deploy
+    chmod 600 /root/.ssh/earthgrep_deploy
+  fi
+  grep -q earthgrep_deploy /root/.ssh/config 2>/dev/null ||
+    printf 'Host github.com\n  IdentityFile /root/.ssh/earthgrep_deploy\n  IdentitiesOnly yes\n' >>/root/.ssh/config
+  grep -q '^github.com ssh-ed25519' /root/.ssh/known_hosts 2>/dev/null ||
+    echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' >>/root/.ssh/known_hosts
+  command -v git >/dev/null || dnf install -y -q git >/dev/null
+  [ -d "$R/.git" ] || git clone -q git@github.com:lHabetha/AC215_WorksOnMyMachine.git "$R"
+  git -C "$R" fetch -q --force origin '+refs/heads/*:refs/remotes/origin/*'
+  git -C "$R" checkout -q --detach origin/main
+  HERE=$R/infra/aws/osm
+  echo "repo at origin/main = $(git -C "$R" log -1 --format='%h %s')"
+fi
 BUCKET=earthgrep-data-094028239533-usw2
 OUT=/osm/work/energy-build-$VERSION
 UV_IMAGE=ghcr.io/astral-sh/uv:0.12.24-python3.14-trixie-slim   # as src/*/Dockerfile

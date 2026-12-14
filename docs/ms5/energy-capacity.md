@@ -31,6 +31,27 @@ A merged go-step `infra/aws/ops/go/<date>-energy-load` with the line `energy-loa
 the file in the uv image (`infra/aws/osm/energy-load.sh`, about 10 minutes), keep it in S3 and run
 `energy-apply.sh` on it. The step's log ends with "check: Gemini Solar Hybrid 690 MW".
 
+## Go live from a laptop (no ops runner needed)
+
+Needs `aws login --profile earthgrep-mgmt` (account 094028239533) and push rights to the repo (the release pushes a
+tag). Every step has its way back in the table below.
+
+| Step | Command | Done when |
+|---|---|---|
+| 0. Look (read only) | `infra/aws/app/deploy.sh status` | shows what dev and app run (both `ac40540` before this feature) |
+| 1. Load the data | `infra/aws/ops/run.sh infra/aws/osm/energy-load.sh 2026-12`, then `infra/aws/ops/run.sh status energy-load` | log ends "check: Gemini Solar Hybrid 690 MW" (~10 min) |
+| 2. Dev | `infra/aws/app/deploy.sh dev` (deploys `origin/main`) | `https://dev.earthgrep.com/health` shows the new commit |
+| 3. Test on dev | your own account: the energy query, a normal query, CSV export, reload the chat | as in "Test" below |
+| 4. App | `infra/aws/app/deploy.sh release` (app gets exactly dev's commit, tagged `vYYYY.MM.DD`) | `https://app.earthgrep.com/health` shows the same commit |
+
+Way back: app `infra/aws/app/deploy.sh rollback v2026.12.04` (the release app ran before); dev
+`infra/aws/app/deploy.sh dev ac405404606ec8f4cf3b0cac3992cd096efb2f37`. If the ops runner is running, pause it
+first with a go-step `auto-dev off` (PR #424 does both), or it deploys `main` to dev again at the next merge.
+
+Test: "solar farms over 50 MW built after 2020 in Texas" shows Plant, Capacity, Built and Source in the place panel
+and counts in the answer; "golf courses in Massachusetts" behaves and costs as before (~$0.16-0.18 a query); the CSV
+export has capacity columns; reloading the chat shows the same places.
+
 ## Switch back (at any point)
 
 | What | How | Effect |
