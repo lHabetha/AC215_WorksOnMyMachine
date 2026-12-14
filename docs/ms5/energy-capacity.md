@@ -1,8 +1,9 @@
 # MS5: energy capacity for US power plants
 
-Status, 13 Dec 2026: implemented ([`decisions.md`](../decisions.md) D49) and tested on a local PostGIS with the
-production OSM style and the whole US. **Live once the data is in S3 and loaded** (see "To go live" below): until then
-an energy filter answers with a warning and shows the results without capacities; nothing else changes.
+Status, 14 Dec 2026: **live** on dev and app (release `v2026.12.14`, [`decisions.md`](../decisions.md) D49). The data
+was loaded into the OSM database on 14 Dec (`energy-load 2026-12`, check "Gemini Solar Hybrid 690 MW", 25,092
+plants in `energy_query`). Without the tables, an energy filter answers with a warning and shows the results without
+capacities; nothing else changes.
 
 A user asks "solar farms over 50 MW built after 2020 in Texas". The agent searches as always (set_scope with a
 change since 2020, examples, search, check) and then calls `show(energy={kinds: [solar], min_mw: 50, built_after:
