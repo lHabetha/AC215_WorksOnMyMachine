@@ -5,7 +5,7 @@
 | doc | what it is | read it when |
 |---|---|---|
 | [`ms5/`](ms5/README.md) | MS5 entry point: the requirement map, validation thresholds, what changed since MS4 | you want to grade or present the final submission |
-| [`ms4/`](ms4/README.md) | MS4 entry point: rubric map, how to run the app locally, the design document ([`design.md`](ms4/design.md)), screenshots | you want to grade or present MS4 |
+| [`ms4/`](ms4/README.md) | MS4 entry point: rubric map, how to run the app locally, the design document ([PDF](ms4/design-document/Earthgrep-MS4-Design-Document.pdf)), screenshots | you want to grade or present MS4 |
 | [`ms5/recluster.md`](ms5/recluster.md) | the full recluster of Nov 2026 (retraining at world scale with a quality gate): steps, gate, outputs, disk, cost | you rebuild the index or want the gate's record |
 | [`ms5/kubernetes.md`](ms5/kubernetes.md) | the app on Kubernetes (k3s on the App VMs): rollout, scaling demo with logs, open points | you deploy, scale or debug the cluster |
 | [`ms5/energy-capacity.md`](ms5/energy-capacity.md) | US power plants with capacity (MW, MWh), build year and footprint: data, loader, estimates, accuracy and how the agent uses them | you work on capacity and build-year queries ("solar farms over 50 MW built after 2020") |

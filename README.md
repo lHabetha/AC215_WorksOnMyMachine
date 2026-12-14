@@ -77,7 +77,7 @@ Everything runs on AWS in `us-west-2`:
 - **Infrastructure:** defined in Pulumi.
 
 The longer version, with wireframes, data flow and a sequence diagram, is the design document
-[`docs/ms4/design.md`](docs/ms4/design.md).
+[`docs/ms4/design-document/Earthgrep-MS4-Design-Document.pdf`](docs/ms4/design-document/Earthgrep-MS4-Design-Document.pdf).
 
 ## Repository layout
 
