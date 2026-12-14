@@ -1,5 +1,5 @@
 // /app2 never waits silently: Stop always idles the turn (whatever the cancel endpoint does), a silent turn is
-// offered a retry after 45 s, and a newer server version is noticed.
+// offered a retry after 2 min, and a newer server version is noticed.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, NetworkError } from "../api/client";
 import { cancelQuietly, isRunning, isStalled, STALL_MS, type Turn } from "./useChat";
@@ -50,7 +50,7 @@ describe("Stop", () => {
 });
 
 describe("silence", () => {
-  it("offers a retry after 45 s without news", () => {
+  it("offers a retry after 2 min without news", () => {
     const t = turn({ lastAt: 1000 });
     expect(isStalled(t, 1000 + STALL_MS - 1)).toBe(false);
     expect(isStalled(t, 1000 + STALL_MS + 1)).toBe(true);
