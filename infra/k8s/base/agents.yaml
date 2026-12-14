@@ -32,6 +32,13 @@ spec:
           imagePullPolicy: Never
           envFrom:
             - secretRef: { name: eg-env }
+          # Memory (14 Dec 2026: agents OOMKilled at 2Gi on app and dev, in the photo checks). The NAIP reads run up to
+          # 32 GDAL threads (naip_read_threads): glibc then keeps one malloc arena per thread, and memory freed after a
+          # search often stays with the process. Two arenas limit that growth; GDAL's block cache is capped at 256 MB
+          # (its default is 5% of the node's RAM, not the container's).
+          env:
+            - { name: MALLOC_ARENA_MAX, value: "2" }
+            - { name: GDAL_CACHEMAX, value: "256" }
           # Healthy while this worker's heartbeat key in Redis is fresh (the compose healthcheck). One check starts a
           # Python process (~2 CPU-seconds), so it runs once a minute and there is no readiness probe: the workers have
           # no Service, and minReadySeconds gives a broken image time to fail before the rollout moves on.
@@ -43,7 +50,7 @@ spec:
             failureThreshold: 3
           resources:
             requests: { cpu: 100m, memory: 384Mi }
-            limits: { memory: 2Gi }
+            limits: { memory: 3Gi }   # 2Gi was OOMKilled during photo checks (14 Dec 2026)
           volumeMounts:
             - { name: data, mountPath: /data }
       volumes:
