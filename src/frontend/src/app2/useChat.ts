@@ -43,8 +43,10 @@ export function isRunning(t: Turn): boolean {
   return t.sending || (!!t.jobId && !t.events.some((e) => e.type === "final"));
 }
 
-/** How long a running turn may stay silent before the app offers a retry. */
-export const STALL_MS = 45_000;
+/** How long a running turn may stay silent before the app offers a retry. 45 s was too short (14 Dec 2026): one
+ * search round of a Texas query sent no event for 47 s, and the banner said the server "may have restarted" while it
+ * worked. A worker that really dies is reported by the server ("worker stopped"); this is only the backstop. */
+export const STALL_MS = 120_000;
 export const isStalled = (t: Turn, now: number) => isRunning(t) && now - t.lastAt > STALL_MS;
 
 /** POST /jobs/{id}/cancel, never in the way: resolves within `ms` whatever happens (404, 500, network, no answer). */

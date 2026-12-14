@@ -1,5 +1,5 @@
 // One agent turn: the live process panel, then the final message, its footer and what the search found (FindsCard). It
-// never waits silently: a turn with no news for 45 s offers Retry, an error from the agent is shown in the turn, and a
+// never waits silently: a turn with no news for 2 min offers Retry, an error from the agent is shown in the turn, and a
 // turn ended here (Stop, Retry, a lost connection) stops looking busy at once.
 import { useEffect, useMemo, useState } from "react";
 import { CHAT_WORDS, FINAL_WORDS } from "../lib/words";
