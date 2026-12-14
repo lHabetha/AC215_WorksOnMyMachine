@@ -856,8 +856,14 @@ class Mirror:
         return waits
 
     def _download(self, jobs: list[Job]) -> None:
-        fds = {id(st): os.open(st.path, os.O_WRONLY) for st, *_ in jobs}
+        # One descriptor per file, not per job: a file usually has several jobs, and a dict built per job kept only the
+        # last descriptor of each file and never closed the others (14 Dec 2026: ~22,000 leaked on US-TX.bin, then
+        # "Too many open files").
+        fds: dict[int, int] = {}
         try:
+            for st, *_ in jobs:
+                if id(st) not in fds:
+                    fds[id(st)] = os.open(st.path, os.O_WRONLY)
 
             def one(job: Job) -> None:
                 st, a, b, p0, p1 = job

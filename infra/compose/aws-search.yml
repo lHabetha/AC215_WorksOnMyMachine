@@ -34,6 +34,10 @@ services:
       AWS_REGION: "${AWS_REGION:?}"
     volumes: ["/mnt/index:/mnt/index"]
     ports: !override ["127.0.0.1:9201:9200"]
+    # Open files (14 Dec 2026): the box's search process reached its 32,768 limit after 11 days up, about 27,000
+    # handles on 7 files of .remote/l40-2025, and /v1/vectors and /v1/lr failed with "Too many open files" (Errno 24).
+    # A leak, not a large cache: the folder holds 577 files. The high limit keeps searches working until it is fixed.
+    ulimits: { nofile: { soft: 1048576, hard: 1048576 } }
 
   # Front door for the App VMs: X-Internal-Token, "loading" until /mnt/index/READY (infra/compose/search-gate.conf.template).
   search-gate:
