@@ -69,9 +69,12 @@ SELECT p.osm_type, p.osm_id, p.name, p.tags, p.area_m2, p.geom,
        p.tags->>'plant:output:electricity' AS output_tag,
        substring(p.tags->>'start_date' from '^(\d{4})')::integer AS start_year
 FROM osm_polygons p
-WHERE (p.tags->>'power' = 'plant'
-       OR (p.tags->>'power' = 'generator' AND p.tags ? 'generator:source' AND p.area_m2 >= 2000))
-  AND p.geom && (SELECT ST_Extent(geom) FROM regions WHERE country = 'US');
+-- tags ? 'power' + tags->>'power' match the partial index osm_polygons_power_x (infra/geo/indexes.sql): osm_polygons
+-- is the whole planet (218 GB, 465 M rows on eg-data). No bbox filter: the US extent spans the antimeridian (Aleutians),
+-- so it covers nearly the whole northern hemisphere and made the planner scan the table (> 45 min on 14 Dec 2026).
+-- Non-US plants are dropped below when no US state contains them.
+WHERE p.tags ? 'power' AND p.tags->>'power' IN ('plant', 'generator')
+  AND (p.tags->>'power' = 'plant' OR (p.tags ? 'generator:source' AND p.area_m2 >= 2000));
 CREATE INDEX ON energy_build.osm_plants USING gist (geom);
 -- MW from "5 MW", "500 kW", "1.2 GW", "5MWp"; "yes" and the like give NULL.
 ALTER TABLE energy_build.osm_plants ADD COLUMN osm_capacity_mw double precision;
