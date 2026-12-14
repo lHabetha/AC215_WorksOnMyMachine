@@ -27,8 +27,9 @@ for i in $(seq 180); do
 import json, sys
 want = sys.argv[1].split()
 for n in json.load(sys.stdin)["items"]:
-    ready = any(c["type"] == "Ready" and c["status"] == "True" for c in n["status"].get("conditions", []))
-    names = {x for im in n["status"].get("images", []) for x in im.get("names", [])}
+    st = n.get("status") or {}  # a node that has not reported yet can carry null conditions/images
+    ready = any(c.get("type") == "Ready" and c.get("status") == "True" for c in st.get("conditions") or [])
+    names = {x for im in st.get("images") or [] for x in im.get("names") or []}
     lack = [w for w in want if w not in names]
     if ready and lack:
         print(n["metadata"]["name"], *lack, end="; ")
