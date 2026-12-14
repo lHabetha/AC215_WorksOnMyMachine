@@ -5,9 +5,11 @@ A tool raises ToolFail anywhere in its run and turns it into its output with `fa
 refusal, still ends with status, next and budget.
 """
 
+import hashlib
+import json
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import TypedDict
+from typing import Any, TypedDict
 from uuid import UUID
 
 from earthgrep import coverage
@@ -23,7 +25,7 @@ from earthgrep.agent_schemas import (
     years_text,
 )
 from earthgrep.runlog import get_logger
-from earthgrep.search_v2 import ScopeCreate
+from earthgrep.search_v2 import ScopeCreate, VectorsCellsRequest
 from earthgrep.showing import example_refs as example_refs
 from earthgrep_agents.backends import SearchError
 from earthgrep_agents.v2.api import ToolContext, ToolResult
@@ -205,3 +207,27 @@ async def scan_in_scope[T](ctx: ToolContext, scope: Scope, scan: Callable[[str |
         if e.status != 422 or scope.kind != "polygon" or "unknown scope_id" not in str(e):
             raise
         return await scan(await ensure_search_scope(ctx, scope, force=True))
+
+
+def vectors_key(req: VectorsCellsRequest) -> str:
+    """The same question to POST /v1/vectors whatever the order of its points and outlines (the answer's items are
+    read by id, never by position): a hash of the request with both lists sorted by id."""
+    d = req.model_dump(mode="json")
+    for k in ("points", "polygons"):
+        d[k] = sorted(d[k], key=lambda it: str(it.get("id")))
+    return hashlib.sha256(json.dumps(d, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+async def vectors(ctx: ToolContext, req: VectorsCellsRequest) -> dict[str, Any]:
+    """POST /v1/vectors. With AGENT_REUSE_VECTORS, a request this message already sent is answered from its first
+    answer (ctx.vectors): find_examples reads the examples' vectors for a change's years, and the search rounds after
+    it read the same again (search.existed_in, change_lines). A layer's vectors do not change within a message, and
+    a failed request is not kept. Callers only read the answer."""
+    if not ctx.settings.reuse_vectors:
+        return await ctx.search.vector_cells(req)
+    key = vectors_key(req)
+    if (kept := ctx.vectors.get(key)) is not None:
+        return kept
+    resp = await ctx.search.vector_cells(req)
+    ctx.vectors[key] = resp
+    return resp

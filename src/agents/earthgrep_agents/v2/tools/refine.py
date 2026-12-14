@@ -51,7 +51,7 @@ from earthgrep.search_v2 import (
 )
 from earthgrep_agents.v2.api import ToolContext
 from earthgrep_agents.v2.tools.checking import CheckTime, label_time, same_time
-from earthgrep_agents.v2.tools.common import ToolFail, scan_in_scope
+from earthgrep_agents.v2.tools.common import ToolFail, scan_in_scope, vectors
 from earthgrep_agents.v2.tools.search import (
     ChangeFit,
     RoundScan,
@@ -83,7 +83,7 @@ async def example_places(
         return_cells=True,
         cells_per_item=LR_EXAMPLE_CELLS,
     )
-    resp = await ctx.search.vector_cells(req)
+    resp = await vectors(ctx, req)
     cells: dict[str, list[int]] = {}
     for it in resp.get("items", []):
         if it.get("valid"):

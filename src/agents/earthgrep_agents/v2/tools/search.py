@@ -78,6 +78,7 @@ from earthgrep_agents.v2.tools.common import (
     result_ref,
     round_time,
     scan_in_scope,
+    vectors,
 )
 
 log = get_logger("agents")
@@ -158,7 +159,7 @@ async def place_vectors(ctx: ToolContext, resolution_m: int, year: int, examples
     req = VectorsCellsRequest(
         points=points, polygons=polygons, layer=layer_name(resolution_m, year), return_cells=False
     )
-    resp = await ctx.search.vector_cells(req)
+    resp = await vectors(ctx, req)
     per_place: dict[str, list[list[float]]] = {}
     for it in resp.get("items", []):
         if it.get("valid") and it.get("vector"):
@@ -289,7 +290,7 @@ async def change_lines(
         for y in years
     ]
     lines = []
-    for y, resp in zip(years, await asyncio.gather(*(ctx.search.vector_cells(r) for r in reqs)), strict=True):
+    for y, resp in zip(years, await asyncio.gather(*(vectors(ctx, r) for r in reqs)), strict=True):
         scores = [
             float(np.asarray(c["vector"], np.float64) @ q)
             for it in resp.get("items", []) if it.get("valid")
