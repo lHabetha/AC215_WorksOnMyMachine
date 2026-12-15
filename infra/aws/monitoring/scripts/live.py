@@ -90,7 +90,7 @@ def prepare(secret_dir: Path) -> None:
             for index, (name, instance_id) in enumerate(
                 [
                     ("eg-data", "i-020e2d328aaa680f5"),
-                    ("eg-search", "i-0906007e28ce2f9ce"),
+                    ("eg-search", "i-032e0b70168c94e89"),
                     ("eg-app-1", "i-0aba044b7142d5364"),
                     ("eg-app-2", "i-0d9ca390b34a4708e"),
                 ]
