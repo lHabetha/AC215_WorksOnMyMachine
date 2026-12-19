@@ -1,12 +1,41 @@
 # AWS shutdown, December 2026: what was there and how to bring it back
 
-Written 18 Dec 2026 (Boston time), before anything was stopped. Account `094028239533`, region `us-west-2`, zone
-`us-west-2b`. The course project is done. All AWS spending is switched off until a cheap public version is built
-(under $50 a month). Nothing in this file is secret: secrets appear by name only.
+Account `094028239533`, region `us-west-2`, zone `us-west-2b`. The course project is done. On 18 Dec 2026 (Boston time) the
+system was stopped, backed up, and then **deleted**: Linus decided that a rebuild is faster than a restore. Start with
+"Result" and "How to build it again". The inventory below describes the system as it was **before** the shutdown.
+Nothing in this file is secret: secrets appear by name only.
+
+## Result
+
+| Deleted for good | Was |
+|---|---|
+| 4 instances, 6 EBS volumes, 9 snapshots | eg-app-1, eg-app-2, eg-search, eg-data, the OSM database |
+| `index/`, `history/recluster/`, `osm/` in the data bucket | 23.1 TB: all indexes, the change store, the OSM extract |
+| `research/ma-night/`, `research/ma-opstest/`, everything in the test bucket | 93 GB |
+| 12 alarms, the SNS topic, the GuardDuty alert rule | the alert KMS key is deleted on 17 Jan 2027 |
+
+| Kept | Where |
+|---|---|
+| Final dumps of every database, checked with `pg_restore --list` and SHA-256 | ops bucket, `backups/final/2026-12-18/` (no expiry) |
+| Anthony's labels and results, 14 GB | data bucket, `research/anthony/` |
+| NAIP index, lab bench, change summary | data bucket, `imagery/`, `lab/`, `history/share/` |
+| SageMaker models and code, 2 GB | pipeline bucket |
+| 21 secrets | **SSM Parameter Store**, SecureString, `/earthgrep/<scope>/<NAME>` (free). The Secrets Manager copies can be restored until 17 Jan 2027. `earthgrep/app/EARTHGREP_APP_PASSWORD_HASH` never had a value |
+| Pulumi state and `alias/earthgrep-pulumi` | never delete the key: the state cannot be read without it |
+| Network, security groups, IAM roles, CloudTrail trail, SES identity, SageMaker pipelines, Lambda | free or cents |
+
+Switched off, not deleted: the snapshot policy, the yearly k-means schedule, GuardDuty, and the Lambda (reserved
+concurrency 0). New: the budget `earthgrep-shutdown-30` ($30 a month, this account only).
+
+| Cost, rough | $ a month |
+|---|---|
+| Before | 1,440 |
+| VMs stopped, everything kept | 575 |
+| Now | under 2: the Pulumi KMS key 1.00, S3 about 0.55 |
 
 Spending before the shutdown: about $48 a day, so about $1,440 a month (Cost Explorer, 11 to 17 Dec, rough).
 
-## What ran where
+## What ran where (before the shutdown)
 
 | Box | Id | Type | Private IP | Pulumi name | Runs |
 |---|---|---|---|---|---|
@@ -66,7 +95,7 @@ State: `s3://earthgrep-pulumi-094028239533-usw2`, secrets provider `alias/earthg
 
 Run Pulumi as in `infra/aws/README.md`, always with `AWS_PROFILE=earthgrep-mgmt AWS_REGION=us-west-2`.
 
-## Where the data lives
+## Where the data lived
 
 Sizes of 18 Dec 2026, decimal GB.
 
@@ -100,7 +129,7 @@ Sizes of 18 Dec 2026, decimal GB.
 
 - `earthgrep_app` and `earthgrep_dev` (users, chats, results), `earthgrep_monitoring`, and a small `osm` database:
   Postgres 16 on eg-data, files in `/data/pg`. Final dumps: ops bucket `backups/final/2026-12-18/`.
-- OSM PostGIS: Postgres 18 on eg-data, files in `/osm/pgdata`. There is no dump. It can be rebuilt from public data with
+- OSM PostGIS: Postgres 18 on eg-data, files in `/osm/pgdata`. It had no dump. It can be rebuilt from public data with
   `infra/aws/osm/osm-rebuild.sh` (about 11 hours, about $15).
 - Redis: the job queue and caches in `/data/redis`. Nothing in it is needed later.
 
@@ -113,79 +142,45 @@ Sizes of 18 Dec 2026, decimal GB.
 - `earthgrep/lab-luka/`: `POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `EARTHGREP_SESSION_SECRET`, `EARTHGREP_APP_PASSWORD_HASH`
 - `earthgrep/pipeline/`: `WANDB_API_KEY`
 
-## What the shutdown changes (Pulumi drift)
+## Pulumi drift
 
-Nobody ran `pulumi up` or `destroy`. These were changed by hand, so the Pulumi state does not know:
+Nobody ran `pulumi up` or `destroy`, so the state still lists the deleted instances, the data volume, the secrets, the alarms
+and the topic. **Do not run an untargeted `pulumi up`:** it would create the whole old system again, at about $1,440 a
+month. First run `pulumi refresh` (it drops what no longer exists), then change the program, then `pulumi preview`.
 
-- all 4 instances stopped
-- the DLM policy `eg-daily-snapshots` and the schedule `kmeans-yearly` disabled
-- the EventBridge rule `eg-monitoring-guardduty` disabled, and the actions of the 12 alarms switched off
-- the Lambda `serve` blocked (reserved concurrency 0)
-- on eg-data: `eg-osm-rebuild.timer` disabled
-- new, outside Pulumi: the snapshot tagged `shutdown-2026-12` and the $30 budget
+## How to build it again
 
-**Do not run an untargeted `pulumi up` while the system is off.** It can undo these changes. Preview first.
+The code is in this repository and the source data is public. Rough times and costs of the old full-size builds:
 
-## How to bring everything back
-
-This is the full system, at about $1,440 a month. It works as long as the instances and volumes still exist; see
-"Result" below for what was deleted later.
-
-1. `aws login --profile earthgrep-mgmt`, then `export AWS_PROFILE=earthgrep-mgmt AWS_REGION=us-west-2`.
-2. Start the data box: `aws ec2 start-instances --instance-ids i-020e2d328aaa680f5`. Docker starts `pg`, `redis` and
-   Grafana again. `eg-osm-pg` starts from systemd once `/osm` is mounted.
-3. Start the search box: `aws ec2 start-instances --instance-ids i-032e0b70168c94e89`. It formats its empty NVMe,
-   then `index-sync.service` and `history-sync.service` copy about 3 TB from S3. Until then the gate answers "loading".
-   If data was moved to Glacier Deep Archive, restore it first (12 to 48 hours), or the copy fails.
-4. `infra/aws/search/deploy.sh status` until the index is ready.
-5. Start the App VMs: `aws ec2 start-instances --instance-ids i-0aba044b7142d5364 i-0d9ca390b34a4708e`. k3s starts the pods
-   and cloudflared reconnects. `infra/aws/app/deploy.sh status` shows them. If app does not answer:
-   `infra/aws/app/deploy.sh rollback v2026.12.14`.
-6. Turn automation back on if you want it:
-   - `aws dlm update-lifecycle-policy --policy-id policy-02e470206ad231356 --state ENABLED`
-   - `aws events enable-rule --name eg-monitoring-guardduty-21ec24f`
-   - `aws cloudwatch enable-alarm-actions --alarm-names ...`
-   - `aws lambda delete-function-concurrency --function-name eg-kmeans-serve`
-   - the yearly schedule: set it to `ENABLED` in the console
-   - on eg-data: `systemctl enable --now eg-osm-rebuild.timer`. The timer is persistent: it **starts a rebuild at once**
-     if it missed a month
-   - the ops runner (automatic dev deploys): `infra/aws/ops/run.sh infra/aws/ops/ops-runner.sh`
-7. Check the Anthropic keys: they expire or run out of credit. `infra/aws/app/deploy.sh keycheck`.
-
-If a box is gone: `pulumi preview` in `infra/aws`, then a targeted `pulumi up` for that box. The search box and the App
-VMs rebuild themselves from S3, Git and Secrets Manager. The data box needs its volume, or a new volume from the
-`shutdown-2026-12` snapshot, or the final dumps:
+| Step | How | Old cost |
+|---|---|---|
+| Secrets | Scripts read Secrets Manager. Copy them back from Parameter Store, or change the scripts. Old names are blocked until 17 Jan 2027 unless restored with `aws secretsmanager restore-secret` | |
+| 2025 index, 43 countries | `infra/aws/recluster/` (`docs/ms5/recluster.md`), from AlphaEarth on Source Cooperative | about 7 hours, $55 to 65 |
+| Older years (2017 to 2024) | `experiments/aws-320m` | not measured |
+| Change store | `infra/aws/recluster/32-store.sh`; needs the older years | $250 to 270 |
+| OSM database | `infra/aws/osm/osm-rebuild.sh`; needs `osm/regions.parquet` (command in `infra/aws/osm/README.md`) | about 11 hours, $15 |
+| Energy data | `infra/aws/osm/energy_fetch.sh`, `energy_build.py`, `energy-load.sh` | minutes |
+| Boxes | `infra/aws` (Pulumi), then `search/deploy.sh` and `app/deploy.sh`; last release `v2026.12.14` | |
+| Users and chats | `pg_restore` as below, after `globals.sql` | |
 
 ```bash
-pg_restore -U postgres -d earthgrep_app --clean --if-exists earthgrep_app.dump   # after globals.sql
+pg_restore -U postgres -d earthgrep_app --clean --if-exists earthgrep_app.dump
 ```
 
-## What the cheap public version must keep
+## Sizes for the cheap public version
 
-Goal: under $50 a month, one small box, hot search for 1 or 2 European countries and a small cold area.
+Goal: under $50 a month, one small box, hot search for 1 or 2 European countries and a small cold area. A build for a few
+countries only is a small part of the full one. Sizes in the deleted 2025 index, 40 m:
 
-Must stay in S3 Standard, under `history/recluster/`:
+| | NL | DK | CH | BE | AT | IE | LU | 26 European countries | US | all 43 countries |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Index, GB | 1.9 | 1.9 | 1.9 | 1.4 | 3.8 | 3.1 | 0.1 | 223 | 421 | 1,995 |
+| Change store 2017 to 2025, GB | 4.0 | 6.9 | 1.9 | 3.6 | 7.9 | 2.5 | 0.3 | 674 | 1,547 | 4,565 |
 
-| What | Size |
-|---|---|
-| `2025-v3/index/l40-2025/<build>/`: the chosen countries' `<CC>*` files and the shared files (`centroids.f32`, `manifest.json`, ...) | NL 1.9 GB, DK 1.9, CH 1.9, BE 1.4, AT 3.8, IE 3.1, LU 0.1. All 26 European countries: 223 GB |
-| `2025-v3/index/l320-2025/<build>/` | 31 GB for everything |
-| `store-2025-v3/store/` (only for change searches): the same countries and the shared files | NL 4.0 GB, DK 6.9, CH 1.9, BE 3.6, AT 7.9, IE 2.5, LU 0.3. All of Europe: 674 GB |
-| the cold area: the same files for, say, a few small US states | a few GB |
-
-Also keep: the final `earthgrep_app` dump, the `earthgrep/shared/` and `earthgrep/app/` secrets, the Pulumi state and its
-KMS key, `osm/` (a small OSM database for two countries can be built from fresh Geofabrik extracts), `imagery/`, the
-Cloudflare tunnel and DNS, and the SES identity.
-
-Two changes the code needs: `src/common/earthgrep/data/hot_countries.txt` lists the hot countries, and the manifest lists
-all 590 regions, so regions that are not in Standard must be hidden or removed from a trimmed manifest.
+The 320 m layer was 31 GB a year for all countries. `src/common/earthgrep/data/hot_countries.txt` lists the hot countries.
 
 ## Outside AWS
 
-- Cloudflare: the tunnel `earthgrep-app` and the DNS records stay. app, dev and ops.earthgrep.com show a tunnel error
-  while the VMs are off.
-- earthgrep.com is a Cloudflare Pages site. It stays up and costs nothing.
-
-## Result
-
-To be filled in after the shutdown.
+- Cloudflare: the tunnel `earthgrep-app` and the DNS records stay. app and dev.earthgrep.com show a tunnel error.
+- earthgrep.com is a Cloudflare Pages site. It stays up and costs nothing. Its "Try now" button still links to
+  app.earthgrep.com, on purpose.
